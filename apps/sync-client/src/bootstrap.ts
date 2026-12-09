@@ -31,7 +31,7 @@ export async function runBootstrap(tenantId:string,transport:BootstrapTransport,
 }
 
 export function createHttpBootstrapTransport(options:{baseUrl:string;getAccessToken:()=>Promise<string>;fetchImpl?:typeof fetch}):BootstrapTransport{
- const base=options.baseUrl.replace(/\\/+$/,"");
+ const base=options.baseUrl.replace(/\/+$/,"");
  const fetcher=options.fetchImpl??fetch;
  async function request<T>(url:string,init:RequestInit):Promise<T>{
   const token=await options.getAccessToken();
