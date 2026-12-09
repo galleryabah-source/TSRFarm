@@ -15,3 +15,14 @@ TO app_runtime;
 GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO app_runtime;
 
 GRANT SELECT ON published_crop_encyclopedia TO app_runtime;
+
+-- Login-capable CI identity for API integration tests. This role inherits the
+-- restricted runtime grants but is not a table owner and has no BYPASSRLS.
+DO $$
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'app_runtime_ci') THEN
+    CREATE ROLE app_runtime_ci LOGIN INHERIT PASSWORD 'ci-only-not-for-production';
+  END IF;
+END
+$$;
+GRANT app_runtime TO app_runtime_ci;
