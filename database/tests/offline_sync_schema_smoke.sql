@@ -33,4 +33,4 @@ BEGIN
   IF NOT has_column_privilege('app_runtime','sync_bootstrap_sessions','item_count','UPDATE') THEN
     RAISE EXCEPTION 'runtime role needs only the item_count update privilege';
   END IF;
-END $;
+END $$;
