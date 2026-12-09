@@ -1,0 +1,154 @@
+# PostgreSQL Database Design
+
+**Version:** 0.1 — Logical design  
+**Status:** Design baseline, not a production migration
+
+## 1. Principles
+- Shared-schema multi-tenancy with tenant ownership on every tenant-owned row.
+- Composite foreign keys for tenant-consistent relationships.
+- RLS as defense in depth.
+- Append-oriented observations and auditable history.
+- Typed metrics with explicit units.
+- Versioned agronomy knowledge and care templates.
+- Media binaries in object storage; metadata in PostgreSQL.
+- UTC timestamps; retain farm/tenant timezone for scheduling and display.
+- NUMERIC for quantities and financial values.
+- Reviewed, versioned, forward-only production migrations.
+
+## 2. Logical domains
+| Domain | Candidate tables |
+|---|---|
+| Identity | users, tenants, memberships, roles, permissions, membership_scopes |
+| Farm | farms, plots, plot_geometry_versions, soil_profiles, irrigation_profiles |
+| Crop | crops, crop_varieties, growth_stages, crop_metrics, crop_stage_metrics |
+| Cultivation | planting_cycles, planting_cycle_events |
+| Monitoring | observations, observation_metrics, symptoms, media_assets |
+| Care | care_templates, care_template_versions, care_tasks, treatments, input_products |
+| AI | ai_jobs, ai_diagnoses, ai_recommendations, ai_reviews, ai_model_versions |
+| Knowledge | knowledge_sources, knowledge_documents, knowledge_chunks, knowledge_reviews |
+| Weather | weather_sources, weather_readings, weather_forecasts |
+| IoT | iot_devices, device_credentials, device_plot_assignments, sensor_metrics, sensor_readings |
+| Harvest | harvest_records, harvest_quality_checks |
+| Finance | farm_expenses, farm_revenues |
+| SaaS | plans, plan_entitlements, subscriptions, usage_events, invoices, payment_events |
+| Governance | audit_logs, outbox_events, idempotency_keys, sync_cursors |
+
+## 3. Relationship overview
+```mermaid
+erDiagram
+    TENANTS ||--o{ MEMBERSHIPS : has
+    USERS ||--o{ MEMBERSHIPS : joins
+    TENANTS ||--o{ FARMS : owns
+    FARMS ||--o{ PLOTS : contains
+    CROPS ||--o{ CROP_VARIETIES : has
+    CROPS ||--o{ GROWTH_STAGES : defines
+    CROPS ||--o{ CROP_METRICS : defines
+    PLOTS ||--o{ PLANTING_CYCLES : hosts
+    CROP_VARIETIES ||--o{ PLANTING_CYCLES : selected_for
+    PLANTING_CYCLES ||--o{ OBSERVATIONS : records
+    OBSERVATIONS ||--o{ OBSERVATION_METRICS : measures
+    PLANTING_CYCLES ||--o{ CARE_TASKS : schedules
+    PLANTING_CYCLES ||--o{ AI_DIAGNOSES : screens
+    PLANTING_CYCLES ||--o{ HARVEST_RECORDS : produces
+    PLOTS ||--o{ IOT_DEVICES : hosts
+    IOT_DEVICES ||--o{ SENSOR_READINGS : emits
+    TENANTS ||--o{ SUBSCRIPTIONS : subscribes
+```
+
+## 4. Entity guidance
+### Tenant and membership
+- tenants: organization/account boundary.
+- users: global identity.
+- memberships: tenant membership, role and status.
+- membership_scopes: optional farm/plot restrictions.
+- One user may belong to multiple tenants.
+
+### Farm and plot
+- farms: tenant-owned location and timezone.
+- plots: tenant-owned subdivision.
+- Use UNIQUE (tenant_id, id) and composite FK (tenant_id, farm_id) where applicable.
+- Use PostGIS geometry and spatial indexes if boundaries are required.
+
+### Crop catalog
+- crops: species identity.
+- crop_varieties: cultivar/variety.
+- growth_stages: configurable, versioned stages.
+- crop_metrics: metric code, type, unit, method and definition.
+- crop_stage_metrics: stage-specific ranges with source and applicability.
+
+### Planting cycles
+planting_cycles is the canonical lifecycle record for a crop planted in a plot. Do not assume a plot can only ever have one cycle. Enforce overlap rules only where business rules require them. Record cycle events for planting, transplanting, stage changes, closure and corrections.
+
+### Monitoring
+- observations: historical observations; correct by superseding rather than silently rewriting.
+- observation_metrics: typed values and units validated against metric definitions.
+- media_assets: tenant, storage key, MIME, size, checksum, uploader and scan state.
+- Use explicit relation tables for media-to-observation/diagnosis associations.
+
+### Care and treatments
+- Care templates are versioned guidance.
+- Care tasks are planned work.
+- Treatments record what was actually applied, separate from planned tasks.
+- Regulated product records need registration/label metadata, crop/target authorization and source.
+
+### AI
+- ai_jobs: asynchronous state, idempotency, retry.
+- ai_diagnoses: model inference and uncertainty.
+- ai_reviews: human validation history.
+- ai_recommendations: generated advice, separate from actual treatment records.
+
+### IoT
+- iot_devices: device identity and state.
+- device_plot_assignments: time-bounded device/plot assignment.
+- sensor_metrics: canonical metric/unit.
+- sensor_readings: timestamped value, quality flags and ingestion metadata.
+- Partition readings by time when volume justifies it.
+
+## 5. Integrity constraints
+- Every tenant-owned relation has tenant_id.
+- Composite unique keys/FKs prevent cross-tenant references.
+- Validate positive area/quantity and allowed lifecycle states.
+- Define units and conversions; never compare incompatible units.
+- Preserve measured time and ingestion time for telemetry.
+- Use idempotency keys for offline and sensor ingestion.
+- Use optimistic locking for mutable objects.
+- Avoid destructive cascading deletes on operational history.
+- Financial records use NUMERIC and explicit currency.
+
+## 6. RLS requirements
+For tenant-owned tables: enable and force RLS where appropriate; define SELECT/INSERT/UPDATE/DELETE policies; fail closed if context is missing; check existing and proposed rows (USING and WITH CHECK); keep runtime role separate from table owner; test pooled connections.
+
+Illustrative pattern (adapt per table):
+```sql
+ALTER TABLE farms ENABLE ROW LEVEL SECURITY;
+ALTER TABLE farms FORCE ROW LEVEL SECURITY;
+CREATE POLICY farms_tenant_policy ON farms
+USING (tenant_id = NULLIF(current_setting('app.tenant_id', true), '')::uuid)
+WITH CHECK (tenant_id = NULLIF(current_setting('app.tenant_id', true), '')::uuid);
+```
+
+Set context transaction-locally:
+```sql
+BEGIN;
+SET LOCAL app.tenant_id = '00000000-0000-0000-0000-000000000000';
+-- Placeholder only; server binds a UUID from verified membership.
+COMMIT;
+```
+
+## 7. Indexing candidates
+- (tenant_id, farm_id) on plots.
+- (tenant_id, plot_id, status) on planting cycles.
+- (tenant_id, planting_cycle_id, observed_at DESC) on observations.
+- (tenant_id, status, scheduled_at) on care tasks.
+- (tenant_id, planting_cycle_id, created_at DESC) on AI records.
+- (device_id, measured_at DESC) on sensor readings.
+- GiST on plot geometry.
+- GIN on JSONB only for demonstrated access patterns.
+
+Review query plans before adding broad indexes.
+
+## 8. Data lifecycle
+Define tenant export/deletion, retention for audit and financial records, image/derivative retention, telemetry retention, and AI payload retention. Keep source and model lineage traceable.
+
+## 9. Migration strategy
+Numbered SQL migrations; dedicated migration role; CI from empty database and supported previous schema; expand/migrate/contract for changes; backup before destructive change; record migration checksum and deployment version.
