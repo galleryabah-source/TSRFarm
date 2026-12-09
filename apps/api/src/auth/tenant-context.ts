@@ -2,17 +2,17 @@ import type { FastifyReply, FastifyRequest } from "fastify";
 import type { Pool, PoolClient } from "pg";
 import { isOidcConfigured, verifyAccessToken } from "../auth/oidc.js";
 
-export type TenantPermission = "farm:read" | "farm:write" | "plot:read" | "plot:write" | "plot:archive";
+export type TenantPermission = "farm:read" | "farm:write" | "plot:read" | "plot:write" | "plot:archive" | "cycle:read" | "cycle:write" | "observation:read" | "observation:write";
 export type TenantActor = { userId: string; tenantId: string; role: string };
 export type TenantResult = { statusCode?: number; body: unknown };
 
 const ROLE_PERMISSIONS: Record<string, ReadonlySet<TenantPermission>> = {
-  owner: new Set(["farm:read", "farm:write", "plot:read", "plot:write", "plot:archive"]),
-  admin: new Set(["farm:read", "farm:write", "plot:read", "plot:write", "plot:archive"]),
-  farm_manager: new Set(["farm:read", "farm:write", "plot:read", "plot:write", "plot:archive"]),
-  agronomist: new Set(["farm:read", "plot:read", "plot:write"]),
-  field_worker: new Set(["farm:read", "plot:read"]),
-  viewer: new Set(["farm:read", "plot:read"])
+  owner: new Set(["farm:read", "farm:write", "plot:read", "plot:write", "plot:archive", "cycle:read", "cycle:write", "observation:read", "observation:write"]),
+  admin: new Set(["farm:read", "farm:write", "plot:read", "plot:write", "plot:archive", "cycle:read", "cycle:write", "observation:read", "observation:write"]),
+  farm_manager: new Set(["farm:read", "farm:write", "plot:read", "plot:write", "plot:archive", "cycle:read", "cycle:write", "observation:read", "observation:write"]),
+  agronomist: new Set(["farm:read", "plot:read", "plot:write", "cycle:read", "cycle:write", "observation:read", "observation:write"]),
+  field_worker: new Set(["farm:read", "plot:read", "cycle:read", "observation:read", "observation:write"]),
+  viewer: new Set(["farm:read", "plot:read", "cycle:read", "observation:read"])
 };
 
 export function roleCan(role: string, permission: TenantPermission): boolean {
