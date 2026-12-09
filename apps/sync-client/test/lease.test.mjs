@@ -81,3 +81,14 @@ test("invalid lease identity and TTL are rejected", async () => {
   await assert.rejects(coordinator.acquire("tenant-1", "device-1", "", 1_000, 5_000), /required/);
   await assert.rejects(coordinator.acquire("tenant-1", "device-1", "tab-a", 1_000, 500), /ttlMs/);
 });
+
+test("assertCurrent fails closed when a lease expires or is replaced", async () => {
+  const { coordinator } = setup();
+  const oldLease = await coordinator.acquire("tenant-1", "device-1", "tab-a", 1_000, 1_000);
+  assert.ok(oldLease);
+  await assert.doesNotReject(coordinator.assertCurrent(oldLease, 1_500));
+  await assert.rejects(coordinator.assertCurrent(oldLease, 2_000), /no longer current/);
+  const successor = await coordinator.acquire("tenant-1", "device-1", "tab-b", 2_000, 2_000);
+  assert.ok(successor);
+  await assert.rejects(coordinator.assertCurrent(oldLease, 2_001), /no longer current/);
+});
