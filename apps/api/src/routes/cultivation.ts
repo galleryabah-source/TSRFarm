@@ -66,6 +66,10 @@ export async function registerCultivationRoutes(app: FastifyInstance, pool: Pool
       const crop = await client.query("SELECT id FROM crops WHERE id=$1 AND is_active=true", [req.body.cropId]);
       if (!crop.rows[0]) return missing("Tanaman aktif");
       const b=req.body;
+      if (b.varietyId) {
+        const variety = await client.query("SELECT id FROM crop_varieties WHERE id=$1 AND crop_id=$2 AND is_active=true", [b.varietyId,b.cropId]);
+        if (!variety.rows[0]) return {statusCode:400,body:{error:{code:"INVALID_CROP_VARIETY",message:"Varietas tidak aktif atau bukan milik tanaman yang dipilih."}}};
+      }
       const inserted=await client.query(`INSERT INTO planting_cycles
         (tenant_id,plot_id,crop_id,variety_id,name,planted_on,expected_harvest_on,population_count,cultivation_method,notes,created_by)
         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)
@@ -134,8 +138,13 @@ export async function registerCultivationRoutes(app: FastifyInstance, pool: Pool
       if(metrics.length){
         const ids=metrics.map(m=>m.cropMetricId);
         if(new Set(ids).size!==ids.length) return {statusCode:400,body:{error:{code:"DUPLICATE_METRIC","message":"Metrik yang sama tidak boleh dikirim dua kali."}}};
-        const valid=await client.query("SELECT id FROM crop_metrics WHERE crop_id=$1 AND is_active=true AND id=ANY($2::uuid[])",[cycle.crop_id,ids]);
+        const valid=await client.query("SELECT id,value_type FROM crop_metrics WHERE crop_id=$1 AND is_active=true AND id=ANY($2::uuid[])",[cycle.crop_id,ids]);
         if(valid.rows.length!==ids.length) return {statusCode:400,body:{error:{code:"INVALID_CROP_METRIC",message:"Metrik tidak aktif atau bukan milik tanaman pada siklus ini."}}};
+        const typeById=new Map(valid.rows.map(row=>[row.id,row.value_type]));
+        if(metrics.some(metric => {
+          const supplied=metric.numericValue!==undefined?"number":metric.textValue!==undefined?"text":"boolean";
+          return typeById.get(metric.cropMetricId)!==supplied;
+        })) return {statusCode:400,body:{error:{code:"METRIC_VALUE_TYPE_MISMATCH",message:"Jenis nilai tidak sesuai dengan definisi metrik tanaman."}}};
       }
       const hash=createHash("sha256").update(JSON.stringify({cycleId:cycle.id,observedAt:b.observedAt,summary:b.summary??null,notes:b.notes??null,metrics})).digest("hex");
       const inserted=await client.query(`INSERT INTO observations
