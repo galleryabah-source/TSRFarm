@@ -148,6 +148,7 @@ export async function registerSyncRoutes(app: FastifyInstance, pool: Pool): Prom
           result=errorResult(operation.operationId,"OPERATION_PROCESSING_FAILED","Operasi tidak dapat diproses; operasi dapat dicoba kembali.");
         }
 
+        let finalResult = result ?? errorResult(operation.operationId,"OPERATION_PROCESSING_FAILED","Operasi tidak dapat diproses.");
         const stored=await client.query(
           `INSERT INTO sync_operations
             (tenant_id,device_id,operation_id,operation_type,payload_hash,status,result,actor_user_id)
@@ -155,17 +156,17 @@ export async function registerSyncRoutes(app: FastifyInstance, pool: Pool): Prom
            ON CONFLICT (tenant_id,device_id,operation_id) DO NOTHING
            RETURNING id`,
           [actor.tenantId,req.body.deviceId,operation.operationId,operation.type,payloadHash,
-            result.status==="accepted"?"accepted":"rejected",JSON.stringify(result),actor.userId]
+            finalResult.status==="accepted"?"accepted":"rejected",JSON.stringify(finalResult),actor.userId]
         );
         if (!stored.rows[0]) {
           const raced=await client.query(
             "SELECT payload_hash,result FROM sync_operations WHERE tenant_id=$1 AND device_id=$2 AND operation_id=$3",
             [actor.tenantId,req.body.deviceId,operation.operationId]
           );
-          if (raced.rows[0]?.payload_hash===payloadHash) result={...raced.rows[0].result,replayed:true};
-          else result={operationId:operation.operationId,status:"conflict",code:"OPERATION_ID_REUSED",message:"operationId sudah digunakan untuk payload berbeda."};
+          if (raced.rows[0]?.payload_hash===payloadHash) finalResult={...raced.rows[0].result,replayed:true};
+          else finalResult={operationId:operation.operationId,status:"conflict",code:"OPERATION_ID_REUSED",message:"operationId sudah digunakan untuk payload berbeda."};
         }
-        results.push(result??errorResult(operation.operationId,"OPERATION_PROCESSING_FAILED","Operasi tidak dapat diproses."));
+        results.push(finalResult);
       }
       const counts={
         accepted:results.filter(r=>r.status==="accepted").length,
