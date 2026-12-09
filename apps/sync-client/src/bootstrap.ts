@@ -28,10 +28,29 @@ export async function runBootstrap(tenantId:string,transport:BootstrapTransport,
  if(state.status==="complete")return {status:"complete",pagesApplied,appliedCount:state.appliedCount,cursorWatermark:state.cursorWatermark};}
  return {status:"paused",pagesApplied,appliedCount:state.appliedCount,cursorWatermark:state.cursorWatermark};
 }
+
+export function createHttpBootstrapTransport(options:{baseUrl:string;getAccessToken:()=>Promise<string>;fetchImpl?:typeof fetch}):BootstrapTransport{
+ const base=options.baseUrl.replace(/\\/+$/,"");
+ const fetcher=options.fetchImpl??fetch;
+ async function request<T>(url:string,init:RequestInit):Promise<T>{
+  const token=await options.getAccessToken();
+  if(!token)throw new Error("Access token is unavailable");
+  const response=await fetcher(url,{...init,headers:{...init.headers,authorization:"Bearer "+token,"content-type":"application/json"}});
+  const body=await response.json() as {data?:unknown;page?:unknown;error?:{message?:string}};
+  if(!response.ok)throw new Error(body.error?.message??("Bootstrap request failed with HTTP "+response.status));
+  return body as T;
+ }
+ return {
+  async createSession(tenantId){const body=await request<{data:BootstrapSession}>(base+"/api/v1/tenants/"+encodeURIComponent(tenantId)+"/sync/bootstrap",{method:"POST"});if(!body.data)throw new Error("Bootstrap session response is missing data");return body.data;},
+  async fetchPage(tenantId,sessionId,after,limit){const url=base+"/api/v1/tenants/"+encodeURIComponent(tenantId)+"/sync/bootstrap/"+encodeURIComponent(sessionId)+"/items?after="+encodeURIComponent(after)+"&limit="+limit;const body=await request<BootstrapPage>(url,{method:"GET"});if(!Array.isArray(body.data)||!body.page)throw new Error("Invalid bootstrap page response");return body as BootstrapPage;}
+ };
+}
+
 export class IndexedDbBootstrapStore implements BootstrapStore{
  constructor(private readonly openDb:()=>Promise<IDBDatabase>=()=>new Promise((resolve,reject)=>{const r=indexedDB.open(DB,VERSION);r.onupgradeneeded=()=>{const d=r.result;if(!d.objectStoreNames.contains("outbox"))d.createObjectStore("outbox",{keyPath:"operationId"});if(!d.objectStoreNames.contains(META))d.createObjectStore(META);if(!d.objectStoreNames.contains(ITEMS))d.createObjectStore(ITEMS,{keyPath:["tenantId","entityType","entityId"]});};r.onsuccess=()=>resolve(r.result);r.onerror=()=>reject(r.error??new Error("IndexedDB open failed"));})){}
  private key(t:string){return "bootstrapState:"+t;}
  async getState(t:string){const db=await this.openDb();return new Promise<BootstrapState|undefined>((resolve,reject)=>{const tx=db.transaction(META,"readonly"),r=tx.objectStore(META).get(this.key(t));r.onsuccess=()=>resolve(r.result as BootstrapState|undefined);r.onerror=()=>reject(r.error);tx.onabort=()=>reject(tx.error);});}
+ async readSnapshot(t:string):Promise<BootstrapItem[]>{const db=await this.openDb();return new Promise((resolve,reject)=>{const tx=db.transaction(ITEMS,"readonly"),r=tx.objectStore(ITEMS).getAll();r.onsuccess=()=>resolve((r.result as Array<BootstrapItem&{tenantId:string}>).filter(x=>x.tenantId===t).map(({cursor,entityType,entityId,payload})=>({cursor,entityType,entityId,payload})));r.onerror=()=>reject(r.error);tx.onabort=()=>reject(tx.error);});}
  async begin(s:BootstrapState){const db=await this.openDb();await new Promise<void>((resolve,reject)=>{const tx=db.transaction(META,"readwrite");tx.objectStore(META).put(s,this.key(s.tenantId));tx.oncomplete=()=>resolve();tx.onerror=()=>reject(tx.error);tx.onabort=()=>reject(tx.error);});}
  async applyPage(t:string,id:string,page:BootstrapPage){const db=await this.openDb();return new Promise<BootstrapState>((resolve,reject)=>{const tx=db.transaction([META,ITEMS],"readwrite"),meta=tx.objectStore(META),items=tx.objectStore(ITEMS),r=meta.get(this.key(t));let updated:BootstrapState|undefined,error:Error|undefined;
  r.onsuccess=()=>{try{const current=r.result as BootstrapState|undefined;if(!current||current.sessionId!==id||current.status!=="applying")throw new Error("Bootstrap session state missing or changed");validate(page,current);
