@@ -11,7 +11,7 @@ npm install
 npm run dev
 ```
 
-The API requires a PostgreSQL database with migrations 0001–0006 applied. It does not require an AI provider key or AI service.
+The API requires a PostgreSQL database with migrations 0001–0007 applied. It does not require an AI provider key or AI service.
 
 ## Endpoints
 
@@ -33,4 +33,4 @@ Search reads only `published_crop_encyclopedia`. Editorial and unreviewed record
 
 ## Current limitation
 
-This slice is a public, read-only encyclopedia API. Authentication, tenant membership resolution, farm/plot CRUD, write operations and mobile offline synchronization are separate gates and are not claimed as implemented here. Production deployment is blocked until a dedicated TSRFarm database target and runtime credentials are provisioned.
+This slice is a public, read-only encyclopedia API. Migration 0007 provides the database policy foundation for membership bootstrap, but this API does not yet authenticate users or set trusted identity context. Tenant membership authorization, farm/plot CRUD, write operations and mobile offline synchronization are separate gates and are not claimed as implemented here. Production deployment is blocked until a dedicated TSRFarm database target and runtime credentials are provisioned.
