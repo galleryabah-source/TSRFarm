@@ -167,4 +167,15 @@ export async function registerCultivationRoutes(app: FastifyInstance, pool: Pool
       await audit(client,actor,"observation.created","observation",observation.id,req.id);
       return {statusCode:201,body:{data:observation,replayed:false}};
     }));
+  app.get<{Params:CycleParams}>("/api/v1/tenants/:tenantId/planting-cycles/:cycleId/events",
+    {schema:{params:cycleParams}},(req,reply)=>withTenantContext(req,reply,pool,req.params.tenantId,"cycle:read",async(client,actor)=>{
+      const cycle=await client.query("SELECT id FROM planting_cycles WHERE id=$1 AND tenant_id=$2",[req.params.cycleId,actor.tenantId]);
+      if(!cycle.rows[0]) return missing("Siklus tanam");
+      const rows=await client.query(`SELECT id,event_type AS "eventType",from_value AS "fromValue",to_value AS "toValue",
+        actor_user_id AS "actorUserId",request_id AS "requestId",occurred_at AS "occurredAt"
+        FROM planting_cycle_events WHERE tenant_id=$1 AND planting_cycle_id=$2
+        ORDER BY occurred_at ASC,id ASC LIMIT 500`,[actor.tenantId,req.params.cycleId]);
+      return {body:{data:rows.rows}};
+    }));
+
 }
