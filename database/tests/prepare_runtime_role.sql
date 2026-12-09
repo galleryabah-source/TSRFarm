@@ -13,3 +13,5 @@ GRANT SELECT, INSERT, UPDATE, DELETE ON
   app_users, crops, crop_varieties, growth_stages, crop_metrics
 TO app_runtime;
 GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO app_runtime;
+
+GRANT SELECT ON published_crop_encyclopedia TO app_runtime;
