@@ -23,6 +23,16 @@ function parseInteger(value: string | undefined, fallback: number, min: number, 
   return Number.isSafeInteger(parsed) && parsed >= min && parsed <= max ? parsed : null;
 }
 
+const FILTER_SQL = `WHERE ($1::text IS NULL
+  OR search_document @@ plainto_tsquery('simple', $1)
+  OR position(lower($1) in lower(code)) > 0
+  OR position(lower($1) in lower(name)) > 0
+  OR EXISTS (
+    SELECT 1 FROM unnest(common_names) AS alias
+    WHERE position(lower($1) in lower(alias)) > 0
+  ))
+  AND ($2::text IS NULL OR crop_group = $2)`;
+
 export async function registerCropRoutes(app: FastifyInstance, pool: Pool): Promise<void> {
   app.get<{ Querystring: CropQuery }>("/api/v1/crops", async (request, reply) => {
     const rawQuery = request.query.query?.trim() ?? "";
@@ -41,6 +51,13 @@ export async function registerCropRoutes(app: FastifyInstance, pool: Pool): Prom
     }
 
     const search = rawQuery || null;
+    const filters = [search, group || null];
+    const countResult = await pool.query(
+      `SELECT count(*)::int AS total FROM published_crop_encyclopedia ${FILTER_SQL}`,
+      filters
+    );
+    const total = Number(countResult.rows[0]?.total ?? 0);
+
     const result = await pool.query(
       `SELECT
          crop_id, code, name, accepted_scientific_name, family, genus, crop_group,
@@ -48,32 +65,21 @@ export async function registerCropRoutes(app: FastifyInstance, pool: Pool): Prom
          profile_summary, cultivation_overview, offline_content, content_version,
          reviewed_at, sources,
          CASE WHEN $1::text IS NULL THEN 0
-              ELSE ts_rank_cd(search_document, plainto_tsquery('simple', $1)) END AS rank,
-         count(*) OVER()::int AS total
+              ELSE ts_rank_cd(search_document, plainto_tsquery('simple', $1)) END AS rank
        FROM published_crop_encyclopedia
-       WHERE ($1::text IS NULL
-          OR search_document @@ plainto_tsquery('simple', $1)
-          OR position(lower($1) in lower(code)) > 0
-          OR position(lower($1) in lower(name)) > 0
-          OR EXISTS (
-            SELECT 1 FROM unnest(common_names) AS alias
-            WHERE position(lower($1) in lower(alias)) > 0
-          ))
-         AND ($2::text IS NULL OR crop_group = $2)
+       ${FILTER_SQL}
        ORDER BY
          CASE WHEN $1::text IS NULL THEN 0
               WHEN lower(code) = lower($1) OR lower(name) = lower($1) THEN 0
               ELSE 1 END,
          rank DESC, name ASC
        LIMIT $3 OFFSET $4`,
-      [search, group || null, limit, offset]
+      [...filters, limit, offset]
     );
 
-    const total = result.rows.length > 0 ? Number(result.rows[0].total) : 0;
-    const data = result.rows.map(({ total: _total, rank: _rank, ...crop }) => crop);
     return {
-      data,
-      pagination: { limit, offset, total, hasMore: offset + data.length < total }
+      data: result.rows,
+      pagination: { limit, offset, total, hasMore: offset + result.rows.length < total }
     };
   });
 
