@@ -76,17 +76,16 @@ JOIN crops c ON c.id=cp.crop_id
 JOIN knowledge_sources ks ON ks.canonical_url='https://example.invalid/ci-verified-crop-profile'
 WHERE c.code='rice';
 
-DO $
-BEGIN
-  IF NOT EXISTS (
-    SELECT 1 FROM published_crop_encyclopedia
-    WHERE code='rice' AND jsonb_array_length(sources)=1
-      AND sources->0->>'title'='CI verified crop profile source'
-  ) THEN
-    RAISE EXCEPTION 'Published view did not return the verified source citation';
-  END IF;
-END;
-$;
+CREATE TEMP TABLE citation_view_assertion (
+  passed boolean NOT NULL CHECK (passed = true)
+);
+INSERT INTO citation_view_assertion
+SELECT EXISTS (
+  SELECT 1 FROM published_crop_encyclopedia
+  WHERE code='rice' AND jsonb_array_length(sources)=1
+    AND sources->0->>'title'='CI verified crop profile source'
+);
+DROP TABLE citation_view_assertion;
 ROLLBACK;
 
 SELECT
