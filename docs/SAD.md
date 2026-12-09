@@ -69,7 +69,7 @@ Defense in depth:
 - Set tenant context transaction-locally and fail closed if absent.
 - Test connection-pool reuse, missing context, background jobs, exports and admin paths.
 
-RLS is defense in depth, not a replacement for backend authorization.
+RLS is defense in depth, not a replacement for backend authorization. Migration 0007 supports pre-tenant membership discovery using a transaction-local authenticated subject, applies self-scoped RLS to app_users, and makes runtime audit access append-only. The backend must set the subject only after validating the identity token; the GUC is not an authentication credential.
 
 ## 6. AI architecture
 AI requests are asynchronous jobs:
