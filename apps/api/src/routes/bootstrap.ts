@@ -1,0 +1,42 @@
+import type { FastifyInstance } from "fastify";
+import type { Pool } from "pg";
+import { withTenantContext } from "../auth/tenant-context.js";
+type TenantParams = { tenantId: string };
+type SessionParams = TenantParams & { sessionId: string };
+type PageQuery = { after?: string; limit?: number };
+const uuid = { type: "string", format: "uuid" };
+const tenantParams = { type: "object", required: ["tenantId"], properties: { tenantId: uuid }, additionalProperties: false };
+const sessionParams = { type: "object", required: ["tenantId","sessionId"], properties: { tenantId: uuid,sessionId: uuid }, additionalProperties: false };
+export async function registerBootstrapRoutes(app: FastifyInstance,pool: Pool): Promise<void> {
+ app.post<{Params:TenantParams}>("/api/v1/tenants/:tenantId/sync/bootstrap",{schema:{params:tenantParams}},
+ (req,reply)=>withTenantContext(req,reply,pool,req.params.tenantId,"sync:pull",async(client,actor)=>{
+  await client.query("SELECT id FROM tenants WHERE id=$1 FOR UPDATE",[actor.tenantId]);
+  const w=await client.query("SELECT COALESCE(MAX(change_cursor),0)::text AS watermark FROM sync_changes WHERE tenant_id=$1",[actor.tenantId]);
+  const watermark=w.rows[0]?.watermark??"0";
+  const s=await client.query("INSERT INTO sync_bootstrap_sessions(tenant_id,created_by,cursor_watermark) VALUES($1,$2,$3::bigint) RETURNING id,expires_at AS \"expiresAt\"",[actor.tenantId,actor.userId,watermark]);
+  const sessionId=s.rows[0].id as string;
+  const tables=[["farm","farms"],["plot","plots"],["planting_cycle","planting_cycles"],["planting_cycle_event","planting_cycle_events"],["observation","observations"],["observation_metric","observation_metrics"]] as const;
+  for(const [entityType,table] of tables) {
+   const sql="INSERT INTO sync_bootstrap_items(session_id,tenant_id,entity_type,entity_id,payload) SELECT $1,$2,$3,id,to_jsonb(src) FROM public."+table+" src WHERE tenant_id=$2";
+   await client.query(sql,[sessionId,actor.tenantId,entityType]);
+  }
+  const c=await client.query("SELECT count(*)::integer AS count FROM sync_bootstrap_items WHERE tenant_id=$1 AND session_id=$2",[actor.tenantId,sessionId]);
+  await client.query("UPDATE sync_bootstrap_sessions SET item_count=$1 WHERE id=$2 AND tenant_id=$3",[c.rows[0].count,sessionId,actor.tenantId]);
+  return {statusCode:201,body:{data:{sessionId,cursorWatermark:watermark,itemCount:c.rows[0].count,expiresAt:s.rows[0].expiresAt,pageSize:200}}};
+ }));
+ app.get<{Params:SessionParams;Querystring:PageQuery}>("/api/v1/tenants/:tenantId/sync/bootstrap/:sessionId/items",
+ {schema:{params:sessionParams,querystring:{type:"object",properties:{after:{type:"string",pattern:"^(0|[1-9][0-9]*)$",maxLength:19},limit:{type:"integer",minimum:1,maximum:200}},additionalProperties:false}}},
+ (req,reply)=>withTenantContext(req,reply,pool,req.params.tenantId,"sync:pull",async(client,actor)=>{
+  const after=BigInt(req.query.after??"0");
+  if(after>9223372036854775807n) return {statusCode:400,body:{error:{code:"INVALID_BOOTSTRAP_CURSOR",message:"Cursor bootstrap di luar rentang."}}};
+  const sr=await client.query("SELECT id,cursor_watermark::text AS \"cursorWatermark\",item_count AS \"itemCount\",expires_at AS \"expiresAt\" FROM sync_bootstrap_sessions WHERE id=$1 AND tenant_id=$2 AND expires_at>now()",[req.params.sessionId,actor.tenantId]);
+  const session=sr.rows[0];
+  if(!session) return {statusCode:404,body:{error:{code:"BOOTSTRAP_SESSION_NOT_FOUND",message:"Sesi bootstrap tidak ditemukan atau kedaluwarsa."}}};
+  const limit=req.query.limit??100;
+  const r=await client.query("SELECT item_cursor::text AS cursor,entity_type AS \"entityType\",entity_id AS \"entityId\",payload FROM sync_bootstrap_items WHERE tenant_id=$1 AND session_id=$2 AND item_cursor>$3::bigint ORDER BY item_cursor ASC LIMIT $4",[actor.tenantId,session.id,after.toString(),limit+1]);
+  const hasMore=r.rows.length>limit;
+  const data=hasMore?r.rows.slice(0,limit):r.rows;
+  const nextCursor=data.length?data[data.length-1]?.cursor:after.toString();
+  return {body:{data,page:{nextCursor,hasMore,cursorWatermark:session.cursorWatermark,itemCount:session.itemCount,expiresAt:session.expiresAt}}};
+ }));
+}
