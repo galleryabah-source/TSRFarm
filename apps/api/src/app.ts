@@ -4,6 +4,7 @@ import { registerCropRoutes } from "./routes/crops.js";
 import { registerIdentityRoutes } from "./routes/identity.js";
 import { registerTenantRoutes } from "./routes/tenants.js";
 import { registerCultivationRoutes } from "./routes/cultivation.js";
+import { registerSyncRoutes } from "./routes/sync.js";
 
 export function buildApp(pool: Pool): FastifyInstance {
   const app = Fastify({
@@ -33,6 +34,7 @@ export function buildApp(pool: Pool): FastifyInstance {
   app.register(async (instance) => registerIdentityRoutes(instance, pool));
   app.register(async (instance) => registerTenantRoutes(instance, pool));
   app.register(async (instance) => registerCultivationRoutes(instance, pool));
+  app.register(async (instance) => registerSyncRoutes(instance, pool));
   app.setErrorHandler((error, request, reply) => {
     request.log.error({ err: error }, "request failed");
     return reply.code(500).send({

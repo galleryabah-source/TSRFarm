@@ -55,9 +55,13 @@ jobs:
         run: |
           psql -v ON_ERROR_STOP=1 -f database/migrations/0007_tenant_identity_bootstrap_and_audit_hardening.sql
           psql -v ON_ERROR_STOP=1 -f database/migrations/0008_cultivation_lifecycle_events_and_observation_idempotency.sql
+          psql -v ON_ERROR_STOP=1 -f database/migrations/0009_offline_sync_receipts_and_change_feed.sql
 
       - name: Run cultivation lifecycle schema checks
         run: psql -v ON_ERROR_STOP=1 -f database/tests/cultivation_lifecycle_smoke.sql
+
+      - name: Run offline sync schema checks
+        run: psql -v ON_ERROR_STOP=1 -f database/tests/offline_sync_schema_smoke.sql
 
       - name: Run tenant RLS smoke tests
         run: psql -v ON_ERROR_STOP=1 -f database/tests/tenant_rls_smoke.sql

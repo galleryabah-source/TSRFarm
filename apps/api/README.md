@@ -30,6 +30,8 @@ For Supabase Auth, configure exact issuer, audience and JWKS URL from the select
 - `GET /api/v1/tenants/:tenantId/planting-cycles/:cycleId/observations`: list field observations.
 - `POST /api/v1/tenants/:tenantId/planting-cycles/:cycleId/observations`: append an observation and typed metrics atomically.
 - `GET /api/v1/tenants/:tenantId/planting-cycles/:cycleId/events`: read lifecycle history.
+- `POST /api/v1/tenants/:tenantId/sync/batches`: submit up to 50 offline observation operations with durable idempotent receipts.
+- `GET /api/v1/tenants/:tenantId/sync/changes?after=<cursor>&limit=100`: pull tenant-scoped changes using a monotonic cursor.
 
 All authenticated endpoints require `Authorization: Bearer <access-token>`. Tenant-scoped endpoints use the tenant ID only as a requested selector; the API verifies the user's active local membership and role before setting transaction-local `app.tenant_id`. Client-supplied tenant IDs, roles or scopes are never accepted as authorization evidence.
 
@@ -72,6 +74,16 @@ Field observations are append-only through this API. Each observation accepts a 
 | viewer | Yes | No | Yes | No |
 
 The runtime role can append but cannot update or delete observations, observation metrics or cycle events.
+
+## Offline sync contract
+
+The browser package at `apps/sync-client` provides an IndexedDB outbox. Applications enqueue immutable observation-create operations while offline and call `flushOutbox` when connectivity returns. The transport adapter supplies the authenticated tenant endpoint and stable installation/device UUID. A transport failure defers the batch with bounded exponential backoff; server acknowledgements permanently mark operations accepted or rejected. Keep rejected operations available for user review rather than silently deleting them.
+
+The push endpoint accepts up to 50 operations per request. Each operation is identified by a stable `operationId` scoped to tenant and device. Exact retries replay the durable receipt; reusing an ID with a different payload returns a conflict. Processing is isolated per operation with savepoints, so one invalid observation does not abort other operations in the batch. The initial sync write contract supports append-only observation creation; it does not permit offline edits to cycle state.
+
+The pull endpoint returns tenant-scoped change records ordered by a monotonic cursor. Database triggers serialize feed writes on the tenant row so cursor order is consistent with transaction commit order. Persist `nextCursor` only after the client has durably applied every returned change. The cursor is a feed position, not an authorization token. Clients must continue to authenticate and revalidate tenant membership on every pull.
+
+The initial browser outbox does not yet implement background service-worker scheduling, multi-tab leasing, attachment/blob upload, or automatic conflict resolution for mutable resources. Keep local records until a server acknowledgement is received; rejected/conflicting records require explicit review.
 
 ## Current scope limitations
 
