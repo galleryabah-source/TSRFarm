@@ -21,7 +21,9 @@
 - Separate migration owner and runtime roles.
 - Runtime role must not own protected tables or have BYPASSRLS.
 - Apply RLS to tenant-owned tables.
-- Set tenant context transaction-locally.
+- Resolve active memberships before selecting a tenant using a trusted, transaction-local authenticated subject context; then set tenant context transaction-locally.
+- Restrict user-profile reads to the authenticated subject and deny ordinary runtime writes to identity records.
+- Keep audit logs append-only for application runtime roles (SELECT/INSERT only).
 - Use composite foreign keys.
 - Test missing context, pooled connections, joins, exports, jobs and admin paths.
 - Audit privileged support access.
