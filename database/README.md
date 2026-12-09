@@ -30,6 +30,7 @@ Run the migration and the RLS integration test using the PostgreSQL service in G
 
 - `0002_agricultural_knowledge_foundation.sql`: platform-managed sources, document versions, crop knowledge topics/claims, evidence links, immutable revision records, reviews, ingestion runs, derived chunks, maintenance jobs/findings/approvals and maintenance audit events.
 - `0003_knowledge_publication_guard.sql`: database trigger that blocks publication without a qualifying revision review, approved claims and source evidence; high-risk claims require R4 approval.
+- `0004_close_knowledge_publication_insert_bypass.sql`: applies the publication guard to both INSERT and UPDATE paths, closing direct-insert bypass.
 - `tests/knowledge_maintenance_schema_smoke.sql`: verifies required tables and publication guard behavior.
 
 Knowledge tables are global platform-managed reference data, not tenant-owned operational records. Ingestion workers must write to candidate/quarantine states. Production retrieval must select only published, non-withdrawn revisions. Do not grant ingestion workers publication privileges. The application must additionally enforce reviewer roles, jurisdictional applicability and regulatory freshness.
