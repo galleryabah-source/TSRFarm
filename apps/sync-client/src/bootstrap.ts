@@ -4,7 +4,8 @@ export type BootstrapSession = { sessionId:string; cursorWatermark:string; itemC
 export type BootstrapPage = { data:BootstrapItem[]; page:{nextCursor:string;hasMore:boolean;cursorWatermark:string;itemCount:number;expiresAt:string} };
 export type BootstrapState = {tenantId:string;sessionId:string;cursorWatermark:string;itemCount:number;nextCursor:string;appliedCount:number;status:"applying"|"complete";expiresAt:string};
 export interface BootstrapTransport { createSession(tenantId:string):Promise<BootstrapSession>; fetchPage(tenantId:string,sessionId:string,after:string,limit:number):Promise<BootstrapPage> }
-export interface BootstrapStore { getState(tenantId:string):Promise<BootstrapState|undefined>; begin(state:BootstrapState):Promise<void>; applyPage(tenantId:string,sessionId:string,page:BootstrapPage):Promise<BootstrapState> }
+export interface BootstrapStore { getState(tenantId:string):Promise<BootstrapState|undefined>; begin(state:BootstrapState):Promise<void>; applyPage(tenantId:string,sessionId:string,page:BootstrapPage):Promise<BootstrapState>; reset(tenantId:string):Promise<void> }
+export class BootstrapHttpError extends Error { constructor(message:string,readonly status:number){super(message);this.name="BootstrapHttpError";} }
 const DB="tsrfarm-offline-sync", VERSION=2, META="meta", ITEMS="snapshotItems";
 const valid=(v:string)=>/^(0|[1-9][0-9]*)$/.test(v)&&BigInt(v)<=9223372036854775807n;
 function validate(page:BootstrapPage,state:BootstrapState){
@@ -19,10 +20,10 @@ export async function runBootstrap(tenantId:string,transport:BootstrapTransport,
  const limit=Math.min(Math.max(options.pageSize??200,1),200),maxPages=Math.max(options.maxPagesPerRun??50,1);
  let state=await store.getState(tenantId);
  if(state?.status==="complete") return {status:"complete",pagesApplied:0,appliedCount:state.appliedCount,cursorWatermark:state.cursorWatermark};
- if(!state){const s=await transport.createSession(tenantId);if(!s.sessionId||!valid(s.cursorWatermark)||!Number.isSafeInteger(s.itemCount)||s.itemCount<0)throw new Error("Invalid bootstrap session response");
- state={tenantId,sessionId:s.sessionId,cursorWatermark:s.cursorWatermark,itemCount:s.itemCount,nextCursor:"0",appliedCount:0,status:"applying",expiresAt:s.expiresAt};await store.begin(state);}
+ const createState=async()=>{const s=await transport.createSession(tenantId);if(!s.sessionId||!valid(s.cursorWatermark)||!Number.isSafeInteger(s.itemCount)||s.itemCount<0)throw new Error("Invalid bootstrap session response");const next:BootstrapState={tenantId,sessionId:s.sessionId,cursorWatermark:s.cursorWatermark,itemCount:s.itemCount,nextCursor:"0",appliedCount:0,status:"applying",expiresAt:s.expiresAt};await store.begin(next);return next;};
+ if(!state)state=await createState();
  let pagesApplied=0;
- while(pagesApplied<maxPages){const page=await transport.fetchPage(tenantId,state.sessionId,state.nextCursor,limit);validate(page,state);
+ while(pagesApplied<maxPages){let page:BootstrapPage;try{page=await transport.fetchPage(tenantId,state.sessionId,state.nextCursor,limit);}catch(error){if(error instanceof BootstrapHttpError&&(error.status===404||error.status===410)){await store.reset(tenantId);state=await createState();continue;}throw error;}validate(page,state);
  if(page.page.expiresAt!==state.expiresAt)throw new Error("Bootstrap session expiry changed");
  state=await store.applyPage(tenantId,state.sessionId,page);pagesApplied++;
  if(state.status==="complete")return {status:"complete",pagesApplied,appliedCount:state.appliedCount,cursorWatermark:state.cursorWatermark};}
@@ -37,7 +38,7 @@ export function createHttpBootstrapTransport(options:{baseUrl:string;getAccessTo
   if(!token)throw new Error("Access token is unavailable");
   const response=await fetcher(url,{...init,headers:{...init.headers,authorization:"Bearer "+token,"content-type":"application/json"}});
   const body=await response.json() as {data?:unknown;page?:unknown;error?:{message?:string}};
-  if(!response.ok)throw new Error(body.error?.message??("Bootstrap request failed with HTTP "+response.status));
+  if(!response.ok)throw new BootstrapHttpError(body.error?.message??("Bootstrap request failed with HTTP "+response.status),response.status);
   return body as T;
  }
  return {
@@ -51,6 +52,7 @@ export class IndexedDbBootstrapStore implements BootstrapStore{
  private key(t:string){return "bootstrapState:"+t;}
  async getState(t:string){const db=await this.openDb();return new Promise<BootstrapState|undefined>((resolve,reject)=>{const tx=db.transaction(META,"readonly"),r=tx.objectStore(META).get(this.key(t));r.onsuccess=()=>resolve(r.result as BootstrapState|undefined);r.onerror=()=>reject(r.error);tx.onabort=()=>reject(tx.error);});}
  async readSnapshot(t:string):Promise<BootstrapItem[]>{const db=await this.openDb();return new Promise((resolve,reject)=>{const tx=db.transaction(ITEMS,"readonly"),r=tx.objectStore(ITEMS).getAll();r.onsuccess=()=>resolve((r.result as Array<BootstrapItem&{tenantId:string}>).filter(x=>x.tenantId===t).map(({cursor,entityType,entityId,payload})=>({cursor,entityType,entityId,payload})));r.onerror=()=>reject(r.error);tx.onabort=()=>reject(tx.error);});}
+ async reset(t:string){const db=await this.openDb();await new Promise<void>((resolve,reject)=>{const tx=db.transaction([META,ITEMS],"readwrite"),meta=tx.objectStore(META),items=tx.objectStore(ITEMS),r=items.getAll();r.onsuccess=()=>{for(const item of r.result as Array<{tenantId:string;entityType:string;entityId:string}>){if(item.tenantId===t)items.delete([t,item.entityType,item.entityId]);}meta.delete(this.key(t));};r.onerror=()=>{tx.abort();reject(r.error);};tx.oncomplete=()=>resolve();tx.onerror=()=>reject(tx.error);tx.onabort=()=>reject(tx.error);});}
  async begin(s:BootstrapState){const db=await this.openDb();await new Promise<void>((resolve,reject)=>{const tx=db.transaction(META,"readwrite");tx.objectStore(META).put(s,this.key(s.tenantId));tx.oncomplete=()=>resolve();tx.onerror=()=>reject(tx.error);tx.onabort=()=>reject(tx.error);});}
  async applyPage(t:string,id:string,page:BootstrapPage){const db=await this.openDb();return new Promise<BootstrapState>((resolve,reject)=>{const tx=db.transaction([META,ITEMS],"readwrite"),meta=tx.objectStore(META),items=tx.objectStore(ITEMS),r=meta.get(this.key(t));let updated:BootstrapState|undefined,error:Error|undefined;
  r.onsuccess=()=>{try{const current=r.result as BootstrapState|undefined;if(!current||current.sessionId!==id||current.status!=="applying")throw new Error("Bootstrap session state missing or changed");validate(page,current);
