@@ -67,7 +67,7 @@ $$;
 
 
 -- A direct INSERT with published status must be rejected as well.
-DO $
+DO $guard$
 DECLARE
   topic_id uuid;
   user_id uuid;
@@ -96,6 +96,6 @@ BEGIN
       NULL;
   END;
 END;
-$;
+$guard$;
 
 SELECT 'knowledge_and_maintenance_schema_checks_passed' AS result;
