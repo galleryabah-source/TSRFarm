@@ -45,6 +45,7 @@ jobs:
           psql -v ON_ERROR_STOP=1 -f database/migrations/0002_agricultural_knowledge_foundation.sql
           psql -v ON_ERROR_STOP=1 -f database/migrations/0003_knowledge_publication_guard.sql
           psql -v ON_ERROR_STOP=1 -f database/migrations/0004_close_knowledge_publication_insert_bypass.sql
+          psql -v ON_ERROR_STOP=1 -f database/migrations/0005_offline_crop_encyclopedia.sql
 
       - name: Provision restricted runtime role for tests
         run: psql -v ON_ERROR_STOP=1 -f database/tests/prepare_runtime_role.sql
@@ -55,3 +56,9 @@ jobs:
       # Includes both UPDATE and direct INSERT publication-guard rejection tests.
       - name: Run knowledge and maintenance schema checks
         run: psql -v ON_ERROR_STOP=1 -f database/tests/knowledge_maintenance_schema_smoke.sql
+
+      - name: Load offline crop encyclopedia starter data
+        run: psql -v ON_ERROR_STOP=1 -f database/seeds/0001_indonesia_horticulture_starter.sql
+
+      - name: Run offline crop encyclopedia checks
+        run: psql -v ON_ERROR_STOP=1 -f database/tests/offline_crop_encyclopedia_smoke.sql
