@@ -88,6 +88,7 @@ jobs:
           psql -v ON_ERROR_STOP=1 -f database/tests/prepare_runtime_role.sql
           psql -v ON_ERROR_STOP=1 -f database/migrations/0007_tenant_identity_bootstrap_and_audit_hardening.sql
           psql -v ON_ERROR_STOP=1 -f database/migrations/0008_cultivation_lifecycle_events_and_observation_idempotency.sql
+          psql -v ON_ERROR_STOP=1 -f database/migrations/0009_offline_sync_receipts_and_change_feed.sql
 
       - name: Load encyclopedia candidate data
         run: |
@@ -102,3 +103,8 @@ jobs:
 
       - name: Run API against PostgreSQL with no AI provider configured
         run: npm --prefix apps/api test
+
+      - name: Build browser offline sync client
+        run: |
+          npm install --prefix apps/sync-client --no-package-lock --ignore-scripts
+          npm --prefix apps/sync-client run build
