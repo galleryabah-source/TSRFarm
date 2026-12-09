@@ -63,6 +63,7 @@ jobs:
       PGPASSWORD: postgres
       PGDATABASE: tsrfarm_test
       DATABASE_URL: postgresql://postgres:postgres@localhost:5432/tsrfarm_test
+      DATABASE_URL_RUNTIME: postgresql://app_runtime_ci:ci-only-not-for-production@localhost:5432/tsrfarm_test
       NODE_ENV: test
     steps:
       - name: Checkout
@@ -92,6 +93,7 @@ jobs:
           psql -v ON_ERROR_STOP=1 -f database/seeds/0001_indonesia_horticulture_starter.sql
           psql -v ON_ERROR_STOP=1 -f database/seeds/0002_staple_crops_and_legumes.sql
           psql -v ON_ERROR_STOP=1 -f database/tests/seed_api_integration_fixture.sql
+          psql -v ON_ERROR_STOP=1 -f database/tests/seed_tenant_api_integration_fixture.sql
 
       - name: Install API dependencies
         run: npm install --prefix apps/api --no-package-lock --ignore-scripts
