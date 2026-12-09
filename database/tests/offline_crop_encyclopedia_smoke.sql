@@ -10,8 +10,8 @@ BEGIN
   SELECT count(DISTINCT source_id) INTO source_count FROM crop_profile_sources;
   SELECT count(*) INTO published_count FROM published_crop_encyclopedia;
 
-  IF profile_count < 17 THEN
-    RAISE EXCEPTION 'Expected at least 17 starter crop profiles, found %', profile_count;
+  IF profile_count < 18 THEN
+    RAISE EXCEPTION 'Expected at least 18 starter crop profiles, found %', profile_count;
   END IF;
 
   IF source_count < 3 THEN
