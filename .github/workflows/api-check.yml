@@ -109,4 +109,4 @@ jobs:
       - name: Build browser offline sync client
         run: |
           npm install --prefix apps/sync-client --no-package-lock --ignore-scripts
-          npm --prefix apps/sync-client run build
+          npm --prefix apps/sync-client test
