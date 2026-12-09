@@ -5,12 +5,14 @@ on:
     branches: [main, "feature/**"]
     paths:
       - "apps/api/**"
+      - "apps/sync-client/**"
       - "database/**"
       - ".github/workflows/api-check.yml"
   pull_request:
     branches: [main, "feature/**"]
     paths:
       - "apps/api/**"
+      - "apps/sync-client/**"
       - ".github/workflows/api-check.yml"
 
 permissions:
