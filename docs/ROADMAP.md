@@ -90,3 +90,19 @@ Weekly product/engineering review; agronomy review during crop modeling and AI; 
 
 ## 9. Change control
 Changes to planting-cycle semantics, tenant isolation, metric units, treatment records or AI safety boundaries require an ADR and regression tests before release.
+
+## 10. Continuous Intelligence & Maintenance workstream
+
+CIME is a cross-cutting workstream and continues after the initial 24-week product roadmap. It must not delay tenant isolation or core field workflows; its first deliverables are governance and read-only checks.
+
+| CIME stage | Target window | Deliverable | Exit evidence |
+|---|---:|---|---|
+| C0 Governance | Weeks 1–2, parallel with Phase 0/1 | Hybrid authority matrix, owners, risk classes, quality gates | ADR and policy reviewed |
+| C1 Database stewardship | Weeks 3–4 | Knowledge schema, migration ledger, backup/integrity checks | Empty-DB migration CI, publication guard tests |
+| C2 Read-only monitoring | Weeks 5–6 | Health/metrics/alerts and daily report | Failure simulation and alert/runbook evidence |
+| C3 Knowledge ingestion | Weeks 7–10 | Source registry, quarantine, extraction pipeline, provenance | Reproducible ingestion and no unreviewed publication |
+| C4 Review and retrieval | Weeks 11–14 | Agronomy review console, versioned publishing, filtered retrieval | Reviewer workflow and citation/applicability evaluation |
+| C5 Audit and repair proposals | Weeks 15–18 | Dependency/security audit, repair PR automation | Isolated PR, mandatory CI, staging verification |
+| C6 Operational maturity | Weeks 19–24 and ongoing | Restore rehearsal, SLOs, cost/capacity, maintenance reports | Approved runbooks, restore evidence and operating owners |
+
+CIME exit gates are additive to the product phase gates. Do not activate autonomous production mutation as a roadmap milestone. Any future expansion of autonomy requires an ADR, threat model, bounded action list and explicit approval.
