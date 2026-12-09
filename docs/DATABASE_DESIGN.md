@@ -165,3 +165,17 @@ Migration 0002 introduces platform-managed global knowledge records:
 Migration 0003 adds a database publication guard. It rejects publication without an approved revision review at the configured level, at least one claim, approved claims with source evidence, and R4 claim review for high-risk claims. Application authorization must still verify reviewer identity, competence, jurisdiction and separation of duties.
 
 The first schema deliberately does not require pgvector. Start with relational filters and full-text/keyword retrieval; add embeddings only after a measured retrieval need and a separate migration. Global knowledge is not tenant-scoped. User/farm observations remain tenant-owned and must not be silently promoted into global knowledge.
+
+
+## 11. Offline-first crop encyclopedia
+
+Migration 0005 introduces a separate first-party crop profile read model:
+- crop_profiles: family/genus, accepted scientific name, common names, crop group, life cycle, growth habit, useful parts, uses, Indonesian summary and offline content sections;
+- crop_profile_sources: source provenance, role, locator and verification status;
+- published_crop_encyclopedia: deterministic read view exposing only published profiles with accepted/synonym taxonomic status.
+
+The generated tsvector and GIN index support PostgreSQL full-text search without LLM calls, vector embeddings or external AI credentials. Public lookup must query the published view. Editorial candidates remain inaccessible to public retrieval until reviewed and published.
+
+Starter data is stored in database/seeds/0001_indonesia_horticulture_starter.sql. It is idempotent and intentionally stages the initial Indonesian horticulture profiles as editorial_review / needs_review. The source records are registered, but exact taxon/page extraction and human validation remain required before publication. This is a starter batch, not a claim of complete all-crop coverage.
+
+The encyclopedia is platform-owned global reference data. It is not tenant-owned and must not be mixed with user farm observations. User observations can become research leads only through a separate consent, anonymization and expert-review workflow.
