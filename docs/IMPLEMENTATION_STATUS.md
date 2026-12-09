@@ -14,9 +14,9 @@
 | Core PostgreSQL migration | Implemented | `database/migrations/0001_core_foundation.sql` |
 | Initial tenant RLS policies | Implemented | Migration 0001 |
 | Two-tenant RLS smoke test | Passing in CI | `database/tests/tenant_rls_smoke.sql` |
-| PostgreSQL 16 migration CI | Passing | GitHub Actions: Database checks |
-| Backend authentication and membership authorization | Not started | Requires application implementation |
-| Farm/plot/crop API | Not started | Next vertical slice |
+| PostgreSQL 16 migration CI | Passing through E2 | GitHub Actions: Database checks; migration 0006 added in API branch |\n| Node.js API build and route tests | Pending | `.github/workflows/api-check.yml` |
+| Backend authentication and membership authorization | Not started | Separate security gate; membership bootstrap requires RLS-safe design |
+| Public crop encyclopedia API | Implemented as draft slice | `apps/api`; published-only PostgreSQL view; CI pending |\n| Farm/plot CRUD API | Not started | Requires authentication and tenant membership authorization |
 | Web application shell | Not started | After API contract baseline |
 | Android client | Not started | Later roadmap phase |
 | AI, weather and IoT integrations | Not started | Later roadmap phases |
@@ -59,4 +59,4 @@ The PostgreSQL setting `app.tenant_id` is context supplied by the backend, not a
 
 ## Release posture
 
-**Current posture: foundation implementation under review.** Do not connect production customer data or expose a public application endpoint until the remaining authorization, operational, backup and security gates are satisfied.
+**Current posture: foundation and public encyclopedia API under review.** Do not connect production customer data or expose a public application endpoint until the remaining authorization, operational, backup and security gates are satisfied.
