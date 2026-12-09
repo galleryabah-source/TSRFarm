@@ -36,3 +36,12 @@ Run the migration and the RLS integration test using the PostgreSQL service in G
 Knowledge tables are global platform-managed reference data, not tenant-owned operational records. Ingestion workers must write to candidate/quarantine states. Production retrieval must select only published, non-withdrawn revisions. Do not grant ingestion workers publication privileges. The application must additionally enforce reviewer roles, jurisdictional applicability and regulatory freshness.
 
 The migration workflow applies all migrations in lexical order from an empty PostgreSQL 16 database and runs schema/publication checks. Production migrations remain human-approved and must be rehearsed against a production-like copy.
+
+
+## Offline encyclopedia schema and starter content
+
+- `0005_offline_crop_encyclopedia.sql`: crop profile read model, source links, PostgreSQL full-text search and published-only view.
+- `seeds/0001_indonesia_horticulture_starter.sql`: idempotent starter catalog for 17 Indonesian horticulture crop profiles.
+- `tests/offline_crop_encyclopedia_smoke.sql`: validates seed count, source links, common-name search, guava/jambu kristal species mapping and non-publication of unreviewed candidates.
+
+The starter records are deliberately marked `editorial_review` and `needs_review`. They are not public agronomy recommendations. Do not promote them to published until species-level taxonomy and source locators have been verified. Ordinary runtime lookup uses `published_crop_encyclopedia` and requires no AI provider.
