@@ -39,5 +39,6 @@ CREATE POLICY sync_bootstrap_items_tenant_scope ON sync_bootstrap_items
  WITH CHECK (tenant_id=NULLIF(current_setting('app.tenant_id',true),'')::uuid);
 REVOKE UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER ON sync_bootstrap_sessions,sync_bootstrap_items FROM app_runtime;
 GRANT SELECT,INSERT ON sync_bootstrap_sessions,sync_bootstrap_items TO app_runtime;
+GRANT UPDATE(item_count) ON sync_bootstrap_sessions TO app_runtime;
 GRANT USAGE,SELECT ON SEQUENCE sync_bootstrap_items_item_cursor_seq TO app_runtime;
 COMMIT;
