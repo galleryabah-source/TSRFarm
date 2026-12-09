@@ -52,7 +52,8 @@ jobs:
         run: psql -v ON_ERROR_STOP=1 -f database/tests/prepare_runtime_role.sql
 
       - name: Apply tenant identity and audit hardening
-        run: psql -v ON_ERROR_STOP=1 -f database/migrations/0007_tenant_identity_bootstrap_and_audit_hardening.sql
+        run: |
+          psql -v ON_ERROR_STOP=1 -f database/migrations/0007_tenant_identity_bootstrap_and_audit_hardening.sql
           psql -v ON_ERROR_STOP=1 -f database/migrations/0008_cultivation_lifecycle_events_and_observation_idempotency.sql
 
       - name: Run cultivation lifecycle schema checks
