@@ -1,0 +1,96 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { createServer } from "node:http";
+import { Pool } from "pg";
+import { exportJWK, generateKeyPair, SignJWT } from "jose";
+import { buildApp } from "../src/app.js";
+
+const databaseUrl = process.env.DATABASE_URL_RUNTIME;
+
+test("cultivation lifecycle enforces crop ownership, transitions, observations and idempotent retries", {
+  skip: !databaseUrl
+}, async () => {
+  const { publicKey, privateKey } = await generateKeyPair("ES256");
+  const jwk = await exportJWK(publicKey);
+  Object.assign(jwk, { kid: "tsrfarm-cultivation-ci", alg: "ES256", use: "sig" });
+  const jwksServer = createServer((_request, response) => {
+    response.writeHead(200, { "content-type": "application/json" });
+    response.end(JSON.stringify({ keys: [jwk] }));
+  });
+  await new Promise<void>((resolve) => jwksServer.listen(0, "127.0.0.1", resolve));
+  const address = jwksServer.address();
+  assert.ok(address && typeof address === "object");
+  const issuer = `http://127.0.0.1:${address.port}`;
+  const previous = { issuer: process.env.AUTH_ISSUER, audience: process.env.AUTH_AUDIENCE, jwks: process.env.AUTH_JWKS_URL };
+  process.env.AUTH_ISSUER = issuer;
+  process.env.AUTH_AUDIENCE = "tsrfarm-api";
+  process.env.AUTH_JWKS_URL = `${issuer}/.well-known/jwks.json`;
+  const token = await new SignJWT({})
+    .setProtectedHeader({ alg: "ES256", kid: "tsrfarm-cultivation-ci" })
+    .setIssuer(issuer).setAudience("tsrfarm-api").setSubject("ci|alpha-owner")
+    .setIssuedAt().setExpirationTime("5m").sign(privateKey);
+  const tenantId = "10000000-0000-4000-8000-000000000001";
+  const plotId = "10000000-0000-4000-8000-000000000033";
+  const pool = new Pool({ connectionString: databaseUrl, max: 1 });
+  const app = buildApp(pool);
+  const headers = { authorization: `Bearer ${token}` };
+  try {
+    const created = await app.inject({
+      method: "POST", url: `/api/v1/tenants/${tenantId}/plots/${plotId}/planting-cycles`, headers,
+      payload: { cropId: (await pool.query("SELECT id FROM crops WHERE code='rice'")).rows[0].id, name: "CI Rice Cycle", plantedOn: "2026-12-01" }
+    });
+    assert.equal(created.statusCode, 201);
+    const cycleId = created.json().data.id as string;
+
+    const activate = await app.inject({
+      method: "POST", url: `/api/v1/tenants/${tenantId}/planting-cycles/${cycleId}/status`, headers,
+      payload: { status: "active" }
+    });
+    assert.equal(activate.statusCode, 200);
+
+    const stage = await app.inject({
+      method: "POST", url: `/api/v1/tenants/${tenantId}/planting-cycles/${cycleId}/stage`, headers,
+      payload: { stageId: "30000000-0000-4000-8000-000000000001" }
+    });
+    assert.equal(stage.statusCode, 200);
+
+    const payload = {
+      clientMutationId: "40000000-0000-4000-8000-000000000001",
+      observedAt: "2026-12-09T03:00:00.000Z",
+      summary: "CI field observation",
+      metrics: [{ cropMetricId: "30000000-0000-4000-8000-000000000002", numericValue: 18.5, unit: "cm" }]
+    };
+    const first = await app.inject({
+      method: "POST", url: `/api/v1/tenants/${tenantId}/planting-cycles/${cycleId}/observations`, headers, payload
+    });
+    assert.equal(first.statusCode, 201);
+    assert.equal(first.json().replayed, false);
+
+    const replay = await app.inject({
+      method: "POST", url: `/api/v1/tenants/${tenantId}/planting-cycles/${cycleId}/observations`, headers, payload
+    });
+    assert.equal(replay.statusCode, 200);
+    assert.equal(replay.json().replayed, true);
+    assert.equal(replay.json().data.id, first.json().data.id);
+
+    const conflicting = await app.inject({
+      method: "POST", url: `/api/v1/tenants/${tenantId}/planting-cycles/${cycleId}/observations`, headers,
+      payload: { ...payload, summary: "Different payload" }
+    });
+    assert.equal(conflicting.statusCode, 409);
+    assert.equal(conflicting.json().error.code, "IDEMPOTENCY_KEY_REUSED");
+
+    const events = await app.inject({
+      method: "GET", url: `/api/v1/tenants/${tenantId}/planting-cycles/${cycleId}/events`, headers
+    });
+    assert.equal(events.statusCode, 200);
+    assert.equal(events.json().data.length, 3);
+  } finally {
+    await app.close();
+    await pool.end();
+    if (previous.issuer === undefined) delete process.env.AUTH_ISSUER; else process.env.AUTH_ISSUER = previous.issuer;
+    if (previous.audience === undefined) delete process.env.AUTH_AUDIENCE; else process.env.AUTH_AUDIENCE = previous.audience;
+    if (previous.jwks === undefined) delete process.env.AUTH_JWKS_URL; else process.env.AUTH_JWKS_URL = previous.jwks;
+    await new Promise<void>((resolve, reject) => jwksServer.close(error => error ? reject(error) : resolve()));
+  }
+});
