@@ -1,0 +1,38 @@
+import Fastify, { type FastifyInstance } from "fastify";
+import type { Pool } from "pg";
+import { registerCropRoutes } from "./routes/crops.js";
+
+export function buildApp(pool: Pool): FastifyInstance {
+  const app = Fastify({
+    logger: process.env.NODE_ENV !== "test",
+    bodyLimit: 1_048_576,
+    requestTimeout: 10_000
+  });
+
+  app.get("/healthz", async () => ({
+    status: "ok",
+    service: "tsrfarm-api"
+  }));
+
+  app.get("/readyz", async (_request, reply) => {
+    try {
+      await pool.query("SELECT 1");
+      return { status: "ready", dependencies: { postgres: "ok" } };
+    } catch {
+      return reply.code(503).send({
+        status: "not_ready",
+        dependencies: { postgres: "unavailable" }
+      });
+    }
+  });
+
+  app.register(async (instance) => registerCropRoutes(instance, pool));
+  app.setErrorHandler((error, request, reply) => {
+    request.log.error({ err: error }, "request failed");
+    return reply.code(500).send({
+      error: { code: "INTERNAL_ERROR", message: "Terjadi kesalahan pada layanan." }
+    });
+  });
+
+  return app;
+}

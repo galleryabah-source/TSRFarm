@@ -1,0 +1,100 @@
+name: API checks
+
+on:
+  push:
+    branches: [main, "feature/**"]
+    paths:
+      - "apps/api/**"
+      - "database/**"
+      - ".github/workflows/api-check.yml"
+  pull_request:
+    branches: [main, "feature/**"]
+    paths:
+      - "apps/api/**"
+      - ".github/workflows/api-check.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  api-build-and-test:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: apps/api
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Install dependencies
+        run: npm install --no-package-lock --ignore-scripts
+
+      - name: TypeScript build
+        run: npm run build
+
+      - name: API unit tests
+        run: npm test
+
+  api-postgres-integration:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: tsrfarm_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d tsrfarm_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      PGHOST: localhost
+      PGPORT: 5432
+      PGUSER: postgres
+      PGPASSWORD: postgres
+      PGDATABASE: tsrfarm_test
+      DATABASE_URL: postgresql://postgres:postgres@localhost:5432/tsrfarm_test
+      NODE_ENV: test
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Check PostgreSQL readiness
+        run: pg_isready -h "$PGHOST" -p "$PGPORT" -U "$PGUSER"
+
+      - name: Apply database migrations
+        run: |
+          psql -v ON_ERROR_STOP=1 -f database/migrations/0001_core_foundation.sql
+          psql -v ON_ERROR_STOP=1 -f database/migrations/0002_agricultural_knowledge_foundation.sql
+          psql -v ON_ERROR_STOP=1 -f database/migrations/0003_knowledge_publication_guard.sql
+          psql -v ON_ERROR_STOP=1 -f database/migrations/0004_close_knowledge_publication_insert_bypass.sql
+          psql -v ON_ERROR_STOP=1 -f database/migrations/0005_offline_crop_encyclopedia.sql
+          psql -v ON_ERROR_STOP=1 -f database/migrations/0006_published_encyclopedia_source_citations.sql
+          psql -v ON_ERROR_STOP=1 -f database/tests/prepare_runtime_role.sql
+          psql -v ON_ERROR_STOP=1 -f database/migrations/0007_tenant_identity_bootstrap_and_audit_hardening.sql
+
+      - name: Load encyclopedia candidate data
+        run: |
+          psql -v ON_ERROR_STOP=1 -f database/seeds/0001_indonesia_horticulture_starter.sql
+          psql -v ON_ERROR_STOP=1 -f database/seeds/0002_staple_crops_and_legumes.sql
+          psql -v ON_ERROR_STOP=1 -f database/tests/seed_api_integration_fixture.sql
+
+      - name: Install API dependencies
+        run: npm install --prefix apps/api --no-package-lock --ignore-scripts
+
+      - name: Run API against PostgreSQL with no AI provider configured
+        run: npm --prefix apps/api test

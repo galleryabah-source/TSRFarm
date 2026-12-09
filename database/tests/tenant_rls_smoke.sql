@@ -1,55 +1,121 @@
--- Run after migration and prepare_runtime_role.sql as a database owner.
+-- Run after all migrations and prepare_runtime_role.sql as a database owner.
 \set ON_ERROR_STOP on
 
 INSERT INTO tenants (id, name, slug) VALUES
   ('10000000-0000-0000-0000-000000000001', 'Tenant Alpha', 'tenant-alpha'),
   ('20000000-0000-0000-0000-000000000002', 'Tenant Beta', 'tenant-beta');
 
+INSERT INTO app_users (id, auth_subject, email) VALUES
+  ('10000000-0000-0000-0000-000000000101', 'alpha-subject', 'alpha@example.test'),
+  ('20000000-0000-0000-0000-000000000202', 'beta-subject', 'beta@example.test');
+
+INSERT INTO tenant_memberships (id, tenant_id, user_id, role, status) VALUES
+  ('10000000-0000-0000-0000-000000000111', '10000000-0000-0000-0000-000000000001', '10000000-0000-0000-0000-000000000101', 'owner', 'active'),
+  ('20000000-0000-0000-0000-000000000222', '20000000-0000-0000-0000-000000000002', '20000000-0000-0000-0000-000000000202', 'owner', 'active');
+
 INSERT INTO farms (id, tenant_id, name) VALUES
   ('10000000-0000-0000-0000-000000000011', '10000000-0000-0000-0000-000000000001', 'Alpha Farm'),
   ('20000000-0000-0000-0000-000000000022', '20000000-0000-0000-0000-000000000002', 'Beta Farm');
+
+INSERT INTO audit_logs (tenant_id, action, resource_type) VALUES
+  ('10000000-0000-0000-0000-000000000001', 'seed', 'tenant'),
+  ('20000000-0000-0000-0000-000000000002', 'seed', 'tenant');
+
+-- Resolve the authenticated user's memberships before a tenant has been selected.
+BEGIN;
+SET LOCAL ROLE app_runtime;
+SELECT set_config('app.auth_subject', 'alpha-subject', true);
+
+DO $bootstrap$
+DECLARE user_count integer; membership_count integer; tenant_count integer;
+BEGIN
+  SELECT count(*) INTO user_count FROM app_users;
+  SELECT count(*) INTO membership_count FROM tenant_memberships;
+  SELECT count(*) INTO tenant_count FROM tenants;
+  IF user_count <> 1 THEN
+    RAISE EXCEPTION 'app_users self-scope failed: expected 1 row, got %', user_count;
+  END IF;
+  IF membership_count <> 1 THEN
+    RAISE EXCEPTION 'Membership bootstrap failed: expected 1 row, got %', membership_count;
+  END IF;
+  IF tenant_count <> 1 THEN
+    RAISE EXCEPTION 'Tenant bootstrap failed: expected 1 row, got %', tenant_count;
+  END IF;
+END;
+$bootstrap$;
+ROLLBACK;
 
 BEGIN;
 SET LOCAL ROLE app_runtime;
 SELECT set_config('app.tenant_id', '10000000-0000-0000-0000-000000000001', true);
 
-DO $$
-DECLARE visible_count integer;
+DO $tenant_read$
+DECLARE visible_count integer; audit_count integer;
 BEGIN
   SELECT count(*) INTO visible_count FROM farms;
   IF visible_count <> 1 THEN
     RAISE EXCEPTION 'RLS read isolation failed: expected 1 farm, got %', visible_count;
   END IF;
-END
-$$;
+  SELECT count(*) INTO audit_count FROM audit_logs;
+  IF audit_count <> 1 THEN
+    RAISE EXCEPTION 'Audit tenant read isolation failed: expected 1 row, got %', audit_count;
+  END IF;
+END;
+$tenant_read$;
 
-DO $$
+DO $cross_tenant_write$
 BEGIN
   BEGIN
     INSERT INTO farms (tenant_id, name)
     VALUES ('20000000-0000-0000-0000-000000000002', 'Unauthorized Beta Farm');
     RAISE EXCEPTION 'RLS write isolation failed: cross-tenant insert unexpectedly succeeded';
   EXCEPTION
-    WHEN insufficient_privilege THEN
-      NULL; -- Expected RLS WITH CHECK rejection.
+    WHEN insufficient_privilege THEN NULL;
   END;
-END
-$$;
+END;
+$cross_tenant_write$;
+
+DO $audit_append_only$
+BEGIN
+  IF has_table_privilege(current_user, 'public.audit_logs', 'UPDATE')
+     OR has_table_privilege(current_user, 'public.audit_logs', 'DELETE') THEN
+    RAISE EXCEPTION 'Runtime role must not update or delete audit logs';
+  END IF;
+  BEGIN
+    UPDATE audit_logs SET action='tampered' WHERE action='seed';
+    RAISE EXCEPTION 'Audit UPDATE unexpectedly succeeded';
+  EXCEPTION
+    WHEN insufficient_privilege THEN NULL;
+  END;
+  BEGIN
+    DELETE FROM audit_logs WHERE action='seed';
+    RAISE EXCEPTION 'Audit DELETE unexpectedly succeeded';
+  EXCEPTION
+    WHEN insufficient_privilege THEN NULL;
+  END;
+END;
+$audit_append_only$;
+
+INSERT INTO audit_logs (tenant_id, action, resource_type)
+VALUES ('10000000-0000-0000-0000-000000000001', 'runtime_append', 'test');
 
 ROLLBACK;
 
--- Verify that no tenant context fails closed.
+-- Verify that no tenant context and no auth subject fail closed.
 BEGIN;
 SET LOCAL ROLE app_runtime;
-DO $$
-DECLARE visible_count integer;
+DO $fail_closed$
+DECLARE farm_count integer; user_count integer; membership_count integer;
 BEGIN
-  SELECT count(*) INTO visible_count FROM farms;
-  IF visible_count <> 0 THEN
-    RAISE EXCEPTION 'RLS fail-closed test failed: expected 0 rows, got %', visible_count;
+  SELECT count(*) INTO farm_count FROM farms;
+  SELECT count(*) INTO user_count FROM app_users;
+  SELECT count(*) INTO membership_count FROM tenant_memberships;
+  IF farm_count <> 0 OR user_count <> 0 OR membership_count <> 0 THEN
+    RAISE EXCEPTION 'RLS fail-closed test failed: farms %, users %, memberships %',
+      farm_count, user_count, membership_count;
   END IF;
-END
-$$;
+END;
+$fail_closed$;
 ROLLBACK;
 
-\echo 'Tenant RLS smoke tests passed.'
+\echo 'Tenant RLS and identity bootstrap smoke tests passed.'

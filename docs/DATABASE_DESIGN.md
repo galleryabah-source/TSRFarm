@@ -179,3 +179,10 @@ The generated tsvector and GIN index support PostgreSQL full-text search without
 Starter data is stored in database/seeds/0001_indonesia_horticulture_starter.sql. It is idempotent and intentionally stages the initial Indonesian horticulture profiles as editorial_review / needs_review. The source records are registered, but exact taxon/page extraction and human validation remain required before publication. This is a starter batch, not a claim of complete all-crop coverage.
 
 The encyclopedia is platform-owned global reference data. It is not tenant-owned and must not be mixed with user farm observations. User observations can become research leads only through a separate consent, anonymization and expert-review workflow.
+
+
+## 12. Identity bootstrap and audit hardening
+
+Migration 0007 adds a pre-tenant membership discovery path. The trusted backend sets `app.auth_subject` transaction-locally only after verifying the external authentication token. RLS on `app_users` limits reads to that subject; `tenant_memberships` exposes active memberships for that user before a tenant is selected; `tenants` exposes only the corresponding active member tenants. After the user selects an authorized membership, the backend sets `app.tenant_id` for the remainder of the transaction. These settings are context values, not authentication credentials; never accept them directly from client input.
+
+The same migration revokes UPDATE/DELETE from the runtime role on `audit_logs`, preserving append-only behavior. Backend authorization must still check role permissions and resource scope for every write. Tenant onboarding and identity provisioning require a separate privileged workflow and are not granted to the ordinary runtime role.

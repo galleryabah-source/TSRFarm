@@ -41,6 +41,10 @@ The migration workflow applies all migrations in lexical order from an empty Pos
 ## Offline encyclopedia schema and starter content
 
 - `0005_offline_crop_encyclopedia.sql`: crop profile read model, source links, PostgreSQL full-text search and published-only view.
+- `0006_published_encyclopedia_source_citations.sql`: extends the published view with active, verified source citation metadata. Runtime grants remain a deployment/role-provisioning responsibility.
+- `0007_tenant_identity_bootstrap_and_audit_hardening.sql`: adds self-scoped `app_users` RLS, pre-tenant active-membership discovery via trusted `app.auth_subject`, tenant visibility through the caller's active memberships, and append-only audit privileges for `app_runtime`. Provision the intended runtime role and its initial grants before applying migration 0007; the migration tightens those grants.
+
+The `app.auth_subject` and `app.tenant_id` settings are trusted-backend context, not credentials. The backend must set them transaction-locally only after validating the external identity token and active membership. The migration enables bootstrap reads; it does not implement authentication, tenant creation or role-based authorization.
 - `seeds/0001_indonesia_horticulture_starter.sql`: idempotent E1 catalog for 18 Indonesian horticulture crop profiles.
 - `seeds/0002_staple_crops_and_legumes.sql`: idempotent E2 catalog for 8 staple/legume profiles (rice, maize, cassava, sweet potato, soybean, peanut, mung bean and sorghum).
 - `tests/offline_crop_encyclopedia_smoke.sql`: validates at least 26 E1+E2 candidates, source registry/link coverage, deterministic search, selected taxonomy aliases and non-publication of unreviewed candidates.

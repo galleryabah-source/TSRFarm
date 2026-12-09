@@ -42,8 +42,51 @@ BEGIN
   IF EXISTS (SELECT 1 FROM crop_profiles WHERE content_status='published' AND reviewed_at IS NULL) THEN
     RAISE EXCEPTION 'Unreviewed crop profile was published';
   END IF;
+  IF NOT EXISTS (
+    SELECT 1 FROM information_schema.columns
+    WHERE table_schema='public' AND table_name='published_crop_encyclopedia' AND column_name='sources'
+  ) THEN
+    RAISE EXCEPTION 'Published encyclopedia view does not expose source citation metadata';
+  END IF;
 END;
 $$;
+
+-- Exercise the published read view and verified citation payload in an isolated transaction.
+BEGIN;
+INSERT INTO knowledge_sources (
+  source_type, title, publisher, canonical_url, trust_tier, status, metadata
+) VALUES (
+  'government', 'CI verified crop profile source', 'TSRFarm CI',
+  'https://example.invalid/ci-verified-crop-profile', 1, 'active',
+  '{"test_fixture":true}'::jsonb
+);
+UPDATE crop_profiles cp
+SET content_status='published',
+    taxonomic_status='accepted',
+    reviewed_at=now(),
+    reviewed_by='CI fixture'
+FROM crops c
+WHERE cp.crop_id=c.id AND c.code='rice';
+
+INSERT INTO crop_profile_sources(crop_id,source_id,source_role,locator,evidence_note,verified)
+SELECT cp.crop_id,ks.id,'species_taxonomy','CI fixture locator',
+       'Temporary verified citation fixture for view validation.',true
+FROM crop_profiles cp
+JOIN crops c ON c.id=cp.crop_id
+JOIN knowledge_sources ks ON ks.canonical_url='https://example.invalid/ci-verified-crop-profile'
+WHERE c.code='rice';
+
+CREATE TEMP TABLE citation_view_assertion (
+  passed boolean NOT NULL CHECK (passed = true)
+);
+INSERT INTO citation_view_assertion
+SELECT EXISTS (
+  SELECT 1 FROM published_crop_encyclopedia
+  WHERE code='rice' AND jsonb_array_length(sources)=1
+    AND sources->0->>'title'='CI verified crop profile source'
+);
+DROP TABLE citation_view_assertion;
+ROLLBACK;
 
 SELECT
  (SELECT count(*) FROM crop_profiles) AS total_candidate_profiles,
