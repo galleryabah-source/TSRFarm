@@ -113,6 +113,35 @@ test("cultivation lifecycle enforces crop ownership, transitions, observations a
     assert.ok(pulled.json().data.length >= 5);
     assert.ok(pulled.json().data.some((change: {entityType:string}) => change.entityType === "observation"));
 
+    const bootstrap = await app.inject({
+      method: "POST", url: `/api/v1/tenants/${tenantId}/sync/bootstrap`, headers
+    });
+    assert.equal(bootstrap.statusCode, 201);
+    const bootstrapData = bootstrap.json().data as {sessionId:string;cursorWatermark:string;itemCount:number};
+    assert.ok(bootstrapData.sessionId);
+    assert.ok(bootstrapData.itemCount >= 6);
+    const snapshotPage = await app.inject({
+      method: "GET", url: `/api/v1/tenants/${tenantId}/sync/bootstrap/${bootstrapData.sessionId}/items?after=0&limit=200`, headers
+    });
+    assert.equal(snapshotPage.statusCode, 200);
+    assert.equal(snapshotPage.json().data.length, bootstrapData.itemCount);
+    const snapshotTypes = new Set(snapshotPage.json().data.map((item:{entityType:string})=>item.entityType));
+    assert.ok(snapshotTypes.has("farm"));
+    assert.ok(snapshotTypes.has("plot"));
+    assert.ok(snapshotTypes.has("planting_cycle"));
+    assert.ok(snapshotTypes.has("observation"));
+    assert.ok(snapshotTypes.has("observation_metric"));
+    const postSnapshot = await app.inject({
+      method: "POST", url: `/api/v1/tenants/${tenantId}/sync/batches`, headers,
+      payload: { ...syncPayload, operations: [{ ...syncPayload.operations[0], operationId: "60000000-0000-4000-8000-000000000002", payload: { ...syncPayload.operations[0].payload, summary: "Created after bootstrap watermark" } }] }
+    });
+    assert.equal(postSnapshot.statusCode, 200);
+    const delta = await app.inject({
+      method: "GET", url: `/api/v1/tenants/${tenantId}/sync/changes?after=${bootstrapData.cursorWatermark}&limit=200`, headers
+    });
+    assert.equal(delta.statusCode, 200);
+    assert.ok(delta.json().data.some((change:{entityType:string})=>change.entityType==="observation"));
+
     const events = await app.inject({
       method: "GET", url: `/api/v1/tenants/${tenantId}/planting-cycles/${cycleId}/events`, headers
     });
