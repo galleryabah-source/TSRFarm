@@ -1,6 +1,7 @@
 import Fastify, { type FastifyInstance } from "fastify";
 import type { Pool } from "pg";
 import { registerCropRoutes } from "./routes/crops.js";
+import { registerIdentityRoutes } from "./routes/identity.js";
 
 export function buildApp(pool: Pool): FastifyInstance {
   const app = Fastify({
@@ -27,6 +28,7 @@ export function buildApp(pool: Pool): FastifyInstance {
   });
 
   app.register(async (instance) => registerCropRoutes(instance, pool));
+  app.register(async (instance) => registerIdentityRoutes(instance, pool));
   app.setErrorHandler((error, request, reply) => {
     request.log.error({ err: error }, "request failed");
     return reply.code(500).send({
