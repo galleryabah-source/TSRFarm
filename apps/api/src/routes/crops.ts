@@ -41,7 +41,6 @@ export async function registerCropRoutes(app: FastifyInstance, pool: Pool): Prom
     }
 
     const search = rawQuery || null;
-    const pattern = search ? `%${search.replace(/[\\%_]/g, "\\$&")}%` : null;
     const result = await pool.query(
       `SELECT
          crop_id, code, name, accepted_scientific_name, family, genus, crop_group,
@@ -54,20 +53,20 @@ export async function registerCropRoutes(app: FastifyInstance, pool: Pool): Prom
        FROM published_crop_encyclopedia
        WHERE ($1::text IS NULL
           OR search_document @@ plainto_tsquery('simple', $1)
-          OR code ILIKE $2 ESCAPE E'\\\\'
-          OR name ILIKE $2 ESCAPE E'\\\\'
+          OR position(lower($1) in lower(code)) > 0
+          OR position(lower($1) in lower(name)) > 0
           OR EXISTS (
             SELECT 1 FROM unnest(common_names) AS alias
-            WHERE alias ILIKE $2 ESCAPE E'\\\\'
+            WHERE position(lower($1) in lower(alias)) > 0
           ))
-         AND ($3::text IS NULL OR crop_group = $3)
+         AND ($2::text IS NULL OR crop_group = $2)
        ORDER BY
          CASE WHEN $1::text IS NULL THEN 0
               WHEN lower(code) = lower($1) OR lower(name) = lower($1) THEN 0
               ELSE 1 END,
          rank DESC, name ASC
-       LIMIT $4 OFFSET $5`,
-      [search, pattern, group || null, limit, offset]
+       LIMIT $3 OFFSET $4`,
+      [search, group || null, limit, offset]
     );
 
     const total = result.rows.length > 0 ? Number(result.rows[0].total) : 0;
