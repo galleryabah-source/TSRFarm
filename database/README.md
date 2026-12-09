@@ -41,7 +41,8 @@ The migration workflow applies all migrations in lexical order from an empty Pos
 ## Offline encyclopedia schema and starter content
 
 - `0005_offline_crop_encyclopedia.sql`: crop profile read model, source links, PostgreSQL full-text search and published-only view.
-- `seeds/0001_indonesia_horticulture_starter.sql`: idempotent starter catalog for 18 Indonesian horticulture crop profiles.
-- `tests/offline_crop_encyclopedia_smoke.sql`: validates seed count, source links, common-name search, guava/jambu kristal species mapping and non-publication of unreviewed candidates.
+- `seeds/0001_indonesia_horticulture_starter.sql`: idempotent E1 catalog for 18 Indonesian horticulture crop profiles.
+- `seeds/0002_staple_crops_and_legumes.sql`: idempotent E2 catalog for 8 staple/legume profiles (rice, maize, cassava, sweet potato, soybean, peanut, mung bean and sorghum).
+- `tests/offline_crop_encyclopedia_smoke.sql`: validates at least 26 E1+E2 candidates, source registry/link coverage, deterministic search, selected taxonomy aliases and non-publication of unreviewed candidates.
 
-The starter records are deliberately marked `editorial_review` and `needs_review`. They are not public agronomy recommendations. Do not promote them to published until species-level taxonomy and source locators have been verified. Ordinary runtime lookup uses `published_crop_encyclopedia` and requires no AI provider.
+E1+E2 currently provide 26 candidate profiles across horticulture, cereals, legumes and root/tuber crops. All are deliberately marked `editorial_review` and `needs_review`; they are not public agronomy recommendations. Source records include Kew/POWO, FAO and Indonesian Ministry of Agriculture references, but the E2 source links are candidate provenance—not proof that every species-specific claim has been verified. Do not promote any profile until exact taxon records, source locators, applicability and content have been checked by qualified reviewers. Ordinary runtime lookup uses `published_crop_encyclopedia` and requires no AI provider.
