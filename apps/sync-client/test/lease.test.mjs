@@ -66,6 +66,9 @@ test("a tab cannot release a lease owned by another tab", async () => {
   assert.equal(await coordinator.isCurrent(lease, 1_001), true);
   assert.equal(await coordinator.release(lease), true);
   assert.equal(await coordinator.isCurrent(lease, 1_002), false);
+  const successor = await coordinator.acquire("tenant-1", "device-1", "tab-b", 1_003, 5_000);
+  assert.ok(successor);
+  assert.equal(successor.fencingToken, "2");
 });
 
 test("leases are isolated by tenant and device", async () => {
