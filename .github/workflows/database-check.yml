@@ -40,10 +40,16 @@ jobs:
         run: pg_isready -h "$PGHOST" -p "$PGPORT" -U "$PGUSER"
 
       - name: Apply migrations from empty database
-        run: psql -v ON_ERROR_STOP=1 -f database/migrations/0001_core_foundation.sql
+        run: |
+          psql -v ON_ERROR_STOP=1 -f database/migrations/0001_core_foundation.sql
+          psql -v ON_ERROR_STOP=1 -f database/migrations/0002_agricultural_knowledge_foundation.sql
+          psql -v ON_ERROR_STOP=1 -f database/migrations/0003_knowledge_publication_guard.sql
 
       - name: Provision restricted runtime role for tests
         run: psql -v ON_ERROR_STOP=1 -f database/tests/prepare_runtime_role.sql
 
       - name: Run tenant RLS smoke tests
         run: psql -v ON_ERROR_STOP=1 -f database/tests/tenant_rls_smoke.sql
+
+      - name: Run knowledge and maintenance schema checks
+        run: psql -v ON_ERROR_STOP=1 -f database/tests/knowledge_maintenance_schema_smoke.sql
