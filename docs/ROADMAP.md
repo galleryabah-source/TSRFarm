@@ -115,7 +115,7 @@ This is a content workstream, not merely an AI feature. ChatGPT-assisted researc
 | Batch | Coverage | Deliverable | Publication gate |
 |---|---|---|---|
 | E0 | Schema and deterministic search | crop_profiles, source links, FTS index, published read view | Migration and search CI |
-| E1 | Indonesia horticulture starter | 17 starter profiles and source registry | Taxonomy/source review before publication |
+| E1 | Indonesia horticulture starter | 18 starter profiles and source registry | Taxonomy/source review before publication |
 | E2 | Staple crops and legumes | Rice, maize, cassava, sweet potato, soybean, peanut, mung bean and locally relevant staples | Exact taxon records and authoritative crop sources |
 | E3 | Fruit and plantation crops | Major tropical fruit and plantation crop directory | Species/cultivar distinction and regional sources |
 | E4 | Spices, medicinal/aromatic, ornamentals, forage, forestry and aquatic crops | Expanded all-crop directory | Source, taxonomy and risk review |
