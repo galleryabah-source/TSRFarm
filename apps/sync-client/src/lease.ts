@@ -171,6 +171,12 @@ export class SyncLeaseCoordinator {
     }));
   }
 
+  async assertCurrent(lease: SyncLease, now = Date.now()): Promise<void> {
+    if (!(await this.isCurrent(lease, now))) {
+      throw new Error("Sync lease is no longer current; stop this sync run");
+    }
+  }
+
   private matches(current: SyncLease | undefined, lease: SyncLease): boolean {
     return Boolean(
       current &&
