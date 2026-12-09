@@ -17,7 +17,7 @@
 | Published encyclopedia read model | Implemented | Migrations 0005–0006 |
 | Tenant identity bootstrap and audit append-only controls | Implemented and CI validated | Migration 0007 and expanded RLS smoke test |
 | Public crop search/detail API | Implemented as draft slice | `apps/api`; published-only PostgreSQL view |
-| API TypeScript build and unit tests | Previously green; current branch rerun pending | API checks workflow |
+| API TypeScript build and unit tests | Passing | API checks workflow |
 | External authentication integration | Not implemented | Requires provider and token verification |
 | Backend membership/role authorization | Not implemented | Must set trusted context after identity verification |
 | Farm/plot CRUD API | Not implemented | Depends on authenticated tenant authorization |
@@ -29,7 +29,8 @@
 - E1/E2 seed and PostgreSQL 16 migration checks previously passed.
 - Migration 0006 adds verified source citations to the public read view.
 - Migration 0007 adds self-scoped RLS on `app_users`, pre-tenant active-membership discovery, membership-scoped tenant visibility and append-only audit privileges for the runtime role.
-- The latest database CI run for migration 0007 is pending. Do not treat this migration as validated until the new RLS smoke test passes.
+- Database CI run [48249238453](https://github.com/galleryabah-source/TSRFarm/actions/runs/48249238453) passed migrations 0001–0007, runtime role provisioning, membership bootstrap/RLS checks, publication guard, E1/E2 seeds and citation-view smoke tests.
+- API CI run [48249238451](https://github.com/galleryabah-source/TSRFarm/actions/runs/48249238451) passed the TypeScript build, unit tests and PostgreSQL-backed API integration with no AI provider credentials.
 
 ## API slice
 
@@ -49,7 +50,7 @@ The API reads only `published_crop_encyclopedia`. It has no AI SDK, model-provid
 4. Implement role/permission and farm/plot resource-scope checks in the backend.
 5. Define separate least-privilege roles for public read API, tenant runtime, migration owner and workers.
 6. Expand RLS tests across every tenant-owned table and CRUD path, including pooled-connection reuse.
-7. Add authenticated API integration tests, rate limiting, request tracing and production observability.
+7. Add authenticated tenant API integration tests, rate limiting, request tracing and production observability.
 8. Confirm dedicated TSRFarm database target, backup/restore and deployment secrets before deployment.
 
 ## Deployment posture
