@@ -103,11 +103,20 @@ test("tenant farm and plot API enforces membership, role permissions and RLS wit
     assert.equal(archivePlot.statusCode, 200);
     assert.equal(archivePlot.json().data.status, "archived");
 
-    const auditCount = await pool.query(
-      "SELECT count(*)::int AS total FROM audit_logs WHERE tenant_id = $1 AND resource_id = ANY($2::text[])",
-      [alphaTenant, [farmId, plotId]]
-    );
-    assert.equal(auditCount.rows[0].total, 3);
+    const auditClient = await pool.connect();
+    try {
+      await auditClient.query("BEGIN");
+      await auditClient.query("SELECT set_config('app.tenant_id', $1, true)", [alphaTenant]);
+      const auditCount = await auditClient.query(
+        "SELECT count(*)::int AS total FROM audit_logs WHERE tenant_id = $1 AND resource_id = ANY($2::text[])",
+        [alphaTenant, [farmId, plotId]]
+      );
+      assert.equal(auditCount.rows[0].total, 3);
+      await auditClient.query("COMMIT");
+    } finally {
+      await auditClient.query("ROLLBACK").catch(() => undefined);
+      auditClient.release();
+    }
   } finally {
     await app.close();
     await pool.end();
