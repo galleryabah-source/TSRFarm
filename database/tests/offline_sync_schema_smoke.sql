@@ -18,4 +18,19 @@ BEGIN
      OR NOT has_table_privilege('app_runtime','sync_changes','SELECT') THEN
     RAISE EXCEPTION 'runtime sync privileges are incomplete';
   END IF;
+  IF to_regclass('public.sync_bootstrap_sessions') IS NULL OR to_regclass('public.sync_bootstrap_items') IS NULL THEN
+    RAISE EXCEPTION 'offline bootstrap tables are missing';
+  END IF;
+  IF NOT EXISTS (SELECT 1 FROM pg_class WHERE oid='public.sync_bootstrap_sessions'::regclass AND relrowsecurity AND relforcerowsecurity)
+     OR NOT EXISTS (SELECT 1 FROM pg_class WHERE oid='public.sync_bootstrap_items'::regclass AND relrowsecurity AND relforcerowsecurity) THEN
+    RAISE EXCEPTION 'bootstrap tables must enforce tenant RLS';
+  END IF;
+  IF has_table_privilege('app_runtime','sync_bootstrap_sessions','DELETE')
+     OR has_table_privilege('app_runtime','sync_bootstrap_items','DELETE')
+     OR has_table_privilege('app_runtime','sync_bootstrap_items','UPDATE') THEN
+    RAISE EXCEPTION 'runtime role must not rewrite or delete bootstrap snapshots';
+  END IF;
+  IF NOT has_column_privilege('app_runtime','sync_bootstrap_sessions','item_count','UPDATE') THEN
+    RAISE EXCEPTION 'runtime role needs only the item_count update privilege';
+  END IF;
 END $$;

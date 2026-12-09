@@ -56,6 +56,7 @@ jobs:
           psql -v ON_ERROR_STOP=1 -f database/migrations/0007_tenant_identity_bootstrap_and_audit_hardening.sql
           psql -v ON_ERROR_STOP=1 -f database/migrations/0008_cultivation_lifecycle_events_and_observation_idempotency.sql
           psql -v ON_ERROR_STOP=1 -f database/migrations/0009_offline_sync_receipts_and_change_feed.sql
+          psql -v ON_ERROR_STOP=1 -f database/migrations/0010_offline_bootstrap_snapshots.sql
 
       - name: Run cultivation lifecycle schema checks
         run: psql -v ON_ERROR_STOP=1 -f database/tests/cultivation_lifecycle_smoke.sql
