@@ -35,8 +35,14 @@ const FILTER_SQL = `WHERE ($1::text IS NULL
 
 export async function registerCropRoutes(app: FastifyInstance, pool: Pool): Promise<void> {
   app.get<{ Querystring: CropQuery }>("/api/v1/crops", async (request, reply) => {
-    const rawQuery = request.query.query?.trim() ?? "";
-    const group = request.query.group?.trim() ?? "";
+    const queryParam = request.query.query;
+    const groupParam = request.query.group;
+    if ((queryParam !== undefined && typeof queryParam !== "string")
+      || (groupParam !== undefined && typeof groupParam !== "string")) {
+      return reply.code(400).send({ error: { code: "INVALID_FILTER", message: "Parameter pencarian atau kelompok harus berupa satu nilai teks." } });
+    }
+    const rawQuery = queryParam?.trim() ?? "";
+    const group = groupParam?.trim() ?? "";
     const limit = parseInteger(request.query.limit, 20, 1, 50);
     const offset = parseInteger(request.query.offset, 0, 0, 10_000);
 
