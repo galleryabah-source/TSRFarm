@@ -56,6 +56,15 @@ test("pagination total remains correct when offset is beyond last row", async ()
   await app.close();
 });
 
+test("repeated non-scalar search parameters are rejected before database access", async () => {
+  const { pool, calls } = fakePool();
+  const app = buildApp(pool);
+  const response = await app.inject({ method: "GET", url: "/api/v1/crops?query=padi&query=rice" });
+  assert.equal(response.statusCode, 400);
+  assert.equal(calls.length, 0);
+  await app.close();
+});
+
 test("invalid crop group is rejected before database access", async () => {
   const { pool, calls } = fakePool();
   const app = buildApp(pool);
