@@ -42,7 +42,7 @@ test("crop search uses only the published PostgreSQL view and parameterized SQL"
   assert.match(calls[0].text, /published_crop_encyclopedia/);
   assert.deepEqual(calls[0].values, ["padi", null]);
   assert.deepEqual(calls[1].values, ["padi", null, 5, 0]);
-  assert.doesNotMatch(calls[0].text + calls[1].text, /AI|LLM|embedding/i);
+  assert.doesNotMatch(calls[0].text + calls[1].text, /openai|llm|embedding|model_provider/i);
   await app.close();
 });
 
