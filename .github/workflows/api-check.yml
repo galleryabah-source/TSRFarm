@@ -87,6 +87,7 @@ jobs:
           psql -v ON_ERROR_STOP=1 -f database/migrations/0006_published_encyclopedia_source_citations.sql
           psql -v ON_ERROR_STOP=1 -f database/tests/prepare_runtime_role.sql
           psql -v ON_ERROR_STOP=1 -f database/migrations/0007_tenant_identity_bootstrap_and_audit_hardening.sql
+          psql -v ON_ERROR_STOP=1 -f database/migrations/0008_cultivation_lifecycle_events_and_observation_idempotency.sql
 
       - name: Load encyclopedia candidate data
         run: |
@@ -94,6 +95,7 @@ jobs:
           psql -v ON_ERROR_STOP=1 -f database/seeds/0002_staple_crops_and_legumes.sql
           psql -v ON_ERROR_STOP=1 -f database/tests/seed_api_integration_fixture.sql
           psql -v ON_ERROR_STOP=1 -f database/tests/seed_tenant_api_integration_fixture.sql
+          psql -v ON_ERROR_STOP=1 -f database/tests/seed_cultivation_api_integration_fixture.sql
 
       - name: Install API dependencies
         run: npm install --prefix apps/api --no-package-lock --ignore-scripts

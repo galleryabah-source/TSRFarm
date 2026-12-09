@@ -23,6 +23,13 @@ For Supabase Auth, configure exact issuer, audience and JWKS URL from the select
 - `POST /api/v1/tenants/:tenantId/farms/:farmId/plots`: create a plot.
 - `PATCH /api/v1/tenants/:tenantId/farms/:farmId/plots/:plotId`: update plot metadata.
 - `POST /api/v1/tenants/:tenantId/farms/:farmId/plots/:plotId/archive`: archive a plot without deleting history.
+- `GET /api/v1/tenants/:tenantId/plots/:plotId/planting-cycles`: list planting cycles on a plot.
+- `POST /api/v1/tenants/:tenantId/plots/:plotId/planting-cycles`: create a planting cycle.
+- `POST /api/v1/tenants/:tenantId/planting-cycles/:cycleId/status`: transition a cycle through its allowed lifecycle.
+- `POST /api/v1/tenants/:tenantId/planting-cycles/:cycleId/stage`: record a crop-specific growth stage.
+- `GET /api/v1/tenants/:tenantId/planting-cycles/:cycleId/observations`: list field observations.
+- `POST /api/v1/tenants/:tenantId/planting-cycles/:cycleId/observations`: append an observation and typed metrics atomically.
+- `GET /api/v1/tenants/:tenantId/planting-cycles/:cycleId/events`: read lifecycle history.
 
 All authenticated endpoints require `Authorization: Bearer <access-token>`. Tenant-scoped endpoints use the tenant ID only as a requested selector; the API verifies the user's active local membership and role before setting transaction-local `app.tenant_id`. Client-supplied tenant IDs, roles or scopes are never accepted as authorization evidence.
 
@@ -51,6 +58,21 @@ Each tenant-scoped request:
 
 RLS remains defense in depth. The runtime role must not own tenant tables or have `BYPASSRLS`. Audit events are append-only for the runtime role. The API uses soft archival for plots; it does not expose destructive farm/plot deletion.
 
+## Cultivation lifecycle and offline-safe observations
+
+Planting cycles reference the platform crop catalog and optional crop varieties. Cycle status transitions are explicit: planned → active → harvested/failed/cancelled; active → harvested/failed/cancelled. A cycle cannot be reopened through this API. Growth stages must belong to the same crop as the cycle. Each stage/status change is recorded in append-only `planting_cycle_events` and the tenant audit log.
+
+Field observations are append-only through this API. Each observation accepts a client-generated `clientMutationId` UUID. The server stores a SHA-256 payload hash: an identical retry returns the original observation, while reuse of the same key with a different payload returns HTTP 409. Observation metrics are validated against the cycle's crop and inserted in the same transaction. This is an idempotent ingestion foundation, not yet a complete offline synchronization/conflict-resolution protocol.
+
+| Role | Read cycles | Manage cycles/stages/status | Read observations | Create observations |
+|---|---:|---:|---:|---:|
+| owner, admin, farm_manager | Yes | Yes | Yes | Yes |
+| agronomist | Yes | Yes | Yes | Yes |
+| field_worker | Yes | No | Yes | Yes |
+| viewer | Yes | No | Yes | No |
+
+The runtime role can append but cannot update or delete observations, observation metrics or cycle events.
+
 ## Current scope limitations
 
-This is the first tenant CRUD vertical slice, not the complete farm-management domain. It does not yet include farm invitations, tenant creation/onboarding, crop planting cycles, observations, sensor ingestion, sync conflict resolution, resource-level sharing, rate limiting or production observability. Do not enable production writes until authentication provider configuration, database role grants, backup/restore, TLS, secrets, monitoring and operational review are complete.
+This is the first tenant CRUD vertical slice, not the complete farm-management domain. It does not yet include farm invitations, tenant creation/onboarding, sensor ingestion, full offline conflict resolution, resource-level sharing, rate limiting or production observability. Do not enable production writes until authentication provider configuration, database role grants, backup/restore, TLS, secrets, monitoring and operational review are complete.
