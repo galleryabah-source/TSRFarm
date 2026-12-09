@@ -34,6 +34,7 @@ export type SyncTransport = (operations: OfflineSyncOperation[]) => Promise<Sync
 const DB_NAME = "tsrfarm-offline-sync";
 const STORE = "outbox";
 const META_STORE = "meta";
+const SNAPSHOT_STORE = "snapshotItems";
 
 export class IndexedDbOutbox implements OfflineOutbox {
   private database?: Promise<IDBDatabase>;
@@ -43,9 +44,10 @@ export class IndexedDbOutbox implements OfflineOutbox {
   private open(): Promise<IDBDatabase> {
     if (this.database) return this.database;
     this.database = new Promise((resolve,reject)=>{
-      const request=indexedDB.open(DB_NAME,1);
+      const request=indexedDB.open(DB_NAME,2);
       request.onupgradeneeded=()=>{ if(!request.result.objectStoreNames.contains(STORE)) request.result.createObjectStore(STORE,{keyPath:"operationId"});
-      if(!request.result.objectStoreNames.contains(META_STORE)) request.result.createObjectStore(META_STORE); };
+      if(!request.result.objectStoreNames.contains(META_STORE)) request.result.createObjectStore(META_STORE);
+      if(!request.result.objectStoreNames.contains(SNAPSHOT_STORE)) request.result.createObjectStore(SNAPSHOT_STORE,{keyPath:["tenantId","entityType","entityId"]}); };
       request.onsuccess=()=>resolve(request.result);
       request.onerror=()=>reject(request.error??new Error("IndexedDB open failed"));
     });
@@ -122,10 +124,11 @@ export function retryDelay(attempts:number):number {
 export class IndexedDbSyncCursor {
   constructor(private readonly openDatabase: () => Promise<IDBDatabase> = () => {
     return new Promise((resolve,reject)=>{
-      const request=indexedDB.open(DB_NAME,1);
+      const request=indexedDB.open(DB_NAME,2);
       request.onupgradeneeded=()=>{
         if(!request.result.objectStoreNames.contains(STORE)) request.result.createObjectStore(STORE,{keyPath:"operationId"});
         if(!request.result.objectStoreNames.contains(META_STORE)) request.result.createObjectStore(META_STORE);
+      if(!request.result.objectStoreNames.contains(SNAPSHOT_STORE)) request.result.createObjectStore(SNAPSHOT_STORE,{keyPath:["tenantId","entityType","entityId"]});
       };
       request.onsuccess=()=>resolve(request.result);
       request.onerror=()=>reject(request.error??new Error("IndexedDB open failed"));
