@@ -1,0 +1,42 @@
+name: API checks
+
+on:
+  push:
+    branches: [main, "feature/**"]
+    paths:
+      - "apps/api/**"
+      - ".github/workflows/api-check.yml"
+  pull_request:
+    branches: [main, "feature/**"]
+    paths:
+      - "apps/api/**"
+      - ".github/workflows/api-check.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  api-build-and-test:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: apps/api
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: apps/api/package.json
+
+      - name: Install dependencies
+        run: npm install --no-package-lock --ignore-scripts
+
+      - name: TypeScript build
+        run: npm run build
+
+      - name: API unit tests
+        run: npm test
