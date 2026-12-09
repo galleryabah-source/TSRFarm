@@ -23,7 +23,7 @@ Smart Tani AI is a proposed multi-tenant, multi-crop agricultural SaaS platform 
 - Deterministic PostgreSQL full-text and alias search over the published-only view.
 - Verified source citation metadata in the public read model.
 
-The API slice does not yet implement authentication, membership resolution, farm/plot writes, web/mobile clients or offline synchronization. Do not use it as a production deployment until the remaining security and operational gates pass.
+Migration 0007 establishes database-level membership bootstrap and append-only audit controls, but the API slice does not yet implement authentication, membership authorization, farm/plot writes, web/mobile clients or offline synchronization. Do not use it as a production deployment until the remaining security and operational gates pass.
 
 ## Documentation
 | Document | Purpose |
@@ -41,7 +41,7 @@ The API slice does not yet implement authentication, membership resolution, farm
 
 ## API quick start
 
-See [apps/api/README.md](apps/api/README.md). The crop directory and profile routes query PostgreSQL directly and do not call an LLM. The database must have migrations 0001–0006 applied and a least-privilege runtime role with SELECT access to `published_crop_encyclopedia`.
+See [apps/api/README.md](apps/api/README.md). The crop directory and profile routes query PostgreSQL directly and do not call an LLM. The database must have migrations 0001–0007 applied and a least-privilege runtime role with SELECT access to `published_crop_encyclopedia`.
 
 ## Engineering principles
 - Tenant context is derived and enforced server-side.
