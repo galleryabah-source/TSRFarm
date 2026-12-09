@@ -42,7 +42,7 @@ export function createHttpBootstrapTransport(options:{baseUrl:string;getAccessTo
   return body as T;
  }
  return {
-  async createSession(tenantId){const body=await request<{data:BootstrapSession}>(base+"/api/v1/tenants/"+encodeURIComponent(tenantId)+"/sync/bootstrap",{method:"POST"});if(!body.data)throw new Error("Bootstrap session response is missing data");return body.data;},
+  async createSession(tenantId){const body=await request<{data:BootstrapSession}>(base+"/api/v1/tenants/"+encodeURIComponent(tenantId)+"/sync/bootstrap",{method:"POST"});if(!body.data)throw new Error("Bootstrap session response is missing data");return body.data as BootstrapSession;},
   async fetchPage(tenantId,sessionId,after,limit){const url=base+"/api/v1/tenants/"+encodeURIComponent(tenantId)+"/sync/bootstrap/"+encodeURIComponent(sessionId)+"/items?after="+encodeURIComponent(after)+"&limit="+limit;const body=await request<BootstrapPage>(url,{method:"GET"});if(!Array.isArray(body.data)||!body.page)throw new Error("Invalid bootstrap page response");return body as BootstrapPage;}
  };
 }
