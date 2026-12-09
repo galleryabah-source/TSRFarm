@@ -32,6 +32,8 @@ For Supabase Auth, configure exact issuer, audience and JWKS URL from the select
 - `GET /api/v1/tenants/:tenantId/planting-cycles/:cycleId/events`: read lifecycle history.
 - `POST /api/v1/tenants/:tenantId/sync/batches`: submit up to 50 offline observation operations with durable idempotent receipts.
 - `GET /api/v1/tenants/:tenantId/sync/changes?after=<cursor>&limit=100`: pull tenant-scoped changes using a monotonic cursor.
+- `POST /api/v1/tenants/:tenantId/sync/bootstrap`: create a consistent first-device snapshot session and cursor watermark.
+- `GET /api/v1/tenants/:tenantId/sync/bootstrap/:sessionId/items?after=0&limit=100`: read snapshot items with keyset pagination.
 
 All authenticated endpoints require `Authorization: Bearer <access-token>`. Tenant-scoped endpoints use the tenant ID only as a requested selector; the API verifies the user's active local membership and role before setting transaction-local `app.tenant_id`. Client-supplied tenant IDs, roles or scopes are never accepted as authorization evidence.
 
@@ -83,8 +85,15 @@ The push endpoint accepts up to 50 operations per request. Each operation is ide
 
 The pull endpoint returns tenant-scoped change records ordered by a monotonic cursor. Database triggers serialize feed writes on the tenant row so cursor order is consistent with transaction commit order. Persist `nextCursor` only after the client has durably applied every returned change. The cursor is a feed position, not an authorization token. Clients must continue to authenticate and revalidate tenant membership on every pull.
 
+First-device hydration must apply every bootstrap page before pulling incremental changes from the returned cursor watermark. Sessions are tenant-scoped, immutable and expire after 24 hours; restart bootstrap if a session expires before hydration completes. Expired snapshot cleanup must be scheduled before high-volume production use.
+
 The initial browser outbox does not yet implement background service-worker scheduling, multi-tab leasing, attachment/blob upload, or automatic conflict resolution for mutable resources. Keep local records until a server acknowledgement is received; rejected/conflicting records require explicit review.
 
 ## Current scope limitations
 
 This is the first tenant CRUD vertical slice, not the complete farm-management domain. It does not yet include farm invitations, tenant creation/onboarding, sensor ingestion, full offline conflict resolution, resource-level sharing, rate limiting or production observability. Do not enable production writes until authentication provider configuration, database role grants, backup/restore, TLS, secrets, monitoring and operational review are complete.
+
+
+## Offline bootstrap contract
+
+The bootstrap endpoint materializes farms, plots, planting cycles, lifecycle events, observations and observation metrics into durable snapshot rows. Snapshot creation locks the tenant row and reads the change-feed watermark while holding that lock. Farm/plot and cultivation triggers use the same lock, so the watermark separates the complete snapshot from later committed changes. Apply all pages first, then pull `sync/changes?after=<cursorWatermark>`. Do not advance the live change cursor before all snapshot pages are durably applied. Snapshot sessions expire after 24 hours; discard an incomplete local snapshot and restart if expired. Expired-session garbage collection is an operational requirement before high-volume production use.
