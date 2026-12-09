@@ -42,6 +42,12 @@ BEGIN
   IF EXISTS (SELECT 1 FROM crop_profiles WHERE content_status='published' AND reviewed_at IS NULL) THEN
     RAISE EXCEPTION 'Unreviewed crop profile was published';
   END IF;
+  IF NOT EXISTS (
+    SELECT 1 FROM information_schema.columns
+    WHERE table_schema='public' AND table_name='published_crop_encyclopedia' AND column_name='sources'
+  ) THEN
+    RAISE EXCEPTION 'Published encyclopedia view does not expose source citation metadata';
+  END IF;
 END;
 $$;
 
