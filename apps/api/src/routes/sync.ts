@@ -34,7 +34,7 @@ function stable(value: unknown): string {
     const entries = Object.entries(value as Record<string, unknown>).sort(([a],[b]) => a.localeCompare(b));
     return `{${entries.map(([key,item]) => `${JSON.stringify(key)}:${stable(item)}`).join(",")}}`;
   }
-  return JSON.stringify(value);
+  return JSON.stringify(value) ?? "null";
 }
 const hash = (value: unknown) => createHash("sha256").update(stable(value)).digest("hex");
 const errorResult = (operationId: string, code: string, message: string) => ({
@@ -62,7 +62,7 @@ export async function registerSyncRoutes(app: FastifyInstance, pool: Pool): Prom
         }
 
         await client.query("SAVEPOINT sync_operation");
-        let result: Record<string, unknown>;
+        let result: Record<string, unknown> | undefined;
         try {
           const p=operation.payload;
           const cycleResult=await client.query(
@@ -96,7 +96,7 @@ export async function registerSyncRoutes(app: FastifyInstance, pool: Pool): Prom
                   result=errorResult(operation.operationId,"INVALID_CROP_METRIC","Metrik tidak aktif, bukan milik tanaman, atau tipe nilainya tidak sesuai.");
                 } else {
                   const clientMutationId=operation.operationId;
-                  const observationHash=hash({
+                  const observationHash=createHash("sha256").update(JSON.stringify({
                     cycleId:cycle.id,observedAt:p.observedAt,summary:p.summary??null,
                     notes:p.notes??null,metrics
                   });
@@ -121,7 +121,7 @@ export async function registerSyncRoutes(app: FastifyInstance, pool: Pool): Prom
                       observationId=existing.rows[0].id; replayed=true;
                     }
                   }
-                  if (!result! && observationId) {
+                  if (observationId) {
                     if (!replayed) {
                       for (const metric of metrics) await client.query(
                         `INSERT INTO observation_metrics
@@ -165,7 +165,7 @@ export async function registerSyncRoutes(app: FastifyInstance, pool: Pool): Prom
           if (raced.rows[0]?.payload_hash===payloadHash) result={...raced.rows[0].result,replayed:true};
           else result={operationId:operation.operationId,status:"conflict",code:"OPERATION_ID_REUSED",message:"operationId sudah digunakan untuk payload berbeda."};
         }
-        results.push(result);
+        results.push(result??errorResult(operation.operationId,"OPERATION_PROCESSING_FAILED","Operasi tidak dapat diproses."));
       }
       const counts={
         accepted:results.filter(r=>r.status==="accepted").length,
