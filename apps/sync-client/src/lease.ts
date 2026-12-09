@@ -159,8 +159,10 @@ export class SyncLeaseCoordinator {
   async release(lease: SyncLease): Promise<boolean> {
     validateIdentity(lease.tenantId, lease.deviceId, lease.ownerId);
     return this.storage.transact(leaseKey(lease.tenantId, lease.deviceId), current => {
-      if (!this.matches(current, lease)) return { result: false };
-      return { next: null, result: true };
+      if (!this.matches(current, lease) || !current) return { result: false };
+      // Keep the expired record as a tombstone so the next owner receives a
+      // strictly higher fencing token instead of restarting at token "1".
+      return { next: { ...current, expiresAt: 0 }, result: true };
     });
   }
 
