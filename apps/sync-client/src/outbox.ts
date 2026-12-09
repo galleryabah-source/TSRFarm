@@ -33,6 +33,7 @@ export type SyncTransport = (operations: OfflineSyncOperation[]) => Promise<Sync
 
 const DB_NAME = "tsrfarm-offline-sync";
 const STORE = "outbox";
+const META_STORE = "meta";
 
 export class IndexedDbOutbox implements OfflineOutbox {
   private database?: Promise<IDBDatabase>;
@@ -43,7 +44,8 @@ export class IndexedDbOutbox implements OfflineOutbox {
     if (this.database) return this.database;
     this.database = new Promise((resolve,reject)=>{
       const request=indexedDB.open(DB_NAME,1);
-      request.onupgradeneeded=()=>{ if(!request.result.objectStoreNames.contains(STORE)) request.result.createObjectStore(STORE,{keyPath:"operationId"}); };
+      request.onupgradeneeded=()=>{ if(!request.result.objectStoreNames.contains(STORE)) request.result.createObjectStore(STORE,{keyPath:"operationId"});
+      if(!request.result.objectStoreNames.contains(META_STORE)) request.result.createObjectStore(META_STORE); };
       request.onsuccess=()=>resolve(request.result);
       request.onerror=()=>reject(request.error??new Error("IndexedDB open failed"));
     });
@@ -110,4 +112,36 @@ export async function flushOutbox(
 export function retryDelay(attempts:number):number {
   const exponent=Math.min(Math.max(attempts,0),8);
   return Math.min(5_000*2**exponent,15*60_000);
+}
+
+export class IndexedDbSyncCursor {
+  constructor(private readonly openDatabase: () => Promise<IDBDatabase> = () => {
+    return new Promise((resolve,reject)=>{
+      const request=indexedDB.open(DB_NAME,1);
+      request.onupgradeneeded=()=>{
+        if(!request.result.objectStoreNames.contains(STORE)) request.result.createObjectStore(STORE,{keyPath:"operationId"});
+        if(!request.result.objectStoreNames.contains(META_STORE)) request.result.createObjectStore(META_STORE);
+      };
+      request.onsuccess=()=>resolve(request.result);
+      request.onerror=()=>reject(request.error??new Error("IndexedDB open failed"));
+    });
+  }) {}
+  async get(): Promise<string> {
+    const db=await this.openDatabase();
+    return new Promise((resolve,reject)=>{
+      const tx=db.transaction(META_STORE,"readonly");
+      const request=tx.objectStore(META_STORE).get("lastChangeCursor");
+      request.onsuccess=()=>resolve(typeof request.result==="string"?request.result:"0");
+      request.onerror=()=>reject(request.error??new Error("Unable to read sync cursor"));
+    });
+  }
+  async commit(cursor:string):Promise<void>{
+    if(!/^(0|[1-9][0-9]*)$/.test(cursor)) throw new Error("Invalid sync cursor");
+    const db=await this.openDatabase();
+    await new Promise<void>((resolve,reject)=>{
+      const tx=db.transaction(META_STORE,"readwrite");
+      tx.objectStore(META_STORE).put(cursor,"lastChangeCursor");
+      tx.oncomplete=()=>resolve(); tx.onerror=()=>reject(tx.error); tx.onabort=()=>reject(tx.error);
+    });
+  }
 }
