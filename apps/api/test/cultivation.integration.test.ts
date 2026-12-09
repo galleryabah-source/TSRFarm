@@ -80,6 +80,39 @@ test("cultivation lifecycle enforces crop ownership, transitions, observations a
     assert.equal(conflicting.statusCode, 409);
     assert.equal(conflicting.json().error.code, "IDEMPOTENCY_KEY_REUSED");
 
+    const syncPayload = {
+      deviceId: "50000000-0000-4000-8000-000000000001",
+      operations: [{
+        operationId: "60000000-0000-4000-8000-000000000001",
+        type: "observation.create",
+        payload: {
+          cycleId, observedAt: "2026-12-09T04:00:00.000Z", summary: "Offline sync observation",
+          metrics: [{ cropMetricId: "30000000-0000-4000-8000-000000000002", numericValue: 21, unit: "cm" }]
+        }
+      }]
+    };
+    const syncFirst = await app.inject({
+      method: "POST", url: `/api/v1/tenants/${tenantId}/sync/batches`, headers, payload: syncPayload
+    });
+    assert.equal(syncFirst.statusCode, 200);
+    assert.equal(syncFirst.json().data.counts.accepted, 1);
+    const syncReplay = await app.inject({
+      method: "POST", url: `/api/v1/tenants/${tenantId}/sync/batches`, headers, payload: syncPayload
+    });
+    assert.equal(syncReplay.statusCode, 200);
+    assert.equal(syncReplay.json().data.results[0].replayed, true);
+    const syncConflict = await app.inject({
+      method: "POST", url: `/api/v1/tenants/${tenantId}/sync/batches`, headers,
+      payload: { ...syncPayload, operations: [{ ...syncPayload.operations[0], payload: { ...syncPayload.operations[0].payload, summary: "Changed offline payload" } }] }
+    });
+    assert.equal(syncConflict.json().data.counts.conflict, 1);
+    const pulled = await app.inject({
+      method: "GET", url: `/api/v1/tenants/${tenantId}/sync/changes?after=0&limit=200`, headers
+    });
+    assert.equal(pulled.statusCode, 200);
+    assert.ok(pulled.json().data.length >= 5);
+    assert.ok(pulled.json().data.some((change: {entityType:string}) => change.entityType === "observation"));
+
     const events = await app.inject({
       method: "GET", url: `/api/v1/tenants/${tenantId}/planting-cycles/${cycleId}/events`, headers
     });
