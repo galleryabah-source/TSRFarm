@@ -105,5 +105,6 @@ REVOKE UPDATE, DELETE, TRUNCATE, REFERENCES, TRIGGER
   ON sync_operations, sync_changes FROM app_runtime;
 GRANT SELECT, INSERT ON sync_operations TO app_runtime;
 GRANT SELECT, INSERT ON sync_changes TO app_runtime;
+GRANT USAGE, SELECT ON SEQUENCE sync_changes_change_cursor_seq TO app_runtime;
 
 COMMIT;
