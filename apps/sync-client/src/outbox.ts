@@ -63,7 +63,12 @@ export class IndexedDbOutbox implements OfflineOutbox {
   }
   async acknowledge(operationId: string, acknowledgement: SyncAcknowledgement): Promise<void> {
     const db=await this.openDatabase();
-    await this.update(db,operationId,item=>({...item,status:acknowledgement.status==="accepted"?"accepted":"rejected",lastError:acknowledgement.message}));
+    await this.update(db,operationId,item=>{
+      const updated={...item,status:acknowledgement.status==="accepted"?"accepted" as const:"rejected" as const};
+      if(acknowledgement.message!==undefined) updated.lastError=acknowledgement.message;
+      else delete updated.lastError;
+      return updated;
+    });
   }
   async defer(operationId: string, nextAttemptAt: number, error: string): Promise<void> {
     const db=await this.openDatabase();
