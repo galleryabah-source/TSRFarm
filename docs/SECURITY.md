@@ -93,3 +93,15 @@ Record actor, tenant, action, target, timestamp, request/correlation ID and mate
 - Upload validation tested.
 - Webhook authentication/idempotency tested.
 - Backup restore demonstrated.
+## 12. Tenant API implementation status
+
+The first authenticated farm/plot API vertical slice implements:
+- OIDC/JWT signature, issuer, audience, expiry and subject verification.
+- Local active-user mapping and active tenant-membership resolution.
+- A fixed, fail-closed role permission matrix for farm and plot operations.
+- Transaction-local `app.auth_subject` and `app.tenant_id` on the same PostgreSQL connection as protected queries.
+- RLS-backed tenant reads/writes and append-only audit inserts.
+- Plot archival rather than destructive deletion.
+- CI integration against a restricted, non-owner runtime login role, including a one-connection pool reuse check across different tenants.
+
+Remaining production release gates include external auth-provider configuration, MFA policy, invitation/provisioning workflows, rate limiting, secure CORS/headers, request tracing, secret/dependency scanning, backup/restore evidence and operational monitoring. The CI login role and its password are test-only fixtures and must never be reused in any deployed environment.

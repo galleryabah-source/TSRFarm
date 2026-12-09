@@ -1,0 +1,228 @@
+import type { FastifyInstance } from "fastify";
+import type { Pool } from "pg";
+import { withTenantContext, type TenantResult } from "../auth/tenant-context.js";
+
+type TenantParams = { tenantId: string };
+type FarmParams = TenantParams & { farmId: string };
+type PlotParams = TenantParams & { farmId: string; plotId: string };
+type FarmBody = {
+  name: string; timezone?: string; province?: string; regency?: string;
+  district?: string; village?: string; address?: string; latitude?: number;
+  longitude?: number; areaValue?: number; areaUnit?: "m2" | "ha" | "acre"; notes?: string;
+};
+type FarmPatch = Partial<FarmBody>;
+type PlotBody = {
+  name: string; areaValue?: number; areaUnit?: "m2" | "ha" | "acre";
+  soilType?: string; cultivationSystem?: string; irrigationType?: string; notes?: string;
+};
+type PlotPatch = Partial<PlotBody>;
+
+const uuidSchema = { type: "string", format: "uuid" };
+const tenantParamsSchema = {
+  type: "object", required: ["tenantId"],
+  properties: { tenantId: uuidSchema }, additionalProperties: false
+};
+const farmParamsSchema = {
+  type: "object", required: ["tenantId", "farmId"],
+  properties: { tenantId: uuidSchema, farmId: uuidSchema }, additionalProperties: false
+};
+const plotParamsSchema = {
+  type: "object", required: ["tenantId", "farmId", "plotId"],
+  properties: { tenantId: uuidSchema, farmId: uuidSchema, plotId: uuidSchema }, additionalProperties: false
+};
+const areaFields = {
+  areaValue: { type: "number", exclusiveMinimum: 0 },
+  areaUnit: { type: "string", enum: ["m2", "ha", "acre"] }
+};
+const farmProperties = {
+  name: { type: "string", minLength: 1, maxLength: 160 },
+  timezone: { type: "string", minLength: 1, maxLength: 80 },
+  province: { type: "string", maxLength: 120 },
+  regency: { type: "string", maxLength: 120 },
+  district: { type: "string", maxLength: 120 },
+  village: { type: "string", maxLength: 120 },
+  address: { type: "string", maxLength: 500 },
+  latitude: { type: "number", minimum: -90, maximum: 90 },
+  longitude: { type: "number", minimum: -180, maximum: 180 },
+  ...areaFields,
+  notes: { type: "string", maxLength: 4000 }
+};
+const plotProperties = {
+  name: { type: "string", minLength: 1, maxLength: 160 },
+  ...areaFields,
+  soilType: { type: "string", maxLength: 120 },
+  cultivationSystem: { type: "string", maxLength: 120 },
+  irrigationType: { type: "string", maxLength: 120 },
+  notes: { type: "string", maxLength: 4000 }
+};
+const farmCreateSchema = {
+  body: { type: "object", required: ["name"], properties: farmProperties, additionalProperties: false }
+};
+const farmPatchSchema = {
+  body: { type: "object", minProperties: 1, properties: farmProperties, additionalProperties: false }
+};
+const plotCreateSchema = {
+  body: { type: "object", required: ["name"], properties: plotProperties, additionalProperties: false }
+};
+const plotPatchSchema = {
+  body: { type: "object", minProperties: 1, properties: plotProperties, additionalProperties: false }
+};
+
+function audit(client: import("pg").PoolClient, actor: { userId: string; tenantId: string }, action: string, resourceType: string, resourceId: string, requestId: string) {
+  return client.query(
+    `INSERT INTO audit_logs (tenant_id, actor_user_id, action, resource_type, resource_id, request_id)
+     VALUES ($1, $2, $3, $4, $5, $6)`,
+    [actor.tenantId, actor.userId, action, resourceType, resourceId, requestId]
+  );
+}
+
+function missing(resource: string): TenantResult {
+  return { statusCode: 404, body: { error: { code: "RESOURCE_NOT_FOUND", message: `${resource} tidak ditemukan.` } } };
+}
+
+export async function registerTenantRoutes(app: FastifyInstance, pool: Pool): Promise<void> {
+  app.get<{ Params: TenantParams }>("/api/v1/tenants/:tenantId/farms", {
+    schema: { params: tenantParamsSchema }
+  }, (request, reply) => withTenantContext(request, reply, pool, request.params.tenantId, "farm:read",
+    async (client) => {
+      const result = await client.query(
+        `SELECT id, name, timezone, province, regency, district, village, address,
+                latitude, longitude, area_value AS "areaValue", area_unit AS "areaUnit",
+                notes, created_at AS "createdAt", updated_at AS "updatedAt"
+         FROM farms ORDER BY name ASC, id ASC LIMIT 100`
+      );
+      return { body: { data: result.rows } };
+    }));
+
+  app.post<{ Params: TenantParams; Body: FarmBody }>("/api/v1/tenants/:tenantId/farms", {
+    schema: { params: tenantParamsSchema, ...farmCreateSchema }
+  }, (request, reply) => withTenantContext(request, reply, pool, request.params.tenantId, "farm:write",
+    async (client, actor) => {
+      const b = request.body;
+      const result = await client.query(
+        `INSERT INTO farms
+         (tenant_id, name, timezone, province, regency, district, village, address,
+          latitude, longitude, area_value, area_unit, notes, created_by)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14)
+         RETURNING id, name, timezone, province, regency, district, village, address,
+                   latitude, longitude, area_value AS "areaValue", area_unit AS "areaUnit",
+                   notes, created_at AS "createdAt", updated_at AS "updatedAt"`,
+        [actor.tenantId, b.name.trim(), b.timezone ?? "Asia/Jakarta", b.province ?? null,
+          b.regency ?? null, b.district ?? null, b.village ?? null, b.address ?? null,
+          b.latitude ?? null, b.longitude ?? null, b.areaValue ?? null, b.areaUnit ?? null,
+          b.notes ?? null, actor.userId]
+      );
+      const farm = result.rows[0];
+      await audit(client, actor, "farm.created", "farm", farm.id, request.id);
+      return { statusCode: 201, body: { data: farm } };
+    }));
+
+  app.patch<{ Params: FarmParams; Body: FarmPatch }>("/api/v1/tenants/:tenantId/farms/:farmId", {
+    schema: { params: farmParamsSchema, ...farmPatchSchema }
+  }, (request, reply) => withTenantContext(request, reply, pool, request.params.tenantId, "farm:write",
+    async (client, actor) => {
+      const b = request.body;
+      const result = await client.query(
+        `UPDATE farms SET
+           name = COALESCE($3, name), timezone = COALESCE($4, timezone),
+           province = COALESCE($5, province), regency = COALESCE($6, regency),
+           district = COALESCE($7, district), village = COALESCE($8, village),
+           address = COALESCE($9, address), latitude = COALESCE($10, latitude),
+           longitude = COALESCE($11, longitude), area_value = COALESCE($12, area_value),
+           area_unit = COALESCE($13, area_unit), notes = COALESCE($14, notes),
+           updated_at = now()
+         WHERE id = $1 AND tenant_id = $2
+         RETURNING id, name, timezone, province, regency, district, village, address,
+                   latitude, longitude, area_value AS "areaValue", area_unit AS "areaUnit",
+                   notes, created_at AS "createdAt", updated_at AS "updatedAt"`,
+        [request.params.farmId, actor.tenantId, b.name?.trim() ?? null, b.timezone ?? null,
+          b.province ?? null, b.regency ?? null, b.district ?? null, b.village ?? null,
+          b.address ?? null, b.latitude ?? null, b.longitude ?? null, b.areaValue ?? null,
+          b.areaUnit ?? null, b.notes ?? null]
+      );
+      if (!result.rows[0]) return missing("Farm");
+      await audit(client, actor, "farm.updated", "farm", request.params.farmId, request.id);
+      return { body: { data: result.rows[0] } };
+    }));
+
+  app.get<{ Params: FarmParams }>("/api/v1/tenants/:tenantId/farms/:farmId/plots", {
+    schema: { params: farmParamsSchema }
+  }, (request, reply) => withTenantContext(request, reply, pool, request.params.tenantId, "plot:read",
+    async (client, actor) => {
+      const farm = await client.query("SELECT id FROM farms WHERE id = $1 AND tenant_id = $2", [request.params.farmId, actor.tenantId]);
+      if (!farm.rows[0]) return missing("Farm");
+      const result = await client.query(
+        `SELECT id, farm_id AS "farmId", name, area_value AS "areaValue",
+                area_unit AS "areaUnit", soil_type AS "soilType",
+                cultivation_system AS "cultivationSystem", irrigation_type AS "irrigationType",
+                status, notes, created_at AS "createdAt", updated_at AS "updatedAt"
+         FROM plots WHERE farm_id = $1 ORDER BY name ASC, id ASC LIMIT 200`,
+        [request.params.farmId]
+      );
+      return { body: { data: result.rows } };
+    }));
+
+  app.post<{ Params: FarmParams; Body: PlotBody }>("/api/v1/tenants/:tenantId/farms/:farmId/plots", {
+    schema: { params: farmParamsSchema, ...plotCreateSchema }
+  }, (request, reply) => withTenantContext(request, reply, pool, request.params.tenantId, "plot:write",
+    async (client, actor) => {
+      const farm = await client.query("SELECT id FROM farms WHERE id = $1 AND tenant_id = $2", [request.params.farmId, actor.tenantId]);
+      if (!farm.rows[0]) return missing("Farm");
+      const b = request.body;
+      const result = await client.query(
+        `INSERT INTO plots
+         (tenant_id, farm_id, name, area_value, area_unit, soil_type, cultivation_system, irrigation_type, notes)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)
+         RETURNING id, farm_id AS "farmId", name, area_value AS "areaValue",
+                   area_unit AS "areaUnit", soil_type AS "soilType",
+                   cultivation_system AS "cultivationSystem", irrigation_type AS "irrigationType",
+                   status, notes, created_at AS "createdAt", updated_at AS "updatedAt"`,
+        [actor.tenantId, request.params.farmId, b.name.trim(), b.areaValue ?? null,
+          b.areaUnit ?? null, b.soilType ?? null, b.cultivationSystem ?? null,
+          b.irrigationType ?? null, b.notes ?? null]
+      );
+      const plot = result.rows[0];
+      await audit(client, actor, "plot.created", "plot", plot.id, request.id);
+      return { statusCode: 201, body: { data: plot } };
+    }));
+
+  app.patch<{ Params: PlotParams; Body: PlotPatch }>("/api/v1/tenants/:tenantId/farms/:farmId/plots/:plotId", {
+    schema: { params: plotParamsSchema, ...plotPatchSchema }
+  }, (request, reply) => withTenantContext(request, reply, pool, request.params.tenantId, "plot:write",
+    async (client, actor) => {
+      const b = request.body;
+      const result = await client.query(
+        `UPDATE plots SET name = COALESCE($4, name),
+           area_value = COALESCE($5, area_value), area_unit = COALESCE($6, area_unit),
+           soil_type = COALESCE($7, soil_type), cultivation_system = COALESCE($8, cultivation_system),
+           irrigation_type = COALESCE($9, irrigation_type), notes = COALESCE($10, notes),
+           updated_at = now()
+         WHERE id = $1 AND farm_id = $2 AND tenant_id = $3
+         RETURNING id, farm_id AS "farmId", name, area_value AS "areaValue",
+                   area_unit AS "areaUnit", soil_type AS "soilType",
+                   cultivation_system AS "cultivationSystem", irrigation_type AS "irrigationType",
+                   status, notes, created_at AS "createdAt", updated_at AS "updatedAt"`,
+        [request.params.plotId, request.params.farmId, actor.tenantId, b.name?.trim() ?? null,
+          b.areaValue ?? null, b.areaUnit ?? null, b.soilType ?? null,
+          b.cultivationSystem ?? null, b.irrigationType ?? null, b.notes ?? null]
+      );
+      if (!result.rows[0]) return missing("Plot");
+      await audit(client, actor, "plot.updated", "plot", request.params.plotId, request.id);
+      return { body: { data: result.rows[0] } };
+    }));
+
+  app.post<{ Params: PlotParams }>("/api/v1/tenants/:tenantId/farms/:farmId/plots/:plotId/archive", {
+    schema: { params: plotParamsSchema }
+  }, (request, reply) => withTenantContext(request, reply, pool, request.params.tenantId, "plot:archive",
+    async (client, actor) => {
+      const result = await client.query(
+        `UPDATE plots SET status = 'archived', updated_at = now()
+         WHERE id = $1 AND farm_id = $2 AND tenant_id = $3 AND status <> 'archived'
+         RETURNING id`,
+        [request.params.plotId, request.params.farmId, actor.tenantId]
+      );
+      if (!result.rows[0]) return missing("Plot aktif");
+      await audit(client, actor, "plot.archived", "plot", request.params.plotId, request.id);
+      return { body: { data: { id: request.params.plotId, status: "archived" } } };
+    }));
+}

@@ -1,0 +1,131 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { createServer } from "node:http";
+import { Pool } from "pg";
+import { exportJWK, generateKeyPair, SignJWT } from "jose";
+import { buildApp } from "../src/app.js";
+
+const databaseUrl = process.env.DATABASE_URL_RUNTIME;
+
+test("tenant farm and plot API enforces membership, role permissions and RLS with pooled connections", {
+  skip: !databaseUrl
+}, async () => {
+  const { publicKey, privateKey } = await generateKeyPair("ES256");
+  const jwk = await exportJWK(publicKey);
+  jwk.kid = "tsrfarm-tenant-ci";
+  jwk.alg = "ES256";
+  jwk.use = "sig";
+
+  const jwksServer = createServer((_request, response) => {
+    response.writeHead(200, { "content-type": "application/json", "cache-control": "public, max-age=60" });
+    response.end(JSON.stringify({ keys: [jwk] }));
+  });
+  await new Promise<void>((resolve) => jwksServer.listen(0, "127.0.0.1", resolve));
+  const address = jwksServer.address();
+  assert.ok(address && typeof address === "object");
+  const issuer = `http://127.0.0.1:${address.port}`;
+  const previous = {
+    issuer: process.env.AUTH_ISSUER,
+    audience: process.env.AUTH_AUDIENCE,
+    jwks: process.env.AUTH_JWKS_URL
+  };
+  process.env.AUTH_ISSUER = issuer;
+  process.env.AUTH_AUDIENCE = "tsrfarm-api";
+  process.env.AUTH_JWKS_URL = `${issuer}/.well-known/jwks.json`;
+
+  const tokenFor = async (subject: string) => new SignJWT({})
+    .setProtectedHeader({ alg: "ES256", kid: "tsrfarm-tenant-ci" })
+    .setIssuer(issuer).setAudience("tsrfarm-api")
+    .setSubject(subject).setIssuedAt().setExpirationTime("5m").sign(privateKey);
+
+  const alphaTenant = "10000000-0000-4000-8000-000000000001";
+  const betaTenant = "20000000-0000-4000-8000-000000000002";
+  const alphaOwnerToken = await tokenFor("ci|alpha-owner");
+  const alphaViewerToken = await tokenFor("ci|alpha-viewer");
+  const betaOwnerToken = await tokenFor("ci|beta-owner");
+  const pool = new Pool({ connectionString: databaseUrl, max: 1 });
+  const app = buildApp(pool);
+
+  try {
+    const alphaList = await app.inject({
+      method: "GET", url: `/api/v1/tenants/${alphaTenant}/farms`,
+      headers: { authorization: `Bearer ${alphaOwnerToken}` }
+    });
+    assert.equal(alphaList.statusCode, 200);
+    assert.equal(alphaList.json().data.length, 1);
+    assert.equal(alphaList.json().data[0].name, "CI Alpha Farm");
+
+    const crossTenant = await app.inject({
+      method: "GET", url: `/api/v1/tenants/${betaTenant}/farms`,
+      headers: { authorization: `Bearer ${alphaOwnerToken}` }
+    });
+    assert.equal(crossTenant.statusCode, 403);
+    assert.equal(crossTenant.json().error.code, "TENANT_ACCESS_DENIED");
+
+    // Same one-connection pool now serves a different subject and tenant.
+    const betaList = await app.inject({
+      method: "GET", url: `/api/v1/tenants/${betaTenant}/farms`,
+      headers: { authorization: `Bearer ${betaOwnerToken}` }
+    });
+    assert.equal(betaList.statusCode, 200);
+    assert.equal(betaList.json().data.length, 1);
+    assert.equal(betaList.json().data[0].name, "CI Beta Farm");
+
+    const viewerWrite = await app.inject({
+      method: "POST", url: `/api/v1/tenants/${alphaTenant}/farms`,
+      headers: { authorization: `Bearer ${alphaViewerToken}` },
+      payload: { name: "Forbidden Farm" }
+    });
+    assert.equal(viewerWrite.statusCode, 403);
+    assert.equal(viewerWrite.json().error.code, "PERMISSION_DENIED");
+
+    const createFarm = await app.inject({
+      method: "POST", url: `/api/v1/tenants/${alphaTenant}/farms`,
+      headers: { authorization: `Bearer ${alphaOwnerToken}` },
+      payload: { name: "Created by API", areaValue: 2.5, areaUnit: "ha" }
+    });
+    assert.equal(createFarm.statusCode, 201);
+    const farmId = createFarm.json().data.id as string;
+
+    const createPlot = await app.inject({
+      method: "POST", url: `/api/v1/tenants/${alphaTenant}/farms/${farmId}/plots`,
+      headers: { authorization: `Bearer ${alphaOwnerToken}` },
+      payload: { name: "North Plot", areaValue: 0.5, areaUnit: "ha", soilType: "loam" }
+    });
+    assert.equal(createPlot.statusCode, 201);
+    const plotId = createPlot.json().data.id as string;
+
+    const archivePlot = await app.inject({
+      method: "POST",
+      url: `/api/v1/tenants/${alphaTenant}/farms/${farmId}/plots/${plotId}/archive`,
+      headers: { authorization: `Bearer ${alphaOwnerToken}` }
+    });
+    assert.equal(archivePlot.statusCode, 200);
+    assert.equal(archivePlot.json().data.status, "archived");
+
+    const auditClient = await pool.connect();
+    try {
+      await auditClient.query("BEGIN");
+      await auditClient.query("SELECT set_config('app.tenant_id', $1, true)", [alphaTenant]);
+      const auditCount = await auditClient.query(
+        "SELECT count(*)::int AS total FROM audit_logs WHERE tenant_id = $1 AND resource_id = ANY($2::text[])",
+        [alphaTenant, [farmId, plotId]]
+      );
+      assert.equal(auditCount.rows[0].total, 3);
+      await auditClient.query("COMMIT");
+    } finally {
+      await auditClient.query("ROLLBACK").catch(() => undefined);
+      auditClient.release();
+    }
+  } finally {
+    await app.close();
+    await pool.end();
+    if (previous.issuer === undefined) delete process.env.AUTH_ISSUER;
+    else process.env.AUTH_ISSUER = previous.issuer;
+    if (previous.audience === undefined) delete process.env.AUTH_AUDIENCE;
+    else process.env.AUTH_AUDIENCE = previous.audience;
+    if (previous.jwks === undefined) delete process.env.AUTH_JWKS_URL;
+    else process.env.AUTH_JWKS_URL = previous.jwks;
+    await new Promise<void>((resolve, reject) => jwksServer.close((error) => error ? reject(error) : resolve()));
+  }
+});
