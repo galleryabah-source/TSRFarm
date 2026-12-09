@@ -60,5 +60,8 @@ jobs:
       - name: Load offline crop encyclopedia starter data
         run: psql -v ON_ERROR_STOP=1 -f database/seeds/0001_indonesia_horticulture_starter.sql
 
+      - name: Load E2 staple crops and legumes
+        run: psql -v ON_ERROR_STOP=1 -f database/seeds/0002_staple_crops_and_legumes.sql
+
       - name: Run offline crop encyclopedia checks
         run: psql -v ON_ERROR_STOP=1 -f database/tests/offline_crop_encyclopedia_smoke.sql
