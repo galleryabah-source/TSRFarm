@@ -17,7 +17,7 @@ function readOidcConfig(): OidcConfig | null {
       && ["localhost", "127.0.0.1", "::1"].includes(jwksUrl.hostname);
     if (issuerUrl.protocol !== "https:" && !(localHttp && issuerUrl.protocol === "http:")) return null;
     if (jwksUrl.protocol !== "https:" && !localHttp) return null;
-    return { issuer: issuerUrl.toString().replace(/\/$/, ""), audience, jwksUrl };
+    return { issuer: issuerUrl.toString(), audience, jwksUrl };
   } catch { return null; }
 }
 
