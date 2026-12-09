@@ -46,6 +46,7 @@ jobs:
           psql -v ON_ERROR_STOP=1 -f database/migrations/0003_knowledge_publication_guard.sql
           psql -v ON_ERROR_STOP=1 -f database/migrations/0004_close_knowledge_publication_insert_bypass.sql
           psql -v ON_ERROR_STOP=1 -f database/migrations/0005_offline_crop_encyclopedia.sql
+          psql -v ON_ERROR_STOP=1 -f database/migrations/0006_published_encyclopedia_source_citations.sql
 
       - name: Provision restricted runtime role for tests
         run: psql -v ON_ERROR_STOP=1 -f database/tests/prepare_runtime_role.sql
