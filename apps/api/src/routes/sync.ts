@@ -99,7 +99,7 @@ export async function registerSyncRoutes(app: FastifyInstance, pool: Pool): Prom
                   const observationHash=createHash("sha256").update(JSON.stringify({
                     cycleId:cycle.id,observedAt:p.observedAt,summary:p.summary??null,
                     notes:p.notes??null,metrics
-                  });
+                  })).digest("hex");
                   const inserted=await client.query(
                     `INSERT INTO observations
                       (tenant_id,planting_cycle_id,observed_at,source,summary,notes,observer_id,client_mutation_id,request_hash)
