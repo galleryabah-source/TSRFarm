@@ -61,6 +61,8 @@ DECLARE
   v_payload jsonb;
 BEGIN
   v_tenant_id := NEW.tenant_id;
+  -- Serialize change-feed writes per tenant so cursor order follows commit order.
+  PERFORM 1 FROM public.tenants WHERE id = v_tenant_id FOR UPDATE;
   v_entity_id := NEW.id;
   v_entity_type := TG_ARGV[0];
   v_change_type := CASE WHEN TG_OP = 'INSERT' THEN 'created' ELSE 'updated' END;
@@ -91,6 +93,8 @@ LANGUAGE plpgsql
 SET search_path = pg_catalog, public
 AS $$
 BEGIN
+  -- Match the parent observation feed ordering under concurrent transactions.
+  PERFORM 1 FROM public.tenants WHERE id = NEW.tenant_id FOR UPDATE;
   INSERT INTO public.sync_changes (tenant_id, entity_type, entity_id, change_type, payload)
   VALUES (NEW.tenant_id, 'observation_metric', NEW.id, 'created', to_jsonb(NEW));
   RETURN NEW;
