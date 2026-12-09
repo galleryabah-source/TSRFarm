@@ -134,3 +134,10 @@ The ordinary crop lookup path is deterministic: client → authenticated API →
 Migration 0005 adds crop_profiles, crop_profile_sources and the published read view. Search uses PostgreSQL tsvector/GIN and common-name aliases. The initial client/API implementation must filter public requests to published profiles only. Editorial candidates are visible only to authorized curators.
 
 AI provider failures are isolated from crop search and core farm workflows using separate adapters/queues, timeouts, circuit breakers and bounded retries. Optional mobile caching stores versioned published snapshots and last-sync metadata for field access. Database availability remains a separate dependency from AI availability.
+
+
+## 14. Implemented API vertical slice (draft)
+
+The first Node.js/TypeScript API package lives in `apps/api` and exposes process health, PostgreSQL readiness, published crop search and crop profile lookup. The encyclopedia routes read only from `published_crop_encyclopedia`, use parameterized SQL and PostgreSQL full-text search, and have no AI SDK/provider dependency. Migration 0006 adds verified source citation metadata to the read view.
+
+This is a public read-only catalog slice, not the complete application API. Authentication, membership bootstrap, tenant-scoped farm/plot writes, least-privilege production roles, rate limiting, deployment and end-to-end AI-outage verification remain separate gates. Do not use migration-owner credentials for API traffic.
