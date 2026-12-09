@@ -24,3 +24,25 @@ The custom setting `app.tenant_id` is an application-provided context variable. 
 ## Validation
 
 Run the migration and the RLS integration test using the PostgreSQL service in GitHub Actions or a local PostgreSQL 16 instance. The integration test creates two tenants and verifies that a runtime role scoped to one tenant cannot read or write the other tenant's farm records.
+
+
+## Knowledge and maintenance migrations
+
+- `0002_agricultural_knowledge_foundation.sql`: platform-managed sources, document versions, crop knowledge topics/claims, evidence links, immutable revision records, reviews, ingestion runs, derived chunks, maintenance jobs/findings/approvals and maintenance audit events.
+- `0003_knowledge_publication_guard.sql`: database trigger that blocks publication without a qualifying revision review, approved claims and source evidence; high-risk claims require R4 approval.
+- `0004_close_knowledge_publication_insert_bypass.sql`: applies the publication guard to both INSERT and UPDATE paths, closing direct-insert bypass.
+- `tests/knowledge_maintenance_schema_smoke.sql`: verifies required tables and publication guard behavior.
+
+Knowledge tables are global platform-managed reference data, not tenant-owned operational records. Ingestion workers must write to candidate/quarantine states. Production retrieval must select only published, non-withdrawn revisions. Do not grant ingestion workers publication privileges. The application must additionally enforce reviewer roles, jurisdictional applicability and regulatory freshness.
+
+The migration workflow applies all migrations in lexical order from an empty PostgreSQL 16 database and runs schema/publication checks. Production migrations remain human-approved and must be rehearsed against a production-like copy.
+
+
+## Offline encyclopedia schema and starter content
+
+- `0005_offline_crop_encyclopedia.sql`: crop profile read model, source links, PostgreSQL full-text search and published-only view.
+- `seeds/0001_indonesia_horticulture_starter.sql`: idempotent E1 catalog for 18 Indonesian horticulture crop profiles.
+- `seeds/0002_staple_crops_and_legumes.sql`: idempotent E2 catalog for 8 staple/legume profiles (rice, maize, cassava, sweet potato, soybean, peanut, mung bean and sorghum).
+- `tests/offline_crop_encyclopedia_smoke.sql`: validates at least 26 E1+E2 candidates, source registry/link coverage, deterministic search, selected taxonomy aliases and non-publication of unreviewed candidates.
+
+E1+E2 currently provide 26 candidate profiles across horticulture, cereals, legumes and root/tuber crops. All are deliberately marked `editorial_review` and `needs_review`; they are not public agronomy recommendations. Source records include Kew/POWO, FAO and Indonesian Ministry of Agriculture references, but the E2 source links are candidate provenance—not proof that every species-specific claim has been verified. Do not promote any profile until exact taxon records, source locators, applicability and content have been checked by qualified reviewers. Ordinary runtime lookup uses `published_crop_encyclopedia` and requires no AI provider.

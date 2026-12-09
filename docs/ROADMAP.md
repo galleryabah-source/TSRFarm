@@ -90,3 +90,35 @@ Weekly product/engineering review; agronomy review during crop modeling and AI; 
 
 ## 9. Change control
 Changes to planting-cycle semantics, tenant isolation, metric units, treatment records or AI safety boundaries require an ADR and regression tests before release.
+
+## 10. Continuous Intelligence & Maintenance workstream
+
+CIME is a cross-cutting workstream and continues after the initial 24-week product roadmap. It must not delay tenant isolation or core field workflows; its first deliverables are governance and read-only checks.
+
+| CIME stage | Target window | Deliverable | Exit evidence |
+|---|---:|---|---|
+| C0 Governance | Weeks 1–2, parallel with Phase 0/1 | Hybrid authority matrix, owners, risk classes, quality gates | ADR and policy reviewed |
+| C1 Database stewardship | Weeks 3–4 | Knowledge schema, migration ledger, backup/integrity checks | Empty-DB migration CI, publication guard tests |
+| C2 Read-only monitoring | Weeks 5–6 | Health/metrics/alerts and daily report | Failure simulation and alert/runbook evidence |
+| C3 Knowledge ingestion | Weeks 7–10 | Source registry, quarantine, extraction pipeline, provenance | Reproducible ingestion and no unreviewed publication |
+| C4 Review and retrieval | Weeks 11–14 | Agronomy review console, versioned publishing, filtered retrieval | Reviewer workflow and citation/applicability evaluation |
+| C5 Audit and repair proposals | Weeks 15–18 | Dependency/security audit, repair PR automation | Isolated PR, mandatory CI, staging verification |
+| C6 Operational maturity | Weeks 19–24 and ongoing | Restore rehearsal, SLOs, cost/capacity, maintenance reports | Approved runbooks, restore evidence and operating owners |
+
+CIME exit gates are additive to the product phase gates. Do not activate autonomous production mutation as a roadmap milestone. Any future expansion of autonomy requires an ADR, threat model, bounded action list and explicit approval.
+
+
+## 11. Offline encyclopedia data workstream
+
+This is a content workstream, not merely an AI feature. ChatGPT-assisted research produces versioned, source-linked data packages; PostgreSQL stores and serves the curated result independently of AI runtime availability.
+
+| Batch | Coverage | Deliverable | Publication gate |
+|---|---|---|---|
+| E0 | Schema and deterministic search | crop_profiles, source links, FTS index, published read view | Migration and search CI |
+| E1 | Indonesia horticulture starter | 18 starter profiles and source registry | Taxonomy/source review before publication |
+| E2 | Staple crops and legumes | Rice, maize, cassava, sweet potato, soybean, peanut, mung bean and locally relevant staples | Exact taxon records and authoritative crop sources |
+| E3 | Fruit and plantation crops | Major tropical fruit and plantation crop directory | Species/cultivar distinction and regional sources |
+| E4 | Spices, medicinal/aromatic, ornamentals, forage, forestry and aquatic crops | Expanded all-crop directory | Source, taxonomy and risk review |
+| E5 | Deep crop monographs | Growth stages, ecology, soil/water, nutrition, pests/diseases, harvest and post-harvest | Claim-level evidence and agronomy approval |
+
+Coverage reporting must show total catalogued, profiles in review, published profiles, source-verified claims and missing crop groups. Do not report a batch as complete until its publication gates pass.

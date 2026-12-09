@@ -4,7 +4,7 @@ on:
   push:
     branches: [main, "feature/**"]
   pull_request:
-    branches: [main]
+    branches: [main, "feature/**"]
 
 permissions:
   contents: read
@@ -40,10 +40,28 @@ jobs:
         run: pg_isready -h "$PGHOST" -p "$PGPORT" -U "$PGUSER"
 
       - name: Apply migrations from empty database
-        run: psql -v ON_ERROR_STOP=1 -f database/migrations/0001_core_foundation.sql
+        run: |
+          psql -v ON_ERROR_STOP=1 -f database/migrations/0001_core_foundation.sql
+          psql -v ON_ERROR_STOP=1 -f database/migrations/0002_agricultural_knowledge_foundation.sql
+          psql -v ON_ERROR_STOP=1 -f database/migrations/0003_knowledge_publication_guard.sql
+          psql -v ON_ERROR_STOP=1 -f database/migrations/0004_close_knowledge_publication_insert_bypass.sql
+          psql -v ON_ERROR_STOP=1 -f database/migrations/0005_offline_crop_encyclopedia.sql
 
       - name: Provision restricted runtime role for tests
         run: psql -v ON_ERROR_STOP=1 -f database/tests/prepare_runtime_role.sql
 
       - name: Run tenant RLS smoke tests
         run: psql -v ON_ERROR_STOP=1 -f database/tests/tenant_rls_smoke.sql
+
+      # Includes both UPDATE and direct INSERT publication-guard rejection tests.
+      - name: Run knowledge and maintenance schema checks
+        run: psql -v ON_ERROR_STOP=1 -f database/tests/knowledge_maintenance_schema_smoke.sql
+
+      - name: Load offline crop encyclopedia starter data
+        run: psql -v ON_ERROR_STOP=1 -f database/seeds/0001_indonesia_horticulture_starter.sql
+
+      - name: Load E2 staple crops and legumes
+        run: psql -v ON_ERROR_STOP=1 -f database/seeds/0002_staple_crops_and_legumes.sql
+
+      - name: Run offline crop encyclopedia checks
+        run: psql -v ON_ERROR_STOP=1 -f database/tests/offline_crop_encyclopedia_smoke.sql

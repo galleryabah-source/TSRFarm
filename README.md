@@ -24,7 +24,7 @@ Smart Tani AI is a proposed multi-tenant, multi-crop agricultural SaaS platform 
 | [Roadmap](docs/ROADMAP.md) | 24-week phases, deliverables and exit gates |
 | [Security](docs/SECURITY.md) | Security, privacy, audit, backup, AI/IoT boundaries |
 | [Agronomy Rules](docs/AGRONOMY_RULES.md) | Evidence governance and safe recommendations |
-| [Engineering Standards](docs/ENGINEERING_STANDARDS.md) | Repository structure, tests, CI and definition of done |
+| [Engineering Standards](docs/ENGINEERING_STANDARDS.md) | Repository structure, tests, CI and definition of done |\n| [Engine Hardening Strategy](docs/ENGINE_HARDENING_STRATEGY.md) | System hardening domains and approval boundaries |\n| [Continuous Maintenance](docs/CONTINUOUS_MAINTENANCE_STRATEGY.md) | CIME architecture, cadence and operating model |\n| [Knowledge Governance](docs/KNOWLEDGE_BASE_GOVERNANCE.md) | All-crop knowledge scope, evidence and review policy |\n| [Knowledge Lifecycle](docs/AGRICULTURAL_KNOWLEDGE_LIFECYCLE.md) | Ingestion, validation, publication and freshness |\n| [Offline Encyclopedia](docs/OFFLINE_ENCYCLOPEDIA_STRATEGY.md) | Database-backed crop knowledge that works without AI providers |\n| [System Monitoring](docs/SYSTEM_MONITORING_POLICY.md) | Signals, alerts, SLOs and operational cadence |\n| [Automated Audit & Repair](docs/AUTOMATED_AUDIT_AND_REPAIR.md) | Safe automation and repair authority |\n| [Database Maintenance](docs/DATABASE_MAINTENANCE_POLICY.md) | Backup, integrity, migration and recovery controls |\n| [Engineering Quality Gates](docs/ENGINEERING_QUALITY_GATES.md) | Evidence-based merge and release gates |
 
 ## Recommended sequence
 1. Validate product workflows and agronomy data governance.
@@ -44,4 +44,4 @@ Smart Tani AI is a proposed multi-tenant, multi-crop agricultural SaaS platform 
 - Offline synchronization is idempotent and conflict-aware.
 - Agronomy recommendations require applicable, traceable references.
 
-See [ROADMAP.md](docs/ROADMAP.md) for delivery phases and acceptance gates.
+See [ROADMAP.md](docs/ROADMAP.md) for delivery phases and acceptance gates. See the CIME and quality-gate documents for ongoing monitoring, knowledge governance and controlled maintenance.

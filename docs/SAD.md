@@ -107,3 +107,30 @@ Do not publicly expose database, cache, or broker administration ports. Use priv
 
 ## 11. Reliability and observability
 Monitor API latency/errors, DB pool/slow queries, queue depth/age/retries, AI cost and failure rate, sync conflict rate, sensor ingestion delay, storage growth and backup status. Define RPO/RTO with customers and infrastructure constraints.
+
+## 12. Continuous Intelligence & Maintenance Engine (CIME)
+
+CIME is a platform control plane using hybrid autonomy. Scheduler/event triggers enqueue durable jobs; an orchestrator applies policy; isolated workers perform monitoring, database stewardship, knowledge discovery/ingestion, security scans and repair proposals. Findings and evidence flow to an approval center. Deployment and knowledge publication use narrowly scoped adapters.
+
+### Trust boundaries
+- Monitoring and audit workers are read-only.
+- Knowledge ingestion can create candidate/quarantined records only.
+- Curator workers may draft structured claims but cannot publish.
+- Publisher requires qualifying review records and application-level authorization; database migration 0003 enforces minimum publication invariants.
+- Repair workers work on isolated branches and staging, not production SQL.
+- Production deployment, destructive data/schema changes and high-impact agronomy publication require human approval.
+
+### Knowledge architecture
+Global curated knowledge is separate from tenant operational records. Store source provenance, document version/checksum, atomic claims, applicability, evidence/risk class, source locators, review history and published revision. Retrieval filters by crop, variety, region, cultivation system, stage, validity and review status. Embeddings are optional derived indexes, never the authoritative record.
+
+### Operations
+Use durable idempotent jobs with bounded retries, leases, dead-letter handling and correlation IDs. Persist timestamps in UTC and use Asia/Jakarta for operator schedules/reports. Monitor API, PostgreSQL, queues, storage, knowledge freshness, security findings and AI/provider cost. See the CIME policy documents for cadence, authority and response requirements.
+
+
+## 13. AI-independent encyclopedia runtime
+
+The ordinary crop lookup path is deterministic: client → authenticated API → PostgreSQL published_crop_encyclopedia view → full-text/relational search → profile and source citations. It must not invoke an LLM. AI is an optional authoring/enrichment adapter, not a runtime dependency for browsing published plant knowledge.
+
+Migration 0005 adds crop_profiles, crop_profile_sources and the published read view. Search uses PostgreSQL tsvector/GIN and common-name aliases. The initial client/API implementation must filter public requests to published profiles only. Editorial candidates are visible only to authorized curators.
+
+AI provider failures are isolated from crop search and core farm workflows using separate adapters/queues, timeouts, circuit breakers and bounded retries. Optional mobile caching stores versioned published snapshots and last-sync metadata for field access. Database availability remains a separate dependency from AI availability.
