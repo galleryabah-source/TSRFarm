@@ -69,7 +69,15 @@ export async function withTenantContext(
       });
     }
 
-    const userId = userResult.rows[0].id;
+    const user = userResult.rows[0];
+    if (!user) {
+      await client.query("ROLLBACK");
+      transactionOpen = false;
+      return reply.code(403).send({
+        error: { code: "IDENTITY_NOT_PROVISIONED", message: "Akun belum terdaftar atau tidak aktif." }
+      });
+    }
+    const userId = user.id;
     const membershipResult = await client.query<{ role: string }>(
       `SELECT tm.role
        FROM tenant_memberships tm
