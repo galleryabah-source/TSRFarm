@@ -125,3 +125,12 @@ Global curated knowledge is separate from tenant operational records. Store sour
 
 ### Operations
 Use durable idempotent jobs with bounded retries, leases, dead-letter handling and correlation IDs. Persist timestamps in UTC and use Asia/Jakarta for operator schedules/reports. Monitor API, PostgreSQL, queues, storage, knowledge freshness, security findings and AI/provider cost. See the CIME policy documents for cadence, authority and response requirements.
+
+
+## 13. AI-independent encyclopedia runtime
+
+The ordinary crop lookup path is deterministic: client → authenticated API → PostgreSQL published_crop_encyclopedia view → full-text/relational search → profile and source citations. It must not invoke an LLM. AI is an optional authoring/enrichment adapter, not a runtime dependency for browsing published plant knowledge.
+
+Migration 0005 adds crop_profiles, crop_profile_sources and the published read view. Search uses PostgreSQL tsvector/GIN and common-name aliases. The initial client/API implementation must filter public requests to published profiles only. Editorial candidates are visible only to authorized curators.
+
+AI provider failures are isolated from crop search and core farm workflows using separate adapters/queues, timeouts, circuit breakers and bounded retries. Optional mobile caching stores versioned published snapshots and last-sync metadata for field access. Database availability remains a separate dependency from AI availability.
