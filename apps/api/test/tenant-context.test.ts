@@ -12,5 +12,11 @@ test("tenant role matrix grants least privilege", () => {
   assert.equal(roleCan("field_worker", "plot:write"), false);
   assert.equal(roleCan("viewer", "plot:read"), true);
   assert.equal(roleCan("viewer", "farm:write"), false);
+  assert.equal(roleCan("owner", "cycle:write"), true);
+  assert.equal(roleCan("agronomist", "observation:write"), true);
+  assert.equal(roleCan("field_worker", "observation:write"), true);
+  assert.equal(roleCan("field_worker", "cycle:write"), false);
+  assert.equal(roleCan("viewer", "observation:read"), true);
+  assert.equal(roleCan("viewer", "observation:write"), false);
   assert.equal(roleCan("unknown", "farm:read"), false);
 });
