@@ -15,8 +15,8 @@
 | CIME governance and knowledge publication guard | Implemented in Draft PR | PR #2 |
 | Offline encyclopedia starter data | 26 candidate profiles; not published | E1/E2 seeds |
 | Published encyclopedia read model | Implemented | Migrations 0005–0006 |
-| Tenant identity bootstrap and audit append-only controls | Implemented in migration; CI pending | Migration 0007 and expanded RLS smoke test |
-| Public crop search/detail API | Implemented as draft slice | `apps/api` |
+| Tenant identity bootstrap and audit append-only controls | Implemented and CI validated | Migration 0007 and expanded RLS smoke test |
+| Public crop search/detail API | Implemented as draft slice | `apps/api`; published-only PostgreSQL view |
 | API TypeScript build and unit tests | Previously green; current branch rerun pending | API checks workflow |
 | External authentication integration | Not implemented | Requires provider and token verification |
 | Backend membership/role authorization | Not implemented | Must set trusted context after identity verification |
