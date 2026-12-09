@@ -36,7 +36,8 @@ export function createHttpBootstrapTransport(options:{baseUrl:string;getAccessTo
  async function request<T>(url:string,init:RequestInit):Promise<T>{
   const token=await options.getAccessToken();
   if(!token)throw new Error("Access token is unavailable");
-  const response=await fetcher(url,{...init,headers:{...init.headers,authorization:"Bearer "+token,"content-type":"application/json"}});
+  const headers=new Headers(init.headers);headers.set("authorization","Bearer "+token);headers.set("content-type","application/json");
+  const response=await fetcher(url,{...init,headers});
   const body=await response.json() as {data?:unknown;page?:unknown;error?:{message?:string}};
   if(!response.ok)throw new BootstrapHttpError(body.error?.message??("Bootstrap request failed with HTTP "+response.status),response.status);
   return body as T;
