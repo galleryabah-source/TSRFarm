@@ -44,7 +44,7 @@ CREATE TABLE crop_profiles (
 CREATE FUNCTION refresh_crop_profile_search_document()
 RETURNS trigger
 LANGUAGE plpgsql
-AS $
+AS $function$
 BEGIN
   NEW.search_document :=
     setweight(to_tsvector('simple'::regconfig, coalesce(NEW.accepted_scientific_name, '')), 'A') ||
@@ -54,7 +54,7 @@ BEGIN
     setweight(to_tsvector('simple'::regconfig, coalesce(NEW.cultivation_overview, '')), 'D');
   RETURN NEW;
 END;
-$;
+$function$;
 
 CREATE TRIGGER trg_crop_profile_search_document
 BEFORE INSERT OR UPDATE OF accepted_scientific_name, family, common_names, profile_summary, cultivation_overview
