@@ -81,7 +81,7 @@ The browser package at `apps/sync-client` provides an IndexedDB outbox. Applicat
 
 The push endpoint accepts up to 50 operations per request. Each operation is identified by a stable `operationId` scoped to tenant and device. Exact retries replay the durable receipt; reusing an ID with a different payload returns a conflict. Processing is isolated per operation with savepoints, so one invalid observation does not abort other operations in the batch. The initial sync write contract supports append-only observation creation; it does not permit offline edits to cycle state.
 
-The pull endpoint returns tenant-scoped change records ordered by a monotonic cursor. Persist `nextCursor` only after the client has durably applied every returned change. The cursor is a feed position, not an authorization token. Clients must continue to authenticate and revalidate tenant membership on every pull.
+The pull endpoint returns tenant-scoped change records ordered by a monotonic cursor. Database triggers serialize feed writes on the tenant row so cursor order is consistent with transaction commit order. Persist `nextCursor` only after the client has durably applied every returned change. The cursor is a feed position, not an authorization token. Clients must continue to authenticate and revalidate tenant membership on every pull.
 
 The initial browser outbox does not yet implement background service-worker scheduling, multi-tab leasing, attachment/blob upload, or automatic conflict resolution for mutable resources. Keep local records until a server acknowledgement is received; rejected/conflicting records require explicit review.
 
