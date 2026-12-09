@@ -50,6 +50,4 @@ WHERE c.is_active = true
   AND cp.content_status = 'published'
   AND cp.taxonomic_status IN ('accepted', 'synonym');
 
-GRANT SELECT ON published_crop_encyclopedia TO app_runtime;
-
 COMMIT;
