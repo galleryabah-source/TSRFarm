@@ -3,11 +3,14 @@ import assert from "node:assert/strict";
 import { buildApp } from "../src/app.js";
 import type { Pool } from "pg";
 
-function fakePool(rows: Record<string, unknown>[] = []) {
+function fakePool(rows: Record<string, unknown>[] = [], total = rows.length) {
   const calls: Array<{ text: string; values?: unknown[] }> = [];
   const pool = {
     query: async (text: string, values?: unknown[]) => {
       calls.push({ text, values });
+      if (text.includes("count(*)::int AS total")) {
+        return { rows: [{ total }], rowCount: 1 };
+      }
       return { rows, rowCount: rows.length };
     }
   } as unknown as Pool;
@@ -29,18 +32,27 @@ test("crop search uses only the published PostgreSQL view and parameterized SQL"
     code: "rice",
     name: "Padi",
     accepted_scientific_name: "Oryza sativa L.",
-    sources: [],
-    total: 1,
-    rank: 0.8
-  }]);
+    sources: []
+  }], 1);
   const app = buildApp(pool);
   const response = await app.inject({ method: "GET", url: "/api/v1/crops?query=padi&limit=5" });
   assert.equal(response.statusCode, 200);
   assert.equal(response.json().data[0].code, "rice");
   assert.equal(response.json().pagination.total, 1);
   assert.match(calls[0].text, /published_crop_encyclopedia/);
-  assert.deepEqual(calls[0].values, ["padi", null, 5, 0]);
-  assert.doesNotMatch(calls[0].text, /AI|LLM|embedding/i);
+  assert.deepEqual(calls[0].values, ["padi", null]);
+  assert.deepEqual(calls[1].values, ["padi", null, 5, 0]);
+  assert.doesNotMatch(calls[0].text + calls[1].text, /AI|LLM|embedding/i);
+  await app.close();
+});
+
+test("pagination total remains correct when offset is beyond last row", async () => {
+  const { pool } = fakePool([], 26);
+  const app = buildApp(pool);
+  const response = await app.inject({ method: "GET", url: "/api/v1/crops?offset=100" });
+  assert.equal(response.statusCode, 200);
+  assert.equal(response.json().data.length, 0);
+  assert.equal(response.json().pagination.total, 26);
   await app.close();
 });
 
