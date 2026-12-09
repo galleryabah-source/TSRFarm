@@ -152,3 +152,16 @@ Define tenant export/deletion, retention for audit and financial records, image/
 
 ## 9. Migration strategy
 Numbered SQL migrations; dedicated migration role; CI from empty database and supported previous schema; expand/migrate/contract for changes; backup before destructive change; record migration checksum and deployment version.
+
+## 10. Agricultural knowledge and CIME schema
+
+Migration 0002 introduces platform-managed global knowledge records:
+- `knowledge_sources`, `knowledge_documents`, `knowledge_document_versions`: provenance, bibliographic identity, license/usage permission and immutable retrieved content fingerprints.
+- `knowledge_topics`, `knowledge_claims`, `knowledge_claim_sources`: topic taxonomy, atomic claims, crop/variety/stage applicability, values/ranges/units, evidence/risk classification and exact supporting source locators.
+- `knowledge_revisions`, `knowledge_revision_claims`, `knowledge_reviews`: immutable topic snapshots, included claims and human review history.
+- `knowledge_ingestion_runs`, `knowledge_chunks`: reproducible extraction runs and rebuildable derived search chunks.
+- `maintenance_jobs`, `maintenance_findings`, `maintenance_approvals`, `maintenance_audit_events`: durable CIME queue, findings, approvals and append-oriented audit history.
+
+Migration 0003 adds a database publication guard. It rejects publication without an approved revision review at the configured level, at least one claim, approved claims with source evidence, and R4 claim review for high-risk claims. Application authorization must still verify reviewer identity, competence, jurisdiction and separation of duties.
+
+The first schema deliberately does not require pgvector. Start with relational filters and full-text/keyword retrieval; add embeddings only after a measured retrieval need and a separate migration. Global knowledge is not tenant-scoped. User/farm observations remain tenant-owned and must not be silently promoted into global knowledge.
