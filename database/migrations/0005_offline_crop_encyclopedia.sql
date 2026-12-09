@@ -35,17 +35,31 @@ CREATE TABLE crop_profiles (
   reviewed_at timestamptz,
   reviewed_by text,
   review_notes text,
-  search_document tsvector GENERATED ALWAYS AS (
-    setweight(to_tsvector('simple'::regconfig, coalesce(accepted_scientific_name, '')), 'A') ||
-    setweight(to_tsvector('simple'::regconfig, coalesce(family, '')), 'B') ||
-    setweight(to_tsvector('simple'::regconfig, coalesce(array_to_string(common_names, ' '), '')), 'A') ||
-    setweight(to_tsvector('simple'::regconfig, coalesce(profile_summary, '')), 'C') ||
-    setweight(to_tsvector('simple'::regconfig, coalesce(cultivation_overview, '')), 'D')
-  ) STORED,
+  search_document tsvector NOT NULL DEFAULT ''::tsvector,
   created_at timestamptz NOT NULL DEFAULT now(),
   updated_at timestamptz NOT NULL DEFAULT now(),
   CHECK (content_status <> 'published' OR reviewed_at IS NOT NULL)
 );
+
+CREATE FUNCTION refresh_crop_profile_search_document()
+RETURNS trigger
+LANGUAGE plpgsql
+AS $
+BEGIN
+  NEW.search_document :=
+    setweight(to_tsvector('simple'::regconfig, coalesce(NEW.accepted_scientific_name, '')), 'A') ||
+    setweight(to_tsvector('simple'::regconfig, coalesce(NEW.family, '')), 'B') ||
+    setweight(to_tsvector('simple'::regconfig, coalesce(array_to_string(NEW.common_names, ' '), '')), 'A') ||
+    setweight(to_tsvector('simple'::regconfig, coalesce(NEW.profile_summary, '')), 'C') ||
+    setweight(to_tsvector('simple'::regconfig, coalesce(NEW.cultivation_overview, '')), 'D');
+  RETURN NEW;
+END;
+$;
+
+CREATE TRIGGER trg_crop_profile_search_document
+BEFORE INSERT OR UPDATE OF accepted_scientific_name, family, common_names, profile_summary, cultivation_overview
+ON crop_profiles
+FOR EACH ROW EXECUTE FUNCTION refresh_crop_profile_search_document();
 
 CREATE INDEX idx_crop_profiles_search ON crop_profiles USING gin(search_document);
 CREATE INDEX idx_crop_profiles_group_status ON crop_profiles(crop_group, content_status);
