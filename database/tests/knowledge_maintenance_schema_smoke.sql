@@ -65,4 +65,37 @@ BEGIN
 END;
 $$;
 
+
+-- A direct INSERT with published status must be rejected as well.
+DO $
+DECLARE
+  topic_id uuid;
+  user_id uuid;
+BEGIN
+  INSERT INTO app_users(auth_subject, email, display_name)
+  VALUES ('ci-knowledge-publication-insert', 'ci-insert@example.invalid', 'CI Knowledge Insert Guard')
+  RETURNING id INTO user_id;
+
+  INSERT INTO knowledge_topics(topic_code, title, domain)
+  VALUES ('ci.publication.insert.guard', 'CI publication insert guard', 'other')
+  RETURNING id INTO topic_id;
+
+  BEGIN
+    INSERT INTO knowledge_revisions(
+      topic_id, revision_no, status, required_review_level, summary,
+      approved_by, approved_at, published_at
+    )
+    VALUES (
+      topic_id, 1, 'published', 'R2', 'CI direct insert publication test',
+      user_id, now(), now()
+    );
+
+    RAISE EXCEPTION 'Publication guard failed to reject a direct published insert';
+  EXCEPTION
+    WHEN check_violation THEN
+      NULL;
+  END;
+END;
+$;
+
 SELECT 'knowledge_and_maintenance_schema_checks_passed' AS result;
