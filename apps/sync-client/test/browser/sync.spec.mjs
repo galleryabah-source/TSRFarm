@@ -6,19 +6,15 @@ async function stats(page) {
 }
 
 async function deviceId(page) {
-  return page.evaluate(() => new Promise((resolve, reject) => {
-    const request = indexedDB.open("tsrfarm-offline-sync", 2);
-    request.onerror = () => reject(request.error);
-    request.onsuccess = () => {
-      const db = request.result;
-      const tx = db.transaction("meta", "readonly");
-      const get = tx.objectStore("meta").get("deviceIdentity:v1");
-      get.onsuccess = () => resolve(get.result);
-      get.onerror = () => reject(get.error);
-      tx.oncomplete = () => db.close();
-    };
-  }));
+  return page.evaluate(async () => {
+    const { IndexedDbDeviceIdentityStore } = await import("/dist/browser-controller.js");
+    return new IndexedDbDeviceIdentityStore().getOrCreate();
+  });
 }
+
+test.beforeEach(async ({ request }) => {
+  await request.post("/__test__/reset");
+});
 
 test("renders an accessible panel and completes bootstrap then change-feed pull in Chromium", async ({ page }) => {
   await page.goto("/");
