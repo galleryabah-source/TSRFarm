@@ -1,0 +1,164 @@
+"use client";
+
+import { useEffect, useRef, useState } from "react";
+import {
+  BrowserSyncController,
+  type BrowserSyncStatus
+} from "../../../sync-client/src/browser-controller.js";
+import type { SyncAcknowledgement } from "../../../sync-client/src/outbox.js";
+import { createSupabaseBrowserClient } from "@/lib/supabase/client";
+
+type Props = {
+  tenantId: string;
+  tenantName: string;
+  apiBaseUrl: string;
+};
+
+function statusMessage(status: BrowserSyncStatus): string {
+  switch (status.status) {
+    case "idle": return "Sinkronisasi belum dijalankan.";
+    case "offline": return "Tidak ada koneksi. Data lokal tetap tersedia.";
+    case "session-required": return "Sesi login tidak tersedia. Silakan masuk kembali.";
+    case "running": return "Sinkronisasi berjalan: bootstrap, antrean offline, lalu pembaruan.";
+    case "busy": return "Tab lain sedang menyinkronkan tenant ini pada perangkat yang sama.";
+    case "paused": return "Bootstrap belum selesai. Tekan sinkronkan lagi untuk melanjutkan.";
+    case "complete": return "Sinkronisasi selesai.";
+    case "session-changed": return "Akun atau tenant berubah. Proses dihentikan.";
+    case "error": return "Sinkronisasi gagal: " + status.message;
+  }
+}
+
+function parseAcknowledgements(value: unknown): SyncAcknowledgement[] {
+  if (!Array.isArray(value)) throw new Error("Respons sinkronisasi tidak valid.");
+  return value.map((item): SyncAcknowledgement => {
+    if (!item || typeof item !== "object") throw new Error("Acknowledgement sinkronisasi tidak valid.");
+    const row = item as Record<string, unknown>;
+    if (typeof row.operationId !== "string") throw new Error("operationId acknowledgement tidak valid.");
+    if (row.status !== "accepted" && row.status !== "rejected" && row.status !== "conflict") {
+      throw new Error("Status acknowledgement tidak dikenal.");
+    }
+    return {
+      operationId: row.operationId,
+      status: row.status,
+      ...(typeof row.code === "string" ? { code: row.code } : {}),
+      ...(typeof row.message === "string" ? { message: row.message } : {}),
+      ...(typeof row.resourceId === "string" ? { resourceId: row.resourceId } : {}),
+      ...(typeof row.replayed === "boolean" ? { replayed: row.replayed } : {})
+    };
+  });
+}
+
+export function BrowserSyncPanel({ tenantId, tenantName, apiBaseUrl }: Props) {
+  const controllerRef = useRef<BrowserSyncController | null>(null);
+  const [status, setStatus] = useState<BrowserSyncStatus>({ status: "idle" });
+  const [busy, setBusy] = useState(false);
+
+  useEffect(() => {
+    const supabase = createSupabaseBrowserClient();
+    let mounted = true;
+    let observedSubjectId: string | null = null;
+
+    const controller = new BrowserSyncController({
+      baseUrl: apiBaseUrl,
+      getActiveSession: async () => {
+        const { data, error } = await supabase.auth.getSession();
+        if (error) throw error;
+        const session = data.session;
+        if (!session) return null;
+
+        const subjectId = session.user.id;
+        if (observedSubjectId && observedSubjectId !== subjectId) {
+          controller.stop();
+          return null;
+        }
+        observedSubjectId ??= subjectId;
+
+        return {
+          tenantId,
+          subjectId,
+          getAccessToken: async () => {
+            const current = await supabase.auth.getSession();
+            if (current.error) throw current.error;
+            if (!current.data.session || current.data.session.user.id !== subjectId) {
+              throw new Error("Sesi autentikasi berubah; sinkronisasi dihentikan.");
+            }
+            return current.data.session.access_token;
+          },
+          sendBatch: async (operations, deviceId) => {
+            const current = await supabase.auth.getSession();
+            if (current.error) throw current.error;
+            if (!current.data.session || current.data.session.user.id !== subjectId) {
+              throw new Error("Sesi autentikasi berubah sebelum batch dikirim.");
+            }
+            const response = await fetch(
+              new URL(`/api/v1/tenants/${encodeURIComponent(tenantId)}/sync/batches`, apiBaseUrl),
+              {
+                method: "POST",
+                headers: {
+                  Authorization: `Bearer ${current.data.session.access_token}`,
+                  "Content-Type": "application/json"
+                },
+                body: JSON.stringify({ deviceId, operations })
+              }
+            );
+            if (!response.ok) {
+              throw new Error(`API sinkronisasi menolak permintaan (HTTP ${response.status}).`);
+            }
+            const payload = await response.json() as { data?: { results?: unknown } };
+            return parseAcknowledgements(payload.data?.results);
+          }
+        };
+      },
+      onStatus: next => {
+        if (mounted) setStatus(next);
+      }
+    });
+
+    controllerRef.current = controller;
+    const onSubmit = () => controller.stop();
+    const onPageHide = () => controller.stop();
+    document.addEventListener("submit", onSubmit, true);
+    window.addEventListener("pagehide", onPageHide);
+
+    const { data: authListener } = supabase.auth.onAuthStateChange((event, session) => {
+      if (event === "SIGNED_OUT") controller.stop();
+      if (event === "SIGNED_IN" && session && observedSubjectId && session.user.id !== observedSubjectId) {
+        controller.stop();
+      }
+    });
+
+    return () => {
+      mounted = false;
+      controller.stop();
+      controllerRef.current = null;
+      authListener.subscription.unsubscribe();
+      document.removeEventListener("submit", onSubmit, true);
+      window.removeEventListener("pagehide", onPageHide);
+    };
+  }, [apiBaseUrl, tenantId]);
+
+  async function runSync() {
+    const controller = controllerRef.current;
+    if (!controller || busy) return;
+    setBusy(true);
+    try {
+      await controller.runOnce();
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <section className="sync-workspace" aria-labelledby="sync-heading">
+      <div className="sync-workspace__copy">
+        <p className="eyebrow">OFFLINE FIRST</p>
+        <h2 id="sync-heading">Sinkronisasi data</h2>
+        <p className="muted">Ruang kerja: <strong>{tenantName}</strong></p>
+        <p className="sync-status" role="status" aria-live="polite">{statusMessage(status)}</p>
+      </div>
+      <button type="button" onClick={runSync} disabled={busy || status.status === "running"}>
+        {busy || status.status === "running" ? "Menyinkronkan…" : "Sinkronkan sekarang"}
+      </button>
+    </section>
+  );
+}
