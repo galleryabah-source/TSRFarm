@@ -15,6 +15,7 @@ Connect the existing browser sync runtime to the authenticated Next.js workspace
 - Tenant-scoped sync panel shown only after the server has resolved an active membership and selected tenant.
 - BrowserSyncController integration with the current Supabase browser session.
 - Fresh access token resolution at request time; no token persistence in IndexedDB or application storage.
+- Same-origin Next.js API bridge to the server-configured Fastify API, restricted to the required tenant sync routes (bootstrap session, bootstrap page, batch push, change-feed pull); no browser CORS dependency or public API origin configuration.
 - Tenant-scoped batch transport to `POST /api/v1/tenants/:tenantId/sync/batches`.
 - Stable device identity is included in the batch body, matching the API contract.
 - Session subject and tenant are revalidated at controller checkpoints.
@@ -43,6 +44,7 @@ Connect the existing browser sync runtime to the authenticated Next.js workspace
 - The batch request body is `{ deviceId, operations }`; the tenant ID is in the route.
 - API acknowledgements are validated before local outbox acknowledgement.
 - IndexedDB outbox rows are scoped by tenant/device, snapshot rows by tenant, and change cursors by tenant.
+- The same-origin proxy forwards only the Authorization and required request headers; the upstream host is fixed by server-only `TSRFARM_API_URL`.
 - API remains the source of truth for JWT verification, tenant membership, role authorization, idempotency, and RLS.
 
 ## Not included
