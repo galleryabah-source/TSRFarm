@@ -99,7 +99,7 @@ export class IndexedDbDeviceIdentityStore implements DeviceIdentityStore {
       const tx = db.transaction(META_STORE, "readwrite");
       const store = tx.objectStore(META_STORE);
       const request = store.get(DEVICE_ID_KEY);
-      let deviceId: string | undefined;
+      let deviceId: string;
       let failure: Error | undefined;
 
       request.onsuccess = () => {
