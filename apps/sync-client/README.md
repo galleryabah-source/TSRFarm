@@ -186,7 +186,7 @@ const sync = new BrowserSyncController({
       tenantId: activeTenantId,
       subjectId: session.user.sub, // verified OIDC subject from the active session
       getAccessToken: () => session.getAccessToken(),
-      sendBatch: operations => syncApi.pushBatch(activeTenantId, operations)
+      sendBatch: (operations, deviceId) => syncApi.pushBatch(activeTenantId, deviceId, operations)
     };
   },
   onStatus: status => syncStatusStore.set(status)
@@ -230,7 +230,7 @@ const mounted = mountBrowserSyncPanel(document.querySelector("#sync-root")!, onS
         tenantId: activeTenantId,
         subjectId: session.user.sub,
         getAccessToken: () => session.getAccessToken(),
-        sendBatch: operations => syncApi.pushBatch(activeTenantId, operations)
+        sendBatch: (operations, deviceId) => syncApi.pushBatch(activeTenantId, deviceId, operations)
       };
     },
     onStatus
