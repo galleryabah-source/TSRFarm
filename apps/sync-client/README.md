@@ -28,7 +28,7 @@ if (result.status === "complete") {
 Rules:
 - Do not start incremental change-feed application while bootstrap is paused.
 - A snapshot page and its next page cursor are committed in one IndexedDB transaction.
-- The final page and `lastChangeCursor` watermark are committed in the same transaction.
+- The final page and tenant-scoped `lastChangeCursor:<tenantId>` watermark are committed in the same transaction.
 - On network failure, call `runBootstrap` again; it resumes the persisted session.
 - If the server session expires (404/410), the client discards the incomplete local snapshot and starts a new session.
 - The client caps each page at 200 items and defaults to at most 50 pages per invocation.
@@ -84,6 +84,13 @@ Use the runtime orchestrator as the single entry point for bootstrap, outbox pus
 import { runSyncRuntime } from "./runtime.js";
 import { runBootstrap, createHttpBootstrapTransport, IndexedDbBootstrapStore } from "./bootstrap.js";
 import { flushOutbox } from "./outbox.js";
+import { createHttpChangeFeedTransport, IndexedDbChangeFeedStore, pullChangeFeed } from "./change-feed.js";
+
+const changeFeedTransport = createHttpChangeFeedTransport({
+  baseUrl: API_BASE_URL,
+  getAccessToken: async () => authSession.getAccessToken()
+});
+const changeFeedStore = new IndexedDbChangeFeedStore();
 
 const result = await runSyncRuntime({
   tenantId: activeTenantId,
@@ -102,9 +109,9 @@ const result = await runSyncRuntime({
     await flushOutbox(outbox, sendBatch, Date.now(), 25, checkpoint);
   },
   pull: async ({ checkpoint }) => {
-    // Check before each page request and again before applying the page and
-    // committing its next cursor. Keep each page application atomic.
-    await pullAndApplyChangeFeed({ checkpoint });
+    await pullChangeFeed(activeTenantId, changeFeedTransport, changeFeedStore, {
+      pageSize: 100, maxPagesPerRun: 20, checkpoint
+    });
   }
 });
 
@@ -126,3 +133,36 @@ Runtime rules:
 - If a checkpoint fails, the runtime throws `SyncLeaseLostError`, skips later phases, and attempts owner-safe release. Do not swallow this error or continue local writes.
 - A server may already have processed a request when a browser lease expires. Server authorization, idempotency receipts, and conflict handling remain mandatory; the browser lease is not a server-side fencing lock.
 - The runtime does not schedule background work or cancel in-flight fetches. The application owns visibility handling, retry scheduling, and UI status.
+
+## Incremental change-feed pull
+
+The change-feed client consumes `GET /api/v1/tenants/:tenantId/sync/changes?after=<cursor>&limit=<limit>`. It validates the response envelope, entity type, change type, payload shape, signed-bigint cursor range, strict cursor ordering, and the `nextCursor` contract before applying a page.
+
+```ts
+import {
+  createHttpChangeFeedTransport,
+  IndexedDbChangeFeedStore,
+  pullChangeFeed
+} from "./change-feed.js";
+
+const transport = createHttpChangeFeedTransport({
+  baseUrl: API_BASE_URL,
+  getAccessToken: async () => authSession.getAccessToken()
+});
+const store = new IndexedDbChangeFeedStore();
+const result = await pullChangeFeed(activeTenantId, transport, store, {
+  pageSize: 100,
+  maxPagesPerRun: 20,
+});
+```
+
+Change-feed rules:
+- The cursor is tenant-scoped in IndexedDB as `lastChangeCursor:<tenantId>`; tenants never share a pull position. The store refuses incremental pull until the tenant bootstrap is complete, and initializes a missing cursor from that tenant snapshot watermark.
+- Every page is applied in one readwrite transaction spanning `snapshotItems` and `meta`. Entity upserts and the next cursor either both commit or both roll back.
+- A page is applied only when the stored cursor still equals the requested `after` cursor. A stale concurrent writer fails closed.
+- Cursors must be decimal strings in PostgreSQL signed-bigint range and strictly increase within each page. The page's `nextCursor` must equal its final item cursor; empty pages must preserve the cursor.
+- The API currently emits created/updated records. No delete/tombstone change type is defined by the server contract, so this client does not infer deletions.
+- The client preserves the server payload as received. Application/domain repositories remain responsible for mapping database-shaped payload fields into UI models.
+- A run is bounded by `maxPagesPerRun`; `paused` means invoke again from the last committed cursor.
+- HTTP 401/403 and other non-success responses are surfaced; the client does not silently advance the cursor.
+- Checkpoints occur before each request, after the response, and immediately before the atomic local apply. If the lease is lost after the response, that page is not committed.
