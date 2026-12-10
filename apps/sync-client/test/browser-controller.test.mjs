@@ -203,3 +203,19 @@ test("stops when the authenticated account changes inside the same tenant", asyn
   const result = await controller.runOnce();
   assert.deepEqual(result, { status: "session-changed", tenantId: "tenant-a" });
 });
+
+test("serializes concurrent run requests while authentication is resolving", async () => {
+  let resolveSession;
+  const controller = new BrowserSyncController({
+    baseUrl: "https://api.example.test",
+    getActiveSession: async () => new Promise(resolve => { resolveSession = resolve; }),
+    ownerId: "tab-owner-1",
+    dependencies: dependencies()
+  });
+  const first = controller.runOnce();
+  const second = await controller.runOnce();
+  assert.deepEqual(second, { status: "error", message: "A sync run is already active in this tab" });
+  resolveSession(session());
+  const firstResult = await first;
+  assert.equal(firstResult.status, "complete");
+});
