@@ -4,8 +4,8 @@ import { useEffect, useRef, useState } from "react";
 import {
   BrowserSyncController,
   type BrowserSyncStatus
-} from "../../../sync-client/src/browser-controller.js";
-import type { SyncAcknowledgement } from "../../../sync-client/src/outbox.js";
+} from "../../../sync-client/src/browser-controller";
+import type { SyncAcknowledgement } from "../../../sync-client/src/outbox";
 import { createSupabaseBrowserClient } from "@/lib/supabase/client";
 
 type Props = {
