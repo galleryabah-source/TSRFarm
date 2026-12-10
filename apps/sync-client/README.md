@@ -184,6 +184,7 @@ const sync = new BrowserSyncController({
     if (!session || !activeTenantId) return null;
     return {
       tenantId: activeTenantId,
+      subjectId: session.user.sub, // verified OIDC subject from the active session
       getAccessToken: () => session.getAccessToken(),
       sendBatch: operations => syncApi.pushBatch(activeTenantId, operations)
     };
@@ -199,7 +200,7 @@ sync.stop();
 ```
 
 Controller contract:
-- The host session is resolved before a run and revalidated at every lease checkpoint. Sign-out or a tenant change stops later phases and local commits.
+- The host session is resolved before a run and revalidated at every lease checkpoint by both tenant ID and verified OIDC subject. Sign-out, account switch (even within the same tenant), or tenant change stops later phases and local commits.
 - Access tokens are resolved at request time. The controller never writes tokens to IndexedDB.
 - The device ID is stable across tabs in the same browser origin; the controller owner ID is unique per tab lifetime.
 - The order remains bootstrap, outbox push, then change-feed pull. A paused bootstrap prevents push and pull.
