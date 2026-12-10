@@ -13,7 +13,7 @@ test("expired server snapshot is discarded and a fresh session is created",async
 test("lease checkpoint loss after page fetch prevents snapshot page application",async()=>{
  const s=store();let checks=0;
  const tr={createSession:async()=>session,fetchPage:async()=>({data:[item("1","a"),item("2","b")],page:{nextCursor:"2",hasMore:true,cursorWatermark:"40",itemCount:3,expiresAt:session.expiresAt}})};
- await assert.rejects(runBootstrap("t1",tr,s,{checkpoint:async()=>{checks++;if(checks===3)throw new Error("lease lost");}}),/lease lost/);
+ await assert.rejects(runBootstrap("t1",tr,s,{checkpoint:async()=>{checks++;if(checks===4)throw new Error("lease lost");}}),/lease lost/);
  assert.equal((await s.getState("t1")).appliedCount,0);
- assert.equal(checks,3);
+ assert.equal(checks,4);
 });
