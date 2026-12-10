@@ -29,3 +29,6 @@ Do not deploy publicly until the dedicated Supabase issuer/audience/JWKS configu
 ## CI validation
 
 The web-check workflow runs TypeScript validation and a production Next.js build. Changes to the web application or its workflow trigger the pull-request checks.
+
+
+CI gate note: this documentation change also refreshes the PR validation against the Phase 6.1.8 base.
