@@ -4,6 +4,7 @@ on:
   pull_request:
     paths:
       - "apps/web/**"
+      - "apps/sync-client/**"
       - ".github/workflows/web-check.yml"
   push:
     branches:
@@ -33,6 +34,12 @@ jobs:
           node -e 'const a=require("/tmp/npm-audit.json"); console.log(JSON.stringify({metadata:a.metadata?.vulnerabilities, advisories:Object.entries(a.vulnerabilities||{}).map(([name,v])=>({name,severity:v.severity,range:v.range,fixAvailable:v.fixAvailable}))}, null, 2))'
       - name: Enforce dependency security audit
         run: npm audit --audit-level=moderate
+      - name: Install offline sync client dependencies
+        run: npm install --no-package-lock --ignore-scripts
+        working-directory: apps/sync-client
+      - name: Test offline sync client
+        run: npm test
+        working-directory: apps/sync-client
       - run: npm run lint
       - run: npm run build
         env:
