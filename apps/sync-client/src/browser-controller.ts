@@ -23,7 +23,7 @@ export type BrowserSyncSession = {
   /** Resolve a fresh access token for each HTTP request. Never persist this value. */
   getAccessToken(): Promise<string>;
   /** Application-owned transport for POST /api/v1/tenants/:tenantId/sync/batches. */
-  sendBatch: SyncTransport;
+  sendBatch: (operations: Parameters<SyncTransport>[0], deviceId: string) => ReturnType<SyncTransport>;
 };
 
 export type BrowserSyncStatus =
@@ -255,7 +255,7 @@ export class BrowserSyncController {
         ...(this.options.fetchImpl ? { fetchImpl: this.options.fetchImpl } : {})
       });
       const bootstrapStore = this.dependencies.bootstrapStore ?? new IndexedDbBootstrapStore();
-      const outbox = this.dependencies.outbox ?? new IndexedDbOutbox(deviceId);
+      const outbox = this.dependencies.outbox ?? new IndexedDbOutbox(deviceId, tenantId);
       const changeFeedTransport = this.dependencies.changeFeedTransport ?? createHttpChangeFeedTransport({
         baseUrl: this.options.baseUrl,
         getAccessToken,
@@ -290,7 +290,7 @@ export class BrowserSyncController {
             outbox,
             async operations => {
               const session = await getCurrentSession();
-              return session.sendBatch(operations);
+              return session.sendBatch(operations, deviceId);
             },
             (this.options.now ?? Date.now)(),
             this.options.pushBatchSize ?? 25,
