@@ -29,7 +29,9 @@ export default async function HomePage({
         <h1>Selamat datang{identity.user.displayName ? `, ${identity.user.displayName}` : ""}</h1>
         <p className="muted">Pilih ruang kerja organisasi untuk melanjutkan aktivitas pertanian.</p>
       </section>
-      <section className="workspace">
+      {!identity.provisioned ? (
+        <section className="workspace"><div className="empty-state"><h3>Akun belum diprovisikan</h3><p>Autentikasi berhasil, tetapi identitas Anda belum terdaftar pada TSRFarm. Hubungi administrator untuk mengaktifkan akun dan keanggotaan.</p></div></section>
+      ) : <section className="workspace">
         <div>
           <h2>Ruang kerja</h2>
           <p className="muted">Keanggotaan dimuat dari API setelah token diverifikasi oleh server.</p>
@@ -55,7 +57,7 @@ export default async function HomePage({
             <div><strong>{selected.tenantName}</strong><p className="muted">Akses aktif sebagai {selected.role}</p></div>
           </div>
         )}
-      </section>
+      </section>}
       <footer>TSRFarm · Fondasi aplikasi · Phase 6.1.9</footer>
     </main>
   );
