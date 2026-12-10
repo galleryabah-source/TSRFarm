@@ -1,0 +1,325 @@
+import {
+  createHttpBootstrapTransport,
+  IndexedDbBootstrapStore,
+  runBootstrap,
+  type BootstrapStore,
+  type BootstrapTransport
+} from "./bootstrap.js";
+import {
+  createHttpChangeFeedTransport,
+  IndexedDbChangeFeedStore,
+  pullChangeFeed,
+  type ChangeFeedStore,
+  type ChangeFeedTransport
+} from "./change-feed.js";
+import { IndexedDbOutbox, flushOutbox, type OfflineOutbox, type SyncTransport } from "./outbox.js";
+import { IndexedDbSyncLeaseStorage, SyncLeaseCoordinator, type SyncLeaseStorage } from "./lease.js";
+import { runSyncRuntime, type SyncRuntimeResult } from "./runtime.js";
+
+export type BrowserSyncSession = {
+  tenantId: string;
+  /** Resolve a fresh access token for each HTTP request. Never persist this value. */
+  getAccessToken(): Promise<string>;
+  /** Application-owned transport for POST /api/v1/tenants/:tenantId/sync/batches. */
+  sendBatch: SyncTransport;
+};
+
+export type BrowserSyncStatus =
+  | { status: "idle" }
+  | { status: "offline" }
+  | { status: "session-required" }
+  | { status: "running"; tenantId: string; deviceId: string }
+  | { status: "busy"; tenantId: string; deviceId: string }
+  | { status: "paused"; tenantId: string; deviceId: string; completedSteps: string[] }
+  | { status: "complete"; tenantId: string; deviceId: string; completedSteps: string[] }
+  | { status: "session-changed"; tenantId: string }
+  | { status: "error"; tenantId?: string; message: string };
+
+export type BrowserSyncResult =
+  | { status: "offline" | "session-required" }
+  | { status: "busy"; tenantId: string; deviceId: string }
+  | { status: "paused" | "complete"; tenantId: string; deviceId: string; completedSteps: string[] }
+  | { status: "session-changed"; tenantId: string }
+  | { status: "error"; tenantId?: string; message: string };
+
+export interface DeviceIdentityStore {
+  getOrCreate(): Promise<string>;
+}
+
+export class BrowserSyncSessionChangedError extends Error {
+  constructor() {
+    super("The active session or tenant changed during sync; stop this run");
+    this.name = "BrowserSyncSessionChangedError";
+  }
+}
+
+const DB_NAME = "tsrfarm-offline-sync";
+const DB_VERSION = 2;
+const META_STORE = "meta";
+const DEVICE_ID_KEY = "deviceIdentity:v1";
+
+function randomId(): string {
+  if (!globalThis.crypto?.randomUUID) {
+    throw new Error("crypto.randomUUID is required to create a browser sync identity");
+  }
+  return globalThis.crypto.randomUUID();
+}
+
+function openDeviceDatabase(): Promise<IDBDatabase> {
+  return new Promise((resolve, reject) => {
+    const request = indexedDB.open(DB_NAME, DB_VERSION);
+    request.onupgradeneeded = () => {
+      const db = request.result;
+      if (!db.objectStoreNames.contains("outbox")) {
+        db.createObjectStore("outbox", { keyPath: "operationId" });
+      }
+      if (!db.objectStoreNames.contains(META_STORE)) db.createObjectStore(META_STORE);
+      if (!db.objectStoreNames.contains("snapshotItems")) {
+        db.createObjectStore("snapshotItems", { keyPath: ["tenantId", "entityType", "entityId"] });
+      }
+    };
+    request.onsuccess = () => resolve(request.result);
+    request.onerror = () => reject(request.error ?? new Error("Unable to open offline sync database"));
+    request.onblocked = () => reject(new Error("Offline sync database upgrade is blocked by another tab"));
+  });
+}
+
+/** A stable browser-installation identity shared by tabs in the same origin. */
+export class IndexedDbDeviceIdentityStore implements DeviceIdentityStore {
+  constructor(
+    private readonly openDb: () => Promise<IDBDatabase> = openDeviceDatabase,
+    private readonly createId: () => string = randomId
+  ) {}
+
+  async getOrCreate(): Promise<string> {
+    const db = await this.openDb();
+    return new Promise((resolve, reject) => {
+      const tx = db.transaction(META_STORE, "readwrite");
+      const store = tx.objectStore(META_STORE);
+      const request = store.get(DEVICE_ID_KEY);
+      let deviceId: string | undefined;
+      let failure: Error | undefined;
+
+      request.onsuccess = () => {
+        try {
+          const existing = request.result;
+          if (typeof existing === "string" && existing.trim()) {
+            deviceId = existing;
+            return;
+          }
+          deviceId = this.createId();
+          if (!deviceId.trim()) throw new Error("Device identity generator returned an empty value");
+          store.put(deviceId, DEVICE_ID_KEY);
+        } catch (error) {
+          failure = error instanceof Error ? error : new Error("Unable to create browser device identity");
+          tx.abort();
+        }
+      };
+      request.onerror = () => {
+        failure = request.error ?? new Error("Unable to read browser device identity");
+        tx.abort();
+      };
+      tx.oncomplete = () => deviceId ? resolve(deviceId) : reject(failure ?? new Error("Device identity was not committed"));
+      tx.onerror = () => reject(failure ?? tx.error ?? new Error("Device identity transaction failed"));
+      tx.onabort = () => reject(failure ?? tx.error ?? new Error("Device identity transaction aborted"));
+    });
+  }
+}
+
+export type BrowserSyncDependencies = {
+  deviceIdentityStore?: DeviceIdentityStore;
+  leaseStorage?: SyncLeaseStorage;
+  coordinator?: SyncLeaseCoordinator;
+  bootstrapTransport?: BootstrapTransport;
+  bootstrapStore?: BootstrapStore;
+  outbox?: OfflineOutbox;
+  changeFeedTransport?: ChangeFeedTransport;
+  changeFeedStore?: ChangeFeedStore;
+};
+
+export type BrowserSyncControllerOptions = {
+  baseUrl: string;
+  getActiveSession(): Promise<BrowserSyncSession | null>;
+  onStatus?(status: BrowserSyncStatus): void;
+  isOnline?(): boolean;
+  fetchImpl?: typeof fetch;
+  ownerId?: string;
+  ttlMs?: number;
+  bootstrapPageSize?: number;
+  bootstrapMaxPagesPerRun?: number;
+  pushBatchSize?: number;
+  changePageSize?: number;
+  changeMaxPagesPerRun?: number;
+  now?: () => number;
+  dependencies?: BrowserSyncDependencies;
+};
+
+function notify(listener: BrowserSyncControllerOptions["onStatus"], status: BrowserSyncStatus): void {
+  try {
+    listener?.(status);
+  } catch {
+    // A presentation observer must not break data synchronization.
+  }
+}
+
+function online(): boolean {
+  return typeof navigator === "undefined" || navigator.onLine;
+}
+
+/**
+ * Browser-facing composition root for bootstrap -> outbox push -> change-feed pull.
+ *
+ * The host application supplies its authenticated session and batch sender. The
+ * controller owns stable device identity, per-tab ownership, IndexedDB stores,
+ * lease-guarded execution, and lifecycle/status reporting. It intentionally does
+ * not install timers, service workers, or global online/visibility listeners.
+ */
+export class BrowserSyncController {
+  private readonly ownerId: string;
+  private running = false;
+  private generation = 0;
+  private readonly dependencies: BrowserSyncDependencies;
+
+  constructor(private readonly options: BrowserSyncControllerOptions) {
+    if (!options.baseUrl.trim()) throw new Error("baseUrl is required");
+    this.ownerId = options.ownerId ?? randomId();
+    if (!this.ownerId.trim()) throw new Error("ownerId is required");
+    this.dependencies = options.dependencies ?? {};
+  }
+
+  /** Invalidate checkpoints for the current run, e.g. on sign-out or tenant switch. */
+  stop(): void {
+    this.generation++;
+    notify(this.options.onStatus, { status: "idle" });
+  }
+
+  async runOnce(): Promise<BrowserSyncResult> {
+    if (this.running) return { status: "session-required" };
+    if (!(this.options.isOnline?.() ?? online())) {
+      notify(this.options.onStatus, { status: "offline" });
+      return { status: "offline" };
+    }
+
+    const initialSession = await this.options.getActiveSession();
+    if (!initialSession || !initialSession.tenantId.trim()) {
+      notify(this.options.onStatus, { status: "session-required" });
+      return { status: "session-required" };
+    }
+
+    this.running = true;
+    const generation = this.generation;
+    const tenantId = initialSession.tenantId;
+    let deviceId: string | undefined;
+
+    try {
+      const identityStore = this.dependencies.deviceIdentityStore ?? new IndexedDbDeviceIdentityStore();
+      deviceId = await identityStore.getOrCreate();
+      if (!deviceId.trim()) throw new Error("Device identity is unavailable");
+
+      const getCurrentSession = async (): Promise<BrowserSyncSession> => {
+        if (generation !== this.generation) throw new BrowserSyncSessionChangedError();
+        const session = await this.options.getActiveSession();
+        if (!session || session.tenantId !== tenantId) throw new BrowserSyncSessionChangedError();
+        return session;
+      };
+
+      const getAccessToken = async (): Promise<string> => {
+        const session = await getCurrentSession();
+        const token = await session.getAccessToken();
+        if (!token) throw new Error("Access token is unavailable");
+        return token;
+      };
+
+      const bootstrapTransport = this.dependencies.bootstrapTransport ?? createHttpBootstrapTransport({
+        baseUrl: this.options.baseUrl,
+        getAccessToken,
+        ...(this.options.fetchImpl ? { fetchImpl: this.options.fetchImpl } : {})
+      });
+      const bootstrapStore = this.dependencies.bootstrapStore ?? new IndexedDbBootstrapStore();
+      const outbox = this.dependencies.outbox ?? new IndexedDbOutbox(deviceId);
+      const changeFeedTransport = this.dependencies.changeFeedTransport ?? createHttpChangeFeedTransport({
+        baseUrl: this.options.baseUrl,
+        getAccessToken,
+        ...(this.options.fetchImpl ? { fetchImpl: this.options.fetchImpl } : {})
+      });
+      const changeFeedStore = this.dependencies.changeFeedStore ?? new IndexedDbChangeFeedStore();
+      const coordinator = this.dependencies.coordinator ??
+        new SyncLeaseCoordinator(this.dependencies.leaseStorage ?? new IndexedDbSyncLeaseStorage());
+
+      const result: SyncRuntimeResult = await runSyncRuntime({
+        tenantId,
+        deviceId,
+        ownerId: this.ownerId,
+        coordinator,
+        ...(this.options.ttlMs !== undefined ? { ttlMs: this.options.ttlMs } : {}),
+        ...(this.options.now ? { now: this.options.now } : {}),
+        bootstrap: async ({ checkpoint }) => {
+          await this.assertSession(tenantId, generation);
+          const bootstrap = await runBootstrap(tenantId, bootstrapTransport, bootstrapStore, {
+            pageSize: this.options.bootstrapPageSize ?? 200,
+            maxPagesPerRun: this.options.bootstrapMaxPagesPerRun ?? 20,
+            checkpoint: async () => {
+              await checkpoint();
+              await this.assertSession(tenantId, generation);
+            }
+          });
+          return { status: bootstrap.status };
+        },
+        push: async ({ checkpoint }) => {
+          await this.assertSession(tenantId, generation);
+          await flushOutbox(
+            outbox,
+            async operations => {
+              const session = await getCurrentSession();
+              return session.sendBatch(operations);
+            },
+            (this.options.now ?? Date.now)(),
+            this.options.pushBatchSize ?? 25,
+            async () => {
+              await checkpoint();
+              await this.assertSession(tenantId, generation);
+            }
+          );
+        },
+        pull: async ({ checkpoint }) => {
+          await this.assertSession(tenantId, generation);
+          await pullChangeFeed(tenantId, changeFeedTransport, changeFeedStore, {
+            pageSize: this.options.changePageSize ?? 100,
+            maxPagesPerRun: this.options.changeMaxPagesPerRun ?? 20,
+            checkpoint: async () => {
+              await checkpoint();
+              await this.assertSession(tenantId, generation);
+            }
+          });
+        }
+      });
+
+      if (result.status === "busy") {
+        notify(this.options.onStatus, { status: "busy", tenantId, deviceId });
+        return { status: "busy", tenantId, deviceId };
+      }
+      if (result.status === "paused") {
+        notify(this.options.onStatus, { status: "paused", tenantId, deviceId, completedSteps: result.completedSteps });
+        return { status: "paused", tenantId, deviceId, completedSteps: result.completedSteps };
+      }
+      notify(this.options.onStatus, { status: "complete", tenantId, deviceId, completedSteps: result.completedSteps });
+      return { status: "complete", tenantId, deviceId, completedSteps: result.completedSteps };
+    } catch (error) {
+      if (error instanceof BrowserSyncSessionChangedError) {
+        notify(this.options.onStatus, { status: "session-changed", tenantId });
+        return { status: "session-changed", tenantId };
+      }
+      const message = error instanceof Error ? error.message : "Browser sync failed";
+      notify(this.options.onStatus, { status: "error", tenantId, message });
+      return { status: "error", tenantId, message };
+    } finally {
+      this.running = false;
+    }
+  }
+
+  private async assertSession(tenantId: string, generation: number): Promise<void> {
+    if (generation !== this.generation) throw new BrowserSyncSessionChangedError();
+    const session = await this.options.getActiveSession();
+    if (!session || session.tenantId !== tenantId) throw new BrowserSyncSessionChangedError();
+  }
+}
