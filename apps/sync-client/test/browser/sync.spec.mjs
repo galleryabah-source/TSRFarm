@@ -1,0 +1,97 @@
+import { test, expect } from "@playwright/test";
+
+async function stats(page) {
+  const response = await page.request.get("/__test__/stats");
+  return response.json();
+}
+
+async function deviceId(page) {
+  return page.evaluate(() => new Promise((resolve, reject) => {
+    const request = indexedDB.open("tsrfarm-offline-sync", 2);
+    request.onerror = () => reject(request.error);
+    request.onsuccess = () => {
+      const db = request.result;
+      const tx = db.transaction("meta", "readonly");
+      const get = tx.objectStore("meta").get("deviceIdentity:v1");
+      get.onsuccess = () => resolve(get.result);
+      get.onerror = () => reject(get.error);
+      tx.oncomplete = () => db.close();
+    };
+  }));
+}
+
+test("renders an accessible panel and completes bootstrap then change-feed pull in Chromium", async ({ page }) => {
+  await page.goto("/");
+  await expect(page.getByRole("heading", { name: "Sinkronisasi data" })).toBeVisible();
+  await expect(page.getByRole("status")).toContainText("belum dijalankan");
+
+  await page.getByRole("button", { name: "Sinkronkan sekarang" }).click();
+  await expect(page.getByRole("status")).toHaveAttribute("data-sync-status", "complete", { timeout: 10_000 });
+  await expect(page.getByRole("status")).toContainText("Sinkronisasi selesai");
+
+  const id = await deviceId(page);
+  expect(id).toBeTruthy();
+  const result = await stats(page);
+  expect(result.bootstrap["tenant-a"]).toBe(1);
+  expect(result.changes["tenant-a"]).toBe(1);
+
+  const persisted = await page.evaluate(() => new Promise((resolve, reject) => {
+    const request = indexedDB.open("tsrfarm-offline-sync", 2);
+    request.onsuccess = () => {
+      const db = request.result;
+      const tx = db.transaction("meta", "readonly");
+      const get = tx.objectStore("meta").getAll();
+      get.onsuccess = () => resolve(get.result);
+      get.onerror = () => reject(get.error);
+      tx.oncomplete = () => db.close();
+    };
+    request.onerror = () => reject(request.error);
+  }));
+  expect(JSON.stringify(persisted)).not.toContain("browser-e2e-token");
+});
+
+test("shares one device identity across tabs and prevents concurrent tenant/device sync", async ({ context }) => {
+  const first = await context.newPage();
+  const second = await context.newPage();
+  await Promise.all([first.goto("/"), second.goto("/")]);
+
+  const firstDevice = await deviceId(first);
+  const secondDevice = await deviceId(second);
+  expect(firstDevice).toBeTruthy();
+  expect(secondDevice).toBe(firstDevice);
+
+  await first.getByRole("button", { name: "Sinkronkan sekarang" }).click();
+  await expect(first.getByRole("status")).toHaveAttribute("data-sync-status", "running");
+  await second.getByRole("button", { name: "Sinkronkan sekarang" }).click();
+  await expect(second.getByRole("status")).toHaveAttribute("data-sync-status", "busy");
+  await expect(first.getByRole("status")).toHaveAttribute("data-sync-status", "complete", { timeout: 10_000 });
+
+  await second.getByRole("button", { name: "Sinkronkan sekarang" }).click();
+  await expect(second.getByRole("status")).toHaveAttribute("data-sync-status", "complete", { timeout: 10_000 });
+  await first.close();
+  await second.close();
+});
+
+test("shows offline state and resumes automatically after reconnect", async ({ page, context }) => {
+  await page.goto("/");
+  await context.setOffline(true);
+  await expect(page.getByRole("status")).toHaveAttribute("data-sync-status", "offline");
+  await context.setOffline(false);
+  await expect(page.getByRole("status")).toHaveAttribute("data-sync-status", "complete", { timeout: 10_000 });
+});
+
+test("keeps tenant bootstrap and change cursors isolated when the active tenant changes", async ({ page }) => {
+  await page.goto("/");
+  await page.getByRole("button", { name: "Sinkronkan sekarang" }).click();
+  await expect(page.getByRole("status")).toHaveAttribute("data-sync-status", "complete", { timeout: 10_000 });
+
+  await page.getByLabel("Tenant aktif").selectOption("tenant-b");
+  await page.getByRole("button", { name: "Sinkronkan sekarang" }).click();
+  await expect(page.getByRole("status")).toHaveAttribute("data-sync-status", "complete", { timeout: 10_000 });
+
+  const result = await stats(page);
+  expect(result.bootstrap["tenant-a"]).toBe(1);
+  expect(result.bootstrap["tenant-b"]).toBe(1);
+  expect(result.changes["tenant-a"]).toBe(1);
+  expect(result.changes["tenant-b"]).toBe(1);
+});
