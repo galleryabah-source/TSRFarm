@@ -163,7 +163,7 @@ function notify(listener: BrowserSyncControllerOptions["onStatus"], status: Brow
 }
 
 function online(): boolean {
-  return typeof navigator === "undefined" || navigator.onLine;
+  return typeof window === "undefined" || typeof navigator === "undefined" || navigator.onLine;
 }
 
 /**
