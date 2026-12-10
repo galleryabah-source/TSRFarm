@@ -151,7 +151,7 @@ const result = await pullChangeFeed(activeTenantId, transport, store, {
 ```
 
 Change-feed rules:
-- The cursor is tenant-scoped in IndexedDB as `lastChangeCursor:<tenantId>`; tenants never share a pull position.
+- The cursor is tenant-scoped in IndexedDB as `lastChangeCursor:<tenantId>`; tenants never share a pull position. The store refuses incremental pull until the tenant bootstrap is complete, and initializes a missing cursor from that tenant snapshot watermark.
 - Every page is applied in one readwrite transaction spanning `snapshotItems` and `meta`. Entity upserts and the next cursor either both commit or both roll back.
 - A page is applied only when the stored cursor still equals the requested `after` cursor. A stale concurrent writer fails closed.
 - Cursors must be decimal strings in PostgreSQL signed-bigint range and strictly increase within each page. The page's `nextCursor` must equal its final item cursor; empty pages must preserve the cursor.
