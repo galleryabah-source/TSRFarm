@@ -18,6 +18,8 @@ import { runSyncRuntime, type SyncRuntimeResult } from "./runtime.js";
 
 export type BrowserSyncSession = {
   tenantId: string;
+  /** Verified OIDC subject for the active account; detects account changes within one tenant. */
+  subjectId: string;
   /** Resolve a fresh access token for each HTTP request. Never persist this value. */
   getAccessToken(): Promise<string>;
   /** Application-owned transport for POST /api/v1/tenants/:tenantId/sync/batches. */
@@ -201,7 +203,7 @@ export class BrowserSyncController {
     }
 
     const initialSession = await this.options.getActiveSession();
-    if (!initialSession || !initialSession.tenantId.trim()) {
+    if (!initialSession || !initialSession.tenantId.trim() || !initialSession.subjectId.trim()) {
       notify(this.options.onStatus, { status: "session-required" });
       return { status: "session-required" };
     }
@@ -209,6 +211,7 @@ export class BrowserSyncController {
     this.running = true;
     const generation = this.generation;
     const tenantId = initialSession.tenantId;
+    const subjectId = initialSession.subjectId;
     let deviceId: string | undefined;
 
     try {
@@ -220,7 +223,7 @@ export class BrowserSyncController {
       const getCurrentSession = async (): Promise<BrowserSyncSession> => {
         if (generation !== this.generation) throw new BrowserSyncSessionChangedError();
         const session = await this.options.getActiveSession();
-        if (!session || session.tenantId !== tenantId) throw new BrowserSyncSessionChangedError();
+        if (!session || session.tenantId !== tenantId || session.subjectId !== subjectId) throw new BrowserSyncSessionChangedError();
         return session;
       };
 
@@ -255,7 +258,7 @@ export class BrowserSyncController {
         ...(this.options.ttlMs !== undefined ? { ttlMs: this.options.ttlMs } : {}),
         ...(this.options.now ? { now: this.options.now } : {}),
         bootstrap: async ({ checkpoint }) => {
-          await this.assertSession(tenantId, generation);
+          await this.assertSession(tenantId, subjectId, generation);
           const bootstrap = await runBootstrap(tenantId, bootstrapTransport, bootstrapStore, {
             pageSize: this.options.bootstrapPageSize ?? 200,
             maxPagesPerRun: this.options.bootstrapMaxPagesPerRun ?? 20,
@@ -318,9 +321,9 @@ export class BrowserSyncController {
     }
   }
 
-  private async assertSession(tenantId: string, generation: number): Promise<void> {
+  private async assertSession(tenantId: string, subjectId: string, generation: number): Promise<void> {
     if (generation !== this.generation) throw new BrowserSyncSessionChangedError();
     const session = await this.options.getActiveSession();
-    if (!session || session.tenantId !== tenantId) throw new BrowserSyncSessionChangedError();
+    if (!session || session.tenantId !== tenantId || session.subjectId !== subjectId) throw new BrowserSyncSessionChangedError();
   }
 }
