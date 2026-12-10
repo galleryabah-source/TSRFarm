@@ -48,7 +48,7 @@ async function proxy(request: NextRequest, context: RouteContext) {
 
   try {
     const method = request.method;
-    const body = method === "GET" || method === "HEAD" ? undefined : await request.arrayBuffer();
+    const body = method === "GET" ? undefined : await request.arrayBuffer();
     const upstream = await fetch(upstreamUrl, {
       method,
       headers,
@@ -61,7 +61,7 @@ async function proxy(request: NextRequest, context: RouteContext) {
     });
     const contentType = upstream.headers.get("content-type");
     if (contentType) responseHeaders.set("content-type", contentType);
-    const responseBody = method === "HEAD" || upstream.status === 204 || upstream.status === 304
+    const responseBody = upstream.status === 204 || upstream.status === 304
       ? null
       : await upstream.arrayBuffer();
     return new NextResponse(responseBody, {
