@@ -186,12 +186,47 @@ export class IndexedDbChangeFeedStore implements ChangeFeedStore {
   async getCursor(tenantId: string): Promise<string> {
     const db = await this.openDb();
     const key = this.cursorKey(tenantId);
+    const bootstrapKey = "bootstrapState:" + tenantId;
     return new Promise((resolve, reject) => {
-      const tx = db.transaction(META_STORE, "readonly");
-      const request = tx.objectStore(META_STORE).get(key);
-      request.onsuccess = () => resolve(typeof request.result === "string" ? request.result : "0");
-      request.onerror = () => reject(request.error ?? new Error("Unable to read tenant change-feed cursor"));
-      tx.onabort = () => reject(tx.error ?? new Error("Cursor read transaction aborted"));
+      const tx = db.transaction(META_STORE, "readwrite");
+      const meta = tx.objectStore(META_STORE);
+      const cursorRequest = meta.get(key);
+      const bootstrapRequest = meta.get(bootstrapKey);
+      let cursor: string | undefined;
+      let ready = 0;
+      let failure: Error | undefined;
+      const finish = () => {
+        ready++;
+        if (ready !== 2) return;
+        try {
+          if (typeof cursor === "string") return;
+          const state = bootstrapRequest.result as { status?: string; cursorWatermark?: string } | undefined;
+          if (state?.status !== "complete" || !state.cursorWatermark || !validCursor(state.cursorWatermark)) {
+            throw new Error("A completed tenant bootstrap is required before change-feed pull");
+          }
+          cursor = state.cursorWatermark;
+          meta.put(cursor, key);
+        } catch (error) {
+          failure = error instanceof Error ? error : new Error("Unable to initialize tenant change-feed cursor");
+          tx.abort();
+        }
+      };
+      cursorRequest.onsuccess = () => {
+        cursor = typeof cursorRequest.result === "string" ? cursorRequest.result : undefined;
+        finish();
+      };
+      bootstrapRequest.onsuccess = finish;
+      cursorRequest.onerror = () => {
+        failure = cursorRequest.error ?? new Error("Unable to read tenant change-feed cursor");
+        tx.abort();
+      };
+      bootstrapRequest.onerror = () => {
+        failure = bootstrapRequest.error ?? new Error("Unable to read tenant bootstrap state");
+        tx.abort();
+      };
+      tx.oncomplete = () => cursor ? resolve(cursor) : reject(failure ?? new Error("Tenant cursor was not initialized"));
+      tx.onerror = () => reject(failure ?? tx.error ?? new Error("Cursor initialization transaction failed"));
+      tx.onabort = () => reject(failure ?? tx.error ?? new Error("Cursor initialization transaction aborted"));
     });
   }
 
