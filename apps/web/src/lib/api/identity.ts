@@ -11,6 +11,7 @@ export type Membership = {
 export type Identity = {
   user: { id: string; email: string | null; displayName: string | null };
   memberships: Membership[];
+  provisioned: boolean;
 };
 
 export async function getIdentity(): Promise<Identity | null> {
@@ -26,9 +27,12 @@ export async function getIdentity(): Promise<Identity | null> {
     cache: "no-store"
   });
 
-  if (response.status === 401 || response.status === 403) return null;
+  if (response.status === 401) return null;
+  if (response.status === 403) {
+    return { user: { id: "", email: null, displayName: null }, memberships: [], provisioned: false };
+  }
   if (!response.ok) throw new Error(`Identity API failed with HTTP ${response.status}.`);
 
   const payload = await response.json() as { data: Identity };
-  return payload.data;
+  return { ...payload.data, provisioned: true };
 }
