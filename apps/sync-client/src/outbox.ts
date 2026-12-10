@@ -65,7 +65,7 @@ export class IndexedDbOutbox implements OfflineOutbox {
   }
   async pending(now: number, limit: number): Promise<OfflineSyncOperation[]> {
     const db=await this.openDatabase();
-    const all=await this.transaction<OfflineSyncOperation[]>(db,"readonly",store=>store.getAll());
+    const all=await this.transaction<Array<OfflineSyncOperation & {tenantId?:string;deviceId?:string}>>(db,"readonly",store=>store.getAll());
     return all.filter(item=>(item as OfflineSyncOperation & {tenantId?:string;deviceId?:string}).tenantId===this.tenantId
         && (item as OfflineSyncOperation & {deviceId?:string}).deviceId===this.deviceId
         && (item.status==="pending"||item.status==="inflight")&&item.nextAttemptAt<=now)
