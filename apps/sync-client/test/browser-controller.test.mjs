@@ -208,7 +208,10 @@ test("serializes concurrent run requests while authentication is resolving", asy
   let resolveSession;
   const controller = new BrowserSyncController({
     baseUrl: "https://api.example.test",
-    getActiveSession: async () => new Promise(resolve => { resolveSession = resolve; }),
+    getActiveSession: async () => {
+      if (!resolveSession) return new Promise(resolve => { resolveSession = resolve; });
+      return session();
+    },
     ownerId: "tab-owner-1",
     dependencies: dependencies()
   });
