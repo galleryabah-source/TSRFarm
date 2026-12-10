@@ -60,7 +60,7 @@ export class IndexedDbBootstrapStore implements BootstrapStore{
  for(const item of page.data)items.put({tenantId:t,sessionId:id,...item});
  const count=current.appliedCount+page.data.length;if(count>current.itemCount)throw new Error("Bootstrap applied more items than declared");
  const complete=!page.page.hasMore;if(complete&&count!==current.itemCount)throw new Error("Bootstrap ended before all declared snapshot items were applied");
- updated={...current,nextCursor:page.page.nextCursor,appliedCount:count,status:complete?"complete":"applying"};meta.put(updated,this.key(t));if(complete)meta.put(updated.cursorWatermark,"lastChangeCursor");
+ updated={...current,nextCursor:page.page.nextCursor,appliedCount:count,status:complete?"complete":"applying"};meta.put(updated,this.key(t));if(complete)meta.put(updated.cursorWatermark,"lastChangeCursor:"+t);
  }catch(e){error=e instanceof Error?e:new Error("Bootstrap page failed");tx.abort();}};
  r.onerror=()=>{error=r.error??new Error("Unable to read bootstrap state");tx.abort();};
  tx.oncomplete=()=>updated?resolve(updated):reject(error??new Error("Bootstrap transaction did not commit"));tx.onerror=()=>reject(error??tx.error);tx.onabort=()=>reject(error??tx.error??new Error("Bootstrap transaction aborted"));});}
