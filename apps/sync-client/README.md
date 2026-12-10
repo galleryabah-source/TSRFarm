@@ -86,7 +86,7 @@ import { runBootstrap, createHttpBootstrapTransport, IndexedDbBootstrapStore } f
 import { flushOutbox } from "./outbox.js";
 import { createHttpChangeFeedTransport, IndexedDbChangeFeedStore, pullChangeFeed } from "./change-feed.js";
 
-const result = await runSyncRuntime({
+const changeFeedTransport = createHttpChangeFeedTransport({\n  baseUrl: API_BASE_URL,\n  getAccessToken: async () => authSession.getAccessToken()\n});\nconst changeFeedStore = new IndexedDbChangeFeedStore();\n\nconst result = await runSyncRuntime({
   tenantId: activeTenantId,
   deviceId,
   ownerId: crypto.randomUUID(), // unique for this tab lifetime
