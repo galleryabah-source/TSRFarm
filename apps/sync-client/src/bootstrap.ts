@@ -15,17 +15,17 @@ function validate(page:BootstrapPage,state:BootstrapState){
  if(page.data.length&&page.page.nextCursor!==page.data[page.data.length-1]?.cursor) throw new Error("Bootstrap cursor does not match final item");
  if(!page.data.length&&page.page.hasMore) throw new Error("Empty bootstrap page cannot have more items");
 }
-export async function runBootstrap(tenantId:string,transport:BootstrapTransport,store:BootstrapStore,options:{pageSize?:number;maxPagesPerRun?:number}={}):Promise<{status:"complete"|"paused";pagesApplied:number;appliedCount:number;cursorWatermark:string}>{
+export async function runBootstrap(tenantId:string,transport:BootstrapTransport,store:BootstrapStore,options:{pageSize?:number;maxPagesPerRun?:number;checkpoint?:()=>Promise<void>}={}):Promise<{status:"complete"|"paused";pagesApplied:number;appliedCount:number;cursorWatermark:string}>{
  if(!tenantId) throw new Error("tenantId is required");
  const limit=Math.min(Math.max(options.pageSize??200,1),200),maxPages=Math.max(options.maxPagesPerRun??50,1);
  let state=await store.getState(tenantId);
  if(state?.status==="complete") return {status:"complete",pagesApplied:0,appliedCount:state.appliedCount,cursorWatermark:state.cursorWatermark};
- const createState=async()=>{const s=await transport.createSession(tenantId);if(!s.sessionId||!valid(s.cursorWatermark)||!Number.isSafeInteger(s.itemCount)||s.itemCount<0)throw new Error("Invalid bootstrap session response");const next:BootstrapState={tenantId,sessionId:s.sessionId,cursorWatermark:s.cursorWatermark,itemCount:s.itemCount,nextCursor:"0",appliedCount:0,status:"applying",expiresAt:s.expiresAt};await store.begin(next);return next;};
+ const createState=async()=>{await options.checkpoint?.();const s=await transport.createSession(tenantId);if(!s.sessionId||!valid(s.cursorWatermark)||!Number.isSafeInteger(s.itemCount)||s.itemCount<0)throw new Error("Invalid bootstrap session response");const next:BootstrapState={tenantId,sessionId:s.sessionId,cursorWatermark:s.cursorWatermark,itemCount:s.itemCount,nextCursor:"0",appliedCount:0,status:"applying",expiresAt:s.expiresAt};await options.checkpoint?.();await store.begin(next);return next;};
  if(!state)state=await createState();
  let pagesApplied=0;
- while(pagesApplied<maxPages){let page:BootstrapPage;try{page=await transport.fetchPage(tenantId,state.sessionId,state.nextCursor,limit);}catch(error){if(error instanceof BootstrapHttpError&&(error.status===404||error.status===410)){await store.reset(tenantId);state=await createState();continue;}throw error;}validate(page,state);
+ while(pagesApplied<maxPages){let page:BootstrapPage;await options.checkpoint?.();try{page=await transport.fetchPage(tenantId,state.sessionId,state.nextCursor,limit);}catch(error){if(error instanceof BootstrapHttpError&&(error.status===404||error.status===410)){await options.checkpoint?.();await store.reset(tenantId);state=await createState();continue;}throw error;}await options.checkpoint?.();validate(page,state);
  if(page.page.expiresAt!==state.expiresAt)throw new Error("Bootstrap session expiry changed");
- state=await store.applyPage(tenantId,state.sessionId,page);pagesApplied++;
+ await options.checkpoint?.();state=await store.applyPage(tenantId,state.sessionId,page);pagesApplied++;
  if(state.status==="complete")return {status:"complete",pagesApplied,appliedCount:state.appliedCount,cursorWatermark:state.cursorWatermark};}
  return {status:"paused",pagesApplied,appliedCount:state.appliedCount,cursorWatermark:state.cursorWatermark};
 }

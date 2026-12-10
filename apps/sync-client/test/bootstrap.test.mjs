@@ -9,3 +9,11 @@ test("pauses after bounded pages and resumes",async()=>{const s=store();const tr
 test("rejects incomplete final snapshot",async()=>{const s=store();const tr={createSession:async()=>session,fetchPage:async()=>({data:[item("1","a")],page:{nextCursor:"1",hasMore:false,cursorWatermark:"40",itemCount:3,expiresAt:session.expiresAt}})};await assert.rejects(runBootstrap("t1",tr,s),/all declared snapshot items/);assert.equal((await s.getState("t1")).status,"applying");});
 
 test("expired server snapshot is discarded and a fresh session is created",async()=>{const s=store();let created=0;const tr={createSession:async()=>{created++;return{...session,sessionId:"s"+created,cursorWatermark:created===1?"40":"41"};},fetchPage:async(_t,id)=>{if(id==="s1"){throw new BootstrapHttpError("expired",404);}return{data:[item("1","fresh"),item("2","fresh-2"),item("3","fresh-3")],page:{nextCursor:"3",hasMore:false,cursorWatermark:"41",itemCount:3,expiresAt:session.expiresAt}};}};const original=await tr.createSession();await s.begin({tenantId:"t1",sessionId:original.sessionId,cursorWatermark:"40",itemCount:3,nextCursor:"0",appliedCount:1,status:"applying",expiresAt:session.expiresAt});const result=await runBootstrap("t1",tr,s);assert.equal(result.status,"complete");assert.equal(created,2);assert.equal(result.cursorWatermark,"41");});
+
+test("lease checkpoint loss after page fetch prevents snapshot page application",async()=>{
+ const s=store();let checks=0;
+ const tr={createSession:async()=>session,fetchPage:async()=>({data:[item("1","a"),item("2","b")],page:{nextCursor:"2",hasMore:true,cursorWatermark:"40",itemCount:3,expiresAt:session.expiresAt}})};
+ await assert.rejects(runBootstrap("t1",tr,s,{checkpoint:async()=>{checks++;if(checks===4)throw new Error("lease lost");}}),/lease lost/);
+ assert.equal((await s.getState("t1")).appliedCount,0);
+ assert.equal(checks,4);
+});

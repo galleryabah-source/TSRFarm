@@ -70,8 +70,59 @@ Lease contract:
 - Re-acquiring as the same owner renews expiry without changing the fencing token.
 - Taking over an expired lease increments its monotonically increasing fencing token.
 - Renewal requires the exact owner and fencing token and is rejected after expiry.
-- Release only deletes the exact owner/fencing-token pair; a stale tab cannot release a successor's lease.
+- Release expires only the exact owner/fencing-token pair and preserves its fencing-token tombstone; a stale tab cannot release a successor's lease.
 - Call `assertCurrent` before starting sync work and renew during long operations. If it throws or renewal returns `null`, stop processing and do not start further requests or local commits.
 - Lease expiry is a recovery mechanism, not a background scheduler. The application owns renewal cadence, tab lifecycle handling, and retry scheduling.
 
 The lease coordinates tabs in the same browser origin and IndexedDB database. It is not a server-side distributed lock and does not replace server idempotency, tenant authorization, or conflict handling.
+
+## Lease-guarded sync runtime
+
+Use the runtime orchestrator as the single entry point for bootstrap, outbox push, and change-feed pull. It acquires one tenant/device lease, renews it at phase boundaries, stops later phases if ownership is lost, and releases the latest lease handle in `finally`.
+
+```ts
+import { runSyncRuntime } from "./runtime.js";
+import { runBootstrap, createHttpBootstrapTransport, IndexedDbBootstrapStore } from "./bootstrap.js";
+import { flushOutbox } from "./outbox.js";
+
+const result = await runSyncRuntime({
+  tenantId: activeTenantId,
+  deviceId,
+  ownerId: crypto.randomUUID(), // unique for this tab lifetime
+  bootstrap: async ({ checkpoint }) => {
+    const bootstrap = await runBootstrap(
+      activeTenantId,
+      bootstrapTransport,
+      bootstrapStore,
+      { pageSize: 200, maxPagesPerRun: 20, checkpoint }
+    );
+    return { status: bootstrap.status };
+  },
+  push: async ({ checkpoint }) => {
+    await flushOutbox(outbox, sendBatch, Date.now(), 25, checkpoint);
+  },
+  pull: async ({ checkpoint }) => {
+    // Check before each page request and again before applying the page and
+    // committing its next cursor. Keep each page application atomic.
+    await pullAndApplyChangeFeed({ checkpoint });
+  }
+});
+
+if (result.status === "busy") {
+  // Another tab owns this tenant/device sync run.
+}
+if (result.status === "paused") {
+  // Bootstrap has more pages. Schedule another foreground invocation.
+}
+```
+
+Runtime rules:
+- Execution order is bootstrap, then outbox push, then change-feed pull.
+- A paused bootstrap is a hard gate: push and pull do not run until a later invocation completes bootstrap.
+- The outbox accepts an optional checkpoint callback. It checks ownership before sending and before each local acknowledgement/defer write.
+- Bootstrap accepts an optional checkpoint callback. It checks ownership before session/page requests and before applying a snapshot page.
+- Pull implementations must call the supplied checkpoint before each request and before every local page/cursor commit. Persist each page and its cursor atomically.
+- Long-running callbacks must checkpoint internally; phase-boundary checks alone cannot interrupt an already-running request or callback.
+- If a checkpoint fails, the runtime throws `SyncLeaseLostError`, skips later phases, and attempts owner-safe release. Do not swallow this error or continue local writes.
+- A server may already have processed a request when a browser lease expires. Server authorization, idempotency receipts, and conflict handling remain mandatory; the browser lease is not a server-side fencing lock.
+- The runtime does not schedule background work or cancel in-flight fetches. The application owns visibility handling, retry scheduling, and UI status.
