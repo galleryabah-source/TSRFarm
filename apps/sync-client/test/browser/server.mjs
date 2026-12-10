@@ -6,7 +6,7 @@ import { fileURLToPath } from "node:url";
 const root = resolve(fileURLToPath(new URL("../..", import.meta.url)));
 const port = Number(process.env.PORT ?? 4173);
 const stats = { bootstrap: {}, changes: {} };
-const expiresAt = "2026-12-11T00:00:00.000Z";
+const expiresAt = new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString();
 
 function count(group, tenantId) {
   group[tenantId] = (group[tenantId] ?? 0) + 1;
