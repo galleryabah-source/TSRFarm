@@ -194,7 +194,7 @@ export class BrowserSyncController {
   }
 
   async runOnce(): Promise<BrowserSyncResult> {
-    if (this.running) return { status: "session-required" };
+    if (this.running) return { status: "error", message: "A sync run is already active in this tab" };
     if (!(this.options.isOnline?.() ?? online())) {
       notify(this.options.onStatus, { status: "offline" });
       return { status: "offline" };
@@ -215,6 +215,7 @@ export class BrowserSyncController {
       const identityStore = this.dependencies.deviceIdentityStore ?? new IndexedDbDeviceIdentityStore();
       deviceId = await identityStore.getOrCreate();
       if (!deviceId.trim()) throw new Error("Device identity is unavailable");
+      notify(this.options.onStatus, { status: "running", tenantId, deviceId });
 
       const getCurrentSession = async (): Promise<BrowserSyncSession> => {
         if (generation !== this.generation) throw new BrowserSyncSessionChangedError();
