@@ -30,6 +30,7 @@ export interface OfflineOutbox {
   defer(operationId: string, nextAttemptAt: number, error: string): Promise<void>;
 }
 export type SyncTransport = (operations: OfflineSyncOperation[]) => Promise<SyncAcknowledgement[]>;
+export type SyncCheckpoint = () => Promise<void>;
 
 const DB_NAME = "tsrfarm-offline-sync";
 const STORE = "outbox";
@@ -96,25 +97,39 @@ export async function flushOutbox(
   outbox: OfflineOutbox,
   send: SyncTransport,
   now = Date.now(),
-  batchSize = 25
+  batchSize = 25,
+  checkpoint?: SyncCheckpoint
 ): Promise<{sent:number;deferred:number;rejected:number}> {
+  await checkpoint?.();
   const batch=await outbox.pending(now,batchSize);
   if(!batch.length) return {sent:0,deferred:0,rejected:0};
+
+  await checkpoint?.();
+  let acknowledgements: SyncAcknowledgement[];
   try {
-    const acknowledgements=await send(batch);
-    const byId=new Map(acknowledgements.map(item=>[item.operationId,item]));
-    let sent=0,rejected=0;
-    for(const operation of batch){
-      const ack=byId.get(operation.operationId);
-      if(!ack){await outbox.defer(operation.operationId,now+retryDelay(operation.attempts),"Missing server acknowledgement");continue;}
-      await outbox.acknowledge(operation.operationId,ack);
-      if(ack.status==="accepted") sent++; else rejected++;
-    }
-    return {sent,deferred:batch.length-sent-rejected,rejected};
+    acknowledgements=await send(batch);
   } catch(error) {
-    for(const operation of batch) await outbox.defer(operation.operationId,now+retryDelay(operation.attempts),error instanceof Error?error.message:"Network unavailable");
+    for(const operation of batch) {
+      await checkpoint?.();
+      await outbox.defer(operation.operationId,now+retryDelay(operation.attempts),error instanceof Error?error.message:"Network unavailable");
+    }
     return {sent:0,deferred:batch.length,rejected:0};
   }
+
+  const byId=new Map(acknowledgements.map(item=>[item.operationId,item]));
+  let sent=0,rejected=0,deferred=0;
+  for(const operation of batch){
+    await checkpoint?.();
+    const ack=byId.get(operation.operationId);
+    if(!ack){
+      await outbox.defer(operation.operationId,now+retryDelay(operation.attempts),"Missing server acknowledgement");
+      deferred++;
+      continue;
+    }
+    await outbox.acknowledge(operation.operationId,ack);
+    if(ack.status==="accepted") sent++; else rejected++;
+  }
+  return {sent,deferred,rejected};
 }
 export function retryDelay(attempts:number):number {
   const exponent=Math.min(Math.max(attempts,0),8);
