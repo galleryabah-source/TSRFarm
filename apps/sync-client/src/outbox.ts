@@ -39,8 +39,13 @@ const SNAPSHOT_STORE = "snapshotItems";
 
 export class IndexedDbOutbox implements OfflineOutbox {
   private database?: Promise<IDBDatabase>;
-  constructor(private readonly deviceId: string, private readonly openDatabase: () => Promise<IDBDatabase> = () => this.open()) {
-    if (!deviceId) throw new Error("deviceId is required");
+  constructor(
+    private readonly deviceId: string,
+    private readonly tenantId: string,
+    private readonly openDatabase: () => Promise<IDBDatabase> = () => this.open()
+  ) {
+    if (!deviceId.trim()) throw new Error("deviceId is required");
+    if (!tenantId.trim()) throw new Error("tenantId is required");
   }
   private open(): Promise<IDBDatabase> {
     if (this.database) return this.database;
@@ -56,12 +61,15 @@ export class IndexedDbOutbox implements OfflineOutbox {
   }
   async enqueue(operation: OfflineSyncOperation): Promise<void> {
     const db=await this.openDatabase();
-    await this.transaction(db,"readwrite",store=>store.add({...operation,deviceId:this.deviceId}));
+    await this.transaction(db,"readwrite",store=>store.add({...operation,deviceId:this.deviceId,tenantId:this.tenantId}));
   }
   async pending(now: number, limit: number): Promise<OfflineSyncOperation[]> {
     const db=await this.openDatabase();
-    const all=await this.transaction<OfflineSyncOperation[]>(db,"readonly",store=>store.getAll());
-    return all.filter(item=>(item.status==="pending"||item.status==="inflight")&&item.nextAttemptAt<=now)
+    const all=await this.transaction<Array<OfflineSyncOperation & {tenantId?:string;deviceId?:string}>>(db,"readonly",store=>store.getAll());
+    return all.filter(item=>(item as OfflineSyncOperation & {tenantId?:string;deviceId?:string}).tenantId===this.tenantId
+        && (item as OfflineSyncOperation & {deviceId?:string}).deviceId===this.deviceId
+        && (item.status==="pending"||item.status==="inflight")&&item.nextAttemptAt<=now)
+      .map(({tenantId: _tenantId, deviceId: _deviceId, ...operation}) => operation as OfflineSyncOperation)
       .sort((a,b)=>a.createdAt-b.createdAt).slice(0,Math.min(Math.max(limit,1),50));
   }
   async acknowledge(operationId: string, acknowledgement: SyncAcknowledgement): Promise<void> {
@@ -80,7 +88,12 @@ export class IndexedDbOutbox implements OfflineOutbox {
   private async update(db: IDBDatabase,id:string,change:(item:OfflineSyncOperation)=>OfflineSyncOperation):Promise<void>{
     await new Promise<void>((resolve,reject)=>{
       const tx=db.transaction(STORE,"readwrite"); const store=tx.objectStore(STORE); const get=store.get(id);
-      get.onsuccess=()=>{if(get.result) store.put(change(get.result as OfflineSyncOperation));};
+      get.onsuccess=()=>{
+        const stored=get.result as (OfflineSyncOperation & {tenantId?:string;deviceId?:string})|undefined;
+        if(stored?.tenantId===this.tenantId && stored.deviceId===this.deviceId) {
+          store.put({...change(stored),tenantId:this.tenantId,deviceId:this.deviceId});
+        }
+      };
       tx.oncomplete=()=>resolve(); tx.onerror=()=>reject(tx.error); tx.onabort=()=>reject(tx.error);
     });
   }

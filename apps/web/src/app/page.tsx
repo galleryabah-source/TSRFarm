@@ -2,6 +2,7 @@ import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { getIdentity } from "@/lib/api/identity";
 import { selectTenant, signOut } from "@/app/actions";
+import { BrowserSyncPanel } from "@/components/browser-sync-panel";
 
 export const dynamic = "force-dynamic";
 
@@ -52,13 +53,19 @@ export default async function HomePage({
           </form>
         )}
         {selected && (
-          <div className="selected-tenant">
-            <span className="status-dot" />
-            <div><strong>{selected.tenantName}</strong><p className="muted">Akses aktif sebagai {selected.role}</p></div>
-          </div>
+          <>
+            <div className="selected-tenant">
+              <span className="status-dot" />
+              <div><strong>{selected.tenantName}</strong><p className="muted">Akses aktif sebagai {selected.role}</p></div>
+            </div>
+            <BrowserSyncPanel
+              tenantId={selected.tenantId}
+              tenantName={selected.tenantName}
+            />
+          </>
         )}
       </section>}
-      <footer>TSRFarm · Fondasi aplikasi · Phase 6.1.9</footer>
+      <footer>TSRFarm · Fondasi aplikasi · Phase 6.1.10</footer>
     </main>
   );
 }

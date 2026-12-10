@@ -95,6 +95,41 @@ test("runs bootstrap, outbox and pull under one stable browser device identity",
   assert.equal(statuses.at(-1).status, "complete");
 });
 
+test("passes the stable device identity to the tenant batch transport", async () => {
+  let sentDeviceId;
+  const deps = dependencies({
+    outbox: {
+      enqueue: async () => {},
+      pending: async () => [{
+        operationId: "op-1",
+        type: "observation.create",
+        payload: { cycleId: "cycle-1", observedAt: "2026-12-10T00:00:00.000Z" },
+        status: "pending",
+        attempts: 0,
+        nextAttemptAt: 0,
+        createdAt: 1
+      }],
+      acknowledge: async () => {},
+      defer: async () => {}
+    }
+  });
+  const controller = new BrowserSyncController({
+    baseUrl: "https://api.example.test",
+    getActiveSession: async () => ({
+      ...session(),
+      sendBatch: async (_operations, deviceId) => {
+        sentDeviceId = deviceId;
+        return [{ operationId: "op-1", status: "accepted" }];
+      }
+    }),
+    ownerId: "tab-owner-1",
+    dependencies: deps
+  });
+  const result = await controller.runOnce();
+  assert.equal(result.status, "complete");
+  assert.equal(sentDeviceId, "device-stable-1");
+});
+
 test("does not start when the browser is offline", async () => {
   let sessionReads = 0;
   const controller = new BrowserSyncController({
