@@ -109,9 +109,9 @@ const result = await runSyncRuntime({
     await flushOutbox(outbox, sendBatch, Date.now(), 25, checkpoint);
   },
   pull: async ({ checkpoint }) => {
-    // Check before each page request and again before applying the page and
-    // committing its next cursor. Keep each page application atomic.
-    await pullAndApplyChangeFeed({ checkpoint });
+    await pullChangeFeed(activeTenantId, changeFeedTransport, changeFeedStore, {
+      pageSize: 100, maxPagesPerRun: 20, checkpoint
+    });
   }
 });
 
