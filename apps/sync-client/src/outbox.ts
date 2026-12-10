@@ -148,12 +148,13 @@ export class IndexedDbSyncCursor {
       request.onsuccess=()=>resolve(request.result);
       request.onerror=()=>reject(request.error??new Error("IndexedDB open failed"));
     });
-  }) {}
+  }) {}, private readonly tenantId?: string) {}
+  private get key(): string { return this.tenantId ? "lastChangeCursor:" + this.tenantId : "lastChangeCursor"; }
   async get(): Promise<string> {
     const db=await this.openDatabase();
     return new Promise((resolve,reject)=>{
       const tx=db.transaction(META_STORE,"readonly");
-      const request=tx.objectStore(META_STORE).get("lastChangeCursor");
+      const request=tx.objectStore(META_STORE).get(this.key);
       request.onsuccess=()=>resolve(typeof request.result==="string"?request.result:"0");
       request.onerror=()=>reject(request.error??new Error("Unable to read sync cursor"));
     });
@@ -163,7 +164,7 @@ export class IndexedDbSyncCursor {
     const db=await this.openDatabase();
     await new Promise<void>((resolve,reject)=>{
       const tx=db.transaction(META_STORE,"readwrite");
-      tx.objectStore(META_STORE).put(cursor,"lastChangeCursor");
+      tx.objectStore(META_STORE).put(cursor,this.key);
       tx.oncomplete=()=>resolve(); tx.onerror=()=>reject(tx.error); tx.onabort=()=>reject(tx.error);
     });
   }
