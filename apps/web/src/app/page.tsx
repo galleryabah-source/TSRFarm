@@ -61,7 +61,6 @@ export default async function HomePage({
             <BrowserSyncPanel
               tenantId={selected.tenantId}
               tenantName={selected.tenantName}
-              apiBaseUrl={process.env.TSRFARM_API_URL ?? ""}
             />
           </>
         )}
