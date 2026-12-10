@@ -77,6 +77,53 @@ test("shows offline state and resumes automatically after reconnect", async ({ p
   await expect(page.getByRole("status")).toHaveAttribute("data-sync-status", "complete", { timeout: 10_000 });
 });
 
+test("isolates offline outbox records by tenant and device and quarantines legacy rows", async ({ page }) => {
+  await page.goto("/");
+  const result = await page.evaluate(async () => {
+    const { IndexedDbOutbox } = await import("/dist/outbox.js");
+    const operation = operationId => ({
+      operationId,
+      type: "observation.create",
+      payload: { cycleId: "cycle-1", observedAt: "2026-12-10T00:00:00.000Z" },
+      status: "pending",
+      attempts: 0,
+      nextAttemptAt: 0,
+      createdAt: 1
+    });
+    const tenantA = new IndexedDbOutbox("device-a", "tenant-a");
+    const tenantB = new IndexedDbOutbox("device-a", "tenant-b");
+    const otherDevice = new IndexedDbOutbox("device-b", "tenant-a");
+    await tenantA.enqueue(operation("operation-a"));
+    await tenantB.enqueue(operation("operation-b"));
+    await otherDevice.enqueue(operation("operation-c"));
+
+    const db = await new Promise((resolve, reject) => {
+      const request = indexedDB.open("tsrfarm-offline-sync", 2);
+      request.onsuccess = () => resolve(request.result);
+      request.onerror = () => reject(request.error);
+    });
+    await new Promise((resolve, reject) => {
+      const tx = db.transaction("outbox", "readwrite");
+      tx.objectStore("outbox").put(operation("legacy-unscoped"));
+      tx.oncomplete = resolve;
+      tx.onerror = () => reject(tx.error);
+    });
+    db.close();
+
+    await tenantA.acknowledge("operation-b", { operationId: "operation-b", status: "accepted" });
+    return {
+      tenantA: await tenantA.pending(100, 25),
+      tenantB: await tenantB.pending(100, 25),
+      otherDevice: await otherDevice.pending(100, 25)
+    };
+  });
+
+  expect(result.tenantA.map(item => item.operationId)).toEqual(["operation-a"]);
+  expect(result.tenantB.map(item => item.operationId)).toEqual(["operation-b"]);
+  expect(result.otherDevice.map(item => item.operationId)).toEqual(["operation-c"]);
+  expect(JSON.stringify(result)).not.toContain("tenantId");
+});
+
 test("keeps tenant bootstrap and change cursors isolated when the active tenant changes", async ({ page }) => {
   await page.goto("/");
   await page.getByRole("button", { name: "Sinkronkan sekarang" }).click();
