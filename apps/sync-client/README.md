@@ -166,3 +166,47 @@ Change-feed rules:
 - A run is bounded by `maxPagesPerRun`; `paused` means invoke again from the last committed cursor.
 - HTTP 401/403 and other non-success responses are surfaced; the client does not silently advance the cursor.
 - Checkpoints occur before each request, after the response, and immediately before the atomic local apply. If the lease is lost after the response, that page is not committed.
+
+
+## Browser application controller
+
+The browser-facing composition root connects the existing bootstrap, outbox, change-feed, and lease runtime. The repository currently contains the API and sync-client packages but no separate browser UI application; this controller is the integration boundary for the future web app.
+
+The host application owns authentication, active-tenant selection, and the HTTP batch sender. The controller owns a stable browser-installation device ID in IndexedDB, a unique owner ID per controller/tab, the IndexedDB stores, and lease-guarded orchestration.
+
+```ts
+import { BrowserSyncController } from "./browser-controller.js";
+
+const sync = new BrowserSyncController({
+  baseUrl: API_BASE_URL,
+  getActiveSession: async () => {
+    const session = await auth.currentSession();
+    if (!session || !activeTenantId) return null;
+    return {
+      tenantId: activeTenantId,
+      getAccessToken: () => session.getAccessToken(),
+      sendBatch: operations => syncApi.pushBatch(activeTenantId, operations)
+    };
+  },
+  onStatus: status => syncStatusStore.set(status)
+});
+
+// Call from an explicit foreground action or the app's online/resume lifecycle.
+const result = await sync.runOnce();
+
+// On sign-out or tenant switch, invalidate the current run before changing context.
+sync.stop();
+```
+
+Controller contract:
+- The host session is resolved before a run and revalidated at every lease checkpoint. Sign-out or a tenant change stops later phases and local commits.
+- Access tokens are resolved at request time. The controller never writes tokens to IndexedDB.
+- The device ID is stable across tabs in the same browser origin; the controller owner ID is unique per tab lifetime.
+- The order remains bootstrap, outbox push, then change-feed pull. A paused bootstrap prevents push and pull.
+- Status callbacks expose idle, running, offline, session-required, busy, paused, complete, session-changed, and error states. A throwing UI observer cannot break sync.
+- `stop()` invalidates the active run at its next checkpoint. It cannot cancel an already in-flight HTTP request or undo a server operation already accepted.
+- The host application must call `runOnce()` when appropriate (for example after reconnect, app resume, or a user action). This package does not install timers, service workers, or global event listeners.
+- The application supplies `sendBatch` because its authentication/client stack is application-specific. It must call the tenant-scoped sync batch endpoint and must not silently change tenant context.
+- The API currently provides no delete/tombstone semantics. The controller does not infer deletions or perform domain/UI payload mapping.
+
+This is an application integration layer, not a finished browser UI. A frontend still needs to mount the controller, present its status, connect its real authentication and tenant context, and run browser-level end-to-end tests against IndexedDB and the API.
