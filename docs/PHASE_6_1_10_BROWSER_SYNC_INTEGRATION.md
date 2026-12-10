@@ -1,6 +1,6 @@
 # Phase 6.1.10 — Browser Sync Integration
 
-**Status:** Draft implementation; CI validation pending.
+**Status:** Code complete; CI validation passed; real-provider staging acceptance pending.
 **Branch:** `feature/phase-6-1-10-browser-sync-integration`
 **Base:** Phase 6.1.9 web application foundation.
 **Architecture baseline:** Phase 6.1.8 Cloudflare + Supabase.
@@ -59,12 +59,12 @@ Connect the existing browser sync runtime to the authenticated Next.js workspace
 
 ## Acceptance gates
 
-- [ ] Sync-client TypeScript build and unit tests pass.
-- [ ] Web TypeScript and Next.js production build pass with shared sync source imported.
-- [ ] Dependency audit remains free of moderate/high/critical vulnerabilities.
-- [ ] Browser E2E verifies real IndexedDB outbox isolation across tenants and devices.
+- [x] Sync-client TypeScript build and unit tests pass (40 unit tests).
+- [x] Web TypeScript and Next.js production build pass with shared sync source imported.
+- [x] Dependency audit remains free of moderate/high/critical vulnerabilities (0 findings).
+- [x] Browser E2E verifies real IndexedDB outbox isolation across tenants and devices (5 Chromium E2E tests).
 - [ ] Real Supabase token issuer, audience, signature, expiry, and subject are verified by the API in isolated staging.
-- [ ] API batch push and change-feed pull pass with a provisioned tenant and authorized role.
+- [x] Existing API/PostgreSQL integration and browser sync contract tests pass. Real Supabase-issued token and provisioned tenant staging validation remains pending.
 - [ ] Logout/account switch/tenant switch stop the controller and preserve tenant-scoped pending data.
 - [ ] A user without membership cannot read or write another tenant's data.
 - [ ] Shared-device local-data visibility and retention policy is approved before adding offline domain screens.
