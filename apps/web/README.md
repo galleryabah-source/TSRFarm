@@ -25,3 +25,7 @@ Next.js 15 + TypeScript application shell using Supabase Auth and the existing F
 This is the first authenticated web shell, not the completed farm operations UI. It does not yet implement farm/plot navigation, browser sync controller mounting, local-data cleanup policy, invitation/provisioning, rate limiting, or production observability. Those remain explicit staging gates.
 
 Do not deploy publicly until the dedicated Supabase issuer/audience/JWKS configuration is verified against a real access token and the API's tenant-isolation tests pass.
+
+## CI validation
+
+The web-check workflow runs TypeScript validation and a production Next.js build. Changes to the web application or its workflow trigger the pull-request checks.
