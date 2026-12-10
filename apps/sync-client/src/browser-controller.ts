@@ -264,13 +264,13 @@ export class BrowserSyncController {
             maxPagesPerRun: this.options.bootstrapMaxPagesPerRun ?? 20,
             checkpoint: async () => {
               await checkpoint();
-              await this.assertSession(tenantId, generation);
+              await this.assertSession(tenantId, subjectId, generation);
             }
           });
           return { status: bootstrap.status };
         },
         push: async ({ checkpoint }) => {
-          await this.assertSession(tenantId, generation);
+          await this.assertSession(tenantId, subjectId, generation);
           await flushOutbox(
             outbox,
             async operations => {
@@ -281,18 +281,18 @@ export class BrowserSyncController {
             this.options.pushBatchSize ?? 25,
             async () => {
               await checkpoint();
-              await this.assertSession(tenantId, generation);
+              await this.assertSession(tenantId, subjectId, generation);
             }
           );
         },
         pull: async ({ checkpoint }) => {
-          await this.assertSession(tenantId, generation);
+          await this.assertSession(tenantId, subjectId, generation);
           await pullChangeFeed(tenantId, changeFeedTransport, changeFeedStore, {
             pageSize: this.options.changePageSize ?? 100,
             maxPagesPerRun: this.options.changeMaxPagesPerRun ?? 20,
             checkpoint: async () => {
               await checkpoint();
-              await this.assertSession(tenantId, generation);
+              await this.assertSession(tenantId, subjectId, generation);
             }
           });
         }
