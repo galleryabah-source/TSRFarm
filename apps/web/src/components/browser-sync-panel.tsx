@@ -11,7 +11,6 @@ import { createSupabaseBrowserClient } from "@/lib/supabase/client";
 type Props = {
   tenantId: string;
   tenantName: string;
-  apiBaseUrl: string;
 };
 
 function statusMessage(status: BrowserSyncStatus): string {
@@ -48,13 +47,14 @@ function parseAcknowledgements(value: unknown): SyncAcknowledgement[] {
   });
 }
 
-export function BrowserSyncPanel({ tenantId, tenantName, apiBaseUrl }: Props) {
+export function BrowserSyncPanel({ tenantId, tenantName }: Props) {
   const controllerRef = useRef<BrowserSyncController | null>(null);
   const [status, setStatus] = useState<BrowserSyncStatus>({ status: "idle" });
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
     const supabase = createSupabaseBrowserClient();
+    const apiBaseUrl = window.location.origin;
     let mounted = true;
     let observedSubjectId: string | null = null;
 
@@ -135,7 +135,7 @@ export function BrowserSyncPanel({ tenantId, tenantName, apiBaseUrl }: Props) {
       document.removeEventListener("submit", onSubmit, true);
       window.removeEventListener("pagehide", onPageHide);
     };
-  }, [apiBaseUrl, tenantId]);
+  }, [tenantId]);
 
   async function runSync() {
     const controller = controllerRef.current;
