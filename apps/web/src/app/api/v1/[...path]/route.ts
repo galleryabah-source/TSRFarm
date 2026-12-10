@@ -19,10 +19,18 @@ async function proxy(request: NextRequest, context: RouteContext) {
   }
 
   const { path } = await context.params;
-  if (!path.length || path.some(segment => segment === "." || segment === "..")) {
+  const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+  const tenantPath = path.length >= 4 && path[0] === "tenants" && uuidPattern.test(path[1] ?? "") && path[2] === "sync";
+  const allowed =
+    (tenantPath && path.length === 4 && path[3] === "bootstrap" && request.method === "POST") ||
+    (tenantPath && path.length === 6 && path[3] === "bootstrap" && uuidPattern.test(path[4] ?? "") && path[5] === "items" && request.method === "GET") ||
+    (tenantPath && path.length === 4 && path[3] === "batches" && request.method === "POST") ||
+    (tenantPath && path.length === 4 && path[3] === "changes" && request.method === "GET");
+
+  if (!allowed) {
     return NextResponse.json(
-      { error: { code: "INVALID_API_PATH", message: "Path API tidak valid." } },
-      { status: 400 }
+      { error: { code: "API_ROUTE_NOT_ALLOWED", message: "Rute API tidak diizinkan melalui web proxy." } },
+      { status: 404 }
     );
   }
 
