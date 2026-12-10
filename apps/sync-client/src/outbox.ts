@@ -148,7 +148,7 @@ export class IndexedDbSyncCursor {
       request.onsuccess=()=>resolve(request.result);
       request.onerror=()=>reject(request.error??new Error("IndexedDB open failed"));
     });
-  }) {}, private readonly tenantId?: string) {}
+  }, private readonly tenantId?: string) {}
   private get key(): string { return this.tenantId ? "lastChangeCursor:" + this.tenantId : "lastChangeCursor"; }
   async get(): Promise<string> {
     const db=await this.openDatabase();
