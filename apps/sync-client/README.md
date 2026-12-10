@@ -211,3 +211,57 @@ Controller contract:
 - The API currently provides no delete/tombstone semantics. The controller does not infer deletions or perform domain/UI payload mapping.
 
 This is an application integration layer, not a finished browser UI. A frontend still needs to mount the controller, present its status, connect its real authentication and tenant context, and run browser-level end-to-end tests against IndexedDB and the API.
+
+## Browser sync status panel
+
+The sync client includes a small accessible DOM panel for foreground browser applications. It exposes a manual sync action, an ARIA live status region, and reconnect/resume hooks. The host app still supplies the authenticated session, active tenant, and batch sender.
+
+```ts
+import { BrowserSyncController } from "./browser-controller.js";
+import { mountBrowserSyncPanel } from "./sync-panel.js";
+
+const mounted = mountBrowserSyncPanel(document.querySelector("#sync-root")!, onStatus =>
+  new BrowserSyncController({
+    baseUrl: API_BASE_URL,
+    getActiveSession: async () => {
+      const session = await auth.currentSession();
+      if (!session || !activeTenantId) return null;
+      return {
+        tenantId: activeTenantId,
+        subjectId: session.user.sub,
+        getAccessToken: () => session.getAccessToken(),
+        sendBatch: operations => syncApi.pushBatch(activeTenantId, operations)
+      };
+    },
+    onStatus
+  })
+);
+
+// Before switching account/tenant, call mounted.controller.stop().
+// When the owning UI unmounts:
+mounted.dispose();
+```
+
+The panel reacts to browser online/offline and visible-document lifecycle events. It does not install a timer or service worker. Reconnection and foreground resume invoke one bounded sync run; a paused run can be invoked again. The UI observer is isolated from sync execution so presentation errors cannot break persistence.
+
+## Chromium browser end-to-end verification
+
+Run the real-browser test suite from this package:
+
+```sh
+npm install --no-package-lock --ignore-scripts
+npx playwright install chromium
+npm run test:e2e
+```
+
+The Playwright harness serves the compiled browser modules and a deterministic local HTTP API fixture. Chromium uses real IndexedDB, not an in-memory mock. Coverage includes:
+- Accessible status panel and complete bootstrap → outbox → change-feed orchestration.
+- Persistent device identity shared by two tabs.
+- Tenant/device lease contention and recovery after the first tab releases its lease.
+- Offline status and automatic foreground recovery after reconnect.
+- Independent bootstrap/cursor state for two tenants.
+- Assertion that access tokens are not persisted in IndexedDB.
+
+The harness uses a fixed test-only OIDC subject and token. It does not connect to a production API or database. It validates the browser storage and orchestration contract; it does not replace an application-level test using the deployed identity provider, real tenant selection, and real UI.
+
+The GitHub Actions API workflow runs this suite in Chromium using the browser-sync-e2e job.
