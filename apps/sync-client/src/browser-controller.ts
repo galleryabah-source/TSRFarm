@@ -202,16 +202,31 @@ export class BrowserSyncController {
       return { status: "offline" };
     }
 
-    const initialSession = await this.options.getActiveSession();
+    // Acquire the in-tab guard before awaiting auth so two callers cannot race.
+    this.running = true;
+    const generation = this.generation;
+    let initialSession: BrowserSyncSession | null;
+    try {
+      initialSession = await this.options.getActiveSession();
+    } catch (error) {
+      this.running = false;
+      const message = error instanceof Error ? error.message : "Unable to resolve active browser session";
+      notify(this.options.onStatus, { status: "error", message });
+      return { status: "error", message };
+    }
     if (!initialSession || !initialSession.tenantId.trim() || !initialSession.subjectId.trim()) {
+      this.running = false;
       notify(this.options.onStatus, { status: "session-required" });
       return { status: "session-required" };
     }
 
-    this.running = true;
-    const generation = this.generation;
     const tenantId = initialSession.tenantId;
     const subjectId = initialSession.subjectId;
+    if (generation !== this.generation) {
+      this.running = false;
+      notify(this.options.onStatus, { status: "session-changed", tenantId });
+      return { status: "session-changed", tenantId };
+    }
     let deviceId: string | undefined;
 
     try {
