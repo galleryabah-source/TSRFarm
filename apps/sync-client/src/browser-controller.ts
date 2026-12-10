@@ -227,7 +227,7 @@ export class BrowserSyncController {
       notify(this.options.onStatus, { status: "session-changed", tenantId });
       return { status: "session-changed", tenantId };
     }
-    let deviceId: string | undefined;
+    let deviceId = "";
 
     try {
       const identityStore = this.dependencies.deviceIdentityStore ?? new IndexedDbDeviceIdentityStore();
