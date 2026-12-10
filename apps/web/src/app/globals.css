@@ -1,0 +1,37 @@
+* { box-sizing: border-box; }
+:root { color-scheme: light; --ink: #17251d; --muted: #65746a; --line: #dfe8e1; --green: #176b43; --soft: #f3f8f4; }
+html, body { margin: 0; min-height: 100%; background: #f7faf7; color: var(--ink); font-family: Inter, ui-sans-serif, system-ui, -apple-system, sans-serif; }
+button, input, select { font: inherit; }
+button { border: 0; border-radius: 10px; padding: 12px 18px; background: var(--green); color: white; font-weight: 650; cursor: pointer; }
+button:hover { background: #105535; }
+.auth-page { min-height: 100vh; display: grid; place-items: center; padding: 24px; background: radial-gradient(circle at 15% 10%, #e2f2e6, transparent 36%), #f7faf7; }
+.auth-card { width: min(100%, 440px); padding: 38px; background: white; border: 1px solid var(--line); border-radius: 22px; box-shadow: 0 18px 55px #163c2410; }
+.brand-mark { display: grid; place-items: center; width: 48px; height: 48px; border-radius: 14px; background: var(--green); color: white; font-weight: 800; letter-spacing: -1px; }
+.eyebrow { color: var(--green); font-size: 11px; letter-spacing: .14em; font-weight: 800; margin-top: 24px; }
+h1 { font-size: clamp(28px, 5vw, 38px); line-height: 1.12; letter-spacing: -.04em; margin: 10px 0; }
+h2 { font-size: 20px; margin: 0 0 6px; }
+h3 { margin: 0 0 8px; }
+.muted, .fine-print { color: var(--muted); line-height: 1.6; }
+.form-stack { display: grid; gap: 10px; margin-top: 26px; }
+label { font-size: 13px; font-weight: 700; }
+input, select { width: 100%; min-height: 46px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 9px; background: white; color: var(--ink); }
+.form-stack button { margin-top: 10px; min-height: 48px; }
+.fine-print { font-size: 12px; margin-top: 22px; }
+.error { padding: 11px 13px; border-radius: 9px; background: #fff0ee; color: #9c3024; font-size: 13px; }
+.app-page { max-width: 1080px; margin: 0 auto; padding: 0 28px 36px; }
+.topbar { height: 76px; display: flex; align-items: center; justify-content: space-between; border-bottom: 1px solid var(--line); }
+.wordmark { color: var(--ink); text-decoration: none; font-size: 22px; font-weight: 850; letter-spacing: -.05em; }
+.wordmark span { color: var(--green); }
+.button-quiet { background: white; border: 1px solid var(--line); color: var(--ink); }
+.button-quiet:hover { background: var(--soft); }
+.welcome { padding: 54px 0 34px; }
+.welcome .eyebrow { margin: 0 0 12px; }
+.workspace { background: white; border: 1px solid var(--line); border-radius: 18px; padding: 28px; box-shadow: 0 12px 35px #163c2408; }
+.tenant-form { display: grid; gap: 10px; max-width: 520px; margin-top: 24px; }
+.tenant-form button { justify-self: start; margin-top: 6px; }
+.empty-state { margin-top: 22px; padding: 22px; background: var(--soft); border-radius: 12px; color: var(--muted); }
+.selected-tenant { display: flex; gap: 12px; align-items: center; margin-top: 28px; padding: 16px; border: 1px solid var(--line); border-radius: 12px; }
+.selected-tenant p { margin: 4px 0 0; font-size: 13px; }
+.status-dot { width: 10px; height: 10px; border-radius: 50%; background: #2d9a5e; }
+footer { padding: 30px 0; color: #829087; font-size: 12px; }
+@media (max-width: 600px) { .auth-card { padding: 26px; } .app-page { padding: 0 18px 28px; } .workspace { padding: 20px; } .welcome { padding: 38px 0 26px; } }
