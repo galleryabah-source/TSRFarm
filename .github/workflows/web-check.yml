@@ -6,7 +6,8 @@ on:
       - "apps/web/**"
       - ".github/workflows/web-check.yml"
   push:
-    branches: [main]
+    branches:
+      - feature/phase-6-1-9-web-application-foundation
     paths:
       - "apps/web/**"
       - ".github/workflows/web-check.yml"
@@ -26,6 +27,10 @@ jobs:
         with:
           node-version: 22
       - run: npm install
+      - name: Dependency audit summary
+        run: |
+          npm audit --json > /tmp/npm-audit.json || true
+          node -e 'const a=require("/tmp/npm-audit.json"); console.log(JSON.stringify({metadata:a.metadata?.vulnerabilities, advisories:Object.entries(a.vulnerabilities||{}).map(([name,v])=>({name,severity:v.severity,range:v.range,fixAvailable:v.fixAvailable}))}, null, 2))'
       - run: npm run lint
       - run: npm run build
         env:
