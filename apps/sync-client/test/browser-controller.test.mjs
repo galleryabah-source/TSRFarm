@@ -71,6 +71,7 @@ function dependencies(overrides = {}) {
 function session(tenantId = "tenant-a") {
   return {
     tenantId,
+    subjectId: "user-1",
     getAccessToken: async () => "fresh-token",
     sendBatch: async () => []
   };
@@ -186,4 +187,19 @@ test("reports lease contention without starting bootstrap", async () => {
   const result = await controller.runOnce();
   assert.equal(result.status, "busy");
   assert.equal(bootstrapCalls, 0);
+});
+
+test("stops when the authenticated account changes inside the same tenant", async () => {
+  let reads = 0;
+  const controller = new BrowserSyncController({
+    baseUrl: "https://api.example.test",
+    getActiveSession: async () => {
+      reads++;
+      return { ...session("tenant-a"), subjectId: reads === 1 ? "user-1" : "user-2" };
+    },
+    ownerId: "tab-owner-1",
+    dependencies: dependencies()
+  });
+  const result = await controller.runOnce();
+  assert.deepEqual(result, { status: "session-changed", tenantId: "tenant-a" });
 });
