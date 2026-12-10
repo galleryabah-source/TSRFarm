@@ -58,6 +58,7 @@ test("shares one device identity across tabs and prevents concurrent tenant/devi
 
   await first.getByRole("button", { name: "Sinkronkan sekarang" }).click();
   await expect(first.getByRole("status")).toHaveAttribute("data-sync-status", "running");
+  await expect.poll(async () => (await stats(first)).bootstrap["tenant-a"]).toBe(1);
   await second.getByRole("button", { name: "Sinkronkan sekarang" }).click();
   await expect(second.getByRole("status")).toHaveAttribute("data-sync-status", "busy");
   await expect(first.getByRole("status")).toHaveAttribute("data-sync-status", "complete", { timeout: 10_000 });
