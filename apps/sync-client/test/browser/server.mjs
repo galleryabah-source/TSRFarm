@@ -24,6 +24,11 @@ function delay(ms) {
 const server = createServer(async (request, response) => {
   const url = new URL(request.url ?? "/", "http://127.0.0.1");
   if (url.pathname === "/__test__/stats") return json(response, 200, stats);
+  if (url.pathname === "/__test__/reset" && request.method === "POST") {
+    for (const key of Object.keys(stats.bootstrap)) delete stats.bootstrap[key];
+    for (const key of Object.keys(stats.changes)) delete stats.changes[key];
+    return json(response, 200, { reset: true });
+  }
 
   if (url.pathname.startsWith("/api/v1/")) {
     if (request.headers.authorization !== "Bearer browser-e2e-token") {
