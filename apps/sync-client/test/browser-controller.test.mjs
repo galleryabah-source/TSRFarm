@@ -1,0 +1,189 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { BrowserSyncController } from "../dist/browser-controller.js";
+
+class MemoryLeaseStorage {
+  records = new Map();
+  async transact(key, update) {
+    const outcome = update(this.records.get(key));
+    if (outcome.next === null) this.records.delete(key);
+    else if (outcome.next !== undefined) this.records.set(key, outcome.next);
+    return outcome.result;
+  }
+}
+
+function dependencies(overrides = {}) {
+  const state = { value: undefined };
+  const leaseStorage = overrides.leaseStorage ?? new MemoryLeaseStorage();
+  return {
+    leaseStorage,
+    deviceIdentityStore: { getOrCreate: async () => "device-stable-1" },
+    bootstrapTransport: {
+      createSession: async () => ({
+        sessionId: "session-1",
+        cursorWatermark: "0",
+        itemCount: 0,
+        expiresAt: "2026-12-11T00:00:00.000Z",
+        pageSize: 200
+      }),
+      fetchPage: async () => ({
+        data: [],
+        page: {
+          nextCursor: "0",
+          hasMore: false,
+          cursorWatermark: "0",
+          itemCount: 0,
+          expiresAt: "2026-12-11T00:00:00.000Z"
+        }
+      })
+    },
+    bootstrapStore: {
+      getState: async () => state.value,
+      begin: async value => { state.value = value; },
+      applyPage: async (_tenantId, _sessionId, page) => {
+        state.value = {
+          ...state.value,
+          nextCursor: page.page.nextCursor,
+          appliedCount: state.value.appliedCount + page.data.length,
+          status: "complete"
+        };
+        return state.value;
+      },
+      reset: async () => { state.value = undefined; }
+    },
+    outbox: {
+      enqueue: async () => {},
+      pending: async () => [],
+      acknowledge: async () => {},
+      defer: async () => {}
+    },
+    changeFeedTransport: {
+      fetchChanges: async () => ({ data: [], nextCursor: "0", hasMore: false })
+    },
+    changeFeedStore: {
+      getCursor: async () => "0",
+      applyPage: async () => {}
+    },
+    ...overrides
+  };
+}
+
+function session(tenantId = "tenant-a") {
+  return {
+    tenantId,
+    getAccessToken: async () => "fresh-token",
+    sendBatch: async () => []
+  };
+}
+
+test("runs bootstrap, outbox and pull under one stable browser device identity", async () => {
+  const deps = dependencies();
+  const statuses = [];
+  const controller = new BrowserSyncController({
+    baseUrl: "https://api.example.test",
+    getActiveSession: async () => session(),
+    ownerId: "tab-owner-1",
+    dependencies: deps,
+    onStatus: status => statuses.push(status)
+  });
+
+  const result = await controller.runOnce();
+  assert.equal(result.status, "complete");
+  assert.deepEqual(result.completedSteps, ["bootstrap", "push", "pull"]);
+  assert.equal(result.deviceId, "device-stable-1");
+  assert.equal(statuses.at(-1).status, "complete");
+});
+
+test("does not start when the browser is offline", async () => {
+  let sessionReads = 0;
+  const controller = new BrowserSyncController({
+    baseUrl: "https://api.example.test",
+    getActiveSession: async () => { sessionReads++; return session(); },
+    isOnline: () => false,
+    dependencies: dependencies()
+  });
+  assert.deepEqual(await controller.runOnce(), { status: "offline" });
+  assert.equal(sessionReads, 0);
+});
+
+test("requires an authenticated tenant context", async () => {
+  const statuses = [];
+  const controller = new BrowserSyncController({
+    baseUrl: "https://api.example.test",
+    getActiveSession: async () => null,
+    dependencies: dependencies(),
+    onStatus: status => statuses.push(status)
+  });
+  assert.deepEqual(await controller.runOnce(), { status: "session-required" });
+  assert.equal(statuses.at(-1).status, "session-required");
+});
+
+test("stops before applying more work when the active tenant changes", async () => {
+  let reads = 0;
+  const controller = new BrowserSyncController({
+    baseUrl: "https://api.example.test",
+    getActiveSession: async () => (++reads === 1 ? session("tenant-a") : session("tenant-b")),
+    ownerId: "tab-owner-1",
+    dependencies: dependencies()
+  });
+  const result = await controller.runOnce();
+  assert.deepEqual(result, { status: "session-changed", tenantId: "tenant-a" });
+});
+
+test("stop invalidates an in-progress run at the next lease checkpoint", async () => {
+  let releaseCreate;
+  const deps = dependencies({
+    bootstrapTransport: {
+      createSession: async () => new Promise(resolve => { releaseCreate = () => resolve({
+        sessionId: "session-1",
+        cursorWatermark: "0",
+        itemCount: 0,
+        expiresAt: "2026-12-11T00:00:00.000Z",
+        pageSize: 200
+      }); })
+    }
+  });
+  const controller = new BrowserSyncController({
+    baseUrl: "https://api.example.test",
+    getActiveSession: async () => session(),
+    ownerId: "tab-owner-1",
+    dependencies: deps
+  });
+  const pending = controller.runOnce();
+  await new Promise(resolve => setImmediate(resolve));
+  controller.stop();
+  releaseCreate();
+  const result = await pending;
+  assert.equal(result.status, "session-changed");
+});
+
+test("reports lease contention without starting bootstrap", async () => {
+  const leaseStorage = new MemoryLeaseStorage();
+  leaseStorage.records.set("syncLease:tenant-a:device-stable-1", {
+    tenantId: "tenant-a",
+    deviceId: "device-stable-1",
+    ownerId: "other-tab",
+    fencingToken: "1",
+    acquiredAt: 100,
+    renewedAt: 100,
+    expiresAt: 10_000
+  });
+  let bootstrapCalls = 0;
+  const deps = dependencies({
+    leaseStorage,
+    bootstrapTransport: {
+      createSession: async () => { bootstrapCalls++; throw new Error("must not run"); },
+      fetchPage: async () => { throw new Error("must not run"); }
+    }
+  });
+  const controller = new BrowserSyncController({
+    baseUrl: "https://api.example.test",
+    getActiveSession: async () => session(),
+    ownerId: "this-tab",
+    now: () => 200,
+    dependencies: deps
+  });
+  const result = await controller.runOnce();
+  assert.equal(result.status, "busy");
+  assert.equal(bootstrapCalls, 0);
+});
