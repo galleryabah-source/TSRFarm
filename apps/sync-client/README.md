@@ -83,7 +83,8 @@ Use the runtime orchestrator as the single entry point for bootstrap, outbox pus
 ```ts
 import { runSyncRuntime } from "./runtime.js";
 import { runBootstrap, createHttpBootstrapTransport, IndexedDbBootstrapStore } from "./bootstrap.js";
-import { flushOutbox } from "./outbox.js";\nimport { createHttpChangeFeedTransport, IndexedDbChangeFeedStore, pullChangeFeed } from "./change-feed.js";
+import { flushOutbox } from "./outbox.js";
+import { createHttpChangeFeedTransport, IndexedDbChangeFeedStore, pullChangeFeed } from "./change-feed.js";
 
 const result = await runSyncRuntime({
   tenantId: activeTenantId,
@@ -146,7 +147,6 @@ const store = new IndexedDbChangeFeedStore();
 const result = await pullChangeFeed(activeTenantId, transport, store, {
   pageSize: 100,
   maxPagesPerRun: 20,
-  checkpoint: async () => runtimeContext.checkpoint()
 });
 ```
 
