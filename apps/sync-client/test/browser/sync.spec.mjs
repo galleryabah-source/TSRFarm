@@ -124,6 +124,41 @@ test("isolates offline outbox records by tenant and device and quarantines legac
   expect(JSON.stringify(result)).not.toContain("tenantId");
 });
 
+test("persists typed crop metric values in the tenant/device outbox", async ({ page }) => {
+  await page.goto("/");
+  const result = await page.evaluate(async () => {
+    const { IndexedDbOutbox } = await import("/dist/outbox.js");
+    const outbox = new IndexedDbOutbox("field-device", "tenant-a");
+    await outbox.enqueue({
+      operationId: "metric-observation-1",
+      type: "observation.create",
+      payload: {
+        cycleId: "cycle-cabai-1",
+        observedAt: "2026-12-15T06:00:00.000Z",
+        summary: "Daun sehat",
+        metrics: [
+          { cropMetricId: "metric-height", numericValue: 18.5, unit: "cm" },
+          { cropMetricId: "metric-condition", textValue: "sehat" },
+          { cropMetricId: "metric-flowering", booleanValue: false }
+        ]
+      },
+      status: "pending",
+      attempts: 0,
+      nextAttemptAt: 0,
+      createdAt: 1
+    });
+    return outbox.pending(100, 25);
+  });
+
+  expect(result).toHaveLength(1);
+  expect(result[0].type).toBe("observation.create");
+  expect(result[0].payload.metrics).toEqual([
+    { cropMetricId: "metric-height", numericValue: 18.5, unit: "cm" },
+    { cropMetricId: "metric-condition", textValue: "sehat" },
+    { cropMetricId: "metric-flowering", booleanValue: false }
+  ]);
+});
+
 test("keeps tenant bootstrap and change cursors isolated when the active tenant changes", async ({ page }) => {
   await page.goto("/");
   await page.getByRole("button", { name: "Sinkronkan sekarang" }).click();

@@ -110,7 +110,10 @@ export function BrowserSyncPanel({ tenantId, tenantName }: Props) {
         };
       },
       onStatus: next => {
-        if (mounted) setStatus(next);
+        if (mounted) {
+          setStatus(next);
+          if (next.status === "complete") window.dispatchEvent(new Event("tsrfarm:sync-complete"));
+        }
       }
     });
 

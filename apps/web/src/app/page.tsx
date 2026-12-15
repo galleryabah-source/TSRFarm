@@ -3,6 +3,7 @@ import { redirect } from "next/navigation";
 import { getIdentity } from "@/lib/api/identity";
 import { selectTenant, signOut } from "@/app/actions";
 import { BrowserSyncPanel } from "@/components/browser-sync-panel";
+import { FarmManagement } from "@/components/farm-management";
 
 export const dynamic = "force-dynamic";
 
@@ -58,14 +59,12 @@ export default async function HomePage({
               <span className="status-dot" />
               <div><strong>{selected.tenantName}</strong><p className="muted">Akses aktif sebagai {selected.role}</p></div>
             </div>
-            <BrowserSyncPanel
-              tenantId={selected.tenantId}
-              tenantName={selected.tenantName}
-            />
+            <BrowserSyncPanel tenantId={selected.tenantId} tenantName={selected.tenantName} />
+            <FarmManagement key={selected.tenantId} tenantId={selected.tenantId} />
           </>
         )}
       </section>}
-      <footer>TSRFarm · Fondasi aplikasi · Phase 6.1.10</footer>
+      <footer>TSRFarm · Farm Management UI · Phase 6.1.11</footer>
     </main>
   );
 }

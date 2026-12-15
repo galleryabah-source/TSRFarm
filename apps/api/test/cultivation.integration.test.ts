@@ -54,6 +54,15 @@ test("cultivation lifecycle enforces crop ownership, transitions, observations a
     });
     assert.equal(stage.statusCode, 200);
 
+    const fieldGuide = await app.inject({
+      method: "GET", url: `/api/v1/tenants/${tenantId}/planting-cycles/${cycleId}/field-guide`, headers
+    });
+    assert.equal(fieldGuide.statusCode, 200);
+    assert.ok(Array.isArray(fieldGuide.json().data.growthStages));
+    assert.ok(Array.isArray(fieldGuide.json().data.metrics));
+    assert.ok(fieldGuide.json().data.growthStages.some((item: {id:string}) => item.id === "30000000-0000-4000-8000-000000000001"));
+    assert.ok(fieldGuide.json().data.metrics.some((item: {id:string}) => item.id === "30000000-0000-4000-8000-000000000002"));
+
     const payload = {
       clientMutationId: "40000000-0000-4000-8000-000000000001",
       observedAt: "2026-12-09T03:00:00.000Z",
