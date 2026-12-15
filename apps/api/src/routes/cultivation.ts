@@ -167,6 +167,20 @@ export async function registerCultivationRoutes(app: FastifyInstance, pool: Pool
       await audit(client,actor,"observation.created","observation",observation.id,req.id);
       return {statusCode:201,body:{data:observation,replayed:false}};
     }));
+  app.get<{Params:CycleParams}>("/api/v1/tenants/:tenantId/planting-cycles/:cycleId/field-guide",
+    {schema:{params:cycleParams}},(req,reply)=>withTenantContext(req,reply,pool,req.params.tenantId,"cycle:read",async(client,actor)=>{
+      const cycle=await client.query("SELECT id,crop_id FROM planting_cycles WHERE id=$1 AND tenant_id=$2",[req.params.cycleId,actor.tenantId]);
+      if(!cycle.rows[0]) return missing("Siklus tanam");
+      const [stages,metrics]=await Promise.all([
+        client.query(`SELECT id,code,name,sequence_no AS "sequenceNo",description
+          FROM growth_stages WHERE crop_id=$1 AND is_active=true ORDER BY sequence_no ASC`,[cycle.rows[0].crop_id]),
+        client.query(`SELECT id,code,name,value_type AS "valueType",canonical_unit AS "canonicalUnit",
+          description,measurement_method AS "measurementMethod"
+          FROM crop_metrics WHERE crop_id=$1 AND is_active=true ORDER BY name ASC`,[cycle.rows[0].crop_id])
+      ]);
+      return {body:{data:{cycleId:cycle.rows[0].id,growthStages:stages.rows,metrics:metrics.rows}}};
+    }));
+
   app.get<{Params:CycleParams}>("/api/v1/tenants/:tenantId/planting-cycles/:cycleId/events",
     {schema:{params:cycleParams}},(req,reply)=>withTenantContext(req,reply,pool,req.params.tenantId,"cycle:read",async(client,actor)=>{
       const cycle=await client.query("SELECT id FROM planting_cycles WHERE id=$1 AND tenant_id=$2",[req.params.cycleId,actor.tenantId]);
