@@ -77,11 +77,16 @@ export function FarmManagement({ tenantId }: { tenantId:string }) {
   const activePlots=useMemo(()=>plots.filter(p=>p.status==="active"),[plots]);
   const selectedCycle=cycles.find(c=>c.id===cycleId)??null;
 
-  async function submit(event:FormEvent<HTMLFormElement>, action:()=>Promise<void>) {
-    event.preventDefault();setSaving(true);setError("");setNotice("");
+  async function runAction(action:()=>Promise<void>) {
+    setSaving(true);setError("");setNotice("");
     try{await action();setNotice("Perubahan berhasil disimpan.");}
     catch(e){setError(e instanceof Error?e.message:"Permintaan gagal.");}
     finally{setSaving(false);}
+  }
+
+  async function submit(event:FormEvent<HTMLFormElement>, action:()=>Promise<void>) {
+    event.preventDefault();
+    await runAction(action);
   }
 
   return <section className="farm-management" aria-labelledby="farm-heading">
