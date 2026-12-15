@@ -1,0 +1,130 @@
+"use client";
+
+import { FormEvent, useCallback, useEffect, useMemo, useState } from "react";
+import { createSupabaseBrowserClient } from "@/lib/supabase/client";
+
+type Farm = { id:string; name:string; regency?:string|null; areaValue?:number|null; areaUnit?:string|null };
+type Plot = { id:string; farmId:string; name:string; status:string; areaValue?:number|null; areaUnit?:string|null; soilType?:string|null };
+type Cycle = { id:string; plotId:string; cropId:string; cropName:string; cropCode:string; name:string; status:string; plantedOn?:string|null; expectedHarvestOn?:string|null; currentStageName?:string|null };
+type Crop = { crop_id:string; code:string; name:string };
+type Observation = { id:string; observedAt:string; summary?:string|null; notes?:string|null };
+type ApiEnvelope<T> = { data:T; error?:{code?:string;message?:string} };
+
+function uid() {
+  return typeof crypto !== "undefined" && "randomUUID" in crypto ? crypto.randomUUID() : `${Date.now()}-${Math.random().toString(16).slice(2)}`;
+}
+
+export function FarmManagement({ tenantId }: { tenantId:string }) {
+  const [farms,setFarms]=useState<Farm[]>([]);
+  const [plots,setPlots]=useState<Plot[]>([]);
+  const [cycles,setCycles]=useState<Cycle[]>([]);
+  const [crops,setCrops]=useState<Crop[]>([]);
+  const [observations,setObservations]=useState<Observation[]>([]);
+  const [farmId,setFarmId]=useState("");
+  const [plotId,setPlotId]=useState("");
+  const [cycleId,setCycleId]=useState("");
+  const [loading,setLoading]=useState(true);
+  const [saving,setSaving]=useState(false);
+  const [error,setError]=useState("");
+  const [notice,setNotice]=useState("");
+
+  const request = useCallback(async <T,>(path:string, init:RequestInit={}) : Promise<T> => {
+    const supabase=createSupabaseBrowserClient();
+    const {data,error:authError}=await supabase.auth.getSession();
+    if(authError) throw authError;
+    const token=data.session?.access_token;
+    if(!token) throw new Error("Sesi login tidak tersedia. Silakan masuk kembali.");
+    const response=await fetch(path,{...init,headers:{Authorization:`Bearer ${token}`,...(init.body?{"Content-Type":"application/json"}:{}),...init.headers}});
+    const payload=await response.json().catch(()=>({}));
+    if(!response.ok) throw new Error((payload as ApiEnvelope<unknown>).error?.message ?? `Permintaan gagal (HTTP ${response.status}).`);
+    return payload as T;
+  },[]);
+
+  const loadFarms=useCallback(async()=>{
+    const result=await request<ApiEnvelope<Farm[]>>(`/api/v1/tenants/${tenantId}/farms`);
+    setFarms(result.data);
+    setFarmId(current=>result.data.some(item=>item.id===current)?current:(result.data[0]?.id??""));
+  },[request,tenantId]);
+
+  const loadPlots=useCallback(async()=>{
+    if(!farmId){setPlots([]);setPlotId("");return;}
+    const result=await request<ApiEnvelope<Plot[]>>(`/api/v1/tenants/${tenantId}/farms/${farmId}/plots`);
+    setPlots(result.data);
+    setPlotId(current=>result.data.some(item=>item.id===current)?current:(result.data[0]?.id??""));
+  },[farmId,request,tenantId]);
+
+  const loadCycles=useCallback(async()=>{
+    if(!plotId){setCycles([]);setCycleId("");return;}
+    const result=await request<ApiEnvelope<Cycle[]>>(`/api/v1/tenants/${tenantId}/plots/${plotId}/planting-cycles`);
+    setCycles(result.data);
+    setCycleId(current=>result.data.some(item=>item.id===current)?current:(result.data[0]?.id??""));
+  },[plotId,request,tenantId]);
+
+  const loadObservations=useCallback(async()=>{
+    if(!cycleId){setObservations([]);return;}
+    const result=await request<ApiEnvelope<Observation[]>>(`/api/v1/tenants/${tenantId}/planting-cycles/${cycleId}/observations`);
+    setObservations(result.data);
+  },[cycleId,request,tenantId]);
+
+  useEffect(()=>{let live=true;setLoading(true);setError("");Promise.all([
+    request<ApiEnvelope<Crop[]>("/api/v1/crops?limit=50"),
+    loadFarms()
+  ]).then(([cropResult])=>{if(live)setCrops(cropResult.data);}).catch(e=>{if(live)setError(e instanceof Error?e.message:"Gagal memuat data.");}).finally(()=>{if(live)setLoading(false);});return()=>{live=false;};},[request,loadFarms]);
+  useEffect(()=>{let live=true;loadPlots().catch(e=>{if(live)setError(e instanceof Error?e.message:"Gagal memuat plot.");});return()=>{live=false;};},[loadPlots]);
+  useEffect(()=>{let live=true;loadCycles().catch(e=>{if(live)setError(e instanceof Error?e.message:"Gagal memuat siklus.");});return()=>{live=false;};},[loadCycles]);
+  useEffect(()=>{let live=true;loadObservations().catch(e=>{if(live)setError(e instanceof Error?e.message:"Gagal memuat observasi.");});return()=>{live=false;};},[loadObservations]);
+
+  const activePlots=useMemo(()=>plots.filter(p=>p.status==="active"),[plots]);
+  const selectedCycle=cycles.find(c=>c.id===cycleId)??null;
+
+  async function submit(event:FormEvent<HTMLFormElement>, action:()=>Promise<void>) {
+    event.preventDefault();setSaving(true);setError("");setNotice("");
+    try{await action();setNotice("Perubahan berhasil disimpan.");}
+    catch(e){setError(e instanceof Error?e.message:"Permintaan gagal.");}
+    finally{setSaving(false);}
+  }
+
+  return <section className="farm-management" aria-labelledby="farm-heading">
+    <div className="farm-heading"><div><p className="eyebrow">PHASE 6.1.11 · OPERASIONAL</p><h2 id="farm-heading">Manajemen kebun</h2><p className="muted">Data operasional dimuat dari API tenant yang telah diverifikasi.</p></div>
+      <button className="button-quiet" type="button" onClick={()=>{setLoading(true);Promise.all([loadFarms(),loadPlots(),loadCycles(),loadObservations()]).catch(e=>setError(e instanceof Error?e.message:"Gagal memuat ulang.")).finally(()=>setLoading(false));}}>Muat ulang</button>
+    </div>
+    {error&&<p className="error" role="alert">{error}</p>}{notice&&<p className="success-note" role="status">{notice}</p>}
+    {loading?<div className="empty-state">Memuat data kebun…</div>:<>
+      <div className="farm-metrics">
+        <article><span>Farm</span><strong>{farms.length}</strong></article>
+        <article><span>Plot aktif</span><strong>{activePlots.length}</strong></article>
+        <article><span>Siklus tanam</span><strong>{cycles.length}</strong></article>
+        <article><span>Observasi</span><strong>{observations.length}</strong></article>
+      </div>
+      <div className="farm-grid">
+        <section className="farm-card"><h3>Farm / Kebun</h3>
+          {farms.length===0?<p className="muted">Belum ada farm pada tenant ini.</p>:<div className="farm-list">{farms.map(f=><button key={f.id} type="button" className={farmId===f.id?"choice active":"choice"} onClick={()=>setFarmId(f.id)}><strong>{f.name}</strong><small>{f.regency||"Lokasi belum diisi"}{f.areaValue? ` · ${f.areaValue} ${f.areaUnit??""}`:""}</small></button>)}</div>}
+          <form className="farm-form" onSubmit={e=>submit(e,async()=>{const data=new FormData(e.currentTarget);await request(`/api/v1/tenants/${tenantId}/farms`,{method:"POST",body:JSON.stringify({name:String(data.get("name")).trim(),timezone:"Asia/Jakarta"})});e.currentTarget.reset();await loadFarms();})}>
+            <label>Tambah farm</label><input name="name" placeholder="Contoh: Kebun Percobaan TSRFARM" required maxLength={160}/><button disabled={saving}>Simpan farm</button>
+          </form>
+        </section>
+        <section className="farm-card"><h3>Plot / Petak</h3>
+          {!farmId?<p className="muted">Pilih atau buat farm terlebih dahulu.</p>:plots.length===0?<p className="muted">Belum ada plot pada farm ini.</p>:<div className="farm-list">{plots.map(p=><button key={p.id} type="button" className={plotId===p.id?"choice active":"choice"} onClick={()=>setPlotId(p.id)}><strong>{p.name}</strong><small>{p.status} · {p.soilType||"Jenis tanah belum dicatat"}</small></button>)}</div>}
+          {farmId&&<form className="farm-form" onSubmit={e=>submit(e,async()=>{const data=new FormData(e.currentTarget);await request(`/api/v1/tenants/${tenantId}/farms/${farmId}/plots`,{method:"POST",body:JSON.stringify({name:String(data.get("name")).trim()})});e.currentTarget.reset();await loadPlots();})}>
+            <label>Tambah plot</label><input name="name" placeholder="Contoh: Bedeng Cabai 01" required maxLength={160}/><button disabled={saving}>Simpan plot</button>
+          </form>}
+        </section>
+      </div>
+      <section className="farm-card farm-cycle-card"><div className="farm-section-heading"><div><h3>Siklus tanam</h3><p className="muted">Pilih plot untuk melihat siklus dan progres budidaya.</p></div>
+        {plotId&&<form className="inline-form" onSubmit={e=>submit(e,async()=>{const data=new FormData(e.currentTarget);await request(`/api/v1/tenants/${tenantId}/plots/${plotId}/planting-cycles`,{method:"POST",body:JSON.stringify({cropId:String(data.get("cropId")),name:String(data.get("name")).trim(),plantedOn:String(data.get("plantedOn"))||undefined})});e.currentTarget.reset();await loadCycles();})}>
+          <select name="cropId" required defaultValue=""><option value="" disabled>Pilih tanaman</option>{crops.map(c=><option key={c.crop_id} value={c.crop_id}>{c.name}</option>)}</select><input name="name" placeholder="Nama siklus" required maxLength={160}/><input name="plantedOn" type="date" aria-label="Tanggal tanam"/><button disabled={saving||!activePlots.length}>Buat siklus</button>
+        </form>}
+      </div>
+      {!plotId?<p className="muted">Pilih plot terlebih dahulu.</p>:cycles.length===0?<p className="muted">Belum ada siklus tanam pada plot ini.</p>:<div className="cycle-list">{cycles.map(c=><button key={c.id} type="button" className={cycleId===c.id?"cycle-item active":"cycle-item"} onClick={()=>setCycleId(c.id)}><span><strong>{c.name}</strong><small>{c.cropName} · {c.plantedOn??"Tanggal tanam belum diisi"}</small></span><span className={`state-pill state-${c.status}`}>{c.status}</span></button>)}</div>}
+      {selectedCycle&&<div className="cycle-detail"><div><h4>{selectedCycle.name}</h4><p className="muted">{selectedCycle.cropName} · {selectedCycle.currentStageName??"Tahap belum ditetapkan"}</p></div>
+        {selectedCycle.status==="planned"&&<button type="button" disabled={saving} onClick={()=>submit({preventDefault:()=>{}} as FormEvent,async()=>{await request(`/api/v1/tenants/${tenantId}/planting-cycles/${cycleId}/status`,{method:"POST",body:JSON.stringify({status:"active"})});await loadCycles();})}>Aktifkan siklus</button>}
+        {selectedCycle.status==="active"&&<form className="observation-form" onSubmit={e=>submit(e,async()=>{const data=new FormData(e.currentTarget);await request(`/api/v1/tenants/${tenantId}/planting-cycles/${cycleId}/observations`,{method:"POST",body:JSON.stringify({clientMutationId:uid(),observedAt:new Date().toISOString(),summary:String(data.get("summary")).trim()})});e.currentTarget.reset();await loadObservations();})}>
+          <label htmlFor="observation-summary">Catatan observasi</label><textarea id="observation-summary" name="summary" rows={3} maxLength={500} placeholder="Contoh: tinggi tanaman, kondisi daun, hama, atau kebutuhan penyiraman…" required/><button disabled={saving}>Simpan observasi</button>
+        </form>}
+        <div className="observation-list"><h4>Riwayat observasi</h4>{observations.length===0?<p className="muted">Belum ada observasi.</p>:observations.map(o=><article key={o.id}><time>{new Date(o.observedAt).toLocaleString("id-ID",{dateStyle:"medium",timeStyle:"short",timeZone:"Asia/Jakarta"})}</time><p>{o.summary||o.notes||"Observasi tanpa catatan"}</p></article>)}</div>
+      </div>}
+      </section>
+    </>}
+    <p className="farm-footnote">Input siklus dan observasi pada versi ini dikirim secara online ke API. Panel sinkronisasi offline tetap terpisah; formulir domain belum masuk antrean offline.</p>
+  </section>;
+}
