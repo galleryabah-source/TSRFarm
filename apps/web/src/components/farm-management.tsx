@@ -92,7 +92,7 @@ export function FarmManagement({ tenantId }: { tenantId:string }) {
   useEffect(()=>{let live=true;loadCycles().catch(e=>{if(live)setError(e instanceof Error?e.message:"Gagal memuat siklus.");});return()=>{live=false;};},[loadCycles]);
   useEffect(()=>{let live=true;loadObservations().catch(e=>{if(live)setError(e instanceof Error?e.message:"Gagal memuat observasi.");});return()=>{live=false;};},[loadObservations]);
   useEffect(()=>{let live=true;loadFieldGuide().catch(e=>{if(live)setError(e instanceof Error?e.message:"Gagal memuat panduan tanaman.");});return()=>{live=false;};},[loadFieldGuide]);
-  useEffect(()=>{let live=true;const refresh=()=>refreshPendingCount().catch(()=>{if(live)setPendingCount(null);});refresh();window.addEventListener("focus",refresh);return()=>{live=false;window.removeEventListener("focus",refresh);};},[refreshPendingCount]);
+  useEffect(()=>{let live=true;const refresh=()=>refreshPendingCount().catch(()=>{if(live)setPendingCount(null);});refresh();window.addEventListener("focus",refresh);window.addEventListener("tsrfarm:sync-complete",refresh);return()=>{live=false;window.removeEventListener("focus",refresh);window.removeEventListener("tsrfarm:sync-complete",refresh);};},[refreshPendingCount]);
 
   const activePlots=useMemo(()=>plots.filter(p=>p.status==="active"),[plots]);
   const selectedCycle=cycles.find(c=>c.id===cycleId)??null;
