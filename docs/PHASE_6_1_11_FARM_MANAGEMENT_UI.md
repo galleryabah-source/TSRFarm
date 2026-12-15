@@ -12,7 +12,7 @@
 - Plot list and plot creation scoped to the selected farm.
 - Planting-cycle list and creation scoped to the selected plot.
 - Activation of a planned planting cycle through the existing lifecycle endpoint.
-- Observation creation for active cycles, using a client-generated UUID idempotency key.
+- Observation creation for active cycles, queued locally as the existing `observation.create` sync operation.\n- Typed metric payloads are retained in IndexedDB and partitioned by tenant and device.\n- Pending observation count refreshes after manual sync completes.
 - Observation history display.\n- Crop-specific growth-stage catalog and stage updates for active cycles.\n- Crop-specific metric catalog and typed numeric/text/boolean observation values.
 - Operational counts for farms, active plots, cycles, and observations.
 - Same-origin API proxy allowlist extended for the exact crop/farm/plot/cycle/observation routes used by this UI.
@@ -40,7 +40,7 @@ All tenant routes continue through the Fastify tenant context, capability checks
 - Farm, plot, cycle, and observation forms currently submit online.
 - These domain forms are not yet enqueued into IndexedDB and must not be represented as offline-capable.
 - The existing browser sync panel remains a separate transport integration.
-- The UI currently provides farm/plot creation, cycle creation/activation, growth-stage selection, typed crop metric entry, and observation creation. Editing/archive, harvest/closure UI, and offline domain editing remain out of scope.
+- The UI currently provides farm/plot creation, cycle creation/activation, growth-stage selection, typed crop metric entry, and tenant/device-scoped offline observation enqueue. Editing/archive, harvest/closure UI, offline farm/plot/cycle creation, and offline startup are out of scope.
 - Real Supabase Auth and staging acceptance remain pending from Phase 6.1.10.
 
 ## Acceptance gates
