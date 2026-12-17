@@ -5,7 +5,7 @@
 
 BEGIN;
 
-SET LOCAL search_path TO tsrfarm, pg_catalog;
+SET LOCAL search_path TO tsrfarm;
 
 ALTER TABLE app_users ENABLE ROW LEVEL SECURITY;
 ALTER TABLE app_users FORCE ROW LEVEL SECURITY;
