@@ -6,7 +6,7 @@
 
 BEGIN;
 
-SET LOCAL search_path TO tsrfarm, pg_catalog;
+SET LOCAL search_path TO tsrfarm;
 
 CREATE TABLE tenants (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
