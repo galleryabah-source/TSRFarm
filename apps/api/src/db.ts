@@ -9,6 +9,7 @@ export function createPool(connectionString: string): Pool {
     connectionTimeoutMillis: 5_000,
     statement_timeout: 5_000,
     application_name: "tsrfarm-api",
+    options: "-c search_path=tsrfarm,public",
     ...(useTls ? { ssl: { rejectUnauthorized: true } } : {})
   });
 }
