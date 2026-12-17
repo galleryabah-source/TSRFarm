@@ -75,7 +75,7 @@ jobs:
         env:
           PGPASSWORD: ci-only-not-for-production
         run: |
-          psql -v ON_ERROR_STOP=1 -c 'CREATE TABLE public.tenants (id integer); REVOKE ALL ON public.tenants FROM PUBLIC, app_runtime, app_runtime_ci;'
+          PGPASSWORD=postgres psql -v ON_ERROR_STOP=1 -c 'CREATE TABLE public.tenants (id integer); REVOKE ALL ON public.tenants FROM PUBLIC, app_runtime, app_runtime_ci;'
           PGOPTIONS="-c search_path=tsrfarm" psql -h "$PGHOST" -p "$PGPORT" -U app_runtime_ci -d "$PGDATABASE" -v ON_ERROR_STOP=1 -f database/tests/runtime_security_smoke.sql
 
       # Includes both UPDATE and direct INSERT publication-guard rejection tests.
