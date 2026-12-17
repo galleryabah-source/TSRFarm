@@ -50,8 +50,8 @@ BEGIN
   END;
 
   BEGIN
-    EXECUTE 'SELECT count(*) FROM public.tenants';
-    RAISE EXCEPTION 'Runtime login unexpectedly read public.tenants';
+    EXECUTE 'SELECT count(*) FROM public.runtime_security_probe';
+    RAISE EXCEPTION 'Runtime login unexpectedly read public.runtime_security_probe';
   EXCEPTION
     WHEN insufficient_privilege THEN NULL;
   END;
