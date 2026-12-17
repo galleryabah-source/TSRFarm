@@ -4,7 +4,7 @@
 
 BEGIN;
 
-SET LOCAL search_path TO tsrfarm, pg_catalog;
+SET LOCAL search_path TO tsrfarm;
 
 CREATE FUNCTION enforce_knowledge_publication_guard()
 RETURNS trigger
