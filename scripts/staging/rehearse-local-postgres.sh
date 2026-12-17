@@ -120,6 +120,7 @@ npm --prefix "$API_DIR" install --no-package-lock --ignore-scripts
   cd "$API_DIR"
   DATABASE_URL="postgresql://postgres:$POSTGRES_PASSWORD@127.0.0.1:$HOST_PORT/$DB_NAME" \
   DATABASE_URL_RUNTIME="postgresql://app_runtime_ci:ci-only-not-for-production@127.0.0.1:$HOST_PORT/$DB_NAME" \
+  PGOPTIONS="-c search_path=tsrfarm" \
   NODE_ENV=test \
   npm test
 )
