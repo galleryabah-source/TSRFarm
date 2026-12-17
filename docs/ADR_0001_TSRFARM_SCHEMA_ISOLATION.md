@@ -67,7 +67,11 @@ Sebelum migration domain pertama diterapkan pada proyek Supabase bersama, peruba
 - CI memverifikasi schema isolation, ACL Data API, atribut role runtime, dan kepemilikan objek.
 - CI database, API PostgreSQL integration, API unit/build, serta browser sync E2E harus lulus pada head PR sebelum status siap review.
 
-## 8. Exit criteria
+## 8. Dokumen operasional
+
+Kontrak koneksi runtime, pemilihan mode koneksi Supabase, provisioning login role, environment API, rollout gates, dan prinsip rollback dirinci dalam [PHASE_6_1_12_RUNTIME_CONNECTION_AND_ROLLOUT.md](./PHASE_6_1_12_RUNTIME_CONNECTION_AND_ROLLOUT.md). Dokumen tersebut bersifat prosedural; tidak membuat role atau credential pada proyek remote.
+
+## 9. Exit criteria
 
 - Semua migration, seed, dan tests berjalan pada schema `tsrfarm`.
 - CI membuktikan objek aplikasi lain di `public` tidak berubah.
