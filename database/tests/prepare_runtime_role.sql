@@ -4,8 +4,10 @@ BEGIN
     CREATE ROLE app_runtime NOLOGIN;
   END IF;
 END
-$$;
+$;
 
+ALTER ROLE app_runtime NOLOGIN NOSUPERUSER NOBYPASSRLS NOCREATEDB NOCREATEROLE NOREPLICATION NOINHERIT;
+REVOKE CREATE ON SCHEMA tsrfarm FROM app_runtime;
 GRANT USAGE ON SCHEMA tsrfarm TO app_runtime;
 GRANT SELECT, INSERT, UPDATE, DELETE ON
   tenants, tenant_memberships, farms, plots, planting_cycles,
@@ -24,5 +26,6 @@ BEGIN
     CREATE ROLE app_runtime_ci LOGIN INHERIT PASSWORD 'ci-only-not-for-production';
   END IF;
 END
-$$;
+$;
+ALTER ROLE app_runtime_ci LOGIN INHERIT NOSUPERUSER NOBYPASSRLS NOCREATEDB NOCREATEROLE NOREPLICATION PASSWORD 'ci-only-not-for-production';
 GRANT app_runtime TO app_runtime_ci;
