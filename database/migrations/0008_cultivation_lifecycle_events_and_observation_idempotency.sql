@@ -4,7 +4,7 @@
 
 BEGIN;
 
-SET LOCAL search_path TO tsrfarm, public;
+SET LOCAL search_path TO tsrfarm, pg_catalog;
 
 ALTER TABLE observations
   ADD COLUMN request_hash char(64);
