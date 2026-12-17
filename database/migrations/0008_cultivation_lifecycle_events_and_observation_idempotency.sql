@@ -4,6 +4,8 @@
 
 BEGIN;
 
+SET LOCAL search_path TO tsrfarm, public;
+
 ALTER TABLE observations
   ADD COLUMN request_hash char(64);
 
