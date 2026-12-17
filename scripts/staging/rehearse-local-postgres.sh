@@ -41,13 +41,15 @@ docker run --detach --rm \
   "$PG_IMAGE" >/dev/null
 CONTAINER_STARTED=1
 
-for attempt in $(seq 1 40); do
-  if docker exec "$CONTAINER_NAME" pg_isready -U postgres -d "$DB_NAME" >/dev/null 2>&1; then
+# pg_isready can report the temporary init server as accepting connections.
+# Wait for a real query against the target database to succeed instead.
+for attempt in $(seq 1 60); do
+  if docker exec "$CONTAINER_NAME" psql -X -h 127.0.0.1 -U postgres -d "$DB_NAME" -Atqc 'SELECT 1' >/dev/null 2>&1; then
     break
   fi
-  if [[ "$attempt" == "40" ]]; then
+  if [[ "$attempt" == "60" ]]; then
     docker logs "$CONTAINER_NAME" >&2 || true
-    fail "PostgreSQL did not become ready."
+    fail "PostgreSQL target database did not become query-ready."
   fi
   sleep 1
 done
@@ -61,7 +63,7 @@ psql_file() {
     psql -X -v ON_ERROR_STOP=1 -U postgres -d "$DB_NAME" < "$ROOT_DIR/$file"
 }
 psql_admin() {
-  docker exec "$CONTAINER_NAME" psql -X -v ON_ERROR_STOP=1 -U postgres -d "$DB_NAME" -c "$1"
+  docker exec "$CONTAINER_NAME" psql -X -v ON_ERROR_STOP=1 -h 127.0.0.1 -U postgres -d "$DB_NAME" -c "$1"
 }
 
 printf '\n[2/8] Creating isolated schema and CI-compatible roles\n'
@@ -113,6 +115,29 @@ for seed_file in \
   psql_file "$seed_file"
 done
 psql_file "database/tests/offline_crop_encyclopedia_smoke.sql"
+
+printf '\\n[6b/8] Asserting schema isolation and least-privilege grants\\n'
+psql_admin "DO \\$\\$ BEGIN
+  IF to_regclass('tsrfarm.tenants') IS NULL
+    OR to_regclass('tsrfarm.farms') IS NULL
+    OR to_regclass('tsrfarm.published_crop_encyclopedia') IS NULL THEN
+    RAISE EXCEPTION 'Required TSRFarm objects are missing from tsrfarm schema';
+  END IF;
+  IF to_regclass('public.tenants') IS NOT NULL
+    OR to_regclass('public.farms') IS NOT NULL
+    OR to_regclass('public.published_crop_encyclopedia') IS NOT NULL THEN
+    RAISE EXCEPTION 'TSRFarm objects leaked into public schema';
+  END IF;
+  IF NOT has_schema_privilege('app_runtime', 'tsrfarm', 'USAGE')
+    OR has_schema_privilege('app_runtime', 'tsrfarm', 'CREATE') THEN
+    RAISE EXCEPTION 'Runtime schema privileges are not least-privilege';
+  END IF;
+  IF has_schema_privilege('anon', 'tsrfarm', 'USAGE')
+    OR has_schema_privilege('authenticated', 'tsrfarm', 'USAGE')
+    OR has_schema_privilege('service_role', 'tsrfarm', 'USAGE') THEN
+    RAISE EXCEPTION 'Supabase Data API roles must not access private schema';
+  END IF;
+END \\$\\$;"
 
 printf '\n[7/8] Installing API dependencies and running API tests against the disposable database\n'
 npm --prefix "$API_DIR" install --no-package-lock --ignore-scripts
