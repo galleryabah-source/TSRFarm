@@ -44,7 +44,7 @@ CONTAINER_STARTED=1
 # pg_isready can report the temporary init server as accepting connections.
 # Wait for a real query against the target database to succeed instead.
 for attempt in $(seq 1 60); do
-  if docker exec "$CONTAINER_NAME" psql -X -h 127.0.0.1 -U postgres -d "$DB_NAME" -Atqc 'SELECT 1' >/dev/null 2>&1; then
+  if docker exec -e PGPASSWORD="$POSTGRES_PASSWORD" "$CONTAINER_NAME" psql -X -h 127.0.0.1 -U postgres -d "$DB_NAME" -Atqc 'SELECT 1' >/dev/null 2>&1; then
     break
   fi
   if [[ "$attempt" == "60" ]]; then
@@ -63,7 +63,7 @@ psql_file() {
     psql -X -v ON_ERROR_STOP=1 -U postgres -d "$DB_NAME" < "$ROOT_DIR/$file"
 }
 psql_admin() {
-  docker exec "$CONTAINER_NAME" psql -X -v ON_ERROR_STOP=1 -h 127.0.0.1 -U postgres -d "$DB_NAME" -c "$1"
+  docker exec -e PGPASSWORD="$POSTGRES_PASSWORD" "$CONTAINER_NAME" psql -X -v ON_ERROR_STOP=1 -h 127.0.0.1 -U postgres -d "$DB_NAME" -c "$1"
 }
 
 printf '\n[2/8] Creating isolated schema and CI-compatible roles\n'
