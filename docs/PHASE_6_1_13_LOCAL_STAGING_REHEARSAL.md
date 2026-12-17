@@ -25,7 +25,7 @@ The script:
 2. Starts a fresh `postgres:16` container with an ephemeral host port bound only to `127.0.0.1`.
 3. Creates the private `tsrfarm` schema and CI-compatible Supabase role placeholders.
 4. Applies migrations 0001–0006, provisions the restricted test runtime identity, then applies migrations 0007–0010 in the same order as the database CI workflow.
-5. Runs lifecycle, offline-sync, tenant RLS, knowledge-maintenance, and actual restricted-login security smoke tests.
+5. Waits for a successful SQL query against the target database (not only a `pg_isready` response), then runs lifecycle, offline-sync, tenant RLS, knowledge-maintenance, actual restricted-login security, and schema-isolation smoke tests.
 6. Loads the local encyclopedia seeds and API integration fixtures, then runs the offline encyclopedia smoke test.
 7. Installs API dependencies without creating or changing a package lock and runs the API test suite against the disposable database.
 8. Stops and removes the container on normal exit, error, or interrupt.
@@ -76,7 +76,7 @@ Record the following in the PR or staging evidence log after execution:
 | Docker isolation | Container uses PostgreSQL 16 and loopback-only ephemeral port |
 | Migration order | Migrations 0001–0010 all apply from an empty database |
 | Role security | Actual `app_runtime_ci` login smoke test passes |
-| Schema isolation | Application objects resolve in `tsrfarm`, not `public` |
+| Schema isolation | Application objects resolve in `tsrfarm`, not `public`; runtime has USAGE but not CREATE; Data API roles have no schema access |
 | RLS | Tenant RLS and lifecycle/offline schema smoke tests pass |
 | Encyclopedia | Local seeds load and encyclopedia smoke test passes |
 | API integration | API test suite passes against this disposable database |
