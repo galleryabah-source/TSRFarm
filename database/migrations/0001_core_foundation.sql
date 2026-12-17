@@ -6,6 +6,8 @@
 
 BEGIN;
 
+SET LOCAL search_path TO tsrfarm, public;
+
 CREATE TABLE tenants (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   name text NOT NULL CHECK (length(trim(name)) BETWEEN 2 AND 160),
