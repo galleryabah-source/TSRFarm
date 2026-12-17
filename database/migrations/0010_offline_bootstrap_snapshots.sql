@@ -1,5 +1,7 @@
 -- TSRFarm: durable first-device snapshot sessions and commit-consistent watermark.
 BEGIN;
+
+SET LOCAL search_path TO tsrfarm;
 ALTER TABLE sync_changes DROP CONSTRAINT IF EXISTS sync_changes_entity_type_check;
 ALTER TABLE sync_changes ADD CONSTRAINT sync_changes_entity_type_check
  CHECK (entity_type IN ('farm','plot','planting_cycle','planting_cycle_event','observation','observation_metric'));

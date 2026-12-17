@@ -14,7 +14,7 @@ BEGIN
   SELECT array_agg(t)
   INTO missing
   FROM unnest(required_tables) AS t
-  WHERE to_regclass('public.' || t) IS NULL;
+  WHERE to_regclass('tsrfarm.' || t) IS NULL;
 
   IF missing IS NOT NULL THEN
     RAISE EXCEPTION 'Missing knowledge/maintenance tables: %', missing;

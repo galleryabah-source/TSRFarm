@@ -55,6 +55,25 @@ test("tenant farm and plot API enforces membership, role permissions and RLS wit
     assert.equal(alphaList.json().data.length, 1);
     assert.equal(alphaList.json().data[0].name, "CI Alpha Farm");
 
+    // A valid Alpha member must not access Beta resources by guessing their IDs
+    // while keeping the URL tenant set to Alpha (IDOR / object-level authorization).
+    const betaFarmReadAsAlpha = await app.inject({
+      method: "GET",
+      url: `/api/v1/tenants/${alphaTenant}/farms/20000000-0000-4000-8000-000000000022/plots`,
+      headers: { authorization: `Bearer ${alphaOwnerToken}` }
+    });
+    assert.equal(betaFarmReadAsAlpha.statusCode, 404);
+    assert.equal(betaFarmReadAsAlpha.json().error.code, "RESOURCE_NOT_FOUND");
+
+    const betaFarmWriteAsAlpha = await app.inject({
+      method: "POST",
+      url: `/api/v1/tenants/${alphaTenant}/farms/20000000-0000-4000-8000-000000000022/plots`,
+      headers: { authorization: `Bearer ${alphaOwnerToken}` },
+      payload: { name: "Unauthorized Cross-Tenant Plot" }
+    });
+    assert.equal(betaFarmWriteAsAlpha.statusCode, 404);
+    assert.equal(betaFarmWriteAsAlpha.json().error.code, "RESOURCE_NOT_FOUND");
+
     const crossTenant = await app.inject({
       method: "GET", url: `/api/v1/tenants/${betaTenant}/farms`,
       headers: { authorization: `Bearer ${alphaOwnerToken}` }

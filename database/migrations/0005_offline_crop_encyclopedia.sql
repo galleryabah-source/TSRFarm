@@ -4,6 +4,8 @@
 
 BEGIN;
 
+SET LOCAL search_path TO tsrfarm;
+
 CREATE UNIQUE INDEX IF NOT EXISTS uq_knowledge_sources_canonical_url
   ON knowledge_sources(canonical_url)
   WHERE canonical_url IS NOT NULL;

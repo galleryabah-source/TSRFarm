@@ -1,5 +1,13 @@
 # Database workspace
 
+## Schema isolation
+
+All TSRFarm objects belong to PostgreSQL schema `tsrfarm`. Local development and CI must create that schema before applying migrations and use `search_path=tsrfarm` for migrations, seeds and tests. Each migration also sets a transaction-local search path. The Fastify pool pins the same path for every connection. The path intentionally excludes `public` to prevent object shadowing or accidental fallback into another application's schema.
+
+The Supabase Data API must not expose `tsrfarm`; `anon`, `authenticated` and `service_role` receive no schema privileges. The backend connects with a dedicated least-privilege role that has `USAGE` on `tsrfarm` and only required table/sequence grants. Never use the default `public` schema for TSRFarm application objects.
+
+CI asserts that core TSRFarm relations exist in `tsrfarm` and do not leak into `public`. This is logical schema isolation only; it does not create a separate compute, backup or failure domain.
+
 ## Migration policy
 
 - PostgreSQL 16+ is the baseline for local development and CI.

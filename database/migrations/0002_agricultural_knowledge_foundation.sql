@@ -5,6 +5,8 @@
 
 BEGIN;
 
+SET LOCAL search_path TO tsrfarm;
+
 CREATE TABLE knowledge_sources (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   source_type text NOT NULL CHECK (source_type IN (

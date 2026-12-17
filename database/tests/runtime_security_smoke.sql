@@ -1,0 +1,67 @@
+-- Runtime security verification. Execute using the actual app_runtime_ci login,
+-- not SET ROLE from a database-owner session.
+\set ON_ERROR_STOP on
+
+DO $runtime_identity$
+DECLARE
+  role_record record;
+  resolved_tenants regclass;
+  visible_farms integer;
+BEGIN
+  IF session_user <> 'app_runtime_ci' OR current_user <> 'app_runtime_ci' THEN
+    RAISE EXCEPTION 'Expected real app_runtime_ci login; session_user %, current_user %',
+      session_user, current_user;
+  END IF;
+
+  SELECT rolsuper, rolbypassrls, rolcreatedb, rolcreaterole, rolcanlogin
+    INTO role_record
+  FROM pg_roles
+  WHERE rolname = current_user;
+
+  IF role_record.rolsuper OR role_record.rolbypassrls
+     OR role_record.rolcreatedb OR role_record.rolcreaterole
+     OR NOT role_record.rolcanlogin THEN
+    RAISE EXCEPTION 'Runtime login has unexpected role attributes';
+  END IF;
+
+  IF NOT has_schema_privilege(current_user, 'tsrfarm', 'USAGE')
+     OR has_schema_privilege(current_user, 'tsrfarm', 'CREATE') THEN
+    RAISE EXCEPTION 'Runtime schema privileges are not least-privilege';
+  END IF;
+
+  IF current_schemas(false) <> ARRAY['tsrfarm']::name[] THEN
+    RAISE EXCEPTION 'Unexpected runtime search_path: %', current_schemas(false);
+  END IF;
+
+  resolved_tenants := to_regclass('tenants');
+  IF resolved_tenants IS DISTINCT FROM to_regclass('tsrfarm.tenants') THEN
+    RAISE EXCEPTION 'Unqualified tenants relation did not resolve to tsrfarm.tenants';
+  END IF;
+
+  IF has_schema_privilege(current_user, 'public', 'CREATE') THEN
+    RAISE EXCEPTION 'Runtime login must not create objects in public';
+  END IF;
+
+  BEGIN
+    EXECUTE 'CREATE TABLE tsrfarm.runtime_security_forbidden (id integer)';
+    RAISE EXCEPTION 'Runtime login unexpectedly created a table';
+  EXCEPTION
+    WHEN insufficient_privilege THEN NULL;
+  END;
+
+  BEGIN
+    EXECUTE 'SELECT count(*) FROM public.runtime_security_probe';
+    RAISE EXCEPTION 'Runtime login unexpectedly read public.runtime_security_probe';
+  EXCEPTION
+    WHEN insufficient_privilege THEN NULL;
+  END;
+
+  SELECT count(*) INTO visible_farms FROM tsrfarm.farms;
+  IF visible_farms <> 0 THEN
+    RAISE EXCEPTION 'RLS must fail closed without tenant context; visible farms %',
+      visible_farms;
+  END IF;
+END;
+$runtime_identity$;
+
+\echo 'Restricted runtime login security checks passed.'
