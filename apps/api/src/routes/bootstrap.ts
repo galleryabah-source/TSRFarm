@@ -17,7 +17,7 @@ export async function registerBootstrapRoutes(app: FastifyInstance,pool: Pool): 
   const sessionId=s.rows[0].id as string;
   const tables=[["farm","farms"],["plot","plots"],["planting_cycle","planting_cycles"],["planting_cycle_event","planting_cycle_events"],["observation","observations"],["observation_metric","observation_metrics"]] as const;
   for(const [entityType,table] of tables) {
-   const sql="INSERT INTO sync_bootstrap_items(session_id,tenant_id,entity_type,entity_id,payload) SELECT $1,$2,$3,id,to_jsonb(src) FROM public."+table+" src WHERE tenant_id=$2";
+   const sql="INSERT INTO sync_bootstrap_items(session_id,tenant_id,entity_type,entity_id,payload) SELECT $1,$2,$3,id,to_jsonb(src) FROM tsrfarm."+table+" src WHERE tenant_id=$2";
    await client.query(sql,[sessionId,actor.tenantId,entityType]);
   }
   const c=await client.query("SELECT count(*)::integer AS count FROM sync_bootstrap_items WHERE tenant_id=$1 AND session_id=$2",[actor.tenantId,sessionId]);
