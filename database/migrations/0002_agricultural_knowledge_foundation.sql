@@ -5,7 +5,7 @@
 
 BEGIN;
 
-SET LOCAL search_path TO tsrfarm, public;
+SET LOCAL search_path TO tsrfarm, pg_catalog;
 
 CREATE TABLE knowledge_sources (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
