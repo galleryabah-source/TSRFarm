@@ -116,28 +116,8 @@ for seed_file in \
 done
 psql_file "database/tests/offline_crop_encyclopedia_smoke.sql"
 
-printf '\\n[6b/8] Asserting schema isolation and least-privilege grants\\n'
-psql_admin "DO \\$\\$ BEGIN
-  IF to_regclass('tsrfarm.tenants') IS NULL
-    OR to_regclass('tsrfarm.farms') IS NULL
-    OR to_regclass('tsrfarm.published_crop_encyclopedia') IS NULL THEN
-    RAISE EXCEPTION 'Required TSRFarm objects are missing from tsrfarm schema';
-  END IF;
-  IF to_regclass('public.tenants') IS NOT NULL
-    OR to_regclass('public.farms') IS NOT NULL
-    OR to_regclass('public.published_crop_encyclopedia') IS NOT NULL THEN
-    RAISE EXCEPTION 'TSRFarm objects leaked into public schema';
-  END IF;
-  IF NOT has_schema_privilege('app_runtime', 'tsrfarm', 'USAGE')
-    OR has_schema_privilege('app_runtime', 'tsrfarm', 'CREATE') THEN
-    RAISE EXCEPTION 'Runtime schema privileges are not least-privilege';
-  END IF;
-  IF has_schema_privilege('anon', 'tsrfarm', 'USAGE')
-    OR has_schema_privilege('authenticated', 'tsrfarm', 'USAGE')
-    OR has_schema_privilege('service_role', 'tsrfarm', 'USAGE') THEN
-    RAISE EXCEPTION 'Supabase Data API roles must not access private schema';
-  END IF;
-END \\$\\$;"
+printf '\n[6b/8] Asserting schema isolation and least-privilege grants\n'
+psql_file "database/tests/staging_schema_isolation_smoke.sql"
 
 printf '\n[7/8] Installing API dependencies and running API tests against the disposable database\n'
 npm --prefix "$API_DIR" install --no-package-lock --ignore-scripts
