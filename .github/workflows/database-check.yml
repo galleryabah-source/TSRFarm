@@ -32,7 +32,7 @@ jobs:
       PGUSER: postgres
       PGPASSWORD: postgres
       PGDATABASE: tsrfarm_test
-      PGOPTIONS: "-c search_path=tsrfarm,pg_catalog"
+      PGOPTIONS: "-c search_path=tsrfarm"
     steps:
       - name: Checkout
         uses: actions/checkout@v4
