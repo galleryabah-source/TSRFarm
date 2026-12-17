@@ -77,8 +77,8 @@ $cross_tenant_write$;
 
 DO $audit_append_only$
 BEGIN
-  IF has_table_privilege(current_user, 'public.audit_logs', 'UPDATE')
-     OR has_table_privilege(current_user, 'public.audit_logs', 'DELETE') THEN
+  IF has_table_privilege(current_user, 'tsrfarm.audit_logs', 'UPDATE')
+     OR has_table_privilege(current_user, 'tsrfarm.audit_logs', 'DELETE') THEN
     RAISE EXCEPTION 'Runtime role must not update or delete audit logs';
   END IF;
   BEGIN
