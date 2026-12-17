@@ -1,7 +1,7 @@
 -- Schema and tenant-isolation contract for cultivation lifecycle.
 DO $$
 BEGIN
-  IF to_regclass('public.planting_cycle_events') IS NULL THEN
+  IF to_regclass('tsrfarm.planting_cycle_events') IS NULL THEN
     RAISE EXCEPTION 'planting_cycle_events table is missing';
   END IF;
   IF NOT EXISTS (
