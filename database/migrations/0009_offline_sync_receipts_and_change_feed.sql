@@ -4,6 +4,8 @@
 
 BEGIN;
 
+SET LOCAL search_path TO tsrfarm, public;
+
 CREATE TABLE sync_operations (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   tenant_id uuid NOT NULL REFERENCES tenants(id) ON DELETE RESTRICT,
@@ -51,7 +53,7 @@ CREATE INDEX idx_sync_changes_tenant_cursor
 CREATE OR REPLACE FUNCTION record_sync_change()
 RETURNS trigger
 LANGUAGE plpgsql
-SET search_path = pg_catalog, public
+SET search_path = pg_catalog, tsrfarm, pg_temp
 AS $$
 DECLARE
   v_tenant_id uuid;
@@ -62,13 +64,13 @@ DECLARE
 BEGIN
   v_tenant_id := NEW.tenant_id;
   -- Serialize change-feed writes per tenant so cursor order follows commit order.
-  PERFORM 1 FROM public.tenants WHERE id = v_tenant_id FOR UPDATE;
+  PERFORM 1 FROM tsrfarm.tenants WHERE id = v_tenant_id FOR UPDATE;
   v_entity_id := NEW.id;
   v_entity_type := TG_ARGV[0];
   v_change_type := CASE WHEN TG_OP = 'INSERT' THEN 'created' ELSE 'updated' END;
   v_payload := to_jsonb(NEW);
 
-  INSERT INTO public.sync_changes (tenant_id, entity_type, entity_id, change_type, payload)
+  INSERT INTO tsrfarm.sync_changes (tenant_id, entity_type, entity_id, change_type, payload)
   VALUES (v_tenant_id, v_entity_type, v_entity_id, v_change_type, v_payload);
 
   RETURN NEW;
@@ -90,12 +92,12 @@ FOR EACH ROW EXECUTE FUNCTION record_sync_change('observation');
 CREATE OR REPLACE FUNCTION record_observation_metric_sync_change()
 RETURNS trigger
 LANGUAGE plpgsql
-SET search_path = pg_catalog, public
+SET search_path = pg_catalog, tsrfarm, pg_temp
 AS $$
 BEGIN
   -- Match the parent observation feed ordering under concurrent transactions.
-  PERFORM 1 FROM public.tenants WHERE id = NEW.tenant_id FOR UPDATE;
-  INSERT INTO public.sync_changes (tenant_id, entity_type, entity_id, change_type, payload)
+  PERFORM 1 FROM tsrfarm.tenants WHERE id = NEW.tenant_id FOR UPDATE;
+  INSERT INTO tsrfarm.sync_changes (tenant_id, entity_type, entity_id, change_type, payload)
   VALUES (NEW.tenant_id, 'observation_metric', NEW.id, 'created', to_jsonb(NEW));
   RETURN NEW;
 END;
