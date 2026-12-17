@@ -64,7 +64,7 @@ jobs:
       PGUSER: postgres
       PGPASSWORD: postgres
       PGDATABASE: tsrfarm_test
-      PGOPTIONS: "-c search_path=tsrfarm,pg_catalog"
+      PGOPTIONS: "-c search_path=tsrfarm"
       DATABASE_URL: postgresql://postgres:postgres@localhost:5432/tsrfarm_test
       DATABASE_URL_RUNTIME: postgresql://app_runtime_ci:ci-only-not-for-production@localhost:5432/tsrfarm_test
       NODE_ENV: test
