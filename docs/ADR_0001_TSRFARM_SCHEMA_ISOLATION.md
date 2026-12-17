@@ -79,3 +79,7 @@ Kontrak koneksi runtime, pemilihan mode koneksi Supabase, provisioning login rol
 - Tidak ada grant schema/table untuk role Data API publik.
 - Cross-tenant RLS suite lulus.
 - Tidak ada perubahan remote selain schema bootstrap yang telah disetujui sebelumnya.
+
+## 10. Verifikasi keamanan dan staging readiness
+
+Bukti CI terbaru, pengujian restricted runtime login, tenant isolation termasuk IDOR/BOLA, serta checklist staging readiness dicatat pada [PHASE_6_1_12_RUNTIME_SECURITY_AND_STAGING_READINESS.md](./PHASE_6_1_12_RUNTIME_SECURITY_AND_STAGING_READINESS.md). Status CI security gate lulus pada commit kode yang tercatat di dokumen tersebut. Status ini tidak memberikan persetujuan merge atau rollout remote.
