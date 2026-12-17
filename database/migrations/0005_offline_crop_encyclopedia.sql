@@ -4,7 +4,7 @@
 
 BEGIN;
 
-SET LOCAL search_path TO tsrfarm, pg_catalog;
+SET LOCAL search_path TO tsrfarm;
 
 CREATE UNIQUE INDEX IF NOT EXISTS uq_knowledge_sources_canonical_url
   ON knowledge_sources(canonical_url)
