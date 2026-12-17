@@ -64,6 +64,7 @@ jobs:
       PGUSER: postgres
       PGPASSWORD: postgres
       PGDATABASE: tsrfarm_test
+      PGOPTIONS: "-c search_path=tsrfarm,public"
       DATABASE_URL: postgresql://postgres:postgres@localhost:5432/tsrfarm_test
       DATABASE_URL_RUNTIME: postgresql://app_runtime_ci:ci-only-not-for-production@localhost:5432/tsrfarm_test
       NODE_ENV: test
@@ -78,6 +79,9 @@ jobs:
 
       - name: Check PostgreSQL readiness
         run: pg_isready -h "$PGHOST" -p "$PGPORT" -U "$PGUSER"
+
+      - name: Create isolated application schema
+        run: psql -v ON_ERROR_STOP=1 -c 'CREATE SCHEMA tsrfarm AUTHORIZATION postgres; REVOKE ALL ON SCHEMA tsrfarm FROM PUBLIC;'
 
       - name: Apply database migrations
         run: |
