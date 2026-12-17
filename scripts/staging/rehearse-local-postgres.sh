@@ -1,0 +1,129 @@
+#!/usr/bin/env bash
+set -Eeuo pipefail
+
+# Disposable local PostgreSQL rehearsal. No remote database is contacted.
+ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
+API_DIR="$ROOT_DIR/apps/api"
+DB_NAME="tsrfarm_rehearsal"
+CONTAINER_NAME="tsrfarm-rehearsal-$PPID-$$"
+PG_IMAGE="${TSRFARM_PG_IMAGE:-postgres:16}"
+POSTGRES_PASSWORD="$(openssl rand -hex 24)"
+CONTAINER_STARTED=0
+
+cleanup() {
+  if [[ "$CONTAINER_STARTED" == "1" ]]; then
+    docker stop "$CONTAINER_NAME" >/dev/null 2>&1 || true
+  fi
+}
+trap cleanup EXIT INT TERM
+
+fail() {
+  printf 'ERROR: %s\n' "$*" >&2
+  exit 1
+}
+
+for cmd in docker node npm openssl; do
+  command -v "$cmd" >/dev/null 2>&1 || fail "Required command not found: $cmd"
+done
+docker info >/dev/null 2>&1 || fail "Docker daemon is unavailable."
+[[ -d "$API_DIR" ]] || fail "API directory not found: $API_DIR"
+
+NODE_MAJOR="$(node -p 'Number(process.versions.node.split(".")[0])')"
+(( NODE_MAJOR >= 22 )) || fail "Node.js 22 or newer is required; found $(node --version)."
+
+printf '\n[1/8] Starting disposable PostgreSQL container (%s)\n' "$PG_IMAGE"
+docker run --detach --rm \
+  --name "$CONTAINER_NAME" \
+  --env POSTGRES_USER=postgres \
+  --env POSTGRES_PASSWORD="$POSTGRES_PASSWORD" \
+  --env POSTGRES_DB="$DB_NAME" \
+  --publish 127.0.0.1::5432 \
+  "$PG_IMAGE" >/dev/null
+CONTAINER_STARTED=1
+
+for attempt in $(seq 1 40); do
+  if docker exec "$CONTAINER_NAME" pg_isready -U postgres -d "$DB_NAME" >/dev/null 2>&1; then
+    break
+  fi
+  if [[ "$attempt" == "40" ]]; then
+    docker logs "$CONTAINER_NAME" >&2 || true
+    fail "PostgreSQL did not become ready."
+  fi
+  sleep 1
+done
+
+HOST_PORT="$(docker port "$CONTAINER_NAME" 5432/tcp | awk -F: 'NR==1 {print $NF}')"
+[[ -n "$HOST_PORT" ]] || fail "Could not determine the ephemeral PostgreSQL host port."
+
+psql_file() {
+  local file="$1"
+  docker exec -i -e PGOPTIONS="-c search_path=tsrfarm" "$CONTAINER_NAME" \
+    psql -X -v ON_ERROR_STOP=1 -U postgres -d "$DB_NAME" < "$ROOT_DIR/$file"
+}
+psql_admin() {
+  docker exec "$CONTAINER_NAME" psql -X -v ON_ERROR_STOP=1 -U postgres -d "$DB_NAME" -c "$1"
+}
+
+printf '\n[2/8] Creating isolated schema and CI-compatible roles\n'
+psql_admin "CREATE ROLE anon NOLOGIN; CREATE ROLE authenticated NOLOGIN; CREATE ROLE service_role NOLOGIN; CREATE SCHEMA tsrfarm AUTHORIZATION postgres; REVOKE ALL ON SCHEMA tsrfarm FROM PUBLIC;"
+
+printf '\n[3/8] Applying migrations 0001–0006\n'
+for migration in \
+  0001_core_foundation.sql \
+  0002_agricultural_knowledge_foundation.sql \
+  0003_knowledge_publication_guard.sql \
+  0004_close_knowledge_publication_insert_bypass.sql \
+  0005_offline_crop_encyclopedia.sql \
+  0006_published_encyclopedia_source_citations.sql; do
+  psql_file "database/migrations/$migration"
+done
+
+printf '\n[4/8] Provisioning restricted runtime test identity and applying migrations 0007–0010\n'
+psql_file "database/tests/prepare_runtime_role.sql"
+for migration in \
+  0007_tenant_identity_bootstrap_and_audit_hardening.sql \
+  0008_cultivation_lifecycle_events_and_observation_idempotency.sql \
+  0009_offline_sync_receipts_and_change_feed.sql \
+  0010_offline_bootstrap_snapshots.sql; do
+  psql_file "database/migrations/$migration"
+done
+
+printf '\n[5/8] Running database, RLS, runtime-role and schema-isolation checks\n'
+for test_file in \
+  cultivation_lifecycle_smoke.sql \
+  offline_sync_schema_smoke.sql \
+  tenant_rls_smoke.sql \
+  knowledge_maintenance_schema_smoke.sql; do
+  psql_file "database/tests/$test_file"
+done
+psql_admin "CREATE TABLE public.runtime_security_probe (id integer); REVOKE ALL ON public.runtime_security_probe FROM PUBLIC, app_runtime, app_runtime_ci;"
+docker exec -i \
+  -e PGPASSWORD=ci-only-not-for-production \
+  -e PGOPTIONS="-c search_path=tsrfarm" \
+  "$CONTAINER_NAME" psql -X -v ON_ERROR_STOP=1 -h 127.0.0.1 -U app_runtime_ci -d "$DB_NAME" \
+  < "$ROOT_DIR/database/tests/runtime_security_smoke.sql"
+
+printf '\n[6/8] Loading local-only encyclopedia and API integration fixtures\n'
+for seed_file in \
+  database/seeds/0001_indonesia_horticulture_starter.sql \
+  database/seeds/0002_staple_crops_and_legumes.sql \
+  database/tests/seed_api_integration_fixture.sql \
+  database/tests/seed_tenant_api_integration_fixture.sql \
+  database/tests/seed_cultivation_api_integration_fixture.sql; do
+  psql_file "$seed_file"
+done
+psql_file "database/tests/offline_crop_encyclopedia_smoke.sql"
+
+printf '\n[7/8] Installing API dependencies and running API tests against the disposable database\n'
+npm --prefix "$API_DIR" install --no-package-lock --ignore-scripts
+(
+  cd "$API_DIR"
+  DATABASE_URL="postgresql://postgres:$POSTGRES_PASSWORD@127.0.0.1:$HOST_PORT/$DB_NAME" \
+  DATABASE_URL_RUNTIME="postgresql://app_runtime_ci:ci-only-not-for-production@127.0.0.1:$HOST_PORT/$DB_NAME" \
+  NODE_ENV=test \
+  npm test
+)
+
+printf '\n[8/8] Rehearsal completed successfully\n'
+printf 'Database: disposable %s container; host binding: 127.0.0.1:%s\n' "$PG_IMAGE" "$HOST_PORT"
+printf 'No remote Supabase project or database was contacted. Container will now be removed.\n'
