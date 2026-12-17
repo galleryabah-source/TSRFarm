@@ -4,7 +4,7 @@
 
 BEGIN;
 
-SET LOCAL search_path TO tsrfarm, public;
+SET LOCAL search_path TO tsrfarm, pg_catalog;
 
 CREATE TABLE sync_operations (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
