@@ -4,6 +4,8 @@
 
 BEGIN;
 
+SET LOCAL search_path TO tsrfarm, public;
+
 CREATE OR REPLACE VIEW published_crop_encyclopedia AS
 SELECT
   c.id AS crop_id,
