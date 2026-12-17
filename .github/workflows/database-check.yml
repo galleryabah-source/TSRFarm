@@ -32,12 +32,16 @@ jobs:
       PGUSER: postgres
       PGPASSWORD: postgres
       PGDATABASE: tsrfarm_test
+      PGOPTIONS: "-c search_path=tsrfarm,public"
     steps:
       - name: Checkout
         uses: actions/checkout@v4
 
       - name: Check PostgreSQL readiness
         run: pg_isready -h "$PGHOST" -p "$PGPORT" -U "$PGUSER"
+
+      - name: Create isolated application schema
+        run: psql -v ON_ERROR_STOP=1 -c 'CREATE SCHEMA tsrfarm AUTHORIZATION postgres; REVOKE ALL ON SCHEMA tsrfarm FROM PUBLIC;'
 
       - name: Apply migrations from empty database
         run: |
@@ -79,3 +83,18 @@ jobs:
 
       - name: Run offline crop encyclopedia checks
         run: psql -v ON_ERROR_STOP=1 -f database/tests/offline_crop_encyclopedia_smoke.sql
+
+      - name: Assert TSRFarm schema isolation
+        run: |
+          psql -v ON_ERROR_STOP=1 -c "DO \$\$ BEGIN
+            IF to_regclass('tsrfarm.tenants') IS NULL
+              OR to_regclass('tsrfarm.farms') IS NULL
+              OR to_regclass('tsrfarm.published_crop_encyclopedia') IS NULL THEN
+              RAISE EXCEPTION 'Required TSRFarm objects are missing from tsrfarm schema';
+            END IF;
+            IF to_regclass('public.tenants') IS NOT NULL
+              OR to_regclass('public.farms') IS NOT NULL
+              OR to_regclass('public.published_crop_encyclopedia') IS NOT NULL THEN
+              RAISE EXCEPTION 'TSRFarm objects leaked into public schema';
+            END IF;
+          END \$\$;"
