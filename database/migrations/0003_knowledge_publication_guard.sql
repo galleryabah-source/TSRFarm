@@ -4,6 +4,8 @@
 
 BEGIN;
 
+SET LOCAL search_path TO tsrfarm, public;
+
 CREATE FUNCTION enforce_knowledge_publication_guard()
 RETURNS trigger
 LANGUAGE plpgsql
