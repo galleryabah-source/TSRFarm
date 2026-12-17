@@ -4,7 +4,7 @@
 
 BEGIN;
 
-SET LOCAL search_path TO tsrfarm, public;
+SET LOCAL search_path TO tsrfarm, pg_catalog;
 
 CREATE OR REPLACE VIEW published_crop_encyclopedia AS
 SELECT
