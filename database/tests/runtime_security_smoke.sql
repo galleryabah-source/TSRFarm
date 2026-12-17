@@ -1,6 +1,6 @@
 -- Runtime security verification. Execute using the actual app_runtime_ci login,
 -- not SET ROLE from a database-owner session.
-\\set ON_ERROR_STOP on
+\set ON_ERROR_STOP on
 
 DO $runtime_identity$
 DECLARE
@@ -64,4 +64,4 @@ BEGIN
 END;
 $runtime_identity$;
 
-\\echo 'Restricted runtime login security checks passed.'
+\echo 'Restricted runtime login security checks passed.'
