@@ -44,7 +44,7 @@ BEGIN
   END IF;
   IF NOT EXISTS (
     SELECT 1 FROM information_schema.columns
-    WHERE table_schema='public' AND table_name='published_crop_encyclopedia' AND column_name='sources'
+    WHERE table_schema='tsrfarm' AND table_name='published_crop_encyclopedia' AND column_name='sources'
   ) THEN
     RAISE EXCEPTION 'Published encyclopedia view does not expose source citation metadata';
   END IF;
