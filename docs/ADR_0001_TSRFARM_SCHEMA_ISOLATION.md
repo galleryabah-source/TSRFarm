@@ -24,7 +24,7 @@ Pada proyek `galleryabah` (ref `dwgmvwgzyzlvflrubiax`):
 
 ## 3. Temuan kompatibilitas repository
 
-Migration TSRFarm saat ini menggunakan nama objek tanpa schema (unqualified), dan kode API memakai query tanpa prefix schema. CI juga menjalankan migration, seed, dan SQL smoke test dengan search path default. Karena itu, hanya membuat schema `tsrfarm` belum cukup untuk memindahkan aplikasi ke schema tersebut.
+Migration TSRFarm menggunakan nama objek tanpa schema (unqualified), sehingga migration, seed, test, dan API harus memakai `search_path` yang benar. Search path yang menyertakan `public` berisiko membuat query jatuh ke objek aplikasi lain jika objek TSRFarm tidak ditemukan. Karena itu, search path runtime dan migration dibatasi hanya ke `tsrfarm` (PostgreSQL tetap menempatkan `pg_catalog` secara implisit sebelum schema lain).
 
 Ada pula fungsi pada migration offline-sync yang secara eksplisit merujuk ke `public.tenants` dan `public.sync_changes`. Referensi tersebut harus dipindahkan ke `tsrfarm` sebelum migration dijalankan di proyek bersama.
 
@@ -36,9 +36,9 @@ Sebelum migration domain pertama diterapkan pada proyek Supabase bersama, peruba
 2. Semua fungsi database memakai `search_path` aman dan referensi objek TSRFarm yang eksplisit ke `tsrfarm`; tidak boleh ada asumsi bahwa tabel TSRFarm berada di `public`.
 3. Seed dan smoke test dijalankan pada schema `tsrfarm`, bukan pada `public`.
 4. CI membuat schema `tsrfarm` di database PostgreSQL ephemeral sebelum migration pertama, lalu memverifikasi tidak ada objek TSRFarm yang tercipta di `public`.
-5. Fastify pool mengatur search path koneksi secara eksplisit ke `tsrfarm, public`; query aplikasi tidak boleh jatuh ke tabel bernama sama milik aplikasi lain.
-6. Role runtime TSRFarm memperoleh `USAGE` pada schema `tsrfarm` dan hanya grant tabel/sequence yang diperlukan. Role tersebut bukan owner, bukan superuser, dan tidak memiliki `BYPASSRLS`.
-7. Schema `tsrfarm` tetap tidak masuk daftar exposed schemas Supabase Data API. Tidak ada grant ke `anon`, `authenticated`, atau `service_role` pada schema tersebut.
+5. Fastify pool mengatur search path koneksi secara eksplisit hanya ke `tsrfarm`; query aplikasi tidak boleh jatuh ke tabel bernama sama milik aplikasi lain di `public`.
+6. Role runtime TSRFarm memperoleh `USAGE` pada schema `tsrfarm`, tanpa `CREATE`, dan hanya grant tabel/sequence yang diperlukan. Role tersebut `NOLOGIN`, bukan owner, bukan superuser, dan tidak memiliki `BYPASSRLS`, `CREATEDB`, atau `CREATEROLE`. Login backend mewarisi role runtime terbatas dan juga tidak memiliki atribut elevated.
+7. Schema `tsrfarm` tetap tidak masuk daftar exposed schemas Supabase Data API. Tidak ada grant `USAGE` ke `anon`, `authenticated`, atau `service_role` pada schema tersebut; CI memverifikasi ACL ini.
 8. RLS tenant tetap diuji dengan dua tenant, termasuk akses silang, role tidak dikenal, konteks tenant kosong, dan penggunaan connection pool.
 9. Migration ledger dan urutan migration diperiksa terhadap database target sebelum perubahan remote berikutnya.
 
@@ -59,7 +59,15 @@ Sebelum migration domain pertama diterapkan pada proyek Supabase bersama, peruba
 4. Uji koneksi backend memakai runtime role terbatas.
 5. Setelah bukti CI dan review disetujui, baru rencanakan penerapan migration domain ke proyek `galleryabah` dengan backup/restore plan dan persetujuan operasional terpisah.
 
-## 7. Exit criteria
+## 7. Bukti implementasi dan validasi
+
+- Migration 0001–0010 menetapkan transaction-local `search_path` hanya ke `tsrfarm`.
+- Fastify pool menetapkan `search_path=tsrfarm` dan query snapshot offline menggunakan prefix `tsrfarm` secara eksplisit.
+- Runtime role provisioning memaksa atribut role least-privilege, termasuk `NOBYPASSRLS`, `NOSUPERUSER`, `NOLOGIN` untuk role induk, dan tanpa `CREATE` pada schema.
+- CI memverifikasi schema isolation, ACL Data API, atribut role runtime, dan kepemilikan objek.
+- CI database, API PostgreSQL integration, API unit/build, serta browser sync E2E harus lulus pada head PR sebelum status siap review.
+
+## 8. Exit criteria
 
 - Semua migration, seed, dan tests berjalan pada schema `tsrfarm`.
 - CI membuktikan objek aplikasi lain di `public` tidak berubah.
