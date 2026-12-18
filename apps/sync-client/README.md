@@ -209,7 +209,7 @@ Controller contract:
 - Status callbacks expose idle, running, offline, session-required, busy, paused, complete, session-changed, and error states. A throwing UI observer cannot break sync.
 - `stop()` invalidates the active run at its next checkpoint. It cannot cancel an already in-flight HTTP request or undo a server operation already accepted.
 - The host application must call `runOnce()` when appropriate (for example after reconnect, app resume, or a user action). This package does not install timers, service workers, or global event listeners.
-- The application supplies `sendBatch` because its authentication/client stack is application-specific. It must call the tenant-scoped sync batch endpoint, send the enrolled secret in `X-Device-Credential`, omit `deviceId` from the JSON body, and must not silently change tenant context.
+- The application supplies `sendBatch` because its authentication/client stack is application-specific. It must call the tenant-scoped sync batch endpoint, send the enrolled secret in `X-Device-Credential`, omit `deviceId` from the JSON body, and must not silently change tenant context. The built-in bootstrap and change-feed HTTP transports also send the same device credential on every request; revoked devices therefore lose both push and pull access.
 - The API currently provides no delete/tombstone semantics. The controller does not infer deletions or perform domain/UI payload mapping.
 
 This is an application integration layer, not a finished browser UI. A frontend still needs to mount the controller, present its status, connect its real authentication and tenant context, and run browser-level end-to-end tests against IndexedDB and the API.
