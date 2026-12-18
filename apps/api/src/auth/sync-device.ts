@@ -25,7 +25,7 @@ export async function authenticateSyncDevice(
   const deviceId = identity.rows[0]?.device_id as string | undefined;
   if (!deviceId) return { statusCode: 401, body: { error: { code: "INVALID_DEVICE_CREDENTIAL", message: "Kredensial perangkat tidak valid, kedaluwarsa, atau telah dicabut." } } };
 
-  // Lock in the same order as rotation/revocation: device first, credential second.
+  // Serialize this device's sync requests. Rotation, reassignment, and revocation also lock/update the device row first.
   const device = await client.query(
     "SELECT id,assigned_membership_id FROM sync_devices WHERE tenant_id=$1 AND id=$2 AND status='active' FOR NO KEY UPDATE",
     [actor.tenantId, deviceId]
