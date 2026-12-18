@@ -35,7 +35,7 @@ This is a route-family baseline, not a claim that every branch and every SQL sta
 | Cultivation | planting_cycles, planting_cycle_events | foreign cycle/plot; invalid crop/variety/stage relationship |
 | Observation | observations, observation_metrics | foreign cycle/observation; metric belongs to another crop |
 | Audit | audit_logs | no partial success audit; runtime cannot update/delete history |
-| Offline sync | sync_operations, sync_changes, sync_devices, sync_bootstrap_sessions, sync_bootstrap_items | cross-tenant device/session/cursor; replay mismatch; stale session |
+| Offline sync | sync_operations, sync_changes, sync_bootstrap_sessions, sync_bootstrap_items; sync_devices is proposed, not present in migrations 0001–0011 | cross-tenant device/session/cursor; replay mismatch; stale session |
 
 The inventory must be reconciled against all migrations and all route SQL before closure. Platform catalog/reference tables (crops, crop_varieties, growth_stages, crop_metrics and published encyclopedia views) are not tenant-owned; they still require publication/read authorization review.
 
