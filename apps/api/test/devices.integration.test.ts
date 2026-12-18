@@ -127,6 +127,25 @@ test("shared sync device enrollment, assignment, credential rotation and revocat
       headers: { authorization: `Bearer ${assignedOwner}`, "x-device-credential": credential }
     });
     assert.equal(bootstrapPage.statusCode, 200);
+    const secondDevice = await app.inject({
+      method: "POST", url: `/api/v1/tenants/${tenantId}/sync/devices`,
+      headers: { authorization: `Bearer ${assignedOwner}` },
+      payload: { deviceCode: "CI-SECOND-UNASSIGNED", displayName: "Second CI Device", deviceType: "shared_mobile" }
+    });
+    assert.equal(secondDevice.statusCode, 201);
+    const secondDeviceId = secondDevice.json().data.deviceId as string;
+    const secondActivated = await app.inject({
+      method: "POST", url: `/api/v1/tenants/${tenantId}/sync/devices/${secondDeviceId}/activate`,
+      headers: { authorization: `Bearer ${assignedOwner}` },
+      payload: { enrollmentCode: secondDevice.json().data.enrollmentCode }
+    });
+    assert.equal(secondActivated.statusCode, 200);
+    const secondCredential = secondActivated.json().data.credential as string;
+    const crossDeviceBootstrapPage = await app.inject({
+      method: "GET", url: `/api/v1/tenants/${tenantId}/sync/bootstrap/${bootstrapSessionId}/items?after=0&limit=50`,
+      headers: { authorization: `Bearer ${assignedOwner}`, "x-device-credential": secondCredential }
+    });
+    assert.equal(crossDeviceBootstrapPage.statusCode, 404);
     const replayId = "50000000-0000-4000-8000-000000000001";
     const first = await sync(assignedOwner, credential, replayId);
     assert.equal(first.statusCode, 200);
