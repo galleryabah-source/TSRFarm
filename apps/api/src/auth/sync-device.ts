@@ -17,7 +17,13 @@ export async function authenticateSyncDevice(
   if (!match) return { statusCode: 401, body: { error: { code: "DEVICE_CREDENTIAL_REQUIRED", message: "Kredensial perangkat yang valid diperlukan." } } };
 
   const credentialId = match[1];
-  const presentedHash = createHash("sha256").update(match[2]).digest();
+  const secret = match[2];
+  // RegExp capture groups are possibly undefined under noUncheckedIndexedAccess.
+  // Fail closed rather than passing an absent value into the hash function.
+  if (!credentialId || !secret) {
+    return { statusCode: 401, body: { error: { code: "INVALID_DEVICE_CREDENTIAL", message: "Kredensial perangkat tidak valid, kedaluwarsa, atau telah dicabut." } } };
+  }
+  const presentedHash = createHash("sha256").update(secret).digest();
   const identity = await client.query(
     "SELECT device_id FROM sync_device_credentials WHERE tenant_id=$1 AND id=$2 AND status='active' AND (expires_at IS NULL OR expires_at>now())",
     [actor.tenantId, credentialId]
