@@ -56,6 +56,28 @@ BEGIN
     WHEN insufficient_privilege THEN NULL;
   END;
 
+  IF has_table_privilege(current_user, 'tsrfarm.farms', 'DELETE')
+     OR has_table_privilege(current_user, 'tsrfarm.plots', 'DELETE')
+     OR has_table_privilege(current_user, 'tsrfarm.planting_cycles', 'DELETE') THEN
+    RAISE EXCEPTION 'Runtime login must not hard-delete farms, plots, or planting cycles';
+  END IF;
+
+  BEGIN
+    EXECUTE 'DELETE FROM tsrfarm.farms WHERE false';
+    RAISE EXCEPTION 'Runtime login unexpectedly deleted from farms';
+  EXCEPTION WHEN insufficient_privilege THEN NULL;
+  END;
+  BEGIN
+    EXECUTE 'DELETE FROM tsrfarm.plots WHERE false';
+    RAISE EXCEPTION 'Runtime login unexpectedly deleted from plots';
+  EXCEPTION WHEN insufficient_privilege THEN NULL;
+  END;
+  BEGIN
+    EXECUTE 'DELETE FROM tsrfarm.planting_cycles WHERE false';
+    RAISE EXCEPTION 'Runtime login unexpectedly deleted from planting_cycles';
+  EXCEPTION WHEN insufficient_privilege THEN NULL;
+  END;
+
   SELECT count(*) INTO visible_farms FROM tsrfarm.farms;
   IF visible_farms <> 0 THEN
     RAISE EXCEPTION 'RLS must fail closed without tenant context; visible farms %',
