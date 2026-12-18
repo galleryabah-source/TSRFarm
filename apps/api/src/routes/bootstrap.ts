@@ -17,6 +17,35 @@ export async function registerBootstrapRoutes(app: FastifyInstance,pool: Pool): 
   await client.query("SELECT id FROM tenants WHERE id=$1 FOR UPDATE",[actor.tenantId]);
   const w=await client.query("SELECT COALESCE(MAX(change_cursor),0)::text AS watermark FROM sync_changes WHERE tenant_id=$1",[actor.tenantId]);
   const watermark=w.rows[0]?.watermark??"0";
+
+  // Estimate the fixed six-table snapshot inside PostgreSQL before creating any
+  // session or item rows. The tenant FOR UPDATE fence above keeps tracked writes
+  // from crossing the watermark/preflight/materialization boundary.
+  const estimate=await client.query(
+   `WITH source_rows AS (
+      SELECT pg_column_size(to_jsonb(src))::bigint AS payload_bytes FROM tsrfarm.farms src WHERE tenant_id=$1
+      UNION ALL
+      SELECT pg_column_size(to_jsonb(src))::bigint FROM tsrfarm.plots src WHERE tenant_id=$1
+      UNION ALL
+      SELECT pg_column_size(to_jsonb(src))::bigint FROM tsrfarm.planting_cycles src WHERE tenant_id=$1
+      UNION ALL
+      SELECT pg_column_size(to_jsonb(src))::bigint FROM tsrfarm.planting_cycle_events src WHERE tenant_id=$1
+      UNION ALL
+      SELECT pg_column_size(to_jsonb(src))::bigint FROM tsrfarm.observations src WHERE tenant_id=$1
+      UNION ALL
+      SELECT pg_column_size(to_jsonb(src))::bigint FROM tsrfarm.observation_metrics src WHERE tenant_id=$1
+    )
+    SELECT count(*)::text AS item_count,
+      COALESCE(sum(payload_bytes),0)::text AS payload_bytes
+    FROM source_rows`,
+   [actor.tenantId]
+  );
+  const estimatedItemCount=BigInt(estimate.rows[0]?.item_count??"0");
+  const estimatedPayloadBytes=estimate.rows[0]?.payload_bytes??"0";
+  // item_count is currently INTEGER in the schema. Reject before writes rather
+  // than allowing a cast overflow or partially materialized snapshot.
+  if(estimatedItemCount>2147483647n) return {statusCode:413,body:{error:{code:"BOOTSTRAP_SNAPSHOT_TOO_LARGE",message:"Jumlah item snapshot melampaui kapasitas representasi skema."}}};
+
   const s=await client.query("INSERT INTO sync_bootstrap_sessions(tenant_id,created_by,cursor_watermark,verified_device_id) VALUES($1,$2,$3::bigint,$4) RETURNING id,expires_at AS \"expiresAt\"",[actor.tenantId,actor.userId,watermark,deviceId]);
   const sessionId=s.rows[0].id as string;
   const tables=[["farm","farms"],["plot","plots"],["planting_cycle","planting_cycles"],["planting_cycle_event","planting_cycle_events"],["observation","observations"],["observation_metric","observation_metrics"]] as const;
@@ -25,14 +54,21 @@ export async function registerBootstrapRoutes(app: FastifyInstance,pool: Pool): 
    await client.query(sql,[sessionId,actor.tenantId,entityType]);
   }
   const c=await client.query(
-   "SELECT count(*)::integer AS count, COALESCE(sum(pg_column_size(payload)::bigint),0)::bigint::text AS payload_bytes FROM sync_bootstrap_items WHERE tenant_id=$1 AND session_id=$2",
+   "SELECT count(*)::text AS item_count, COALESCE(sum(pg_column_size(payload)::bigint),0)::text AS payload_bytes FROM sync_bootstrap_items WHERE tenant_id=$1 AND session_id=$2",
    [actor.tenantId,sessionId]
   );
+  const actualItemCount=c.rows[0]?.item_count??"0";
+  const actualPayloadBytes=c.rows[0]?.payload_bytes??"0";
+  if(actualItemCount!==estimatedItemCount.toString() || actualPayloadBytes!==estimatedPayloadBytes) {
+   // Throwing makes withTenantContext roll back the entire tenant transaction:
+   // no session or partial item set can be committed on accounting drift.
+   throw new Error("BOOTSTRAP_SNAPSHOT_PREFLIGHT_MISMATCH");
+  }
   await client.query(
-   "UPDATE sync_bootstrap_sessions SET item_count=$1,payload_bytes=$2::bigint WHERE id=$3 AND tenant_id=$4",
-   [c.rows[0].count,c.rows[0].payload_bytes,sessionId,actor.tenantId]
+   "UPDATE sync_bootstrap_sessions SET item_count=$1::integer,payload_bytes=$2::bigint WHERE id=$3 AND tenant_id=$4",
+   [actualItemCount,actualPayloadBytes,sessionId,actor.tenantId]
   );
-  return {statusCode:201,body:{data:{sessionId,cursorWatermark:watermark,itemCount:c.rows[0].count,payloadBytes:c.rows[0].payload_bytes,expiresAt:s.rows[0].expiresAt,pageSize:200}}};
+  return {statusCode:201,body:{data:{sessionId,cursorWatermark:watermark,itemCount:Number(actualItemCount),payloadBytes:actualPayloadBytes,expiresAt:s.rows[0].expiresAt,pageSize:200}}};
  }));
  app.get<{Params:SessionParams;Querystring:PageQuery}>("/api/v1/tenants/:tenantId/sync/bootstrap/:sessionId/items",
  {schema:{params:sessionParams,querystring:{type:"object",properties:{after:{type:"string",pattern:"^(0|[1-9][0-9]*)$",maxLength:19},limit:{type:"integer",minimum:1,maximum:200}},additionalProperties:false}}},
