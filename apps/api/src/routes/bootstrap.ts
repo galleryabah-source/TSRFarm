@@ -5,6 +5,7 @@ import { authenticateSyncDevice, isAuthenticatedSyncDevice } from "../auth/sync-
 type TenantParams = { tenantId: string };
 type SessionParams = TenantParams & { sessionId: string };
 type PageQuery = { after?: string; limit?: number };
+type CompleteBody = { appliedItemCount: number; lastItemCursor: string };
 const uuid = { type: "string", format: "uuid" };
 const tenantParams = { type: "object", required: ["tenantId"], properties: { tenantId: uuid }, additionalProperties: false };
 const sessionParams = { type: "object", required: ["tenantId","sessionId"], properties: { tenantId: uuid,sessionId: uuid }, additionalProperties: false };
@@ -70,6 +71,40 @@ export async function registerBootstrapRoutes(app: FastifyInstance,pool: Pool): 
   );
   return {statusCode:201,body:{data:{sessionId,cursorWatermark:watermark,itemCount:Number(actualItemCount),payloadBytes:actualPayloadBytes,expiresAt:s.rows[0].expiresAt,pageSize:200}}};
  }));
+ app.post<{Params:SessionParams;Body:CompleteBody}>("/api/v1/tenants/:tenantId/sync/bootstrap/:sessionId/complete",
+ {schema:{params:sessionParams,body:{type:"object",required:["appliedItemCount","lastItemCursor"],additionalProperties:false,properties:{appliedItemCount:{type:"integer",minimum:0,maximum:2147483647},lastItemCursor:{type:"string",pattern:"^(0|[1-9][0-9]*)$",maxLength:19}}}}},
+ (req,reply)=>withTenantContext(req,reply,pool,req.params.tenantId,"sync:pull",async(client,actor)=>{
+  const deviceAuth=await authenticateSyncDevice(req,client,actor);
+  if(!isAuthenticatedSyncDevice(deviceAuth)) return deviceAuth;
+  const {deviceId}=deviceAuth;
+  if(BigInt(req.body.lastItemCursor)>9223372036854775807n) return {statusCode:400,body:{error:{code:"INVALID_BOOTSTRAP_CURSOR",message:"Cursor bootstrap di luar rentang."}}};
+  const locked=await client.query(
+   "SELECT id,item_count AS \\"itemCount\\",completed_at AS \\"completedAt\\",invalidated_at AS \\"invalidatedAt\\",expires_at AS \\"expiresAt\\" FROM sync_bootstrap_sessions WHERE id=$1 AND tenant_id=$2 AND verified_device_id=$3 FOR UPDATE",
+   [req.params.sessionId,actor.tenantId,deviceId]
+  );
+  const session=locked.rows[0];
+  if(!session) return {statusCode:404,body:{error:{code:"BOOTSTRAP_SESSION_NOT_FOUND",message:"Sesi bootstrap tidak ditemukan."}}};
+  const actual=await client.query(
+   "SELECT count(*)::text AS item_count,COALESCE(max(item_cursor),0)::text AS last_cursor FROM sync_bootstrap_items WHERE tenant_id=$1 AND session_id=$2",
+   [actor.tenantId,session.id]
+  );
+  const actualCount=actual.rows[0]?.item_count??"0";
+  const actualCursor=actual.rows[0]?.last_cursor??"0";
+  if(actualCount!==String(session.itemCount) || actualCount!==String(req.body.appliedItemCount) || actualCursor!==req.body.lastItemCursor) {
+   return {statusCode:409,body:{error:{code:"BOOTSTRAP_COMPLETION_MISMATCH",message:"Jumlah item atau cursor konfirmasi tidak sesuai dengan snapshot server."}}};
+  }
+  if(session.completedAt) return {body:{data:{sessionId:session.id,status:"complete",itemCount:Number(actualCount),lastItemCursor:actualCursor,idempotent:true}}};
+  if(session.invalidatedAt || new Date(session.expiresAt).getTime()<=Date.now()) {
+   return {statusCode:409,body:{error:{code:"BOOTSTRAP_SESSION_NOT_AVAILABLE",message:"Sesi bootstrap telah kedaluwarsa atau dibatalkan."}}};
+  }
+  await client.query("UPDATE sync_bootstrap_sessions SET completed_at=now() WHERE tenant_id=$1 AND id=$2 AND completed_at IS NULL AND invalidated_at IS NULL",[actor.tenantId,session.id]);
+  await client.query(
+   "INSERT INTO audit_logs (tenant_id,actor_user_id,action,resource_type,resource_id,request_id,metadata) VALUES ($1,$2,'sync_bootstrap.completed','sync_bootstrap_session',$3,$4,$5::jsonb)",
+   [actor.tenantId,actor.userId,session.id,req.id,JSON.stringify({membershipId:actor.membershipId,deviceId,itemCount:Number(actualCount),lastItemCursor:actualCursor})]
+  );
+  return {body:{data:{sessionId:session.id,status:"complete",itemCount:Number(actualCount),lastItemCursor:actualCursor,idempotent:false}}};
+ }));
+
  app.get<{Params:SessionParams;Querystring:PageQuery}>("/api/v1/tenants/:tenantId/sync/bootstrap/:sessionId/items",
  {schema:{params:sessionParams,querystring:{type:"object",properties:{after:{type:"string",pattern:"^(0|[1-9][0-9]*)$",maxLength:19},limit:{type:"integer",minimum:1,maximum:200}},additionalProperties:false}}},
  (req,reply)=>withTenantContext(req,reply,pool,req.params.tenantId,"sync:pull",async(client,actor)=>{
