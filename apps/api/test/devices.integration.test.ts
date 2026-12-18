@@ -42,14 +42,14 @@ test("shared sync device enrollment, assignment, credential rotation and revocat
   const pool = new Pool({ connectionString: databaseUrl, max: 1 });
   const app = buildApp(pool);
 
-  const sync = async (token: string, credential: string, operationId: string, summary?: string) => app.inject({
+  const sync = async (token: string, credential: string, operationId: string, summary?: string, cycleId = "40000000-0000-4000-8000-000000000001") => app.inject({
     method: "POST",
     url: `/api/v1/tenants/${tenantId}/sync/batches`,
     headers: { authorization: `Bearer ${token}`, "x-device-credential": credential },
     payload: { operations: [{
       operationId, type: "observation.create",
       payload: {
-        cycleId: "40000000-0000-4000-8000-000000000001",
+        cycleId,
         observedAt: "2026-12-18T10:00:00.000Z",
         ...(summary ? { summary } : {})
       }
@@ -183,6 +183,33 @@ test("shared sync device enrollment, assignment, credential rotation and revocat
     assert.equal(revoked.statusCode, 200);
     const afterRevoke = await sync(assignedOwner, newCredential, "50000000-0000-4000-8000-000000000006");
     assert.equal(afterRevoke.statusCode, 401);
+    const crop = await pool.query("SELECT id FROM crops WHERE code='rice' AND is_active=true LIMIT 1");
+    assert.ok(crop.rows[0]?.id);
+    const cycleResponse = await app.inject({
+      method: "POST",
+      url: `/api/v1/tenants/${tenantId}/plots/10000000-0000-4000-8000-000000000033/planting-cycles`,
+      headers: { authorization: `Bearer ${assignedOwner}` },
+      payload: { cropId: crop.rows[0].id, name: "CI device sync cycle", plantedOn: "2026-12-01" }
+    });
+    assert.equal(cycleResponse.statusCode, 201);
+    const cycleId = cycleResponse.json().data.id as string;
+    const activateCycle = await app.inject({
+      method: "POST",
+      url: `/api/v1/tenants/${tenantId}/planting-cycles/${cycleId}/status`,
+      headers: { authorization: `Bearer ${assignedOwner}` },
+      payload: { status: "active" }
+    });
+    assert.equal(activateCycle.statusCode, 200);
+
+    // Same operation ID is idempotent per verified device; distinct devices must not collide.
+    const crossDeviceOperationId = "50000000-0000-4000-8000-000000000010";
+    const revokedPrimaryAttempt = await sync(assignedOwner, newCredential, crossDeviceOperationId, "same op", cycleId);
+    assert.equal(revokedPrimaryAttempt.statusCode, 401);
+    const secondDeviceObservation = await sync(assignedOwner, secondCredential, crossDeviceOperationId, "same op", cycleId);
+    assert.equal(secondDeviceObservation.statusCode, 200);
+    assert.equal(secondDeviceObservation.json().data.results[0].status, "accepted");
+    const secondDeviceReplay = await sync(assignedOwner, secondCredential, crossDeviceOperationId, "same op", cycleId);
+    assert.equal(secondDeviceReplay.json().data.results[0].replayed, true);
   } finally {
     await app.close();
     await pool.end();
