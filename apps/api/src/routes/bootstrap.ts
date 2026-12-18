@@ -79,7 +79,7 @@ export async function registerBootstrapRoutes(app: FastifyInstance,pool: Pool): 
   const {deviceId}=deviceAuth;
   if(BigInt(req.body.lastItemCursor)>9223372036854775807n) return {statusCode:400,body:{error:{code:"INVALID_BOOTSTRAP_CURSOR",message:"Cursor bootstrap di luar rentang."}}};
   const locked=await client.query(
-   "SELECT id,item_count AS \\"itemCount\\",completed_at AS \\"completedAt\\",invalidated_at AS \\"invalidatedAt\\",expires_at AS \\"expiresAt\\" FROM sync_bootstrap_sessions WHERE id=$1 AND tenant_id=$2 AND verified_device_id=$3 FOR UPDATE",
+   "SELECT id,item_count,completed_at,invalidated_at,expires_at FROM sync_bootstrap_sessions WHERE id=$1 AND tenant_id=$2 AND verified_device_id=$3 FOR UPDATE",
    [req.params.sessionId,actor.tenantId,deviceId]
   );
   const session=locked.rows[0];
@@ -90,11 +90,11 @@ export async function registerBootstrapRoutes(app: FastifyInstance,pool: Pool): 
   );
   const actualCount=actual.rows[0]?.item_count??"0";
   const actualCursor=actual.rows[0]?.last_cursor??"0";
-  if(actualCount!==String(session.itemCount) || actualCount!==String(req.body.appliedItemCount) || actualCursor!==req.body.lastItemCursor) {
+  if(actualCount!==String(session.item_count) || actualCount!==String(req.body.appliedItemCount) || actualCursor!==req.body.lastItemCursor) {
    return {statusCode:409,body:{error:{code:"BOOTSTRAP_COMPLETION_MISMATCH",message:"Jumlah item atau cursor konfirmasi tidak sesuai dengan snapshot server."}}};
   }
-  if(session.completedAt) return {body:{data:{sessionId:session.id,status:"complete",itemCount:Number(actualCount),lastItemCursor:actualCursor,idempotent:true}}};
-  if(session.invalidatedAt || new Date(session.expiresAt).getTime()<=Date.now()) {
+  if(session.completed_at) return {body:{data:{sessionId:session.id,status:"complete",itemCount:Number(actualCount),lastItemCursor:actualCursor,idempotent:true}}};
+  if(session.invalidated_at || new Date(session.expires_at).getTime()<=Date.now()) {
    return {statusCode:409,body:{error:{code:"BOOTSTRAP_SESSION_NOT_AVAILABLE",message:"Sesi bootstrap telah kedaluwarsa atau dibatalkan."}}};
   }
   await client.query("UPDATE sync_bootstrap_sessions SET completed_at=now() WHERE tenant_id=$1 AND id=$2 AND completed_at IS NULL AND invalidated_at IS NULL",[actor.tenantId,session.id]);
