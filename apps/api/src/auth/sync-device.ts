@@ -27,14 +27,14 @@ export async function authenticateSyncDevice(
 
   // Lock in the same order as rotation/revocation: device first, credential second.
   const device = await client.query(
-    "SELECT id,assigned_membership_id FROM sync_devices WHERE tenant_id=$1 AND id=$2 AND status='active' FOR SHARE",
+    "SELECT id,assigned_membership_id FROM sync_devices WHERE tenant_id=$1 AND id=$2 AND status='active' FOR NO KEY UPDATE",
     [actor.tenantId, deviceId]
   );
   const deviceRow = device.rows[0];
   if (!deviceRow) return { statusCode: 401, body: { error: { code: "INVALID_DEVICE_CREDENTIAL", message: "Kredensial perangkat tidak valid, kedaluwarsa, atau telah dicabut." } } };
 
   const credential = await client.query(
-    "SELECT secret_hash FROM sync_device_credentials WHERE tenant_id=$1 AND id=$2 AND device_id=$3 AND status='active' AND (expires_at IS NULL OR expires_at>now()) FOR SHARE",
+    "SELECT secret_hash FROM sync_device_credentials WHERE tenant_id=$1 AND id=$2 AND device_id=$3 AND status='active' AND (expires_at IS NULL OR expires_at>now())",
     [actor.tenantId, credentialId, deviceId]
   );
   const row = credential.rows[0];
