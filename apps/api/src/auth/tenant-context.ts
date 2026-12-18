@@ -2,13 +2,13 @@ import type { FastifyReply, FastifyRequest } from "fastify";
 import type { Pool, PoolClient } from "pg";
 import { isOidcConfigured, verifyAccessToken } from "../auth/oidc.js";
 
-export type TenantPermission = "farm:read" | "farm:write" | "plot:read" | "plot:write" | "plot:archive" | "cycle:read" | "cycle:write" | "observation:read" | "observation:write" | "sync:push" | "sync:pull";
+export type TenantPermission = "farm:read" | "farm:write" | "plot:read" | "plot:write" | "plot:archive" | "cycle:read" | "cycle:write" | "observation:read" | "observation:write" | "sync:push" | "sync:pull" | "device:manage";
 export type TenantActor = { userId: string; membershipId: string; tenantId: string; role: string };
 export type TenantResult = { statusCode?: number; body: unknown };
 
 const ROLE_PERMISSIONS: Record<string, ReadonlySet<TenantPermission>> = {
-  owner: new Set(["farm:read", "farm:write", "plot:read", "plot:write", "plot:archive", "cycle:read", "cycle:write", "observation:read", "observation:write", "sync:push", "sync:pull"]),
-  admin: new Set(["farm:read", "farm:write", "plot:read", "plot:write", "plot:archive", "cycle:read", "cycle:write", "observation:read", "observation:write", "sync:push", "sync:pull"]),
+  owner: new Set(["farm:read", "farm:write", "plot:read", "plot:write", "plot:archive", "cycle:read", "cycle:write", "observation:read", "observation:write", "sync:push", "sync:pull", "device:manage"]),
+  admin: new Set(["farm:read", "farm:write", "plot:read", "plot:write", "plot:archive", "cycle:read", "cycle:write", "observation:read", "observation:write", "sync:push", "sync:pull", "device:manage"]),
   farm_manager: new Set(["farm:read", "farm:write", "plot:read", "plot:write", "plot:archive", "cycle:read", "cycle:write", "observation:read", "observation:write", "sync:push", "sync:pull"]),
   agronomist: new Set(["farm:read", "plot:read", "plot:write", "cycle:read", "cycle:write", "observation:read", "observation:write", "sync:push", "sync:pull"]),
   field_worker: new Set(["farm:read", "plot:read", "cycle:read", "observation:read", "observation:write", "sync:push", "sync:pull"]),
