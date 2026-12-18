@@ -43,6 +43,8 @@ OIDC's stable external principal is the issuer/subject pair `(iss, sub)`. A subj
 
 ### F-03 — JWKS and OIDC negative-path coverage is incomplete
 
+**Mitigation implemented:** wrong issuer, unknown `kid`, missing subject, unsupported algorithm and malformed JWT cases are now covered by OIDC unit tests; the full API workflow must be rerun on the latest commit.
+
 **Severity:** Medium.  
 **Evidence:** current OIDC test covers valid signature, wrong audience and expiry. The implementation uses a remote JWKS cache with timeout/cooldown/cache-age settings and rejects non-HTTPS remote URLs except loopback development.
 
@@ -86,7 +88,7 @@ OIDC's stable external principal is the issuer/subject pair `(iss, sub)`. A subj
 ## 4. Exit criteria
 
 - [x] Issuer-aware identity schema and RLS policy pass CI.
-- [ ] Controlled backfill/relink procedure is approved and executed for any pre-existing production identities.
+- [ ] Controlled backfill/relink procedure is approved and executed for any pre-existing production identities. The operational procedure is documented in `docs/LEGACY_IDENTITY_RELINK_RUNBOOK.md`.
 - [ ] Same-sub/different-issuer isolation tests pass.
 - [ ] OIDC/JWKS negative-path tests pass.
 - [ ] All tenant-owned tables are tested with a non-owner runtime role and absent context.
