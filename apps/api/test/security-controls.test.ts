@@ -51,7 +51,7 @@ test("API emits server-generated request IDs and throttles identity bursts", asy
       const response = await app.inject({
         method: "GET",
         url: "/api/v1/identity/me",
-        headers: { "x-request-id": "attacker-controlled-id", "x-forwarded-for": "203.0.113.99" }
+        headers: { "x-request-id": "attacker-controlled-id", "x-forwarded-for": `203.0.113.${i}` }
       });
       const requestId = response.headers["x-request-id"];
       assert.equal(typeof requestId, "string");
