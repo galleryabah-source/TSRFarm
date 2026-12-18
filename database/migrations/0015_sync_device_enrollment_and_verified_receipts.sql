@@ -38,15 +38,21 @@ CREATE POLICY sync_device_enrollment_tenant_scope
 
 -- API routes enforce owner/admin authorization before lifecycle writes.
 -- RLS remains the tenant boundary; database runtime is not a migration owner.
-GRANT INSERT ON sync_devices TO app_runtime;
+REVOKE INSERT ON sync_devices FROM app_runtime;
+GRANT INSERT (tenant_id,device_code,display_name,device_type,assigned_membership_id,created_by_membership_id)
+  ON sync_devices TO app_runtime;
 GRANT UPDATE (display_name, assigned_membership_id, status, updated_at, activated_at,
   revoked_by_membership_id, revoked_reason, revoked_at) ON sync_devices TO app_runtime;
 
-GRANT INSERT ON sync_device_credentials TO app_runtime;
+REVOKE INSERT ON sync_device_credentials FROM app_runtime;
+GRANT INSERT (tenant_id,device_id,secret_hash,created_by_membership_id)
+  ON sync_device_credentials TO app_runtime;
 GRANT UPDATE (status, revoked_at, revoked_by_membership_id, last_used_at)
   ON sync_device_credentials TO app_runtime;
 
-GRANT SELECT, INSERT ON sync_device_enrollment_challenges TO app_runtime;
+GRANT SELECT ON sync_device_enrollment_challenges TO app_runtime;
+GRANT INSERT (tenant_id,device_id,code_hash,created_by_membership_id,expires_at)
+  ON sync_device_enrollment_challenges TO app_runtime;
 GRANT UPDATE (consumed_at) ON sync_device_enrollment_challenges TO app_runtime;
 
 -- Preserve the old client-keyed uniqueness only for unverified historical rows.
