@@ -80,13 +80,14 @@ for migration in \
   psql_file "database/migrations/$migration"
 done
 
-printf '\n[4/8] Provisioning restricted runtime test identity and applying migrations 0007–0010\n'
+printf '\n[4/8] Provisioning restricted runtime test identity and applying migrations 0007–0011\n'
 psql_file "database/tests/prepare_runtime_role.sql"
 for migration in \
   0007_tenant_identity_bootstrap_and_audit_hardening.sql \
   0008_cultivation_lifecycle_events_and_observation_idempotency.sql \
   0009_offline_sync_receipts_and_change_feed.sql \
-  0010_offline_bootstrap_snapshots.sql; do
+  0010_offline_bootstrap_snapshots.sql \
+  0011_oidc_issuer_aware_identity.sql; do
   psql_file "database/migrations/$migration"
 done
 
@@ -98,6 +99,7 @@ for test_file in \
   knowledge_maintenance_schema_smoke.sql; do
   psql_file "database/tests/$test_file"
 done
+psql_file "database/tests/issuer_aware_identity_smoke.sql"
 psql_admin "CREATE TABLE public.runtime_security_probe (id integer); REVOKE ALL ON public.runtime_security_probe FROM PUBLIC, app_runtime, app_runtime_ci;"
 docker exec -i \
   -e PGPASSWORD=ci-only-not-for-production \
