@@ -25,7 +25,7 @@
 | Cultivation/observation API | Implemented baseline | Cultivation routes and integration tests |
 | Cross-tenant/object-level authorization tests | Implemented baseline; full route/table matrix remains | Tenant integration tests |
 | Phase 6.1.15 abuse protection | Implemented; API, database and staging workflows GREEN on commit `ab61e7f`; additional authorization tests now in progress | `apps/api/src/security-controls.ts`, `docs/PHASE_6_1_15_ABUSE_PROTECTION_IMPLEMENTATION.md` |
-| Phase 6.1.16 resource authorization | Route/table inventory and role matrix baseline documented; denial/no-mutation and parent-ID tests added; farm-scope decision remains open pending owner decision | `docs/PHASE_6_1_16_RESOURCE_AUTHORIZATION_MATRIX.md`, `apps/api/test/tenant.integration.test.ts` |
+| Phase 6.1.16 resource authorization | Route/table inventory, role matrix and offline-sync security review documented; device enrollment/ownership and bootstrap quotas/cleanup are additional gates; farm-scope decision remains open | `docs/PHASE_6_1_16_RESOURCE_AUTHORIZATION_MATRIX.md`, `docs/PHASE_6_1_16_OFFLINE_SYNC_SECURITY_REVIEW.md`, `apps/api/test/tenant.integration.test.ts` |
 | Phase 6.1.17 identity lifecycle | Controlled lifecycle runbook plus platform audit schema proposal; no migration or identity records changed | `docs/PHASE_6_1_17_IDENTITY_LIFECYCLE_RUNBOOK.md`, `docs/PHASE_6_1_17_PLATFORM_IDENTITY_AUDIT_DESIGN.md` |
 | Phase 6.1.18 production security gate | Release gate, evidence checklist and reusable release evidence template defined; production remains blocked | `docs/PHASE_6_1_18_PRODUCTION_SECURITY_GATE.md`, `docs/PHASE_6_1_18_RELEASE_EVIDENCE_TEMPLATE.md` |
 | Web and Android clients | Not implemented | Later roadmap phases |
@@ -44,7 +44,7 @@
 ## Active security hardening
 
 1. Phase 6.1.15 — API abuse protection, request correlation, safe structured security events, rate-limit policy and proxy trust.
-2. Phase 6.1.16 — complete tenant-owned resource inventory, object-level authorization matrix, farm/plot assignment policy and RLS negative tests.
+2. Phase 6.1.16 — complete tenant-owned resource inventory, object-level authorization matrix, farm/plot assignment policy, enrolled-device identity for offline sync, bootstrap resource quotas/cleanup and RLS negative tests.
 3. Phase 6.1.17 — audited identity provisioning, controlled relinking, disable/deprovision and access revocation workflows.
 4. Phase 6.1.18 — production security gate covering TLS, trusted proxy, JWKS egress/redirect policy, least-privilege runtime DB, backup/restore, observability and release evidence.
 
@@ -54,6 +54,8 @@ The detailed scope and acceptance criteria are maintained in `docs/SECURITY_HARD
 
 - Legacy identity relinking is documented but not executed; do not infer issuer provenance or bulk-backfill.
 - Farm assignment semantics (tenant-wide role vs explicit farm assignment) require product-owner decision.
+- Offline sync currently accepts a client-supplied device identifier scoped to tenant operations; device enrollment, revocation and actor/shared-device binding require an explicit design and tests.
+- Bootstrap snapshot creation copies tenant data into session items; per-tenant active-session quotas, item/byte caps, concurrency limits, TTL and cleanup require an approved capacity design.
 - Rate-limit implementation must match actual deployment topology; a process-local limiter must not be represented as cluster-wide protection.
 - Trusted proxy addresses, JWKS egress allowlist, backup/restore target and production deployment environment are not approved.
 - No production database, external identity provider, paid telemetry service or deployment is authorized.
@@ -71,7 +73,7 @@ No dedicated TSRFARM production database has been confirmed. Do not deploy again
 - Proxy trust remains disabled; the limiter keys from the direct socket peer. Caller-supplied `X-Forwarded-For` and `X-Request-ID` are not trusted.
 - The limiter is process-local only. It is not distributed, resets on process restart, and is defence-in-depth until an approved edge/shared-store topology exists.
 - Fastify logger redaction covers common credentials; global, identity, tenant and sync error logs emit safe metadata rather than raw exception objects.
-- Phase 6.1.16 route/table inventory and role matrix are documented, but farm assignment semantics remain a product-owner gate.
+- Phase 6.1.16 route/table inventory and role matrix are documented, but farm assignment semantics remain a product-owner gate. A follow-up offline-sync review identifies device enrollment/ownership and bootstrap snapshot quotas/cleanup as additional design and implementation gates; no schema or runtime changes were made for these findings.
 - Phase 6.1.17 lifecycle runbook and platform audit schema proposal are documented. The existing tenant-scoped `audit_logs` cannot safely represent identity events before tenant selection; a separate immutable platform audit event is required. No provisioning, relinking, disabling or membership changes have been executed.
 - Phase 6.1.18 production security gate, release evidence checklist and reusable commit-specific evidence template are documented. The template is explicitly BLOCKED by default and requires exact SHA/run URLs, security evidence, risk ownership and separate merge/deployment approvals. No DNS, Cloudflare, remote Supabase, paid service or deployment changes were made.
 - Automated tests cover rate-limit windows, bucket isolation, policy classes, server-generated request IDs, identity burst rejection and varying spoofed forwarded-IP headers. Commit `ab61e7f` passed API, database and disposable staging workflows. New Phase 6.1.16 integration assertions for denied-write atomicity and mismatched parent IDs are pending CI. Phase 6.1.17 platform audit schema remains a proposal pending owner approval.
