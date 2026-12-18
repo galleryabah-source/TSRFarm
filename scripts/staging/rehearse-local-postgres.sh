@@ -80,7 +80,7 @@ for migration in \
   psql_file "database/migrations/$migration"
 done
 
-printf '\n[4/8] Provisioning restricted runtime test identity and applying migrations 0007–0012\n'
+printf '\n[4/8] Provisioning restricted runtime test identity and applying migrations 0007–0013\n'
 psql_file "database/tests/prepare_runtime_role.sql"
 for migration in \
   0007_tenant_identity_bootstrap_and_audit_hardening.sql \
@@ -88,7 +88,8 @@ for migration in \
   0009_offline_sync_receipts_and_change_feed.sql \
   0010_offline_bootstrap_snapshots.sql \
   0011_oidc_issuer_aware_identity.sql \
-  0012_bootstrap_quota_lifecycle.sql; do
+  0012_bootstrap_quota_lifecycle.sql \
+  0013_protect_core_cultivation_records.sql; do
   psql_file "database/migrations/$migration"
 done
 
