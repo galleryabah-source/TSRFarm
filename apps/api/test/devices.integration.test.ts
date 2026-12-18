@@ -228,6 +228,17 @@ test("shared sync device enrollment, assignment, credential rotation and revocat
     const sharedDeviceByOtherMember = await sync(otherOwner, secondCredential, "50000000-0000-4000-8000-000000000011", "shared tablet", cycleId);
     assert.equal(sharedDeviceByOtherMember.statusCode, 200);
     assert.equal(sharedDeviceByOtherMember.json().data.results[0].status, "accepted");
+
+    const closeCycle = await app.inject({
+      method: "POST",
+      url: `/api/v1/tenants/${tenantId}/planting-cycles/${cycleId}/status`,
+      headers: { authorization: `Bearer ${assignedOwner}` },
+      payload: { status: "harvested" }
+    });
+    assert.equal(closeCycle.statusCode, 200);
+    const syncAfterClosure = await sync(assignedOwner, newCredential, "50000000-0000-4000-8000-000000000012", "must be rejected", cycleId);
+    assert.equal(syncAfterClosure.statusCode, 200);
+    assert.equal(syncAfterClosure.json().data.results[0].code, "CYCLE_NOT_ACTIVE");
     const esp32Device = await app.inject({
       method: "POST", url: `/api/v1/tenants/${tenantId}/sync/devices`,
       headers: { authorization: `Bearer ${assignedOwner}` },
