@@ -63,7 +63,7 @@ export async function registerIdentityRoutes(app: FastifyInstance, pool: Pool): 
       } };
     } catch (error) {
       await client.query("ROLLBACK").catch(() => undefined);
-      request.log.error({ err: error }, "identity lookup failed");
+      request.log.error({ eventCode: "IDENTITY_LOOKUP_FAILED", requestId: request.id, errorName: error instanceof Error ? error.name : "UnknownError" }, "identity lookup failed");
       return reply.code(500).send({
         error: { code: "IDENTITY_LOOKUP_FAILED", message: "Tidak dapat memuat identitas dan keanggotaan." }
       });
