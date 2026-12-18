@@ -4,6 +4,7 @@ import type { Pool } from "pg";
 import { withTenantContext } from "../auth/tenant-context.js";
 
 type Params = { tenantId: string; deviceId?: string };
+type DeviceParams = { tenantId: string; deviceId: string };
 type CreateBody = { deviceCode: string; displayName: string; deviceType: "shared_mobile" | "shared_tablet" | "esp32" | "other"; assignedMembershipId?: string | null };
 type ActivateBody = { enrollmentCode: string };
 type AssignBody = { assignedMembershipId: string | null };
@@ -56,6 +57,8 @@ export async function registerDeviceRoutes(app: FastifyInstance, pool: Pool): Pr
     { schema: { params: paramsSchema, ...createSchema } },
     (req, reply) => withTenantContext(req, reply, pool, req.params.tenantId, "sync:push", async (client, actor) => {
       if (!adminOnly(actor.role)) return { statusCode: 403, body: forbidden };
+      const duplicate = await client.query("SELECT 1 FROM sync_devices WHERE tenant_id=$1 AND device_code=$2", [actor.tenantId, req.body.deviceCode.trim()]);
+      if (duplicate.rows[0]) return { statusCode: 409, body: { error: { code: "DEVICE_CODE_EXISTS", message: "Kode perangkat sudah digunakan pada tenant ini." } } };
       if (req.body.assignedMembershipId) {
         const member = await client.query(
           "SELECT 1 FROM tenant_memberships tm JOIN app_users u ON u.id=tm.user_id WHERE tm.tenant_id=$1 AND tm.id=$2 AND tm.status='active' AND u.status='active'",
@@ -82,20 +85,23 @@ export async function registerDeviceRoutes(app: FastifyInstance, pool: Pool): Pr
       return { statusCode: 201, body: { data: { deviceId, status: "pending", enrollmentCode, expiresAt: expiresAt.toISOString(), warning: "Kode enrollment hanya ditampilkan sekali. Simpan secara aman dan jangan masukkan ke log." } } };
     }));
 
-  app.post<{ Params: Params; Body: ActivateBody }>("/api/v1/tenants/:tenantId/sync/devices/:deviceId/activate",
+  app.post<{ Params: DeviceParams; Body: ActivateBody }>("/api/v1/tenants/:tenantId/sync/devices/:deviceId/activate",
     { schema: { params: { ...paramsSchema, required: ["tenantId", "deviceId"] }, ...activateSchema } },
     (req, reply) => withTenantContext(req, reply, pool, req.params.tenantId, "sync:push", async (client, actor) => {
       if (!adminOnly(actor.role)) return { statusCode: 403, body: forbidden };
       const challenge = await client.query(
-        `SELECT c.id,c.code_hash,d.status FROM sync_device_enrollment_challenges c
+        `SELECT c.id,c.code_hash,d.status,d.device_type FROM sync_device_enrollment_challenges c
          JOIN sync_devices d ON d.tenant_id=c.tenant_id AND d.id=c.device_id
          WHERE c.tenant_id=$1 AND c.device_id=$2 AND c.consumed_at IS NULL
            AND c.expires_at>now() FOR UPDATE OF c,d`,
         [actor.tenantId, req.params.deviceId]
       );
       const row = challenge.rows[0];
+      if (row?.device_type === "esp32") {
+        return { statusCode: 409, body: { error: { code: "MACHINE_DEVICE_FLOW_NOT_AVAILABLE", message: "Aktivasi perangkat ESP32 menunggu jalur autentikasi mesin yang terpisah." } } };
+      }
       if (!row || row.status !== "pending" || !Buffer.isBuffer(row.code_hash) ||
-          !timingSafeEqual(sha256(req.body.enrollmentCode), row.code_hash)) {
+          row.code_hash.length !== 32 || !timingSafeEqual(sha256(req.body.enrollmentCode), row.code_hash)) {
         return { statusCode: 400, body: { error: { code: "INVALID_ENROLLMENT_CODE", message: "Kode enrollment tidak valid, kedaluwarsa, atau sudah digunakan." } } };
       }
       const secret = randomBytes(32).toString("base64url");
@@ -110,7 +116,7 @@ export async function registerDeviceRoutes(app: FastifyInstance, pool: Pool): Pr
       return { body: { data: { deviceId: req.params.deviceId, status: "active", credential: `${credentialId}.${secret}`, warning: "Secret perangkat hanya ditampilkan sekali. Simpan di secure storage perangkat." } } };
     }));
 
-  app.post<{ Params: Params }>("/api/v1/tenants/:tenantId/sync/devices/:deviceId/credentials/rotate",
+  app.post<{ Params: DeviceParams }>("/api/v1/tenants/:tenantId/sync/devices/:deviceId/credentials/rotate",
     { schema: { params: { ...paramsSchema, required: ["tenantId", "deviceId"] } } },
     (req, reply) => withTenantContext(req, reply, pool, req.params.tenantId, "sync:push", async (client, actor) => {
       if (!adminOnly(actor.role)) return { statusCode: 403, body: forbidden };
@@ -129,7 +135,7 @@ export async function registerDeviceRoutes(app: FastifyInstance, pool: Pool): Pr
       return { body: { data: { deviceId: req.params.deviceId, credential: `${credentialId}.${secret}`, warning: "Secret baru hanya ditampilkan sekali. Kredensial lama sudah dicabut." } } };
     }));
 
-  app.patch<{ Params: Params; Body: AssignBody }>("/api/v1/tenants/:tenantId/sync/devices/:deviceId/assignment",
+  app.patch<{ Params: DeviceParams; Body: AssignBody }>("/api/v1/tenants/:tenantId/sync/devices/:deviceId/assignment",
     { schema: { params: { ...paramsSchema, required: ["tenantId", "deviceId"] }, ...assignSchema } },
     (req, reply) => withTenantContext(req, reply, pool, req.params.tenantId, "sync:push", async (client, actor) => {
       if (!adminOnly(actor.role)) return { statusCode: 403, body: forbidden };
@@ -149,7 +155,7 @@ export async function registerDeviceRoutes(app: FastifyInstance, pool: Pool): Pr
       return { body: { data: { deviceId: req.params.deviceId, assignedMembershipId: req.body.assignedMembershipId } } };
     }));
 
-  app.post<{ Params: Params; Body: RevokeBody }>("/api/v1/tenants/:tenantId/sync/devices/:deviceId/revoke",
+  app.post<{ Params: DeviceParams; Body: RevokeBody }>("/api/v1/tenants/:tenantId/sync/devices/:deviceId/revoke",
     { schema: { params: { ...paramsSchema, required: ["tenantId", "deviceId"] }, ...revokeSchema } },
     (req, reply) => withTenantContext(req, reply, pool, req.params.tenantId, "sync:push", async (client, actor) => {
       if (!adminOnly(actor.role)) return { statusCode: 403, body: forbidden };
