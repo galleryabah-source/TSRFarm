@@ -69,7 +69,7 @@ BEGIN
         WHERE i.session_id=s.id AND i.tenant_id=s.tenant_id
       ),
       payload_bytes = COALESCE((
-        SELECT SUM(pg_column_size(i.payload)::bigint)
+        SELECT SUM(octet_length(i.payload::text)::bigint)
         FROM tsrfarm.sync_bootstrap_items AS i
         WHERE i.session_id=s.id AND i.tenant_id=s.tenant_id
       ),0)
