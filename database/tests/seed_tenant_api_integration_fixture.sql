@@ -8,10 +8,17 @@ INSERT INTO app_users (id, auth_subject, email, display_name) VALUES
  ('10000000-0000-4000-8000-000000000102', 'ci|alpha-viewer', 'alpha-viewer@example.test', 'Alpha Viewer'),
  ('20000000-0000-4000-8000-000000000202', 'ci|beta-owner', 'beta-owner@example.test', 'Beta Owner');
 
+-- Same subject under two distinct issuers must remain two distinct principals.
+INSERT INTO app_users (id, auth_issuer, auth_subject, email, display_name) VALUES
+ ('30000000-0000-4000-8000-000000000301', 'https://issuer-one.example.test', 'ci|shared-subject', 'shared-one@example.test', 'Issuer One Shared Subject'),
+ ('30000000-0000-4000-8000-000000000302', 'https://issuer-two.example.test', 'ci|shared-subject', 'shared-two@example.test', 'Issuer Two Shared Subject');
+
 INSERT INTO tenant_memberships (id, tenant_id, user_id, role, status) VALUES
  ('10000000-0000-4000-8000-000000000111', '10000000-0000-4000-8000-000000000001', '10000000-0000-4000-8000-000000000101', 'owner', 'active'),
  ('10000000-0000-4000-8000-000000000112', '10000000-0000-4000-8000-000000000001', '10000000-0000-4000-8000-000000000102', 'viewer', 'active'),
- ('20000000-0000-4000-8000-000000000222', '20000000-0000-4000-8000-000000000002', '20000000-0000-4000-8000-000000000202', 'owner', 'active');
+ ('20000000-0000-4000-8000-000000000222', '20000000-0000-4000-8000-000000000002', '20000000-0000-4000-8000-000000000202', 'owner', 'active'),
+ ('30000000-0000-4000-8000-000000000311', '10000000-0000-4000-8000-000000000001', '30000000-0000-4000-8000-000000000301', 'owner', 'active'),
+ ('30000000-0000-4000-8000-000000000312', '20000000-0000-4000-8000-000000000002', '30000000-0000-4000-8000-000000000302', 'owner', 'active');
 
 INSERT INTO farms (id, tenant_id, name) VALUES
  ('10000000-0000-4000-8000-000000000011', '10000000-0000-4000-8000-000000000001', 'CI Alpha Farm'),
