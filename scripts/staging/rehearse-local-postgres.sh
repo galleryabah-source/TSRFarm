@@ -109,12 +109,15 @@ printf '\n[6/8] Loading local-only encyclopedia and API integration fixtures\n'
 for seed_file in \
   database/seeds/0001_indonesia_horticulture_starter.sql \
   database/seeds/0002_staple_crops_and_legumes.sql \
-  database/tests/seed_api_integration_fixture.sql \
   database/tests/seed_tenant_api_integration_fixture.sql \
   database/tests/seed_cultivation_api_integration_fixture.sql; do
   psql_file "$seed_file"
 done
+
+# Verify starter content before loading the API fixture that intentionally
+# publishes one reviewed test profile for endpoint integration coverage.
 psql_file "database/tests/offline_crop_encyclopedia_smoke.sql"
+psql_file "database/tests/seed_api_integration_fixture.sql"
 
 printf '\n[6b/8] Asserting schema isolation and least-privilege grants\n'
 psql_file "database/tests/staging_schema_isolation_smoke.sql"
