@@ -6,6 +6,8 @@
 
 ## 1. Device identity is currently tenant-scoped, not enrolled-device-scoped
 
+**Schema verification:** migrations 0001–0011 do not create a `sync_devices` table. The route accepts `deviceId` as a UUID in the batch body, and `sync_operations` stores that identifier without a foreign key to an enrolled device. The route/table inventory must not imply that device enrollment already exists.
+
 The sync batch endpoint accepts a client-supplied `deviceId`. The current batch lookup and idempotency key use `tenant_id + device_id + operation_id`; the route does not establish that the device is enrolled, active, or bound to the authenticated actor.
 
 ### Risk
@@ -14,8 +16,8 @@ A tenant member with `sync:push` may be able to submit operations under another 
 
 ### Required design
 
-- Introduce an explicit device enrollment lifecycle: pending, active, revoked.
-- Bind device records to tenant and, where appropriate, the enrolling user or an approved shared-device policy.
+- Introduce an explicit `sync_devices` relation and enrollment lifecycle: pending, active, revoked.
+- Bind device records to tenant and, where appropriate, the enrolling user or an approved shared-device policy. Add a composite unique key and foreign-key relationship so `sync_operations(tenant_id, device_id)` references a device in the same tenant.
 - Authenticate device possession using a revocable credential or key proof; never treat the UUID itself as a credential.
 - Resolve the effective device identity server-side and reject unknown/revoked devices.
 - Keep operation idempotency scoped to the server-resolved device identity.
@@ -34,6 +36,8 @@ A tenant member with `sync:push` may be able to submit operations under another 
 - Concurrent duplicate operation submissions produce one durable result.
 
 ## 2. Bootstrap creation needs resource and concurrency controls
+
+**Schema verification:** migration 0010 sets a default session TTL of 24 hours and indexes `tenant_id, expires_at`, but the reviewed route has no quota/concurrency guard and no cleanup worker is present in migrations 0001–0011. The expiry timestamp alone does not remove snapshot rows; `sync_bootstrap_items` are deleted only when their parent session is deleted.
 
 The bootstrap endpoint locks the tenant row, captures a change-cursor watermark, copies tenant-owned rows into a bootstrap session, and returns a paginated session. This provides a useful consistent snapshot boundary, but each request may copy a volume of data proportional to the tenant's dataset.
 
