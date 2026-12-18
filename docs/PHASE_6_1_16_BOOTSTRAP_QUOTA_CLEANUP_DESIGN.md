@@ -1,7 +1,7 @@
 # Phase 6.1.16 — Bootstrap Quota, Snapshot Budget and Cleanup Design
 
 **Status:** design plus partial schema/API implementation; numerical quota enforcement and cleanup remain pending.  
-**Branch:** `feature/phase-6-1-15-abuse-observability`  
+**Branch:** `feature/phase-6-1-19a-bootstrap-completion`  
 **Scope:** offline bootstrap session creation, retained snapshot storage, concurrency and cleanup.
 
 ## 1. Verified implementation baseline
@@ -16,7 +16,7 @@ Current behavior:
 - Migration `0012_bootstrap_quota_lifecycle.sql` adds `payload_bytes`, `completed_at`, `invalidated_at`, mutually exclusive terminal-state checks, a partial active-session index, and narrowly scoped runtime UPDATE privileges. Existing payload byte counts are backfilled.
 - Pagination excludes completed and invalidated sessions as well as expired sessions.
 - The route does not currently enforce approved active-session, item-count, byte-size, or tenant-storage quotas. The only current preflight rejection is the hard representational ceiling imposed by the existing `INTEGER` `item_count` column; this is not a configurable capacity policy.
-- The route has no completion/acknowledgement endpoint.
+- Phase 6.1.19A adds a device-bound completion/acknowledgement endpoint on the dedicated draft branch; it validates server-side item count and final item cursor under a session row lock, writes one audit event, and supports idempotent retry. CI acceptance remains pending.
 - Pagination is bounded to a maximum of 200 items per request.
 - Item retrieval rejects missing or expired sessions, but this does not delete their stored rows.
 - The tenant row lock serializes bootstrap-creation transactions for the same tenant because every creation takes the same lock. It is not an explicit quota and does not provide a durable storage budget.
@@ -107,7 +107,7 @@ Proposed lifecycle:
 - **expired:** expiry timestamp has passed;
 - **invalidated:** administrative or security action terminates access before expiry.
 
-The current API has no completion endpoint. Add one only with an authenticated, tenant-scoped contract and idempotent semantics. Completion must not delete data synchronously in the request path; it marks the session eligible for asynchronous cleanup according to retention policy.
+The Phase 6.1.19A draft implementation adds `POST /api/v1/tenants/:tenantId/sync/bootstrap/:sessionId/complete`. It requires active tenant membership with `sync:pull` plus the enrolled device credential bound to the session creator. Under `SELECT ... FOR UPDATE`, the API compares the database item count and maximum `item_cursor` with both the session metadata and client acknowledgement. A mismatch returns `409 BOOTSTRAP_COMPLETION_MISMATCH`; a first successful transition sets `completed_at` and writes one audit event. Repeated valid acknowledgements return idempotent success, including after expiry, so a lost response can be retried. Completion does not delete data synchronously; it marks the session for asynchronous cleanup according to the still-pending retention policy. The client retries acknowledgement whenever its durable IndexedDB state is already complete. This acknowledgement confirms the client-reported completion contract; it is not cryptographic proof of local IndexedDB integrity.
 
 An expired or invalidated session must not be pageable. A completed session may be retained for a short configurable grace period if retry/recovery requirements justify it; otherwise it becomes cleanup-eligible immediately. Do not extend TTL indefinitely on each page request.
 
@@ -166,7 +166,7 @@ Implemented in migration 0012:
 
 Still pending:
 - configurable quota admission and approved limits (preflight estimation and actual-vs-estimated accounting are now implemented);
-- completion/invalidation endpoint semantics and authorization;
+- invalidation endpoint semantics and authorization; completion endpoint is implemented on the Phase 6.1.19A draft branch but awaits CI acceptance;
 - cleanup worker and its least-privilege role;
 - measured query plans and capacity validation.
 
@@ -240,4 +240,4 @@ Do not label these staging targets as production SLOs until measured.
 | Expired session response | 404 or 410 | Choose one API contract |
 | Snapshot isolation / cursor contract | Repeatable snapshot + no skipped change cursor | Mandatory correctness gate |
 
-**Disposition:** schema preparation is implemented on the feature branch in migration `0012`; PostgreSQL-side preflight estimation and actual-vs-estimated accounting are implemented in `apps/api/src/routes/bootstrap.ts`, with an API integration assertion for stored counts/bytes. These changes are not applied to production. No owner-approved numeric quota is enforced, no completion/invalidation endpoint exists, and no cleanup worker/role exists. Proceed with policy enforcement only after capacity limits and lifecycle policy are approved and validated against staging data.
+**Disposition:** schema preparation is implemented on the feature branch in migration `0012`; PostgreSQL-side preflight estimation and actual-vs-estimated accounting are implemented in `apps/api/src/routes/bootstrap.ts`, with an API integration assertion for stored counts/bytes. These changes are not applied to production. No owner-approved numeric quota is enforced, the completion endpoint and client retry flow are implemented on draft PR #25 and await CI acceptance; invalidation remains unimplemented, and no cleanup worker/role exists. Proceed with policy enforcement only after capacity limits and lifecycle policy are approved and validated against staging data.
