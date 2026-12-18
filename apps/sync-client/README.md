@@ -221,7 +221,7 @@ This is an application integration layer, not a finished browser UI. A frontend 
 ### Device enrollment and credential transport
 
 1. A tenant owner/admin registers a device with `POST /api/v1/tenants/:tenantId/sync/devices`. The API returns a 10-minute, single-use enrollment code once.
-2. The owner/admin activates the pending device with `POST /api/v1/tenants/:tenantId/sync/devices/:deviceId/activate`. The API returns `credentialId.secret` once; keep it outside logs, URLs, and IndexedDB outbox records.
+2. The owner/admin activates the pending device with `POST /api/v1/tenants/:tenantId/sync/devices/:deviceId/activate`. If the 10-minute code expires, issue a replacement using `POST .../:deviceId/enrollment/reissue`. The API returns `credentialId.secret` once; keep it outside logs, URLs, and IndexedDB outbox records.
 3. The host's `getDeviceCredential()` returns that credential from its approved protected store. Every built-in bootstrap, change-feed, and batch request sends `X-Device-Credential: credentialId.secret`; the batch sender sends only `operations` in the JSON body.
 4. Owner/admin can rotate credentials with `POST .../credentials/rotate`, change assignment with `PATCH .../assignment`, and revoke a device with `POST .../revoke`. Rotation invalidates the prior credential atomically; revocation disables the device and all active credentials.
 5. ESP32 enrollment activation is intentionally blocked until a separate machine-authentication flow is designed and reviewed.
