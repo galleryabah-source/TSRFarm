@@ -9,8 +9,8 @@
 TSRFARM field devices are **owned by a tenant**, not permanently owned by an individual user. A device may optionally be assigned to one active tenant user.
 
 Examples:
-- A shared tablet used by field workers: `assigned_user_id = NULL`.
-- A tablet issued to a particular agronomist: `assigned_user_id = <active user>`.
+- A shared tablet used by field workers: `assigned_membership_id = NULL`.
+- A tablet issued to a particular agronomist: `assigned_membership_id = <active tenant membership>`.
 - An ESP32 irrigation/monitoring controller: tenant-owned device, normally unassigned to a human user.
 
 The device UUID is an identifier only. It is never accepted as proof of device possession.
@@ -27,7 +27,7 @@ A sync write is accepted only when all checks pass:
 - OIDC actor is valid and has active membership in the requested tenant.
 - Actor has the required `sync:push` permission.
 - Device credential proves possession and resolves server-side to an active device in that same tenant.
-- If `assigned_user_id` is non-null, the authenticated actor must match that assignment. If null, any active tenant member with the required sync permission may use the shared device.
+- If `assigned_membership_id` is non-null, the authenticated actor's active membership ID must match that assignment. If null, any active tenant member with the required sync permission may use the shared device.
 - Device is not revoked, expired, suspended, or otherwise blocked.
 - The request body cannot override the resolved tenant, device, or actor identity.
 
@@ -47,8 +47,8 @@ This is a design contract, not executable migration SQL. Exact FK targets and co
 | `display_name` | Operational name |
 | `device_type` | Controlled type: mobile, tablet, esp32, gateway, other |
 | `status` | pending, active, suspended, revoked |
-| `assigned_user_id` | Nullable active user assignment |
-| `created_by_user_id` | Actor who enrolled the device |
+| `assigned_membership_id` | Nullable assignment to one exact tenant membership |
+| `created_by_membership_id` | Tenant membership that enrolled the device |
 | `created_at`, `updated_at` | Audit timestamps |
 | `last_seen_at` | Last successful authenticated use |
 | `revoked_at`, `revoked_by_user_id`, `revocation_reason` | Revocation evidence |
@@ -56,7 +56,8 @@ This is a design contract, not executable migration SQL. Exact FK targets and co
 Required constraints:
 - Composite unique key `(tenant_id, id)` for tenant-safe references.
 - Unique `(tenant_id, device_code)`.
-- Composite FK for `(tenant_id, assigned_user_id)` to a tenant membership/user relation, subject to actual schema shape.
+- Composite FK `(tenant_id, assigned_membership_id)` to `tenant_memberships(tenant_id, id)`. The current schema already has `UNIQUE (tenant_id, id)` on memberships; this pins assignment to the exact tenant membership, not merely a global user ID.
+- Use the membership's `user_id` to compare with the OIDC actor. Verify `tenant_memberships.status = 'active'` and `app_users.status = 'active'` at authorization time; a foreign key alone cannot enforce active lifecycle state.
 - Status constrained to the enumerated lifecycle.
 - Revoked devices cannot transition back to active; replacement enrollment is preferred. A suspended device may be reactivated by an authorized administrator with an audit event.
 
@@ -106,7 +107,21 @@ A device must never be reactivated by changing a client-supplied status. Adminis
 - Store a canonical payload hash with the operation. Same key + same hash returns the prior durable result; same key + different hash returns a stable conflict and performs no mutation.
 - A revoked device cannot push queued operations after revocation. Any exceptional recovery/import must be an explicit audited administrative workflow, not a silent bypass.
 
-Required schema relationship: `sync_operations(tenant_id, device_id)` must reference `sync_devices(tenant_id, id)` using a composite FK. This prevents cross-tenant device references even if an application predicate is missed.
+### Legacy receipt compatibility and observation idempotency
+
+The current `sync_operations` table has `UNIQUE (tenant_id, device_id, operation_id)`, where `device_id` is supplied by the client and has no enrolled-device FK. Existing rows must be treated as **legacy/unverified**; do not auto-enroll or reinterpret their UUID values as trusted devices.
+
+Recommended additive transition:
+- Keep legacy `device_id` values unchanged for historical evidence.
+- Add nullable `verified_device_id` to `sync_operations`.
+- Add composite FK `(tenant_id, verified_device_id)` to `sync_devices(tenant_id, id)`.
+- New requests resolve device identity from credential verification and write that server-resolved ID to `verified_device_id`; retain `device_id` only as a compatibility mirror during transition.
+- Replace the old unique constraint only after code/read paths are updated, with separate partial unique indexes: legacy `(tenant_id, device_id, operation_id) WHERE verified_device_id IS NULL`; verified `(tenant_id, verified_device_id, operation_id) WHERE verified_device_id IS NOT NULL`.
+- Update all lookups and `ON CONFLICT` targets to use the corresponding partial-index predicate. Verify PostgreSQL conflict-target inference in migration tests before rollout.
+
+There is a second collision domain: `observations.client_mutation_id` is currently unique tenant-wide, while sync sets it equal to the client `operationId`. Two different devices can therefore collide even when their sync receipt keys differ. Once a verified device identity exists, derive a deterministic UUID for the observation mutation key from `(tenant_id, verified_device_id, operation_id)` using a fixed application namespace (UUIDv5 or equivalent deterministic construction). Do not use raw string concatenation or a client-supplied UUID as proof of identity. Keep the original operation ID in the receipt for replay lookup and audit.
+
+Required schema relationship: `sync_operations(tenant_id, verified_device_id)` must reference `sync_devices(tenant_id, id)` using a composite FK. This prevents cross-tenant verified-device references even if an application predicate is missed.
 
 ## 6. Authorization matrix
 
@@ -146,7 +161,7 @@ Audit events must be append-only to the extent supported by the platform audit d
 
 ### API and sync
 - Unknown, suspended, revoked, expired, and wrong-tenant devices are denied.
-- Assigned-user mismatch is denied; unassigned shared device is allowed for authorized tenant members.
+- Assigned-membership mismatch is denied; unassigned shared device is allowed for authorized tenant members.
 - Spoofed body `deviceId` cannot impersonate another device.
 - Same operation ID + same payload is idempotent.
 - Same operation ID + different payload is conflict with zero mutation.
@@ -176,11 +191,12 @@ These remain design gates. Do not choose arbitrary production limits or apply a 
 
 1. Reconcile proposed keys/FKs with current migrations and user/membership schema.
 2. Finalize bootstrap quotas, byte/item caps, TTL, and cleanup ownership.
-3. Produce migration plan and rollback strategy; review SQL and RLS policies.
-4. Implement device enrollment and credential verification in an isolated feature branch.
-5. Add composite FK, route authorization, audit transaction, and negative/concurrency tests.
-6. Update offline client contract and staging rehearsal.
-7. Re-run API, database, browser/offline-sync E2E, and staging workflows.
-8. Request explicit owner review before any merge or deployment.
+3. Finalize the legacy-receipt transition and deterministic observation mutation-key scheme; review all read/upsert conflict targets.
+4. Produce migration plan and rollback strategy; review SQL and RLS policies.
+5. Implement device enrollment and credential verification in an isolated feature branch.
+6. Add composite FK, route authorization, audit transaction, and negative/concurrency tests.
+7. Update offline client contract and staging rehearsal.
+8. Re-run API, database, browser/offline-sync E2E, and staging workflows.
+9. Request explicit owner review before any merge or deployment.
 
 **Disposition:** shared tenant-owned device model accepted. Detailed design documented; implementation remains blocked on schema reconciliation, bootstrap capacity policy, and the remaining authorization decisions.
