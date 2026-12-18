@@ -172,7 +172,7 @@ Change-feed rules:
 
 The browser-facing composition root connects the existing bootstrap, outbox, change-feed, and lease runtime. The repository currently contains the API and sync-client packages but no separate browser UI application; this controller is the integration boundary for the future web app.
 
-The host application owns authentication, active-tenant selection, and the HTTP batch sender. The controller owns a stable browser-installation ID in IndexedDB for local lease/outbox isolation, a unique owner ID per controller/tab, the IndexedDB stores, and lease-guarded orchestration. Server device identity is established separately by an enrolled credential.
+The host application owns authentication, active-tenant selection, enrolled-device credential storage, and the HTTP batch sender. The controller owns a stable browser-installation ID in IndexedDB for local lease/outbox isolation, a unique owner ID per controller/tab, the IndexedDB stores, and lease-guarded orchestration. Server device identity is established separately by an enrolled credential.
 
 ```ts
 import { BrowserSyncController } from "./browser-controller.js";
@@ -219,7 +219,7 @@ This is an application integration layer, not a finished browser UI. A frontend 
 
 1. A tenant owner/admin registers a device with `POST /api/v1/tenants/:tenantId/sync/devices`. The API returns a 10-minute, single-use enrollment code once.
 2. The owner/admin activates the pending device with `POST /api/v1/tenants/:tenantId/sync/devices/:deviceId/activate`. The API returns `credentialId.secret` once; keep it outside logs, URLs, and IndexedDB outbox records.
-3. The host's `getDeviceCredential()` returns that credential from its approved protected store. The batch sender sets `X-Device-Credential: credentialId.secret` and sends only `operations` in the JSON body.
+3. The host's `getDeviceCredential()` returns that credential from its approved protected store. Every built-in bootstrap, change-feed, and batch request sends `X-Device-Credential: credentialId.secret`; the batch sender sends only `operations` in the JSON body.
 4. Owner/admin can rotate credentials with `POST .../credentials/rotate`, change assignment with `PATCH .../assignment`, and revoke a device with `POST .../revoke`. Rotation invalidates the prior credential atomically; revocation disables the device and all active credentials.
 5. ESP32 enrollment activation is intentionally blocked until a separate machine-authentication flow is designed and reviewed.
 
@@ -241,7 +241,8 @@ const mounted = mountBrowserSyncPanel(document.querySelector("#sync-root")!, onS
         tenantId: activeTenantId,
         subjectId: session.user.sub,
         getAccessToken: () => session.getAccessToken(),
-        sendBatch: (operations, deviceId) => syncApi.pushBatch(activeTenantId, deviceId, operations)
+        getDeviceCredential: () => deviceCredentialStore.get(activeTenantId),
+        sendBatch: (operations, deviceCredential) => syncApi.pushBatch(activeTenantId, deviceCredential, operations)
       };
     },
     onStatus
