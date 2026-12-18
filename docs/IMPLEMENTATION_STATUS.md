@@ -25,8 +25,8 @@
 | Cultivation/observation API | Implemented baseline | Cultivation routes and integration tests |
 | Cross-tenant/object-level authorization tests | Implemented baseline; full route/table matrix remains | Tenant integration tests |
 | Phase 6.1.15 abuse protection | Implemented; API, database and staging workflows GREEN on commit `ab61e7f`; additional authorization tests now in progress | `apps/api/src/security-controls.ts`, `docs/PHASE_6_1_15_ABUSE_PROTECTION_IMPLEMENTATION.md` |
-| Phase 6.1.16 resource authorization | Route/table inventory and role matrix baseline documented; denial/no-mutation and parent-ID tests added; farm-scope decision remains open | `docs/PHASE_6_1_16_RESOURCE_AUTHORIZATION_MATRIX.md`, `apps/api/test/tenant.integration.test.ts` |
-| Phase 6.1.17 identity lifecycle | Controlled provisioning/disable/revocation runbook drafted; no identity records changed | `docs/PHASE_6_1_17_IDENTITY_LIFECYCLE_RUNBOOK.md` |
+| Phase 6.1.16 resource authorization | Route/table inventory and role matrix baseline documented; denial/no-mutation and parent-ID tests added; farm-scope decision remains open pending owner decision | `docs/PHASE_6_1_16_RESOURCE_AUTHORIZATION_MATRIX.md`, `apps/api/test/tenant.integration.test.ts` |
+| Phase 6.1.17 identity lifecycle | Controlled lifecycle runbook plus platform audit schema proposal; no migration or identity records changed | `docs/PHASE_6_1_17_IDENTITY_LIFECYCLE_RUNBOOK.md`, `docs/PHASE_6_1_17_PLATFORM_IDENTITY_AUDIT_DESIGN.md` |
 | Phase 6.1.18 production security gate | Release gate and evidence bundle defined; production remains blocked | `docs/PHASE_6_1_18_PRODUCTION_SECURITY_GATE.md` |
 | Web and Android clients | Not implemented | Later roadmap phases |
 | AI, weather and IoT adapters | Not implemented | Later roadmap phases |
@@ -72,8 +72,8 @@ No dedicated TSRFARM production database has been confirmed. Do not deploy again
 - The limiter is process-local only. It is not distributed, resets on process restart, and is defence-in-depth until an approved edge/shared-store topology exists.
 - Fastify logger redaction covers common credentials; global, identity, tenant and sync error logs emit safe metadata rather than raw exception objects.
 - Phase 6.1.16 route/table inventory and role matrix are documented, but farm assignment semantics remain a product-owner gate.
-- Phase 6.1.17 controlled identity lifecycle runbook is documented. No provisioning, relinking, disabling or membership changes have been executed.
+- Phase 6.1.17 lifecycle runbook and platform audit schema proposal are documented. The existing tenant-scoped `audit_logs` cannot safely represent identity events before tenant selection; a separate immutable platform audit event is required. No provisioning, relinking, disabling or membership changes have been executed.
 - Phase 6.1.18 production security gate and release evidence bundle are documented. No DNS, Cloudflare, remote Supabase, paid service or deployment changes were made.
-- Automated tests cover rate-limit windows, bucket isolation, policy classes, server-generated request IDs, identity burst rejection and varying spoofed forwarded-IP headers. Commit `ab61e7f` passed API, database and disposable staging workflows. New Phase 6.1.16 integration assertions are pending CI.
+- Automated tests cover rate-limit windows, bucket isolation, policy classes, server-generated request IDs, identity burst rejection and varying spoofed forwarded-IP headers. Commit `ab61e7f` passed API, database and disposable staging workflows. New Phase 6.1.16 integration assertions for denied-write atomicity and mismatched parent IDs are pending CI. Phase 6.1.17 platform audit schema remains a proposal pending owner approval.
 
 **Review boundary:** branch is based on the existing Phase 6.1.15–6.1.18 planning branch. PR #24 remains Draft. Commit `ab61e7f` passed API checks, database checks and local staging rehearsal; subsequent authorization test changes must pass the same gates before acceptance. No merge to `main`, no live DB mutation and no deployment are authorized.
