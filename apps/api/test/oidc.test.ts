@@ -57,6 +57,29 @@ test("OIDC verifier validates asymmetric signature, issuer, audience and expiry"
       .setSubject("user-123").setIssuedAt().setExpirationTime("0s")
       .sign(privateKey);
     assert.equal(await verifyAccessToken(expired), null);
+
+    const unknownKid = await new SignJWT({})
+      .setProtectedHeader({ alg: "ES256", kid: "unknown-key-id" })
+      .setIssuer(issuer).setAudience("tsrfarm-api")
+      .setSubject("user-123").setIssuedAt().setExpirationTime("5m")
+      .sign(privateKey);
+    assert.equal(await verifyAccessToken(unknownKid), null);
+
+    const missingSubject = await new SignJWT({})
+      .setProtectedHeader({ alg: "ES256", kid: "tsrfarm-oidc-test" })
+      .setIssuer(issuer).setAudience("tsrfarm-api")
+      .setIssuedAt().setExpirationTime("5m")
+      .sign(privateKey);
+    assert.equal(await verifyAccessToken(missingSubject), null);
+
+    const unsupportedAlgorithm = await new SignJWT({})
+      .setProtectedHeader({ alg: "HS256" })
+      .setIssuer(issuer).setAudience("tsrfarm-api")
+      .setSubject("user-123").setIssuedAt().setExpirationTime("5m")
+      .sign(new TextEncoder().encode("not-a-provider-signing-key"));
+    assert.equal(await verifyAccessToken(unsupportedAlgorithm), null);
+
+    assert.equal(await verifyAccessToken("not.a.valid.jwt"), null);
   } finally {
     if (previous.issuer === undefined) delete process.env.AUTH_ISSUER;
     else process.env.AUTH_ISSUER = previous.issuer;
