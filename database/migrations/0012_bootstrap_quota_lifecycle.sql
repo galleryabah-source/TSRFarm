@@ -16,8 +16,8 @@ ALTER TABLE sync_bootstrap_sessions
   ADD CONSTRAINT sync_bootstrap_sessions_invalidated_after_creation
     CHECK (invalidated_at IS NULL OR invalidated_at >= created_at);
 
--- Backfill existing sessions using the exact JSONB payload-size metric used
--- by quota accounting. This is not a measurement of total physical disk use.
+-- Backfill existing sessions using the stable logical JSONB text-byte metric.
+-- This is not a measurement of compressed or total physical disk use.
 UPDATE sync_bootstrap_sessions AS s
 SET payload_bytes = COALESCE((
   SELECT SUM(octet_length(i.payload::text)::bigint)
