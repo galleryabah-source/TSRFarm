@@ -22,7 +22,9 @@ export function buildApp(pool: Pool): FastifyInstance {
           "req.body.password",
           "req.body.access_token",
           "req.body.refresh_token",
-          "req.body.client_secret"
+          "req.body.client_secret",
+          "req.body.enrollmentCode",
+          "req.headers.x-device-credential"
         ],
         censor: "[REDACTED]"
       }
