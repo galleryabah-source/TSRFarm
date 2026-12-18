@@ -55,6 +55,33 @@ test("bootstrap write-fence preserves writes on either side of the snapshot wate
   }
 
   try {
+    const expectedFenceTables = [
+      "farms", "plots", "planting_cycles",
+      "planting_cycle_events", "observations", "observation_metrics"
+    ];
+    const triggerCatalog = await pool.query(
+      `SELECT c.relname AS table_name, t.tgname AS trigger_name,
+              pg_get_triggerdef(t.oid) AS definition
+       FROM pg_trigger t
+       JOIN pg_class c ON c.oid=t.tgrelid
+       JOIN pg_namespace n ON n.oid=c.relnamespace
+       WHERE n.nspname='tsrfarm' AND NOT t.tgisinternal
+         AND t.tgname IN (
+           'trg_sync_farms','trg_sync_plots','trg_sync_planting_cycles',
+           'trg_sync_planting_cycle_events','trg_sync_observations',
+           'trg_sync_observation_metrics'
+         )
+       ORDER BY c.relname`
+    );
+    assert.deepEqual(
+      triggerCatalog.rows.map(row => row.table_name).sort(),
+      [...expectedFenceTables].sort(),
+      "all six bootstrap source tables must have a sync change-feed trigger"
+    );
+    for (const row of triggerCatalog.rows) {
+      assert.match(row.definition, /AFTER INSERT/, `${row.table_name} must emit changes on insert`);
+    }
+
     await pool.query(
       "INSERT INTO tsrfarm.farms(id,tenant_id,name) VALUES($1,$2,'CI bootstrap baseline')",
       [farmId, tenantId]
