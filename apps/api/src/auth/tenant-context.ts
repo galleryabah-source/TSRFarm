@@ -3,7 +3,7 @@ import type { Pool, PoolClient } from "pg";
 import { isOidcConfigured, verifyAccessToken } from "../auth/oidc.js";
 
 export type TenantPermission = "farm:read" | "farm:write" | "plot:read" | "plot:write" | "plot:archive" | "cycle:read" | "cycle:write" | "observation:read" | "observation:write" | "sync:push" | "sync:pull";
-export type TenantActor = { userId: string; tenantId: string; role: string };
+export type TenantActor = { userId: string; membershipId: string; tenantId: string; role: string };
 export type TenantResult = { statusCode?: number; body: unknown };
 
 const ROLE_PERMISSIONS: Record<string, ReadonlySet<TenantPermission>> = {
@@ -79,8 +79,8 @@ export async function withTenantContext(
       });
     }
     const userId = user.id;
-    const membershipResult = await client.query<{ role: string }>(
-      `SELECT tm.role
+    const membershipResult = await client.query<{ id: string; role: string }>(
+      `SELECT tm.id, tm.role
        FROM tenant_memberships tm
        JOIN tenants t ON t.id = tm.tenant_id
        WHERE tm.tenant_id = $1 AND tm.user_id = $2
@@ -106,7 +106,7 @@ export async function withTenantContext(
 
     // Tenant context is established only after membership and role checks.
     await client.query("SELECT set_config('app.tenant_id', $1, true)", [tenantId]);
-    const actor: TenantActor = { userId, tenantId, role: membership.role };
+    const actor: TenantActor = { userId, membershipId: membership.id, tenantId, role: membership.role };
     const result = await work(client, actor);
     await client.query("COMMIT");
     transactionOpen = false;
