@@ -33,7 +33,7 @@ Keep the quota dimensions explicit. A session limit alone does not bound the siz
 | Active sessions per tenant | 2 | Sessions with `expires_at > now()` and not completed/invalidated |
 | Concurrent creation per tenant | 1 | Only one snapshot build for a tenant at a time |
 | Items per session | 25,000 | Total rows copied across all six entity families |
-| Snapshot payload bytes per session | 32 MiB | Sum of the UTF-8 JSONB text representation, not compressed storage bytes |
+| Snapshot payload bytes per session | 32 MiB | Sum of the JSONB text representation in the database encoding, not compressed storage bytes |
 | Retained items per tenant | 50,000 | Sum of item counts for unexpired sessions |
 | Retained payload bytes per tenant | 64 MiB | Sum of stored payload byte estimates for unexpired sessions |
 | Session TTL | 24 hours | Preserve current default as the initial policy |
@@ -230,7 +230,7 @@ Do not label these staging targets as production SLOs until measured.
 | Active sessions per tenant | 2 | Proposed; validate with field-device workflow |
 | Concurrent snapshot builds | 1 per tenant | Proposed |
 | Max items per session | 25,000 | Proposed; validate against actual tenant volume |
-| Max payload bytes per session | 32 MiB | Proposed; JSONB payload measure |
+| Max payload bytes per session | 32 MiB | Proposed; logical JSON text-byte measure |
 | Tenant retained items | 50,000 | Proposed |
 | Tenant retained payload bytes | 64 MiB | Proposed |
 | Session TTL | 24 hours | Existing default; confirm policy |
