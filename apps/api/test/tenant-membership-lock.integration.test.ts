@@ -77,3 +77,58 @@ test("active tenant membership remains locked for the full tenant request transa
     await pool.end();
   }
 });
+
+
+test("active OIDC-linked local identity remains locked for the full tenant request transaction", {
+  skip: !databaseUrl
+}, async () => {
+  const subject = "ci|alpha-owner";
+  const issuer = "https://issuer-one.example.test";
+  const applicationName = `tsrfarm-identity-mutator-${randomUUID()}`;
+  const pool = new Pool({ connectionString: databaseUrl, max: 3 });
+  const request = await pool.connect();
+  const mutator = await pool.connect();
+  const observer = await pool.connect();
+
+  try {
+    const identity = await pool.query(
+      "SELECT id FROM tsrfarm.app_users WHERE auth_issuer=$1 AND auth_subject=$2 AND status='active'",
+      [issuer, subject]
+    );
+    assert.equal(identity.rowCount, 1, "CI alpha owner identity fixture must exist");
+    const userId = identity.rows[0].id as string;
+
+    await request.query("BEGIN");
+    await request.query("SELECT set_config('app.auth_subject',$1,true)", [subject]);
+    const authorized = await request.query(
+      "SELECT id FROM tsrfarm.app_users WHERE auth_issuer=$1 AND auth_subject=$2 AND status='active' FOR SHARE",
+      [issuer, subject]
+    );
+    assert.equal(authorized.rowCount, 1);
+
+    await mutator.query("SELECT set_config('application_name',$1,false)", [applicationName]);
+    await mutator.query("BEGIN");
+    const mutation = mutator.query(
+      "UPDATE tsrfarm.app_users SET status='active' WHERE id=$1",
+      [userId]
+    );
+    await waitForLock(observer, applicationName);
+
+    await request.query("COMMIT");
+    await mutation;
+    await mutator.query("COMMIT");
+
+    const stillActive = await pool.query(
+      "SELECT status FROM tsrfarm.app_users WHERE id=$1",
+      [userId]
+    );
+    assert.equal(stillActive.rows[0]?.status, "active");
+  } finally {
+    await request.query("ROLLBACK").catch(() => undefined);
+    await mutator.query("ROLLBACK").catch(() => undefined);
+    request.release();
+    mutator.release();
+    observer.release();
+    await pool.end();
+  }
+});
