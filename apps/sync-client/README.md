@@ -172,7 +172,7 @@ Change-feed rules:
 
 The browser-facing composition root connects the existing bootstrap, outbox, change-feed, and lease runtime. The repository currently contains the API and sync-client packages but no separate browser UI application; this controller is the integration boundary for the future web app.
 
-The host application owns authentication, active-tenant selection, and the HTTP batch sender. The controller owns a stable browser-installation device ID in IndexedDB, a unique owner ID per controller/tab, the IndexedDB stores, and lease-guarded orchestration.
+The host application owns authentication, active-tenant selection, and the HTTP batch sender. The controller owns a stable browser-installation ID in IndexedDB for local lease/outbox isolation, a unique owner ID per controller/tab, the IndexedDB stores, and lease-guarded orchestration. Server device identity is established separately by an enrolled credential.
 
 ```ts
 import { BrowserSyncController } from "./browser-controller.js";
@@ -186,7 +186,8 @@ const sync = new BrowserSyncController({
       tenantId: activeTenantId,
       subjectId: session.user.sub, // verified OIDC subject from the active session
       getAccessToken: () => session.getAccessToken(),
-      sendBatch: (operations, deviceId) => syncApi.pushBatch(activeTenantId, deviceId, operations)
+      getDeviceCredential: () => deviceCredentialStore.get(activeTenantId),
+      sendBatch: (operations, deviceCredential) => syncApi.pushBatch(activeTenantId, deviceCredential, operations)
     };
   },
   onStatus: status => syncStatusStore.set(status)
@@ -202,19 +203,29 @@ sync.stop();
 Controller contract:
 - The host session is resolved before a run and revalidated at every lease checkpoint by both tenant ID and verified OIDC subject. Sign-out, account switch (even within the same tenant), or tenant change stops later phases and local commits.
 - Access tokens are resolved at request time. The controller never writes tokens to IndexedDB.
-- The device ID is stable across tabs in the same browser origin; the controller owner ID is unique per tab lifetime.
+- The browser-installation ID is local-only: it scopes the IndexedDB outbox and lease across tabs. It is not an authenticated server device identity and is never sent as proof of device identity. The controller owner ID is unique per tab lifetime.
+- The host supplies `getDeviceCredential()` from its protected credential store. The controller does not persist or log the credential. For browsers, keep it memory-only unless the application implements a reviewed secure-storage strategy and XSS protections; signing out or revoking the device must clear it.
 - The order remains bootstrap, outbox push, then change-feed pull. A paused bootstrap prevents push and pull.
 - Status callbacks expose idle, running, offline, session-required, busy, paused, complete, session-changed, and error states. A throwing UI observer cannot break sync.
 - `stop()` invalidates the active run at its next checkpoint. It cannot cancel an already in-flight HTTP request or undo a server operation already accepted.
 - The host application must call `runOnce()` when appropriate (for example after reconnect, app resume, or a user action). This package does not install timers, service workers, or global event listeners.
-- The application supplies `sendBatch` because its authentication/client stack is application-specific. It must call the tenant-scoped sync batch endpoint and must not silently change tenant context.
+- The application supplies `sendBatch` because its authentication/client stack is application-specific. It must call the tenant-scoped sync batch endpoint, send the enrolled secret in `X-Device-Credential`, omit `deviceId` from the JSON body, and must not silently change tenant context.
 - The API currently provides no delete/tombstone semantics. The controller does not infer deletions or perform domain/UI payload mapping.
 
 This is an application integration layer, not a finished browser UI. A frontend still needs to mount the controller, present its status, connect its real authentication and tenant context, and run browser-level end-to-end tests against IndexedDB and the API.
 
+
+### Device enrollment and credential transport
+
+1. A tenant owner/admin registers a device with `POST /api/v1/tenants/:tenantId/sync/devices`. The API returns a 10-minute, single-use enrollment code once.
+2. The owner/admin activates the pending device with `POST /api/v1/tenants/:tenantId/sync/devices/:deviceId/activate`. The API returns `credentialId.secret` once; keep it outside logs, URLs, and IndexedDB outbox records.
+3. The host's `getDeviceCredential()` returns that credential from its approved protected store. The batch sender sets `X-Device-Credential: credentialId.secret` and sends only `operations` in the JSON body.
+4. Owner/admin can rotate credentials with `POST .../credentials/rotate`, change assignment with `PATCH .../assignment`, and revoke a device with `POST .../revoke`. Rotation invalidates the prior credential atomically; revocation disables the device and all active credentials.
+5. ESP32 enrollment activation is intentionally blocked until a separate machine-authentication flow is designed and reviewed.
+
 ## Browser sync status panel
 
-The sync client includes a small accessible DOM panel for foreground browser applications. It exposes a manual sync action, an ARIA live status region, and reconnect/resume hooks. The host app still supplies the authenticated session, active tenant, and batch sender.
+The sync client includes a small accessible DOM panel for foreground browser applications. It exposes a manual sync action, an ARIA live status region, and reconnect/resume hooks. The host app still supplies the authenticated session, active tenant, enrolled-device credential store, and batch sender.
 
 ```ts
 import { BrowserSyncController } from "./browser-controller.js";
