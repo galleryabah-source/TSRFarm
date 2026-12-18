@@ -66,10 +66,6 @@ export async function registerDeviceRoutes(app: FastifyInstance, pool: Pool): Pr
         );
         if (!member.rows[0]) return { statusCode: 400, body: { error: { code: "INVALID_DEVICE_ASSIGNMENT", message: "Membership penugasan tidak aktif atau bukan milik tenant ini." } } };
       }
-      await client.query(
-        "UPDATE sync_device_enrollment_challenges SET consumed_at=now() WHERE tenant_id=$1 AND device_id IN (SELECT id FROM sync_devices WHERE tenant_id=$1 AND device_code=$2) AND consumed_at IS NULL AND expires_at<=now()",
-        [actor.tenantId, req.body.deviceCode.trim()]
-      );
       const deviceId = (await client.query(
         `INSERT INTO sync_devices (tenant_id,device_code,display_name,device_type,assigned_membership_id,created_by_membership_id)
          VALUES ($1,$2,$3,$4,$5,$6) RETURNING id`,
