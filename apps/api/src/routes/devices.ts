@@ -1,4 +1,4 @@
-import { createHash, randomBytes } from "node:crypto";
+import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
 import type { FastifyInstance } from "fastify";
 import type { Pool } from "pg";
 import { withTenantContext } from "../auth/tenant-context.js";
@@ -63,6 +63,10 @@ export async function registerDeviceRoutes(app: FastifyInstance, pool: Pool): Pr
         );
         if (!member.rows[0]) return { statusCode: 400, body: { error: { code: "INVALID_DEVICE_ASSIGNMENT", message: "Membership penugasan tidak aktif atau bukan milik tenant ini." } } };
       }
+      await client.query(
+        "UPDATE sync_device_enrollment_challenges SET consumed_at=now() WHERE tenant_id=$1 AND device_id IN (SELECT id FROM sync_devices WHERE tenant_id=$1 AND device_code=$2) AND consumed_at IS NULL AND expires_at<=now()",
+        [actor.tenantId, req.body.deviceCode.trim()]
+      );
       const deviceId = (await client.query(
         `INSERT INTO sync_devices (tenant_id,device_code,display_name,device_type,assigned_membership_id,created_by_membership_id)
          VALUES ($1,$2,$3,$4,$5,$6) RETURNING id`,
@@ -91,7 +95,7 @@ export async function registerDeviceRoutes(app: FastifyInstance, pool: Pool): Pr
       );
       const row = challenge.rows[0];
       if (!row || row.status !== "pending" || !Buffer.isBuffer(row.code_hash) ||
-          !sha256(req.body.enrollmentCode).equals(row.code_hash)) {
+          !timingSafeEqual(sha256(req.body.enrollmentCode), row.code_hash)) {
         return { statusCode: 400, body: { error: { code: "INVALID_ENROLLMENT_CODE", message: "Kode enrollment tidak valid, kedaluwarsa, atau sudah digunakan." } } };
       }
       const secret = randomBytes(32).toString("base64url");
