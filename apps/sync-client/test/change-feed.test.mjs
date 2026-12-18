@@ -95,8 +95,13 @@ test("HTTP transport sends tenant-scoped cursor and bearer token", async () => {
   const transport = createHttpChangeFeedTransport({
     baseUrl: "https://api.example.test/",
     getAccessToken: async () => "test-token",
+    getDeviceCredential: async () => "device-credential",
     fetchImpl: async (url, init) => {
-      captured = { url: String(url), authorization: new Headers(init?.headers).get("authorization") };
+      captured = {
+        url: String(url),
+        authorization: new Headers(init?.headers).get("authorization"),
+        deviceCredential: new Headers(init?.headers).get("x-device-credential")
+      };
       return new Response(JSON.stringify({ data: [change("61")], nextCursor: "61", hasMore: false }), {
         status: 200, headers: { "content-type": "application/json" }
       });
@@ -105,6 +110,7 @@ test("HTTP transport sends tenant-scoped cursor and bearer token", async () => {
   const page = await transport.fetchChanges("tenant/one", "60", 25);
   assert.equal(captured.url, "https://api.example.test/api/v1/tenants/tenant%2Fone/sync/changes?after=60&limit=25");
   assert.equal(captured.authorization, "Bearer test-token");
+  assert.equal(captured.deviceCredential, "device-credential");
   assert.equal(page.nextCursor, "61");
 });
 
@@ -112,6 +118,7 @@ test("HTTP transport surfaces authorization and server errors", async () => {
   const transport = createHttpChangeFeedTransport({
     baseUrl: "https://api.example.test",
     getAccessToken: async () => "test-token",
+    getDeviceCredential: async () => "device-credential",
     fetchImpl: async () => new Response(JSON.stringify({ error: { message: "Forbidden" } }), {
       status: 403, headers: { "content-type": "application/json" }
     })
