@@ -41,7 +41,7 @@ async function audit(client: import("pg").PoolClient, tenantId: string, actorUse
 
 export async function registerDeviceRoutes(app: FastifyInstance, pool: Pool): Promise<void> {
   app.get<{ Params: Params }>("/api/v1/tenants/:tenantId/sync/devices", { schema: { params: paramsSchema } },
-    (req, reply) => withTenantContext(req, reply, pool, req.params.tenantId, "sync:pull", async (client, actor) => {
+    (req, reply) => withTenantContext(req, reply, pool, req.params.tenantId, "device:manage", async (client, actor) => {
       const rows = await client.query(
         `SELECT d.id,d.device_code AS "deviceCode",d.display_name AS "displayName",
           d.device_type AS "deviceType",d.status,d.assigned_membership_id AS "assignedMembershipId",
@@ -55,7 +55,7 @@ export async function registerDeviceRoutes(app: FastifyInstance, pool: Pool): Pr
 
   app.post<{ Params: Params; Body: CreateBody }>("/api/v1/tenants/:tenantId/sync/devices",
     { schema: { params: paramsSchema, ...createSchema } },
-    (req, reply) => withTenantContext(req, reply, pool, req.params.tenantId, "sync:push", async (client, actor) => {
+    (req, reply) => withTenantContext(req, reply, pool, req.params.tenantId, "device:manage", async (client, actor) => {
       if (!adminOnly(actor.role)) return { statusCode: 403, body: forbidden };
       const duplicate = await client.query("SELECT 1 FROM sync_devices WHERE tenant_id=$1 AND device_code=$2", [actor.tenantId, req.body.deviceCode.trim()]);
       if (duplicate.rows[0]) return { statusCode: 409, body: { error: { code: "DEVICE_CODE_EXISTS", message: "Kode perangkat sudah digunakan pada tenant ini." } } };
@@ -83,7 +83,7 @@ export async function registerDeviceRoutes(app: FastifyInstance, pool: Pool): Pr
 
   app.post<{ Params: DeviceParams }>("/api/v1/tenants/:tenantId/sync/devices/:deviceId/enrollment/reissue",
     { schema: { params: { ...paramsSchema, required: ["tenantId", "deviceId"] } } },
-    (req, reply) => withTenantContext(req, reply, pool, req.params.tenantId, "sync:push", async (client, actor) => {
+    (req, reply) => withTenantContext(req, reply, pool, req.params.tenantId, "device:manage", async (client, actor) => {
       if (!adminOnly(actor.role)) return { statusCode: 403, body: forbidden };
       const device = await client.query(
         "SELECT status FROM sync_devices WHERE tenant_id=$1 AND id=$2 FOR UPDATE",
@@ -115,7 +115,7 @@ export async function registerDeviceRoutes(app: FastifyInstance, pool: Pool): Pr
 
   app.post<{ Params: DeviceParams; Body: ActivateBody }>("/api/v1/tenants/:tenantId/sync/devices/:deviceId/activate",
     { schema: { params: { ...paramsSchema, required: ["tenantId", "deviceId"] }, ...activateSchema } },
-    (req, reply) => withTenantContext(req, reply, pool, req.params.tenantId, "sync:push", async (client, actor) => {
+    (req, reply) => withTenantContext(req, reply, pool, req.params.tenantId, "device:manage", async (client, actor) => {
       if (!adminOnly(actor.role)) return { statusCode: 403, body: forbidden };
       const device = await client.query(
         "SELECT status,device_type FROM sync_devices WHERE tenant_id=$1 AND id=$2 FOR UPDATE",
@@ -148,7 +148,7 @@ export async function registerDeviceRoutes(app: FastifyInstance, pool: Pool): Pr
 
   app.post<{ Params: DeviceParams }>("/api/v1/tenants/:tenantId/sync/devices/:deviceId/credentials/rotate",
     { schema: { params: { ...paramsSchema, required: ["tenantId", "deviceId"] } } },
-    (req, reply) => withTenantContext(req, reply, pool, req.params.tenantId, "sync:push", async (client, actor) => {
+    (req, reply) => withTenantContext(req, reply, pool, req.params.tenantId, "device:manage", async (client, actor) => {
       if (!adminOnly(actor.role)) return { statusCode: 403, body: forbidden };
       const device = await client.query("SELECT status FROM sync_devices WHERE tenant_id=$1 AND id=$2 FOR UPDATE", [actor.tenantId, req.params.deviceId]);
       if (!device.rows[0] || device.rows[0].status !== "active") return { statusCode: 404, body: { error: { code: "ACTIVE_DEVICE_NOT_FOUND", message: "Perangkat aktif tidak ditemukan." } } };
@@ -167,7 +167,7 @@ export async function registerDeviceRoutes(app: FastifyInstance, pool: Pool): Pr
 
   app.patch<{ Params: DeviceParams; Body: AssignBody }>("/api/v1/tenants/:tenantId/sync/devices/:deviceId/assignment",
     { schema: { params: { ...paramsSchema, required: ["tenantId", "deviceId"] }, ...assignSchema } },
-    (req, reply) => withTenantContext(req, reply, pool, req.params.tenantId, "sync:push", async (client, actor) => {
+    (req, reply) => withTenantContext(req, reply, pool, req.params.tenantId, "device:manage", async (client, actor) => {
       if (!adminOnly(actor.role)) return { statusCode: 403, body: forbidden };
       if (req.body.assignedMembershipId) {
         const member = await client.query(
@@ -187,7 +187,7 @@ export async function registerDeviceRoutes(app: FastifyInstance, pool: Pool): Pr
 
   app.post<{ Params: DeviceParams; Body: RevokeBody }>("/api/v1/tenants/:tenantId/sync/devices/:deviceId/revoke",
     { schema: { params: { ...paramsSchema, required: ["tenantId", "deviceId"] }, ...revokeSchema } },
-    (req, reply) => withTenantContext(req, reply, pool, req.params.tenantId, "sync:push", async (client, actor) => {
+    (req, reply) => withTenantContext(req, reply, pool, req.params.tenantId, "device:manage", async (client, actor) => {
       if (!adminOnly(actor.role)) return { statusCode: 403, body: forbidden };
       const updated = await client.query(
         `UPDATE sync_devices SET status='revoked',revoked_at=now(),revoked_by_membership_id=$3,
