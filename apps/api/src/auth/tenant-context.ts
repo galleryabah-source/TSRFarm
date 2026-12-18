@@ -61,7 +61,7 @@ export async function withTenantContext(
     await client.query("SELECT set_config('app.auth_subject', $1, true)", [identity.subject]);
 
     const userResult = await client.query<{ id: string }>(
-      "SELECT id FROM app_users WHERE auth_issuer = $1 AND auth_subject = $2 AND status = 'active' LIMIT 1 FOR SHARE",
+      "SELECT id FROM app_users WHERE auth_issuer = $1 AND auth_subject = $2 AND status = 'active' LIMIT 1",
       [identity.issuer, identity.subject]
     );
     if (userResult.rows.length === 0) {
@@ -87,7 +87,7 @@ export async function withTenantContext(
        JOIN tenants t ON t.id = tm.tenant_id
        WHERE tm.tenant_id = $1 AND tm.user_id = $2
          AND tm.status = 'active' AND t.status = 'active'
-       LIMIT 1 FOR SHARE OF tm, t`,
+       LIMIT 1`,
       [tenantId, userId]
     );
     const membership = membershipResult.rows[0];
