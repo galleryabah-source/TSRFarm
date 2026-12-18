@@ -63,5 +63,8 @@ ALTER TABLE sync_operations
 CREATE UNIQUE INDEX IF NOT EXISTS idx_sync_operations_legacy_idempotency
   ON sync_operations(tenant_id, device_id, operation_id)
   WHERE verified_device_id IS NULL;
+ALTER TABLE sync_operations
+  ADD CONSTRAINT sync_operations_verified_device_mirror_check
+  CHECK (verified_device_id IS NULL OR device_id = verified_device_id);
 
 COMMIT;
