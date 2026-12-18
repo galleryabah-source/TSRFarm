@@ -206,6 +206,9 @@ test("shared sync device enrollment, assignment, credential rotation and revocat
     assert.notEqual(secondDeviceObservation.json().data.results[0].resourceId, firstDeviceObservation.json().data.results[0].resourceId);
     const secondDeviceReplay = await sync(assignedOwner, secondCredential, crossDeviceOperationId, "same op", cycleId);
     assert.equal(secondDeviceReplay.json().data.results[0].replayed, true);
+    const sharedDeviceByOtherMember = await sync(otherOwner, secondCredential, "50000000-0000-4000-8000-000000000011", "shared tablet", cycleId);
+    assert.equal(sharedDeviceByOtherMember.statusCode, 200);
+    assert.equal(sharedDeviceByOtherMember.json().data.results[0].status, "accepted");
 
     const revoked = await app.inject({
       method: "POST", url: `/api/v1/tenants/${tenantId}/sync/devices/${deviceId}/revoke`,
