@@ -201,6 +201,15 @@ test("shared sync device enrollment, assignment, credential rotation and revocat
     assert.equal(bootstrapCountMismatch.statusCode, 409);
     assert.equal(bootstrapCountMismatch.json().error.code, "BOOTSTRAP_COMPLETION_MISMATCH");
 
+    const bootstrapCursorMismatch = await app.inject({
+      method: "POST",
+      url: `/api/v1/tenants/${tenantId}/sync/bootstrap/${bootstrapSessionId}/complete`,
+      headers: { authorization: `Bearer ${assignedOwner}`, "x-device-credential": credential },
+      payload: { appliedItemCount: bootstrapWithDevice.json().data.itemCount, lastItemCursor: expectedBootstrapCursor === "0" ? "1" : "0" }
+    });
+    assert.equal(bootstrapCursorMismatch.statusCode, 409);
+    assert.equal(bootstrapCursorMismatch.json().error.code, "BOOTSTRAP_COMPLETION_MISMATCH");
+
     const completedBootstrap = await app.inject({
       method: "POST",
       url: `/api/v1/tenants/${tenantId}/sync/bootstrap/${bootstrapSessionId}/complete`,
