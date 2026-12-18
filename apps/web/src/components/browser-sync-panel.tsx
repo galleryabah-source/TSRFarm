@@ -49,6 +49,8 @@ function parseAcknowledgements(value: unknown): SyncAcknowledgement[] {
 
 export function BrowserSyncPanel({ tenantId, tenantName }: Props) {
   const controllerRef = useRef<BrowserSyncController | null>(null);
+  // Browser credentials remain memory-only. Refreshing the page requires re-entry.
+  const deviceCredentialRef = useRef("");
   const [status, setStatus] = useState<BrowserSyncStatus>({ status: "idle" });
   const [busy, setBusy] = useState(false);
 
@@ -84,7 +86,14 @@ export function BrowserSyncPanel({ tenantId, tenantName }: Props) {
             }
             return current.data.session.access_token;
           },
-          sendBatch: async (operations, deviceId) => {
+          getDeviceCredential: async () => {
+            const credential = deviceCredentialRef.current.trim();
+            if (!credential) {
+              throw new Error("Masukkan kredensial perangkat hasil aktivasi sebelum sinkronisasi.");
+            }
+            return credential;
+          },
+          sendBatch: async (operations, deviceCredential) => {
             const current = await supabase.auth.getSession();
             if (current.error) throw current.error;
             if (!current.data.session || current.data.session.user.id !== subjectId) {
@@ -96,9 +105,10 @@ export function BrowserSyncPanel({ tenantId, tenantName }: Props) {
                 method: "POST",
                 headers: {
                   Authorization: `Bearer ${current.data.session.access_token}`,
+                  "X-Device-Credential": deviceCredential,
                   "Content-Type": "application/json"
                 },
-                body: JSON.stringify({ deviceId, operations })
+                body: JSON.stringify({ operations })
               }
             );
             if (!response.ok) {
@@ -124,8 +134,12 @@ export function BrowserSyncPanel({ tenantId, tenantName }: Props) {
     window.addEventListener("pagehide", onPageHide);
 
     const { data: authListener } = supabase.auth.onAuthStateChange((event, session) => {
-      if (event === "SIGNED_OUT") controller.stop();
+      if (event === "SIGNED_OUT") {
+        deviceCredentialRef.current = "";
+        controller.stop();
+      }
       if (event === "SIGNED_IN" && session && observedSubjectId && session.user.id !== observedSubjectId) {
+        deviceCredentialRef.current = "";
         controller.stop();
       }
     });
@@ -133,6 +147,7 @@ export function BrowserSyncPanel({ tenantId, tenantName }: Props) {
     return () => {
       mounted = false;
       controller.stop();
+      deviceCredentialRef.current = "";
       controllerRef.current = null;
       authListener.subscription.unsubscribe();
       document.removeEventListener("submit", onSubmit, true);
@@ -157,6 +172,19 @@ export function BrowserSyncPanel({ tenantId, tenantName }: Props) {
         <p className="eyebrow">OFFLINE FIRST</p>
         <h2 id="sync-heading">Sinkronisasi data</h2>
         <p className="muted">Ruang kerja: <strong>{tenantName}</strong></p>
+        <label htmlFor="sync-device-credential">Kredensial perangkat terdaftar</label>
+        <input
+          id="sync-device-credential"
+          type="password"
+          autoComplete="off"
+          spellCheck={false}
+          aria-describedby="sync-device-credential-help"
+          placeholder="Tempel kredensial hasil aktivasi perangkat"
+          onChange={event => { deviceCredentialRef.current = event.target.value; }}
+        />
+        <p id="sync-device-credential-help" className="muted">
+          Disimpan sementara di memori tab ini saja; tidak dikirim di URL/body dan akan hilang saat halaman ditutup atau keluar akun.
+        </p>
         <p className="sync-status" role="status" aria-live="polite">{statusMessage(status)}</p>
       </div>
       <button type="button" onClick={runSync} disabled={busy || status.status === "running"}>
