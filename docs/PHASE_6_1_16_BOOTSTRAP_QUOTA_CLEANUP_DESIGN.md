@@ -12,7 +12,7 @@ Current behavior:
 - Bootstrap creation runs inside the transaction opened by `withTenantContext`.
 - The route locks the tenant row using `SELECT ... FOR UPDATE`, reads the maximum visible `sync_changes.change_cursor`, creates a session, and copies six tenant data families into `sync_bootstrap_items`.
 - The six copied families are farms, plots, planting cycles, planting-cycle events, observations and observation metrics.
-- The route now performs a PostgreSQL-side preflight over the fixed six-table allowlist before creating a session or inserting items. It estimates total item count and JSONB payload bytes, rejects counts that exceed the current `INTEGER` schema representation, then materializes the snapshot and compares actual item/byte totals against the preflight estimate before commit. A mismatch throws and rolls back the enclosing tenant transaction. The stored `item_count` and `payload_bytes` are populated only after the comparison succeeds.
+- The route now performs a PostgreSQL-side preflight over the fixed six-table allowlist before creating a session or inserting items. It estimates total item count and logical serialized JSON bytes, rejects counts that exceed the current `INTEGER` schema representation, then materializes the snapshot and compares actual item/byte totals against the preflight estimate before commit. A mismatch throws and rolls back the enclosing tenant transaction. The stored `item_count` and `payload_bytes` are populated only after the comparison succeeds.
 - Migration `0012_bootstrap_quota_lifecycle.sql` adds `payload_bytes`, `completed_at`, `invalidated_at`, mutually exclusive terminal-state checks, a partial active-session index, and narrowly scoped runtime UPDATE privileges. Existing payload byte counts are backfilled.
 - Pagination excludes completed and invalidated sessions as well as expired sessions.
 - The route does not currently enforce approved active-session, item-count, byte-size, or tenant-storage quotas. The only current preflight rejection is the hard representational ceiling imposed by the existing `INTEGER` `item_count` column; this is not a configurable capacity policy.
@@ -33,7 +33,7 @@ Keep the quota dimensions explicit. A session limit alone does not bound the siz
 | Active sessions per tenant | 2 | Sessions with `expires_at > now()` and not completed/invalidated |
 | Concurrent creation per tenant | 1 | Only one snapshot build for a tenant at a time |
 | Items per session | 25,000 | Total rows copied across all six entity families |
-| Snapshot payload bytes per session | 32 MiB | Sum of serialized JSONB payload sizes, not network-compressed bytes |
+| Snapshot payload bytes per session | 32 MiB | Sum of the UTF-8 JSONB text representation, not compressed storage bytes |
 | Retained items per tenant | 50,000 | Sum of item counts for unexpired sessions |
 | Retained payload bytes per tenant | 64 MiB | Sum of stored payload byte estimates for unexpired sessions |
 | Session TTL | 24 hours | Preserve current default as the initial policy |
@@ -87,7 +87,7 @@ The six entity families must be counted and measured using one fixed allowlist; 
 
 For each source family, estimate:
 - row count;
-- serialized JSONB payload bytes, using PostgreSQL-side measurement such as `pg_column_size(to_jsonb(src))`;
+- logical serialized JSON payload bytes, using PostgreSQL-side measurement such as `octet_length(to_jsonb(src)::text)`;
 - aggregate item count and aggregate payload bytes.
 
 Reject before inserting if:
@@ -95,7 +95,7 @@ Reject before inserting if:
 - the per-session byte ceiling is exceeded;
 - tenant retained item/byte budgets would be exceeded.
 
-Persist `item_count` and a byte-accounting field such as `payload_bytes` on the session. Define precisely whether the byte measure covers JSONB payload only or total table/index/storage overhead. The proposed limit above covers JSONB payload only; it is not a promise about physical disk usage.
+Persist `item_count` and a byte-accounting field such as `payload_bytes` on the session. Define precisely whether the byte measure covers logical serialized JSON representation only or total table/index/storage overhead. The proposed limit above covers logical serialized JSON representation only; it is not a promise about physical disk usage.
 
 The preflight estimate and actual inserted totals must be compared before commit. If actual totals differ from the admitted estimate or exceed a ceiling, abort the entire transaction. This prevents committed over-limit sessions. The implementation must also prove that estimation itself cannot cause unbounded memory allocation; aggregation stays inside PostgreSQL.
 
@@ -160,7 +160,7 @@ Before writing a migration, inspect the actual DDL for:
 - nullable/completed/invalidated lifecycle columns and byte-accounting column.
 
 Implemented in migration 0012:
-- `payload_bytes BIGINT NOT NULL DEFAULT 0 CHECK (payload_bytes >= 0)` on sessions, backfilled from `sum(pg_column_size(payload))` for existing snapshot items;
+- `payload_bytes BIGINT NOT NULL DEFAULT 0 CHECK (payload_bytes >= 0)` on sessions, backfilled from `sum(octet_length(payload::text))` for existing snapshot items;
 - `completed_at` and `invalidated_at` timestamps with mutually exclusive terminal-state constraint;
 - partial active-session index on `(tenant_id, expires_at)`.
 
