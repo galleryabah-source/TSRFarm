@@ -61,7 +61,7 @@ export async function registerDeviceRoutes(app: FastifyInstance, pool: Pool): Pr
       if (duplicate.rows[0]) return { statusCode: 409, body: { error: { code: "DEVICE_CODE_EXISTS", message: "Kode perangkat sudah digunakan pada tenant ini." } } };
       if (req.body.assignedMembershipId) {
         const member = await client.query(
-          "SELECT 1 FROM tenant_memberships tm JOIN app_users u ON u.id=tm.user_id WHERE tm.tenant_id=$1 AND tm.id=$2 AND tm.status='active' AND u.status='active' FOR SHARE OF tm,u",
+          "SELECT 1 FROM tenant_memberships tm WHERE tm.tenant_id=$1 AND tm.id=$2 AND tm.status='active' FOR SHARE OF tm",
           [actor.tenantId, req.body.assignedMembershipId]
         );
         if (!member.rows[0]) return { statusCode: 400, body: { error: { code: "INVALID_DEVICE_ASSIGNMENT", message: "Membership penugasan tidak aktif atau bukan milik tenant ini." } } };
@@ -169,7 +169,7 @@ export async function registerDeviceRoutes(app: FastifyInstance, pool: Pool): Pr
       if (!adminOnly(actor.role)) return { statusCode: 403, body: forbidden };
       if (req.body.assignedMembershipId) {
         const member = await client.query(
-          "SELECT 1 FROM tenant_memberships tm JOIN app_users u ON u.id=tm.user_id WHERE tm.tenant_id=$1 AND tm.id=$2 AND tm.status='active' AND u.status='active' FOR SHARE OF tm,u",
+          "SELECT 1 FROM tenant_memberships tm WHERE tm.tenant_id=$1 AND tm.id=$2 AND tm.status='active' FOR SHARE OF tm",
           [actor.tenantId, req.body.assignedMembershipId]
         );
         if (!member.rows[0]) return { statusCode: 400, body: { error: { code: "INVALID_DEVICE_ASSIGNMENT", message: "Membership penugasan tidak aktif atau bukan milik tenant ini." } } };
