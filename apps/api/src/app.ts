@@ -94,7 +94,7 @@ export function buildApp(pool: Pool): FastifyInstance {
       requestId: request.id,
       route: request.routeOptions.url ?? "unmatched",
       method: request.method,
-      errorName: error.name
+      errorName: error instanceof Error ? error.name : "UnknownError"
     }, "request failed");
     return reply.code(500).send({
       error: { code: "INTERNAL_ERROR", message: "Terjadi kesalahan pada layanan." }
