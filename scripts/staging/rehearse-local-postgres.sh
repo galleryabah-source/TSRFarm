@@ -80,14 +80,15 @@ for migration in \
   psql_file "database/migrations/$migration"
 done
 
-printf '\n[4/8] Provisioning restricted runtime test identity and applying migrations 0007–0011\n'
+printf '\n[4/8] Provisioning restricted runtime test identity and applying migrations 0007–0012\n'
 psql_file "database/tests/prepare_runtime_role.sql"
 for migration in \
   0007_tenant_identity_bootstrap_and_audit_hardening.sql \
   0008_cultivation_lifecycle_events_and_observation_idempotency.sql \
   0009_offline_sync_receipts_and_change_feed.sql \
   0010_offline_bootstrap_snapshots.sql \
-  0011_oidc_issuer_aware_identity.sql; do
+  0011_oidc_issuer_aware_identity.sql \
+  0012_bootstrap_quota_lifecycle.sql; do
   psql_file "database/migrations/$migration"
 done
 
@@ -95,6 +96,7 @@ printf '\n[5/8] Running database, RLS, runtime-role and schema-isolation checks\
 for test_file in \
   cultivation_lifecycle_smoke.sql \
   offline_sync_schema_smoke.sql \
+  bootstrap_quota_lifecycle_smoke.sql \
   tenant_rls_smoke.sql \
   knowledge_maintenance_schema_smoke.sql; do
   psql_file "database/tests/$test_file"
