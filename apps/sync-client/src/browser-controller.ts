@@ -268,6 +268,7 @@ export class BrowserSyncController {
       const changeFeedTransport = this.dependencies.changeFeedTransport ?? createHttpChangeFeedTransport({
         baseUrl: this.options.baseUrl,
         getAccessToken,
+        getDeviceCredential,
         ...(this.options.fetchImpl ? { fetchImpl: this.options.fetchImpl } : {})
       });
       const changeFeedStore = this.dependencies.changeFeedStore ?? new IndexedDbChangeFeedStore();
