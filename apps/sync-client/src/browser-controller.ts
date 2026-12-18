@@ -22,8 +22,10 @@ export type BrowserSyncSession = {
   subjectId: string;
   /** Resolve a fresh access token for each HTTP request. Never persist this value. */
   getAccessToken(): Promise<string>;
-  /** Application-owned transport for POST /api/v1/tenants/:tenantId/sync/batches. */
-  sendBatch: (operations: Parameters<SyncTransport>[0], deviceId: string) => ReturnType<SyncTransport>;
+  /** Resolve the enrolled device secret from host-managed secure storage; never log or persist it in the sync controller. */
+  getDeviceCredential(): Promise<string>;
+  /** Application-owned transport sends the credential in X-Device-Credential, never in the JSON body or URL. */
+  sendBatch: (operations: Parameters<SyncTransport>[0], deviceCredential: string) => ReturnType<SyncTransport>;
 };
 
 export type BrowserSyncStatus =
@@ -290,7 +292,9 @@ export class BrowserSyncController {
             outbox,
             async operations => {
               const session = await getCurrentSession();
-              return session.sendBatch(operations, deviceId);
+              const deviceCredential = await session.getDeviceCredential();
+              if (!deviceCredential) throw new Error("Enrolled device credential is unavailable");
+              return session.sendBatch(operations, deviceCredential);
             },
             (this.options.now ?? Date.now)(),
             this.options.pushBatchSize ?? 25,
