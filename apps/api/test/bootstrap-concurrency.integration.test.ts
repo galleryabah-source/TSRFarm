@@ -40,6 +40,7 @@ test("bootstrap write-fence preserves writes on either side of the snapshot wate
       "INSERT INTO tsrfarm.sync_bootstrap_sessions(id,tenant_id,cursor_watermark) VALUES($1,$2,(SELECT COALESCE(MAX(change_cursor),0) FROM tsrfarm.sync_changes WHERE tenant_id=$2))",
       [sessionId, tenantId]
     );
+    createdSessions.push(sessionId);
     const watermark = await client.query(
       "SELECT cursor_watermark::text AS value FROM tsrfarm.sync_bootstrap_sessions WHERE id=$1",
       [sessionId]
@@ -50,7 +51,6 @@ test("bootstrap write-fence preserves writes on either side of the snapshot wate
        WHERE tenant_id=$2 AND id=$3`,
       [sessionId, tenantId, farmId]
     );
-    createdSessions.push(sessionId);
     return watermark.rows[0].value as string;
   }
 
@@ -62,14 +62,14 @@ test("bootstrap write-fence preserves writes on either side of the snapshot wate
 
     // Case A: a writer owns the tenant fence first. Bootstrap must wait and
     // include that committed write in both its snapshot and watermark.
-    await writer.query("SET application_name=$1", [writerApp]);
+    await writer.query("SELECT set_config('application_name',$1,false)", [writerApp]);
     await writer.query("BEGIN");
     await writer.query(
       "UPDATE tsrfarm.farms SET name=$1 WHERE id=$2 AND tenant_id=$3",
       [writerBeforeName, farmId, tenantId]
     );
 
-    await bootstrap.query("SET application_name=$1", [bootstrapApp]);
+    await bootstrap.query("SELECT set_config('application_name',$1,false)", [bootstrapApp]);
     const bootstrapAfterWriter = (async () => {
       await bootstrap.query("BEGIN");
       await bootstrap.query(
@@ -97,7 +97,7 @@ test("bootstrap write-fence preserves writes on either side of the snapshot wate
     // Case B: bootstrap owns the tenant fence first. The later writer must
     // wait; its cursor must be greater than the captured watermark and its
     // updated payload must therefore be available through the delta feed.
-    await bootstrap.query("SET application_name=$1", [bootstrapApp]);
+    await bootstrap.query("SELECT set_config('application_name',$1,false)", [bootstrapApp]);
     await bootstrap.query("BEGIN");
     await bootstrap.query(
       "SELECT id FROM tsrfarm.tenants WHERE id=$1 FOR UPDATE",
@@ -105,7 +105,7 @@ test("bootstrap write-fence preserves writes on either side of the snapshot wate
     );
     const watermarkBeforeWriter = await captureSnapshot(bootstrap, afterBootstrapSessionId);
 
-    await writer.query("SET application_name=$1", [writerApp]);
+    await writer.query("SELECT set_config('application_name',$1,false)", [writerApp]);
     await writer.query("BEGIN");
     const writerAfterBootstrap = writer.query(
       "UPDATE tsrfarm.farms SET name=$1 WHERE id=$2 AND tenant_id=$3",
