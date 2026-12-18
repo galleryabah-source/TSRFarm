@@ -21,7 +21,8 @@
 | `/api/v1/tenants/:tenantId/farms/:farmId/plots` | GET, POST, PATCH, archive POST | plot:read / plot:write / plot:archive | Farm checked against tenant; plot mutation checks farm + tenant |
 | `/api/v1/tenants/:tenantId/planting-cycles` | list/create and lifecycle transitions | cycle:read / cycle:write | Cycle and plot tenant predicates |
 | `/api/v1/tenants/:tenantId/observations` | list/create | observation:read / observation:write | Cycle/observation tenant predicates |
-| `/api/v1/tenants/:tenantId/sync/*` | push batch, pull changes, bootstrap session/items | sync:push / sync:pull | Tenant/device/session scoped SQL |
+| `/api/v1/tenants/:tenantId/sync/*` | push batch, pull changes, bootstrap session/items | sync:push / sync:pull plus enrolled device credential | Tenant/device/session scoped SQL; bootstrap session bound to verified device |
+| `/api/v1/tenants/:tenantId/sync/devices*` | list, register, activate, reissue enrollment, assign, rotate, revoke | device:manage | Tenant membership and device ownership predicates; owner/admin API gate |
 | `/api/v1/identity/me` | identity and active membership discovery | verified identity | issuer + subject and active user/membership |
 
 This is a route-family baseline, not a claim that every branch and every SQL statement has passed a security review. Re-run route enumeration when routes change.
@@ -35,7 +36,7 @@ This is a route-family baseline, not a claim that every branch and every SQL sta
 | Cultivation | planting_cycles, planting_cycle_events | foreign cycle/plot; invalid crop/variety/stage relationship |
 | Observation | observations, observation_metrics | foreign cycle/observation; metric belongs to another crop |
 | Audit | audit_logs | no partial success audit; runtime cannot update/delete history |
-| Offline sync | sync_operations, sync_changes, sync_bootstrap_sessions, sync_bootstrap_items; sync_devices is proposed, not present in migrations 0001–0011 | cross-tenant device/session/cursor; replay mismatch; stale session |
+| Offline sync | sync_operations, sync_changes, sync_bootstrap_sessions, sync_bootstrap_items, sync_devices, sync_device_credentials, sync_device_enrollment_challenges | cross-tenant device/session/cursor; invalid/revoked credential; assignment mismatch; replay mismatch; cross-device bootstrap session access |
 
 The inventory must be reconciled against all migrations and all route SQL before closure. Platform catalog/reference tables (crops, crop_varieties, growth_stages, crop_metrics and published encyclopedia views) are not tenant-owned; they still require publication/read authorization review.
 
@@ -43,16 +44,16 @@ The inventory must be reconciled against all migrations and all route SQL before
 
 The current API role map is tenant-wide. The following is the current code-level baseline, not farm-level assignment authorization:
 
-| Role | Farm read | Farm write | Plot read | Plot write/archive | Cycle read/write | Observation read/write | Sync pull/push |
+| Role | Farm read | Farm write | Plot read | Plot write/archive | Cycle read/write | Observation read/write | Sync pull/push | Device manage* |
 |---|---:|---:|---:|---:|---:|---:|---:|
-| owner | Yes | Yes | Yes | Yes | Yes/Yes | Yes/Yes | Yes/Yes |
-| admin | Yes | Yes | Yes | Yes | Yes/Yes | Yes/Yes | Yes/Yes |
-| farm_manager | Yes | Yes | Yes | Yes | Yes/Yes | Yes/Yes | Yes/Yes |
-| agronomist | Yes | No | Yes | Write/No archive | Yes/Yes | Yes/Yes | Yes/Yes |
-| field_worker | Yes | No | Yes | No | Yes/No | Yes/Yes | Yes/Yes |
-| viewer | Yes | No | Yes | No | Yes/No | Yes/No | Yes/No |
+| owner | Yes | Yes | Yes | Yes | Yes/Yes | Yes/Yes | Yes/Yes | Yes |
+| admin | Yes | Yes | Yes | Yes | Yes/Yes | Yes/Yes | Yes/Yes | Yes |
+| farm_manager | Yes | Yes | Yes | Yes | Yes/Yes | Yes/Yes | Yes/Yes | No |
+| agronomist | Yes | No | Yes | Write/No archive | Yes/Yes | Yes/Yes | Yes/Yes | No |
+| field_worker | Yes | No | Yes | No | Yes/No | Yes/Yes | Yes/Yes | No |
+| viewer | Yes | No | Yes | No | Yes/No | Yes/No | Yes/No | No |
 
-Unknown roles must remain denied. Any change to this matrix requires corresponding unit and PostgreSQL integration tests.
+*Device management is currently a conservative owner/admin-only implementation default; explicit owner acceptance is still required. Unknown roles must remain denied. Any change to this matrix requires corresponding unit and PostgreSQL integration tests.
 
 ## 5. Unresolved owner decision — delegated farm scope
 
@@ -71,7 +72,7 @@ No assignment table or default policy is introduced here. Until a decision and i
 - [ ] Test every write path for zero mutation and zero success audit on denial.
 - [ ] Test RLS with missing/wrong context using the actual non-owner runtime role.
 - [ ] Test pooled connection reuse after commit and rollback.
-- [ ] Test offline sync replay, conflicting payload, device isolation, bootstrap session isolation and change-feed cursor boundaries.
-- [ ] Reconcile the route/table inventory with migrations 0001–0011 and all subsequent migrations.
+- [ ] Test offline sync replay, conflicting payload, device credential lifecycle, assigned/unassigned device authorization, device isolation, bootstrap session binding and change-feed cursor boundaries.
+- [ ] Reconcile the route/table inventory with migrations 0001–0016 and all subsequent migrations.
 
 **Exit condition:** complete inventory, explicit farm scope policy, passing negative tests and review of every route's SQL ownership predicate.
