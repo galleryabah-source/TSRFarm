@@ -1,6 +1,6 @@
 # Phase 6.1.17 — Identity Lifecycle Operations Runbook
 
-**Status:** controlled operational design; platform-level audit schema is proposed but not migrated; no identity rows or memberships have been changed.
+**Status:** controlled operational design; platform-level audit schema is proposed but not migrated. No production user, membership, device, or credential records have been changed.
 **Identity key:** exact OIDC `(auth_issuer, auth_subject)`.
 **Security boundary:** no self-provisioning, no email-based account linking, no public administrative endpoint.
 
@@ -86,11 +86,41 @@ Local user disable or membership suspension blocks authorization on the next API
 6. Review affected accounts and memberships; disable only with incident authorization.
 7. Record recovery evidence and owner sign-off.
 
-## 8. Post-operation verification
+## 8. Shared sync device lifecycle
+
+The application now implements tenant-owned shared devices on the isolated review branch. This is separate from OIDC user provisioning: a device credential does not create a user, membership, or tenant permission.
+
+Current review-branch controls:
+- Device registration, activation, enrollment-code reissue, assignment, credential rotation and revocation require the dedicated `device:manage` permission. The current conservative mapping grants it only to tenant `owner` and `admin`; this role policy still requires owner acceptance.
+- Enrollment codes are random, single-use and expire after 10 minutes. Reissue is permitted only for a pending device whose previous code has expired.
+- The generated device secret is returned once as `credentialId.secret`. The database stores only a SHA-256 verifier of the uniformly random 256-bit secret.
+- The API requires both an active OIDC tenant actor and `X-Device-Credential` for sync push, bootstrap and change-feed requests.
+- An assigned device is usable only by its assigned active membership. An unassigned shared device may be used by any otherwise authorized active tenant member.
+- Credential rotation revokes the previous credential before issuing the replacement. Device revocation also revokes active credentials and consumes outstanding enrollment challenges.
+- Bootstrap sessions are bound to their creating verified device.
+- Credential expiry is not currently configured. Until an explicit lifetime policy is approved, treat every credential as long-lived and rotate immediately after suspected exposure.
+- ESP32 registration is possible for inventory, but activation and machine-only telemetry are blocked until a separate machine-authentication and provisioning design is approved.
+
+Operational procedure:
+1. Obtain a tenant owner-approved ticket identifying tenant, device purpose, device type, device code, custodian and assignment (if any).
+2. Confirm the operator is an active tenant owner/admin and that the target tenant is the intended TSRFarm tenant.
+3. Register the device through `POST /api/v1/tenants/:tenantId/sync/devices`. Store the one-time enrollment code only in the approved provisioning channel; never paste it into logs, chat, screenshots or ticket comments.
+4. Activate the device through `POST /api/v1/tenants/:tenantId/sync/devices/:deviceId/activate`. Transfer the returned credential through an approved secure provisioning method and store it in host-managed protected storage. Do not store it in IndexedDB, localStorage, source code, or a browser-readable configuration file.
+5. Verify one successful authenticated sync, then verify that a request without the device credential and a request using a revoked credential are denied.
+6. For a lost or suspected-compromised device, revoke it immediately with a meaningful reason. Register and enroll a replacement device; do not reactivate the revoked identity.
+7. For routine rotation, use `POST /api/v1/tenants/:tenantId/sync/devices/:deviceId/credentials/rotate`, deliver the new secret securely, update the device's protected credential store, and verify the old secret is rejected.
+8. For reassignment, use the assignment endpoint and verify the previous membership is denied on its next request. Unassign explicitly with a null membership only when the device is intended to be shared across authorized tenant members.
+9. Record the device ID, operator, approval ticket, purpose and action outcome in the operational record. Never record the secret, enrollment code or complete credential string.
+
+Do not provision ESP32 credentials through this human-operated flow. The separate machine identity design must specify device key storage, secure provisioning, rotation, replay protection, network trust boundaries and recovery before machine activation is enabled.
+
+## 9. Post-operation verification
 
 - [ ] Ticket and approver recorded.
-- [ ] Exact issuer/subject pair verified.
+- [ ] Exact issuer/subject pair verified for user lifecycle operations.
 - [ ] Exactly intended user and membership rows changed.
+- [ ] Device owner, assignment and lifecycle state verified where applicable.
+- [ ] Credential secret is stored only in approved protected storage and is absent from logs/tickets.
 - [ ] No email-only linking or automatic role restoration.
 - [ ] Audit evidence committed atomically.
 - [ ] API identity endpoint reflects expected active state.
@@ -98,4 +128,4 @@ Local user disable or membership suspension blocks authorization on the next API
 - [ ] No credentials or tokens appear in logs or ticket attachments.
 - [ ] Rollback/recovery procedure is documented before execution.
 
-**Production posture:** no provisioning, relinking, disablement or membership update is authorized by this runbook alone. Each operation needs explicit owner approval and a confirmed target database.
+**Production posture:** no user provisioning, relinking, disablement, membership update, device enrollment or credential issuance is authorized by this runbook alone. Each operation needs explicit owner approval and a confirmed target database.
