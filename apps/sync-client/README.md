@@ -9,7 +9,8 @@ import { createHttpBootstrapTransport, IndexedDbBootstrapStore, runBootstrap } f
 
 const transport = createHttpBootstrapTransport({
   baseUrl: API_BASE_URL,
-  getAccessToken: async () => authSession.getAccessToken()
+  getAccessToken: async () => authSession.getAccessToken(),
+  getDeviceCredential: async () => deviceCredentialStore.get(activeTenantId)
 });
 const store = new IndexedDbBootstrapStore();
 const result = await runBootstrap(activeTenantId, transport, store, {
@@ -88,7 +89,8 @@ import { createHttpChangeFeedTransport, IndexedDbChangeFeedStore, pullChangeFeed
 
 const changeFeedTransport = createHttpChangeFeedTransport({
   baseUrl: API_BASE_URL,
-  getAccessToken: async () => authSession.getAccessToken()
+  getAccessToken: async () => authSession.getAccessToken(),
+  getDeviceCredential: async () => deviceCredentialStore.get(activeTenantId)
 });
 const changeFeedStore = new IndexedDbChangeFeedStore();
 
@@ -147,7 +149,8 @@ import {
 
 const transport = createHttpChangeFeedTransport({
   baseUrl: API_BASE_URL,
-  getAccessToken: async () => authSession.getAccessToken()
+  getAccessToken: async () => authSession.getAccessToken(),
+  getDeviceCredential: async () => deviceCredentialStore.get(activeTenantId)
 });
 const store = new IndexedDbChangeFeedStore();
 const result = await pullChangeFeed(activeTenantId, transport, store, {
