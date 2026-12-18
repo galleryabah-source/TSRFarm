@@ -139,6 +139,7 @@ test("cultivation lifecycle enforces crop ownership, transitions, observations a
     assert.ok(snapshotTypes.has("farm"));
     assert.ok(snapshotTypes.has("plot"));
     assert.ok(snapshotTypes.has("planting_cycle"));
+    assert.ok(snapshotTypes.has("planting_cycle_event"));
     assert.ok(snapshotTypes.has("observation"));
     assert.ok(snapshotTypes.has("observation_metric"));
     const postSnapshot = await app.inject({
