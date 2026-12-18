@@ -85,7 +85,7 @@ export async function withTenantContext(
        JOIN tenants t ON t.id = tm.tenant_id
        WHERE tm.tenant_id = $1 AND tm.user_id = $2
          AND tm.status = 'active' AND t.status = 'active'
-       LIMIT 1`,
+       LIMIT 1 FOR SHARE OF tm, t`,
       [tenantId, userId]
     );
     const membership = membershipResult.rows[0];
