@@ -1,6 +1,7 @@
 import type { FastifyInstance } from "fastify";
 import type { Pool } from "pg";
 import { withTenantContext } from "../auth/tenant-context.js";
+import { authenticateSyncDevice, isAuthenticatedSyncDevice } from "../auth/sync-device.js";
 type TenantParams = { tenantId: string };
 type SessionParams = TenantParams & { sessionId: string };
 type PageQuery = { after?: string; limit?: number };
@@ -10,6 +11,8 @@ const sessionParams = { type: "object", required: ["tenantId","sessionId"], prop
 export async function registerBootstrapRoutes(app: FastifyInstance,pool: Pool): Promise<void> {
  app.post<{Params:TenantParams}>("/api/v1/tenants/:tenantId/sync/bootstrap",{schema:{params:tenantParams}},
  (req,reply)=>withTenantContext(req,reply,pool,req.params.tenantId,"sync:pull",async(client,actor)=>{
+  const deviceAuth=await authenticateSyncDevice(req,client,actor);
+  if(!isAuthenticatedSyncDevice(deviceAuth)) return deviceAuth;
   await client.query("SELECT id FROM tenants WHERE id=$1 FOR UPDATE",[actor.tenantId]);
   const w=await client.query("SELECT COALESCE(MAX(change_cursor),0)::text AS watermark FROM sync_changes WHERE tenant_id=$1",[actor.tenantId]);
   const watermark=w.rows[0]?.watermark??"0";
@@ -33,6 +36,8 @@ export async function registerBootstrapRoutes(app: FastifyInstance,pool: Pool): 
  app.get<{Params:SessionParams;Querystring:PageQuery}>("/api/v1/tenants/:tenantId/sync/bootstrap/:sessionId/items",
  {schema:{params:sessionParams,querystring:{type:"object",properties:{after:{type:"string",pattern:"^(0|[1-9][0-9]*)$",maxLength:19},limit:{type:"integer",minimum:1,maximum:200}},additionalProperties:false}}},
  (req,reply)=>withTenantContext(req,reply,pool,req.params.tenantId,"sync:pull",async(client,actor)=>{
+  const deviceAuth=await authenticateSyncDevice(req,client,actor);
+  if(!isAuthenticatedSyncDevice(deviceAuth)) return deviceAuth;
   const after=BigInt(req.query.after??"0");
   if(after>9223372036854775807n) return {statusCode:400,body:{error:{code:"INVALID_BOOTSTRAP_CURSOR",message:"Cursor bootstrap di luar rentang."}}};
   const sr=await client.query("SELECT id,cursor_watermark::text AS \"cursorWatermark\",item_count AS \"itemCount\",expires_at AS \"expiresAt\" FROM sync_bootstrap_sessions WHERE id=$1 AND tenant_id=$2 AND expires_at>now() AND completed_at IS NULL AND invalidated_at IS NULL",[req.params.sessionId,actor.tenantId]);
