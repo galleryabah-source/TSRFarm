@@ -65,7 +65,8 @@ export async function registerSyncRoutes(app: FastifyInstance, pool: Pool): Prom
          FROM sync_device_credentials c
          JOIN sync_devices d ON d.tenant_id=c.tenant_id AND d.id=c.device_id
          WHERE c.tenant_id=$1 AND c.id=$2 AND c.status='active'
-           AND (c.expires_at IS NULL OR c.expires_at>now()) AND d.status='active'`,
+           AND (c.expires_at IS NULL OR c.expires_at>now()) AND d.status='active'
+         FOR SHARE OF c,d`,
         [actor.tenantId, credentialId]
       );
       const deviceRow = deviceAuth.rows[0];
