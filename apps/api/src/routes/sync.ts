@@ -41,7 +41,7 @@ const hash = (value: unknown) => createHash("sha256").update(stable(value)).dige
 function deterministicMutationId(tenantId: string, deviceId: string, operationId: string): string {
   const digest = createHash("sha256").update("tsrfarm:offline-observation-mutation:v1:")
     .update(tenantId).update(":").update(deviceId).update(":").update(operationId).digest();
-  digest[6] = ((digest[6] ?? 0) & 0x0f) | 0x50;
+  digest[6] = ((digest[6] ?? 0) & 0x0f) | 0x80;
   digest[8] = ((digest[8] ?? 0) & 0x3f) | 0x80;
   const hex = digest.subarray(0, 16).toString("hex");
   return hex.slice(0,8)+"-"+hex.slice(8,12)+"-"+hex.slice(12,16)+"-"+hex.slice(16,20)+"-"+hex.slice(20,32);
