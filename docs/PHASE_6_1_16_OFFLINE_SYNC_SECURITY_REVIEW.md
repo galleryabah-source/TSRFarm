@@ -75,7 +75,7 @@ The API rate limiter is process-local and keyed by the direct socket peer becaus
 
 | Decision | State |
 |---|---|
-| Device enrollment and credential model | OWNER / ARCHITECTURE DECISION REQUIRED |
+| Shared tenant-owned device model with optional user assignment | ACCEPTED; detailed design in `PHASE_6_1_16_SHARED_DEVICE_IDENTITY_DESIGN.md`; implementation pending |
 | Shared-device policy for field workers | OWNER DECISION REQUIRED |
 | Active bootstrap sessions per tenant | PENDING CAPACITY DESIGN |
 | Maximum bootstrap items/bytes | PENDING CAPACITY DESIGN |
