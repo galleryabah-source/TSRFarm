@@ -35,7 +35,7 @@ For machine-only telemetry, define a separate device-to-service authorization pa
 
 ## 3. Implemented logical data model
 
-The following reflects migrations 0014–0015 on the review branch. It is not applied to production.
+The following reflects migrations 0014–0016 on the review branch. It is not applied to production.
 
 ### `sync_devices`
 
@@ -91,7 +91,7 @@ Credential rules:
 3. An owner/admin submits the code to the activation endpoint. The endpoint consumes it atomically, generates a 256-bit device secret, stores only its SHA-256 verifier, and returns `credentialId.secret` once to the administrator for protected provisioning.
 4. The device is activated only after this admin-mediated exchange. The current flow proves possession of the enrollment code by the administrator; it does not yet implement a device-originated cryptographic challenge/attestation.
 5. The host application must store the secret in approved protected storage; the browser sync controller does not persist it. ESP32 activation is rejected with `MACHINE_DEVICE_FLOW_NOT_AVAILABLE` until a separate secure machine provisioning flow is reviewed.
-6. Optional assignment may be set at enrollment or later by an authorized owner/admin.
+6. Optional assignment may be set at enrollment or later by an authorized owner/admin. Device management uses the dedicated `device:manage` permission, currently assigned only to `owner` and `admin` roles as a conservative default.
 7. Lost or compromised device: revoke immediately; all subsequent sync attempts fail.
 8. Reassignment: explicitly unassign or assign to another active tenant user, rotate credential, and write an audit event.
 9. Decommission: revoke credentials, mark device revoked, retain minimal audit history.
