@@ -250,10 +250,17 @@ export class BrowserSyncController {
         if (!token) throw new Error("Access token is unavailable");
         return token;
       };
+      const getDeviceCredential = async (): Promise<string> => {
+        const session = await getCurrentSession();
+        const credential = await session.getDeviceCredential();
+        if (!credential) throw new Error("Enrolled device credential is unavailable");
+        return credential;
+      };
 
       const bootstrapTransport = this.dependencies.bootstrapTransport ?? createHttpBootstrapTransport({
         baseUrl: this.options.baseUrl,
         getAccessToken,
+        getDeviceCredential,
         ...(this.options.fetchImpl ? { fetchImpl: this.options.fetchImpl } : {})
       });
       const bootstrapStore = this.dependencies.bootstrapStore ?? new IndexedDbBootstrapStore();
@@ -292,8 +299,7 @@ export class BrowserSyncController {
             outbox,
             async operations => {
               const session = await getCurrentSession();
-              const deviceCredential = await session.getDeviceCredential();
-              if (!deviceCredential) throw new Error("Enrolled device credential is unavailable");
+              const deviceCredential = await getDeviceCredential();
               return session.sendBatch(operations, deviceCredential);
             },
             (this.options.now ?? Date.now)(),
