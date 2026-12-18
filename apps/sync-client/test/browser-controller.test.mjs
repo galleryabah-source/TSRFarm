@@ -73,6 +73,7 @@ function session(tenantId = "tenant-a") {
     tenantId,
     subjectId: "user-1",
     getAccessToken: async () => "fresh-token",
+    getDeviceCredential: async () => "credential-id.high-entropy-secret",
     sendBatch: async () => []
   };
 }
@@ -96,7 +97,7 @@ test("runs bootstrap, outbox and pull under one stable browser device identity",
 });
 
 test("passes the stable device identity to the tenant batch transport", async () => {
-  let sentDeviceId;
+  let sentCredential;
   const deps = dependencies({
     outbox: {
       enqueue: async () => {},
@@ -117,8 +118,9 @@ test("passes the stable device identity to the tenant batch transport", async ()
     baseUrl: "https://api.example.test",
     getActiveSession: async () => ({
       ...session(),
-      sendBatch: async (_operations, deviceId) => {
-        sentDeviceId = deviceId;
+      getDeviceCredential: async () => "credential-id.high-entropy-secret",
+      sendBatch: async (_operations, deviceCredential) => {
+        sentCredential = deviceCredential;
         return [{ operationId: "op-1", status: "accepted" }];
       }
     }),
@@ -127,7 +129,7 @@ test("passes the stable device identity to the tenant batch transport", async ()
   });
   const result = await controller.runOnce();
   assert.equal(result.status, "complete");
-  assert.equal(sentDeviceId, "device-stable-1");
+  assert.equal(sentCredential, "credential-id.high-entropy-secret");
 });
 
 test("does not start when the browser is offline", async () => {
