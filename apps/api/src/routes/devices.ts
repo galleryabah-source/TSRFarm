@@ -57,6 +57,7 @@ export async function registerDeviceRoutes(app: FastifyInstance, pool: Pool): Pr
     { schema: { params: paramsSchema, ...createSchema } },
     (req, reply) => withTenantContext(req, reply, pool, req.params.tenantId, "device:manage", async (client, actor) => {
       if (!adminOnly(actor.role)) return { statusCode: 403, body: forbidden };
+      if (req.body.displayName.trim().length < 2) return { statusCode: 400, body: { error: { code: "INVALID_DEVICE_NAME", message: "Nama perangkat minimal dua karakter." } } };
       const duplicate = await client.query("SELECT 1 FROM sync_devices WHERE tenant_id=$1 AND device_code=$2", [actor.tenantId, req.body.deviceCode.trim()]);
       if (duplicate.rows[0]) return { statusCode: 409, body: { error: { code: "DEVICE_CODE_EXISTS", message: "Kode perangkat sudah digunakan pada tenant ini." } } };
       if (req.body.assignedMembershipId) {
@@ -189,6 +190,7 @@ export async function registerDeviceRoutes(app: FastifyInstance, pool: Pool): Pr
     { schema: { params: { ...paramsSchema, required: ["tenantId", "deviceId"] }, ...revokeSchema } },
     (req, reply) => withTenantContext(req, reply, pool, req.params.tenantId, "device:manage", async (client, actor) => {
       if (!adminOnly(actor.role)) return { statusCode: 403, body: forbidden };
+      if (req.body.reason.trim().length < 3) return { statusCode: 400, body: { error: { code: "INVALID_REVOCATION_REASON", message: "Alasan pencabutan minimal tiga karakter." } } };
       const updated = await client.query(
         `UPDATE sync_devices SET status='revoked',revoked_at=now(),revoked_by_membership_id=$3,
           revoked_reason=$4,updated_at=now()
