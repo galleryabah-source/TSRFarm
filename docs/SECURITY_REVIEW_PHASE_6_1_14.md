@@ -23,19 +23,23 @@ These are implementation facts, not a declaration that the complete production s
 
 ### F-01 — Local identity key omits issuer
 
+<badge>Mitigation implemented in review branch; CI pending</badge>
+
 **Severity:** High before multi-issuer support or identity-provider migration.  
 **Evidence:** Migration 0001 defines `app_users.auth_subject TEXT NOT NULL UNIQUE`. The verifier returns both `subject` and `issuer`, but identity and tenant middleware query `app_users` using `auth_subject = subject` only.
 
 OIDC's stable external principal is the issuer/subject pair `(iss, sub)`. A subject value is not globally unique across issuers. Reusing a subject after changing the configured issuer could bind a new provider principal to an old local account if the values collide.
 
-**Required action:** design a forward-only migration to store issuer explicitly and enforce uniqueness on `(auth_issuer, auth_subject)`. Define a controlled backfill/relink procedure for existing users; do not guess historical issuer provenance. Update identity lookup, tenant middleware, bootstrap RLS policy, fixtures and integration tests together. Keep multi-issuer support disabled until this gate passes.
+**Implemented in this branch:** migration 0011 adds `auth_issuer`, enforces uniqueness for `(auth_issuer, auth_subject)`, preserves a separate uniqueness rule for legacy NULL-issuer rows, and updates the RLS policy. Identity route and tenant middleware now require both values. CI fixtures include the same `sub` under two issuers and an API regression test checks tenant isolation. **Still required:** rehearse the migration and complete controlled relinking for legacy rows; do not guess historical issuer provenance.
 
 ### F-02 — RLS self-read policy follows subject only
+
+<badge>Mitigation implemented in review branch; CI pending</badge>
 
 **Severity:** High, coupled to F-01.  
 **Evidence:** Migration 0007's `app_users_self_read` policy compares `auth_subject` with transaction-local `app.auth_subject` only.
 
-**Required action:** update the trusted transaction context and RLS policy to bind both verified issuer and subject. Add negative tests proving that the same `sub` from a different issuer cannot resolve or read the existing local account.
+**Implemented in this branch:** both API authentication paths set transaction-local `app.auth_issuer` and `app.auth_subject`; the self-read RLS policy requires both. Schema smoke and API integration tests cover duplicate subjects across issuers. CI evidence is pending.
 
 ### F-03 — JWKS and OIDC negative-path coverage is incomplete
 
@@ -81,7 +85,7 @@ OIDC's stable external principal is the issuer/subject pair `(iss, sub)`. A subj
 
 ## 4. Exit criteria
 
-- [ ] Issuer-aware identity schema, controlled backfill and RLS policy are implemented.
+- [ ] Issuer-aware identity schema and RLS policy pass CI; controlled backfill/relink procedure is approved and executed for any pre-existing production identities.
 - [ ] Same-sub/different-issuer isolation tests pass.
 - [ ] OIDC/JWKS negative-path tests pass.
 - [ ] All tenant-owned tables are tested with a non-owner runtime role and absent context.
