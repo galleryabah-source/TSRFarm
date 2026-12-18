@@ -59,7 +59,7 @@ export async function withTenantContext(
     await client.query("SELECT set_config('app.auth_subject', $1, true)", [identity.subject]);
 
     const userResult = await client.query<{ id: string }>(
-      "SELECT id FROM app_users WHERE auth_issuer = $1 AND auth_subject = $2 AND status = 'active' LIMIT 1",
+      "SELECT id FROM app_users WHERE auth_issuer = $1 AND auth_subject = $2 AND status = 'active' LIMIT 1 FOR SHARE",
       [identity.issuer, identity.subject]
     );
     if (userResult.rows.length === 0) {
