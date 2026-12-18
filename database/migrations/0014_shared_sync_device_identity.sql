@@ -114,6 +114,9 @@ ALTER TABLE sync_operations
 CREATE INDEX idx_sync_operations_verified_device_received
   ON sync_operations(tenant_id, verified_device_id, received_at DESC)
   WHERE verified_device_id IS NOT NULL;
+CREATE UNIQUE INDEX idx_sync_operations_verified_idempotency
+  ON sync_operations(tenant_id, verified_device_id, operation_id)
+  WHERE verified_device_id IS NOT NULL;
 
 COMMENT ON COLUMN sync_operations.device_id IS
   'Legacy/client compatibility identifier. Historical values are untrusted and must not be used as authenticated device identity.';
