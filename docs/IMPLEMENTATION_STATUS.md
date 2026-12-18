@@ -24,7 +24,10 @@
 | Farm/plot API | Implemented baseline; farm assignment policy review remains | Tenant routes and PostgreSQL integration tests |
 | Cultivation/observation API | Implemented baseline | Cultivation routes and integration tests |
 | Cross-tenant/object-level authorization tests | Implemented baseline; full route/table matrix remains | Tenant integration tests |
-| Phase 6.1.15 abuse protection | Implemented; API, database and staging workflows GREEN on commit `ab61e7f`; additional authorization tests now in progress | `apps/api/src/security-controls.ts`, `docs/PHASE_6_1_15_ABUSE_PROTECTION_IMPLEMENTATION.md` |\n| Phase 6.1.16 resource authorization | Route/table inventory and role matrix baseline documented; denial/no-mutation and parent-ID tests added; farm-scope decision remains open | `docs/PHASE_6_1_16_RESOURCE_AUTHORIZATION_MATRIX.md`, `apps/api/test/tenant.integration.test.ts` |\n| Phase 6.1.17 identity lifecycle | Controlled provisioning/disable/revocation runbook drafted; no identity records changed | `docs/PHASE_6_1_17_IDENTITY_LIFECYCLE_RUNBOOK.md` |\n| Phase 6.1.18 production security gate | Release gate and evidence bundle defined; production remains blocked | `docs/PHASE_6_1_18_PRODUCTION_SECURITY_GATE.md` |
+| Phase 6.1.15 abuse protection | Implemented; API, database and staging workflows GREEN on commit `ab61e7f`; additional authorization tests now in progress | `apps/api/src/security-controls.ts`, `docs/PHASE_6_1_15_ABUSE_PROTECTION_IMPLEMENTATION.md` |
+| Phase 6.1.16 resource authorization | Route/table inventory and role matrix baseline documented; denial/no-mutation and parent-ID tests added; farm-scope decision remains open | `docs/PHASE_6_1_16_RESOURCE_AUTHORIZATION_MATRIX.md`, `apps/api/test/tenant.integration.test.ts` |
+| Phase 6.1.17 identity lifecycle | Controlled provisioning/disable/revocation runbook drafted; no identity records changed | `docs/PHASE_6_1_17_IDENTITY_LIFECYCLE_RUNBOOK.md` |
+| Phase 6.1.18 production security gate | Release gate and evidence bundle defined; production remains blocked | `docs/PHASE_6_1_18_PRODUCTION_SECURITY_GATE.md` |
 | Web and Android clients | Not implemented | Later roadmap phases |
 | AI, weather and IoT adapters | Not implemented | Later roadmap phases |
 
