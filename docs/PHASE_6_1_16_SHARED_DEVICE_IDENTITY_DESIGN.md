@@ -11,7 +11,7 @@ TSRFARM field devices are **owned by a tenant**, not permanently owned by an ind
 Examples:
 - A shared tablet used by field workers: `assigned_membership_id = NULL`.
 - A tablet issued to a particular agronomist: `assigned_membership_id = <active tenant membership>`.
-- An ESP32 irrigation/monitoring controller: tenant-owned device, normally unassigned to a human user.
+- An ESP32 irrigation/monitoring controller: tenant-owned device, normally unassigned to a human user. Its record may be registered, but activation is blocked until a separate machine-authentication flow is approved.
 
 The device UUID is an identifier only. It is never accepted as proof of device possession.
 
@@ -33,9 +33,9 @@ A sync write is accepted only when all checks pass:
 
 For machine-only telemetry, define a separate device-to-service authorization path rather than fabricating a human actor. That path must be designed before ESP32 credentials are enabled.
 
-## 3. Proposed logical data model
+## 3. Implemented logical data model
 
-This is a design contract, not executable migration SQL. Exact FK targets and column types must be reconciled with the current schema before implementation.
+The following reflects migrations 0014–0015 on the review branch. It is not applied to production.
 
 ### `sync_devices`
 
@@ -45,13 +45,13 @@ This is a design contract, not executable migration SQL. Exact FK targets and co
 | `tenant_id` | Owning tenant |
 | `device_code` | Human-readable tenant-unique label, e.g. `FIELD-TABLET-01` |
 | `display_name` | Operational name |
-| `device_type` | Controlled type: mobile, tablet, esp32, gateway, other |
-| `status` | pending, active, suspended, revoked |
+| `device_type` | Controlled type: `shared_mobile`, `shared_tablet`, `esp32`, `other` |
+| `status` | `pending`, `active`, `revoked` (suspended state is not implemented) |
 | `assigned_membership_id` | Nullable assignment to one exact tenant membership |
 | `created_by_membership_id` | Tenant membership that enrolled the device |
 | `created_at`, `updated_at` | Audit timestamps |
 | `last_seen_at` | Last successful authenticated use |
-| `revoked_at`, `revoked_by_user_id`, `revocation_reason` | Revocation evidence |
+| `revoked_at`, `revoked_by_membership_id`, `revoked_reason` | Revocation evidence |
 
 Required constraints:
 - Composite unique key `(tenant_id, id)` for tenant-safe references.
@@ -63,23 +63,24 @@ Required constraints:
 
 ### `sync_device_credentials`
 
-Separate credentials from the device record to support rotation and revocation without changing the device identity.
+Separate credentials from the device record to support rotation and revocation without changing the device identity. Migration 0014 implements the following fields:
 
 | Field | Purpose |
 |---|---|
 | `id` | Credential record UUID |
 | `tenant_id`, `device_id` | Composite tenant-safe device reference |
-| `credential_verifier` | Password-hash verifier; never plaintext credential |
-| `credential_version` | Rotation/version counter |
-| `status` | active, revoked, expired |
+| `secret_hash` | SHA-256 verifier of a uniformly random 256-bit secret; never plaintext |
+| `id` | Credential generation identifier; a new ID is issued on rotation |
+| `status` | `active`, `revoked` |
 | `created_at`, `expires_at`, `last_used_at` | Lifecycle metadata |
-| `revoked_at`, `revoked_by_user_id`, `revocation_reason` | Revocation evidence |
+| `revoked_at`, `revoked_by_membership_id` | Revocation evidence |
 
 Credential rules:
 - Generate a cryptographically random secret with at least 256 bits of entropy.
 - Show the secret once at enrollment/rotation; never store or log plaintext.
-- Store a one-way verifier using a password-hashing scheme suitable for high-entropy secrets (e.g. Argon2id with deployment-approved parameters).
-- Support one active credential per device initially; credential history remains available for audit.
+- Store only SHA-256 of the uniformly random 256-bit secret. This is selected because the secret has high entropy; SHA-256 is not suitable for human passwords or PINs. A pepper/KDF decision is not silently substituted.
+- Support one active credential per device; credential history remains available for audit.
+- Credential expiry is currently nullable and therefore credentials do not expire automatically; lifetime/rotation cadence remains an owner decision.
 - Rotation revokes the old credential and activates the replacement atomically.
 - Rate-limit credential verification and return generic authentication failures.
 - Never put credentials in URLs, telemetry payloads, client-visible logs, or analytics.
@@ -87,10 +88,10 @@ Credential rules:
 ## 4. Enrollment and lifecycle
 
 1. An owner/admin creates a pending device record for a tenant.
-2. The server issues a short-lived, single-use enrollment challenge.
-3. The device proves possession of the challenge and receives its device credential through a protected enrollment channel.
-4. The server stores only the credential verifier and activates the device.
-5. The device stores the secret in the platform's secure storage where available; ESP32 provisioning requires a separate secure provisioning review.
+2. The API issues a 256-bit random, 10-minute, single-use enrollment code and stores only its SHA-256 hash in `sync_device_enrollment_challenges`.
+3. An owner/admin submits the code to the activation endpoint. The endpoint consumes it atomically, generates a 256-bit device secret, stores only its SHA-256 verifier, and returns `credentialId.secret` once to the administrator for protected provisioning.
+4. The device is activated only after this admin-mediated exchange. The current flow proves possession of the enrollment code by the administrator; it does not yet implement a device-originated cryptographic challenge/attestation.
+5. The host application must store the secret in approved protected storage; the browser sync controller does not persist it. ESP32 activation is rejected with `MACHINE_DEVICE_FLOW_NOT_AVAILABLE` until a separate secure machine provisioning flow is reviewed.
 6. Optional assignment may be set at enrollment or later by an authorized owner/admin.
 7. Lost or compromised device: revoke immediately; all subsequent sync attempts fail.
 8. Reassignment: explicitly unassign or assign to another active tenant user, rotate credential, and write an audit event.
@@ -116,10 +117,10 @@ Recommended additive transition:
 - Add nullable `verified_device_id` to `sync_operations`.
 - Add composite FK `(tenant_id, verified_device_id)` to `sync_devices(tenant_id, id)`.
 - New requests resolve device identity from credential verification and write that server-resolved ID to `verified_device_id`; retain `device_id` only as a compatibility mirror during transition.
-- Replace the old unique constraint only after code/read paths are updated, with separate partial unique indexes: legacy `(tenant_id, device_id, operation_id) WHERE verified_device_id IS NULL`; verified `(tenant_id, verified_device_id, operation_id) WHERE verified_device_id IS NOT NULL`.
+- Migration 0015 replaces the old unique constraint with separate partial unique indexes: legacy `(tenant_id, device_id, operation_id) WHERE verified_device_id IS NULL`; verified `(tenant_id, verified_device_id, operation_id) WHERE verified_device_id IS NOT NULL`.
 - Update all lookups and `ON CONFLICT` targets to use the corresponding partial-index predicate. Verify PostgreSQL conflict-target inference in migration tests before rollout.
 
-There is a second collision domain: `observations.client_mutation_id` is currently unique tenant-wide, while sync sets it equal to the client `operationId`. Two different devices can therefore collide even when their sync receipt keys differ. Once a verified device identity exists, derive a deterministic UUID for the observation mutation key from `(tenant_id, verified_device_id, operation_id)` using a fixed application namespace (UUIDv5 or equivalent deterministic construction). Do not use raw string concatenation or a client-supplied UUID as proof of identity. Keep the original operation ID in the receipt for replay lookup and audit.
+There is a second collision domain: `observations.client_mutation_id` is currently unique tenant-wide, while sync sets it equal to the client `operationId`. Two different devices can therefore collide even when their sync receipt keys differ. Once a verified device identity exists, derive a deterministic UUID for the observation mutation key from `(tenant_id, verified_device_id, operation_id)` using a fixed domain-separated SHA-256 construction encoded as a UUIDv8 value. Do not use raw string concatenation or a client-supplied UUID as proof of identity. Keep the original operation ID in the receipt for replay lookup and audit.
 
 Required schema relationship: `sync_operations(tenant_id, verified_device_id)` must reference `sync_devices(tenant_id, id)` using a composite FK. This prevents cross-tenant verified-device references even if an application predicate is missed.
 
@@ -181,22 +182,21 @@ The accepted shared-device policy does not yet decide:
 - Bootstrap active-session quota per tenant.
 - Maximum snapshot items/bytes and concurrent bootstrap creation.
 - Cleanup schedule and retention policy.
-- Whether machine-only ESP32 telemetry shares this registry or uses a dedicated machine identity subtype.
-- Credential lifetime and rotation interval.
-- Final roles allowed to enroll, assign, suspend, and revoke devices (proposal: owner/admin only).
+- Machine-only ESP32 authentication and provisioning protocol.
+- Credential lifetime and rotation interval (current credentials have no automatic expiry).
+- Whether a future `suspended` lifecycle state is required.
 
 These remain design gates. Do not choose arbitrary production limits or apply a migration until capacity and operational evidence are reviewed.
 
 ## 10. Implementation sequence
 
-1. Reconcile proposed keys/FKs with current migrations and user/membership schema.
-2. Finalize bootstrap quotas, byte/item caps, TTL, and cleanup ownership.
-3. Finalize the legacy-receipt transition and deterministic observation mutation-key scheme; review all read/upsert conflict targets.
-4. Produce migration plan and rollback strategy; review SQL and RLS policies.
-5. Implement device enrollment and credential verification in an isolated feature branch.
-6. Add composite FK, route authorization, audit transaction, and negative/concurrency tests.
-7. Update offline client contract and staging rehearsal.
-8. Re-run API, database, browser/offline-sync E2E, and staging workflows.
-9. Request explicit owner review before any merge or deployment.
+1. Schema reconciliation and tenant-composite FKs are implemented in migrations 0014–0015.
+2. Admin-mediated enrollment, credential issuance/rotation/revocation, assignment, and audit events are implemented in the API.
+3. OIDC actor + device credential verification is enforced for sync push, bootstrap, and change-feed routes; device/credential row locks serialize requests against rotation/revocation.
+4. The browser sync client obtains credentials from host-managed storage and sends them in `X-Device-Credential`; its local IndexedDB ID remains a lease/outbox key only.
+5. API integration tests cover enrollment, wrong code, assigned-membership mismatch, replay/conflict, credential rotation, revocation, and device-gated bootstrap/change-feed.
+6. CI, database smoke tests, API PostgreSQL integration, browser sync tests, and disposable staging rehearsal must pass on the final branch head.
+7. Machine-only ESP32 flow, credential expiry policy, bootstrap quotas/cleanup, and production migration/rollback plan remain separate gates.
+8. Request explicit owner review before any merge or deployment.
 
-**Disposition:** shared tenant-owned device model accepted. Detailed design documented; implementation remains blocked on schema reconciliation, bootstrap capacity policy, and the remaining authorization decisions.
+**Disposition:** shared tenant-owned device model accepted. Schema and API implementation are present on the isolated review branch; acceptance remains blocked on final CI evidence, machine identity design, credential lifetime decision, bootstrap capacity policy, and owner review. No production migration or deployment is authorized.
