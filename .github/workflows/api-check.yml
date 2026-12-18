@@ -13,7 +13,12 @@ on:
     paths:
       - "apps/api/**"
       - "apps/sync-client/**"
+      - "database/**"
       - ".github/workflows/api-check.yml"
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.head.ref || github.ref_name }}
+  cancel-in-progress: true
 
 permissions:
   contents: read
@@ -97,6 +102,12 @@ jobs:
           psql -v ON_ERROR_STOP=1 -f database/migrations/0009_offline_sync_receipts_and_change_feed.sql
           psql -v ON_ERROR_STOP=1 -f database/migrations/0010_offline_bootstrap_snapshots.sql
           psql -v ON_ERROR_STOP=1 -f database/migrations/0011_oidc_issuer_aware_identity.sql
+          psql -v ON_ERROR_STOP=1 -f database/migrations/0012_bootstrap_quota_lifecycle.sql
+          psql -v ON_ERROR_STOP=1 -f database/migrations/0013_protect_core_cultivation_records.sql
+          psql -v ON_ERROR_STOP=1 -f database/migrations/0014_shared_sync_device_identity.sql
+          psql -v ON_ERROR_STOP=1 -f database/migrations/0015_sync_device_enrollment_and_verified_receipts.sql
+          psql -v ON_ERROR_STOP=1 -f database/migrations/0016_bind_bootstrap_sessions_to_verified_device.sql
+          psql -v ON_ERROR_STOP=1 -f database/tests/bootstrap_quota_lifecycle_smoke.sql
 
       - name: Load encyclopedia candidate data
         run: |

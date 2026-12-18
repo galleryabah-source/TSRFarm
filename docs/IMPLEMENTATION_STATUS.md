@@ -3,8 +3,8 @@
 **Updated:** 2026-12-18  
 **Foundation PR:** [#1 — PostgreSQL foundation](https://github.com/galleryabah-source/TSRFarm/pull/1)  
 **CIME PR:** [#2 — CIME and offline encyclopedia](https://github.com/galleryabah-source/TSRFarm/pull/2)  
-**Current review slice:** Coordinated security hardening plan — Phases 6.1.15–6.1.18  
-**Working branch:** `feature/phase-6-1-15-18-security-hardening`
+**Current review slice:** Phase 6.1.15 implementation with parallel Phase 6.1.16–6.1.18 hardening artifacts  
+**Working branch:** `feature/phase-6-1-15-abuse-observability`
 
 ## Status summary
 
@@ -24,7 +24,10 @@
 | Farm/plot API | Implemented baseline; farm assignment policy review remains | Tenant routes and PostgreSQL integration tests |
 | Cultivation/observation API | Implemented baseline | Cultivation routes and integration tests |
 | Cross-tenant/object-level authorization tests | Implemented baseline; full route/table matrix remains | Tenant integration tests |
-| Phases 6.1.15–6.1.18 security hardening | Architecture and acceptance plan added; implementation not yet accepted | `docs/SECURITY_HARDENING_PHASES_6_1_15_TO_6_1_18.md` |
+| Phase 6.1.15 abuse protection | Implemented; API, database and staging workflows GREEN on commit `ab61e7f`; additional authorization tests now in progress | `apps/api/src/security-controls.ts`, `docs/PHASE_6_1_15_ABUSE_PROTECTION_IMPLEMENTATION.md` |
+| Phase 6.1.16 resource authorization | Route/table inventory, role matrix, bootstrap quota/cleanup design, migrations 0014–0016, owner/admin device enrollment and lifecycle API, verified device authentication for sync push/bootstrap/pull, and browser credential transport added; CI evidence pending, machine ESP32 flow, credential expiry policy, numerical bootstrap quotas, cleanup worker and farm-scope policy remain open | `docs/PHASE_6_1_16_RESOURCE_AUTHORIZATION_MATRIX.md`, `docs/PHASE_6_1_16_SHARED_DEVICE_IDENTITY_DESIGN.md`, `docs/PHASE_6_1_16_BOOTSTRAP_QUOTA_CLEANUP_DESIGN.md`, `database/migrations/0014_shared_sync_device_identity.sql`, `database/migrations/0015_sync_device_enrollment_and_verified_receipts.sql`, `database/migrations/0016_bind_bootstrap_sessions_to_verified_device.sql`, `apps/api/src/routes/devices.ts`, `apps/api/src/auth/sync-device.ts` |
+| Phase 6.1.17 identity lifecycle | Controlled lifecycle runbook plus platform audit schema proposal; no migration or identity records changed | `docs/PHASE_6_1_17_IDENTITY_LIFECYCLE_RUNBOOK.md`, `docs/PHASE_6_1_17_PLATFORM_IDENTITY_AUDIT_DESIGN.md` |
+| Phase 6.1.18 production security gate | Release gate, evidence checklist and reusable release evidence template defined; production remains blocked | `docs/PHASE_6_1_18_PRODUCTION_SECURITY_GATE.md`, `docs/PHASE_6_1_18_RELEASE_EVIDENCE_TEMPLATE.md` |
 | Web and Android clients | Not implemented | Later roadmap phases |
 | AI, weather and IoT adapters | Not implemented | Later roadmap phases |
 
@@ -41,7 +44,7 @@
 ## Active security hardening
 
 1. Phase 6.1.15 — API abuse protection, request correlation, safe structured security events, rate-limit policy and proxy trust.
-2. Phase 6.1.16 — complete tenant-owned resource inventory, object-level authorization matrix, farm/plot assignment policy and RLS negative tests.
+2. Phase 6.1.16 — complete tenant-owned resource inventory, object-level authorization matrix, farm/plot assignment policy, enrolled-device identity for offline sync, bootstrap resource quotas/cleanup and RLS negative tests.
 3. Phase 6.1.17 — audited identity provisioning, controlled relinking, disable/deprovision and access revocation workflows.
 4. Phase 6.1.18 — production security gate covering TLS, trusted proxy, JWKS egress/redirect policy, least-privilege runtime DB, backup/restore, observability and release evidence.
 
@@ -51,6 +54,8 @@ The detailed scope and acceptance criteria are maintained in `docs/SECURITY_HARD
 
 - Legacy identity relinking is documented but not executed; do not infer issuer provenance or bulk-backfill.
 - Farm assignment semantics (tenant-wide role vs explicit farm assignment) require product-owner decision.
+- Sync push, bootstrap creation/page reads, and change-feed reads now require both an active OIDC tenant actor and `X-Device-Credential`. The JSON body no longer accepts `deviceId`; the server resolves `verified_device_id`. Migrations 0014–0016 add the tenant-owned registry, single-use enrollment challenges, verifier storage, membership assignment, and verified/legacy idempotency indexes. Historical client-supplied `device_id` values remain unverified. The browser controller uses its IndexedDB installation ID only for local lease/outbox isolation and obtains the enrolled secret from host-managed storage. Bootstrap sessions are bound to the creating verified device so another enrolled device cannot page that snapshot. ESP32 activation remains blocked pending machine authentication design.
+- Bootstrap quota and cleanup design is documented in `docs/PHASE_6_1_16_BOOTSTRAP_QUOTA_CLEANUP_DESIGN.md`. Proposed starting limits (2 active sessions/tenant, 25,000 items and 32 MiB payload/session, 50,000 items and 64 MiB retained/tenant, 24-hour TTL, cleanup every 15 minutes) remain unapproved capacity proposals pending workload validation. Migration `0012_bootstrap_quota_lifecycle.sql` and its smoke test are implemented on the review branch for payload accounting and terminal lifecycle metadata; numerical quota enforcement and cleanup worker are not implemented.
 - Rate-limit implementation must match actual deployment topology; a process-local limiter must not be represented as cluster-wide protection.
 - Trusted proxy addresses, JWKS egress allowlist, backup/restore target and production deployment environment are not approved.
 - No production database, external identity provider, paid telemetry service or deployment is authorized.
@@ -60,3 +65,17 @@ The detailed scope and acceptance criteria are maintained in `docs/SECURITY_HARD
 No dedicated TSRFARM production database has been confirmed. Do not deploy against unrelated Supabase projects, do not use migration-owner credentials for API traffic, and do not expose the API publicly until all security phases, CI, authentication, runtime privileges, TLS, rate limiting, monitoring, backups and owner approval are complete.
 
 **Current posture: security hardening under review; no merge to `main` or production deployment is authorized.**
+
+
+## Current implementation slice — isolated review branch
+
+- Phase 6.1.15 now generates server-side request IDs, returns `X-Request-ID`, adds bounded fixed-window limits for identity/write/read route classes, and emits deterministic 429 responses.
+- Proxy trust remains disabled; the limiter keys from the direct socket peer. Caller-supplied `X-Forwarded-For` and `X-Request-ID` are not trusted.
+- The limiter is process-local only. It is not distributed, resets on process restart, and is defence-in-depth until an approved edge/shared-store topology exists.
+- Fastify logger redaction covers common credentials; global, identity, tenant and sync error logs emit safe metadata rather than raw exception objects.
+- Phase 6.1.16 route/table inventory and role matrix are documented; farm assignment semantics remain a product-owner gate. Migrations 0014–0016 establish tenant-owned devices, optional membership assignment, one-time enrollment challenges, credential verifiers, verified receipt identity, and separate partial unique indexes for legacy and verified receipts. Owner/admin API routes implement registration, activation, expired-code reissue, assignment, credential rotation, revocation, and audit events; owner/admin is a conservative implementation default pending explicit owner acceptance. The API verifies the active OIDC membership and device credential for push/bootstrap/pull; a per-device row lock serializes sync requests against rotation, reassignment and revocation. Membership/user status is checked at request authorization; an already in-flight request may finish if membership is disabled concurrently, while the next request is denied. Runtime SQL privileges are column-scoped for inserts and updates, with RLS tenant isolation. Bootstrap sessions are bound to their creating verified device. Migration 0012 implements bootstrap payload accounting and terminal metadata; preflight quotas, completion/invalidation endpoints and cleanup worker remain pending.
+- Phase 6.1.17 lifecycle runbook and platform audit schema proposal are documented. The existing tenant-scoped `audit_logs` cannot safely represent identity events before tenant selection; a separate immutable platform audit event is required. No provisioning, relinking, disabling or membership changes have been executed.
+- Phase 6.1.18 production security gate, release evidence checklist and reusable commit-specific evidence template are documented. The template is explicitly BLOCKED by default and requires exact SHA/run URLs, security evidence, risk ownership and separate merge/deployment approvals. No DNS, Cloudflare, remote Supabase, paid service or deployment changes were made.
+- Automated tests now cover device enrollment, invalid and unexpired challenge behavior, assigned-membership mismatch, credential verification, replay/conflict semantics, rotation, revocation, and device-gated bootstrap/change-feed access. Database smoke tests cover tenant-composite FKs, RLS and column-scoped runtime privileges. Browser sync tests verify that device credentials accompany bootstrap, change-feed and batch requests. The final API, database and disposable staging workflows for the latest branch head must pass before acceptance. Phase 6.1.17 platform audit schema remains a proposal pending owner approval.
+
+**Review boundary:** branch is based on the existing Phase 6.1.15–6.1.18 planning branch. PR #24 remains Draft. Commit `ab61e7f` passed API checks, database checks and local staging rehearsal; subsequent authorization test changes must pass the same gates before acceptance. No merge to `main`, no live DB mutation and no deployment are authorized.

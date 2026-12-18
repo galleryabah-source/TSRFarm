@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { runBootstrap, BootstrapHttpError } from "../dist/bootstrap.js";
+import { runBootstrap, BootstrapHttpError, createHttpBootstrapTransport } from "../dist/bootstrap.js";
 function store(){let state;const items=[];return{items,getState:async()=>state,begin:async s=>{state=s;},reset:async()=>{state=undefined;items.splice(0);},applyPage:async(t,id,p)=>{assert.equal(state.sessionId,id);for(const x of p.data)items.push({...x,tenantId:t});const n=state.appliedCount+p.data.length;if(!p.page.hasMore&&n!==state.itemCount)throw new Error("Bootstrap ended before all declared snapshot items were applied");state={...state,nextCursor:p.page.nextCursor,appliedCount:n,status:p.page.hasMore?"applying":"complete"};return state;}};}
 const session={sessionId:"s1",cursorWatermark:"40",itemCount:3,expiresAt:"2026-12-10T00:00:00Z",pageSize:2};
 const item=(cursor,id)=>({cursor,entityType:"farm",entityId:id,payload:{id}});
@@ -16,4 +16,22 @@ test("lease checkpoint loss after page fetch prevents snapshot page application"
  await assert.rejects(runBootstrap("t1",tr,s,{checkpoint:async()=>{checks++;if(checks===4)throw new Error("lease lost");}}),/lease lost/);
  assert.equal((await s.getState("t1")).appliedCount,0);
  assert.equal(checks,4);
+});
+
+test("HTTP bootstrap transport sends bearer and enrolled device credentials", async () => {
+ let captured;
+ const transport = createHttpBootstrapTransport({
+  baseUrl: "https://api.example.test/",
+  getAccessToken: async () => "test-token",
+  getDeviceCredential: async () => "credential-id.high-entropy-secret",
+  fetchImpl: async (url, init) => {
+   captured = { url: String(url), headers: new Headers(init?.headers) };
+   return new Response(JSON.stringify({ data: session }), { status: 201, headers: { "content-type": "application/json" } });
+  }
+ });
+ const created = await transport.createSession("tenant-1");
+ assert.equal(created.sessionId, "s1");
+ assert.equal(captured.url, "https://api.example.test/api/v1/tenants/tenant-1/sync/bootstrap");
+ assert.equal(captured.headers.get("authorization"), "Bearer test-token");
+ assert.equal(captured.headers.get("x-device-credential"), "credential-id.high-entropy-secret");
 });

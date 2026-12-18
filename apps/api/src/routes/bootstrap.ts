@@ -1,6 +1,7 @@
 import type { FastifyInstance } from "fastify";
 import type { Pool } from "pg";
 import { withTenantContext } from "../auth/tenant-context.js";
+import { authenticateSyncDevice, isAuthenticatedSyncDevice } from "../auth/sync-device.js";
 type TenantParams = { tenantId: string };
 type SessionParams = TenantParams & { sessionId: string };
 type PageQuery = { after?: string; limit?: number };
@@ -10,26 +11,74 @@ const sessionParams = { type: "object", required: ["tenantId","sessionId"], prop
 export async function registerBootstrapRoutes(app: FastifyInstance,pool: Pool): Promise<void> {
  app.post<{Params:TenantParams}>("/api/v1/tenants/:tenantId/sync/bootstrap",{schema:{params:tenantParams}},
  (req,reply)=>withTenantContext(req,reply,pool,req.params.tenantId,"sync:pull",async(client,actor)=>{
+  const deviceAuth=await authenticateSyncDevice(req,client,actor);
+  if(!isAuthenticatedSyncDevice(deviceAuth)) return deviceAuth;
+  const {deviceId}=deviceAuth;
   await client.query("SELECT id FROM tenants WHERE id=$1 FOR UPDATE",[actor.tenantId]);
   const w=await client.query("SELECT COALESCE(MAX(change_cursor),0)::text AS watermark FROM sync_changes WHERE tenant_id=$1",[actor.tenantId]);
   const watermark=w.rows[0]?.watermark??"0";
-  const s=await client.query("INSERT INTO sync_bootstrap_sessions(tenant_id,created_by,cursor_watermark) VALUES($1,$2,$3::bigint) RETURNING id,expires_at AS \"expiresAt\"",[actor.tenantId,actor.userId,watermark]);
+
+  // Estimate the fixed six-table snapshot inside PostgreSQL before creating any
+  // session or item rows. The tenant FOR UPDATE fence above keeps tracked writes
+  // from crossing the watermark/preflight/materialization boundary.
+  const estimate=await client.query(
+   `WITH source_rows AS (
+      SELECT octet_length(to_jsonb(src)::text)::bigint AS payload_bytes FROM tsrfarm.farms src WHERE tenant_id=$1
+      UNION ALL
+      SELECT octet_length(to_jsonb(src)::text)::bigint FROM tsrfarm.plots src WHERE tenant_id=$1
+      UNION ALL
+      SELECT octet_length(to_jsonb(src)::text)::bigint FROM tsrfarm.planting_cycles src WHERE tenant_id=$1
+      UNION ALL
+      SELECT octet_length(to_jsonb(src)::text)::bigint FROM tsrfarm.planting_cycle_events src WHERE tenant_id=$1
+      UNION ALL
+      SELECT octet_length(to_jsonb(src)::text)::bigint FROM tsrfarm.observations src WHERE tenant_id=$1
+      UNION ALL
+      SELECT octet_length(to_jsonb(src)::text)::bigint FROM tsrfarm.observation_metrics src WHERE tenant_id=$1
+    )
+    SELECT count(*)::text AS item_count,
+      COALESCE(sum(payload_bytes),0)::text AS payload_bytes
+    FROM source_rows`,
+   [actor.tenantId]
+  );
+  const estimatedItemCount=BigInt(estimate.rows[0]?.item_count??"0");
+  const estimatedPayloadBytes=estimate.rows[0]?.payload_bytes??"0";
+  // item_count is currently INTEGER in the schema. Reject before writes rather
+  // than allowing a cast overflow or partially materialized snapshot.
+  if(estimatedItemCount>2147483647n) return {statusCode:413,body:{error:{code:"BOOTSTRAP_SNAPSHOT_TOO_LARGE",message:"Jumlah item snapshot melampaui kapasitas representasi skema."}}};
+
+  const s=await client.query("INSERT INTO sync_bootstrap_sessions(tenant_id,created_by,cursor_watermark,verified_device_id) VALUES($1,$2,$3::bigint,$4) RETURNING id,expires_at AS \"expiresAt\"",[actor.tenantId,actor.userId,watermark,deviceId]);
   const sessionId=s.rows[0].id as string;
   const tables=[["farm","farms"],["plot","plots"],["planting_cycle","planting_cycles"],["planting_cycle_event","planting_cycle_events"],["observation","observations"],["observation_metric","observation_metrics"]] as const;
   for(const [entityType,table] of tables) {
    const sql="INSERT INTO sync_bootstrap_items(session_id,tenant_id,entity_type,entity_id,payload) SELECT $1,$2,$3,id,to_jsonb(src) FROM tsrfarm."+table+" src WHERE tenant_id=$2";
    await client.query(sql,[sessionId,actor.tenantId,entityType]);
   }
-  const c=await client.query("SELECT count(*)::integer AS count FROM sync_bootstrap_items WHERE tenant_id=$1 AND session_id=$2",[actor.tenantId,sessionId]);
-  await client.query("UPDATE sync_bootstrap_sessions SET item_count=$1 WHERE id=$2 AND tenant_id=$3",[c.rows[0].count,sessionId,actor.tenantId]);
-  return {statusCode:201,body:{data:{sessionId,cursorWatermark:watermark,itemCount:c.rows[0].count,expiresAt:s.rows[0].expiresAt,pageSize:200}}};
+  const c=await client.query(
+   "SELECT count(*)::text AS item_count, COALESCE(sum(octet_length(payload::text)::bigint),0)::text AS payload_bytes FROM sync_bootstrap_items WHERE tenant_id=$1 AND session_id=$2",
+   [actor.tenantId,sessionId]
+  );
+  const actualItemCount=c.rows[0]?.item_count??"0";
+  const actualPayloadBytes=c.rows[0]?.payload_bytes??"0";
+  if(actualItemCount!==estimatedItemCount.toString() || actualPayloadBytes!==estimatedPayloadBytes) {
+   // Throwing makes withTenantContext roll back the entire tenant transaction:
+   // no session or partial item set can be committed on accounting drift.
+   throw new Error("BOOTSTRAP_SNAPSHOT_PREFLIGHT_MISMATCH");
+  }
+  await client.query(
+   "UPDATE sync_bootstrap_sessions SET item_count=$1::integer,payload_bytes=$2::bigint WHERE id=$3 AND tenant_id=$4",
+   [actualItemCount,actualPayloadBytes,sessionId,actor.tenantId]
+  );
+  return {statusCode:201,body:{data:{sessionId,cursorWatermark:watermark,itemCount:Number(actualItemCount),payloadBytes:actualPayloadBytes,expiresAt:s.rows[0].expiresAt,pageSize:200}}};
  }));
  app.get<{Params:SessionParams;Querystring:PageQuery}>("/api/v1/tenants/:tenantId/sync/bootstrap/:sessionId/items",
  {schema:{params:sessionParams,querystring:{type:"object",properties:{after:{type:"string",pattern:"^(0|[1-9][0-9]*)$",maxLength:19},limit:{type:"integer",minimum:1,maximum:200}},additionalProperties:false}}},
  (req,reply)=>withTenantContext(req,reply,pool,req.params.tenantId,"sync:pull",async(client,actor)=>{
+  const deviceAuth=await authenticateSyncDevice(req,client,actor);
+  if(!isAuthenticatedSyncDevice(deviceAuth)) return deviceAuth;
+  const {deviceId}=deviceAuth;
   const after=BigInt(req.query.after??"0");
   if(after>9223372036854775807n) return {statusCode:400,body:{error:{code:"INVALID_BOOTSTRAP_CURSOR",message:"Cursor bootstrap di luar rentang."}}};
-  const sr=await client.query("SELECT id,cursor_watermark::text AS \"cursorWatermark\",item_count AS \"itemCount\",expires_at AS \"expiresAt\" FROM sync_bootstrap_sessions WHERE id=$1 AND tenant_id=$2 AND expires_at>now()",[req.params.sessionId,actor.tenantId]);
+  const sr=await client.query("SELECT id,cursor_watermark::text AS \"cursorWatermark\",item_count AS \"itemCount\",expires_at AS \"expiresAt\" FROM sync_bootstrap_sessions WHERE id=$1 AND tenant_id=$2 AND expires_at>now() AND completed_at IS NULL AND invalidated_at IS NULL AND verified_device_id=$3",[req.params.sessionId,actor.tenantId,deviceId]);
   const session=sr.rows[0];
   if(!session) return {statusCode:404,body:{error:{code:"BOOTSTRAP_SESSION_NOT_FOUND",message:"Sesi bootstrap tidak ditemukan atau kedaluwarsa."}}};
   const limit=req.query.limit??100;

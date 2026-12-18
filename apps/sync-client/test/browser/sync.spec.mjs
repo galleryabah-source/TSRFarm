@@ -44,6 +44,7 @@ test("renders an accessible panel and completes bootstrap then change-feed pull 
     request.onerror = () => reject(request.error);
   }));
   expect(JSON.stringify(persisted)).not.toContain("browser-e2e-token");
+  expect(JSON.stringify(persisted)).not.toContain("browser-e2e-device-credential");
 });
 
 test("shares one device identity across tabs and prevents concurrent tenant/device sync", async ({ context }) => {

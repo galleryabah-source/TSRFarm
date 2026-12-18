@@ -139,6 +139,7 @@ test("cultivation lifecycle enforces crop ownership, transitions, observations a
     assert.ok(snapshotTypes.has("farm"));
     assert.ok(snapshotTypes.has("plot"));
     assert.ok(snapshotTypes.has("planting_cycle"));
+    assert.ok(snapshotTypes.has("planting_cycle_event"));
     assert.ok(snapshotTypes.has("observation"));
     assert.ok(snapshotTypes.has("observation_metric"));
     const postSnapshot = await app.inject({
@@ -157,6 +158,18 @@ test("cultivation lifecycle enforces crop ownership, transitions, observations a
     });
     assert.equal(events.statusCode, 200);
     assert.equal(events.json().data.length, 3);
+
+    const harvest = await app.inject({
+      method: "POST", url: `/api/v1/tenants/${tenantId}/planting-cycles/${cycleId}/status`, headers,
+      payload: { status: "harvested" }
+    });
+    assert.equal(harvest.statusCode, 200);
+    const onlineAfterClosure = await app.inject({
+      method: "POST", url: `/api/v1/tenants/${tenantId}/planting-cycles/${cycleId}/observations`, headers,
+      payload: { ...payload, clientMutationId: "40000000-0000-4000-8000-000000000002", summary: "Must be rejected after harvest" }
+    });
+    assert.equal(onlineAfterClosure.statusCode, 409);
+    assert.equal(onlineAfterClosure.json().error.code, "CYCLE_NOT_ACTIVE");
   } finally {
     await app.close();
     await pool.end();

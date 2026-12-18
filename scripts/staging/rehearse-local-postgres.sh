@@ -80,14 +80,19 @@ for migration in \
   psql_file "database/migrations/$migration"
 done
 
-printf '\n[4/8] Provisioning restricted runtime test identity and applying migrations 0007–0011\n'
+printf '\n[4/8] Provisioning restricted runtime test identity and applying migrations 0007–0016\n'
 psql_file "database/tests/prepare_runtime_role.sql"
 for migration in \
   0007_tenant_identity_bootstrap_and_audit_hardening.sql \
   0008_cultivation_lifecycle_events_and_observation_idempotency.sql \
   0009_offline_sync_receipts_and_change_feed.sql \
   0010_offline_bootstrap_snapshots.sql \
-  0011_oidc_issuer_aware_identity.sql; do
+  0011_oidc_issuer_aware_identity.sql \
+  0012_bootstrap_quota_lifecycle.sql \
+  0013_protect_core_cultivation_records.sql \
+  0014_shared_sync_device_identity.sql \
+  0015_sync_device_enrollment_and_verified_receipts.sql \
+  0016_bind_bootstrap_sessions_to_verified_device.sql; do
   psql_file "database/migrations/$migration"
 done
 
@@ -95,8 +100,10 @@ printf '\n[5/8] Running database, RLS, runtime-role and schema-isolation checks\
 for test_file in \
   cultivation_lifecycle_smoke.sql \
   offline_sync_schema_smoke.sql \
+  bootstrap_quota_lifecycle_smoke.sql \
   tenant_rls_smoke.sql \
-  knowledge_maintenance_schema_smoke.sql; do
+  knowledge_maintenance_schema_smoke.sql \
+  sync_device_identity_smoke.sql; do
   psql_file "database/tests/$test_file"
 done
 psql_file "database/tests/issuer_aware_identity_smoke.sql"

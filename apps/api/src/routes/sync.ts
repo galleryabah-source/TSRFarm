@@ -1,14 +1,15 @@
 import { createHash } from "node:crypto";
 import type { FastifyInstance } from "fastify";
 import type { Pool } from "pg";
-import { withTenantContext, type TenantResult } from "../auth/tenant-context.js";
+import { withTenantContext } from "../auth/tenant-context.js";
+import { authenticateSyncDevice, isAuthenticatedSyncDevice } from "../auth/sync-device.js";
 
 type SyncParams = { tenantId: string };
 type SyncQuery = { after?: string; limit?: number };
 type SyncMetric = { cropMetricId: string; numericValue?: number; textValue?: string; booleanValue?: boolean; unit?: string };
 type ObservationPayload = { cycleId: string; observedAt: string; summary?: string; notes?: string; metrics?: SyncMetric[] };
 type SyncOperation = { operationId: string; type: "observation.create"; payload: ObservationPayload };
-type SyncBatch = { deviceId: string; operations: SyncOperation[] };
+type SyncBatch = { operations: SyncOperation[] };
 
 const uuid = { type: "string", format: "uuid" };
 const paramsSchema = { type: "object", required: ["tenantId"], properties: { tenantId: uuid }, additionalProperties: false };
@@ -16,8 +17,8 @@ const metricSchema = { type: "object", required: ["cropMetricId"], additionalPro
   cropMetricId: uuid, numericValue: { type: "number" }, textValue: { type: "string", maxLength: 500 },
   booleanValue: { type: "boolean" }, unit: { type: "string", maxLength: 40 }
 } };
-const batchSchema = { body: { type: "object", required: ["deviceId", "operations"], additionalProperties: false, properties: {
-  deviceId: uuid, operations: { type: "array", minItems: 1, maxItems: 50, items: { type: "object",
+const batchSchema = { body: { type: "object", required: ["operations"], additionalProperties: false, properties: {
+  operations: { type: "array", minItems: 1, maxItems: 50, items: { type: "object",
     required: ["operationId", "type", "payload"], additionalProperties: false, properties: {
       operationId: uuid, type: { type: "string", enum: ["observation.create"] },
       payload: { type: "object", required: ["cycleId", "observedAt"], additionalProperties: false, properties: {
@@ -37,6 +38,14 @@ function stable(value: unknown): string {
   return JSON.stringify(value) ?? "null";
 }
 const hash = (value: unknown) => createHash("sha256").update(stable(value)).digest("hex");
+function deterministicMutationId(tenantId: string, deviceId: string, operationId: string): string {
+  const digest = createHash("sha256").update("tsrfarm:offline-observation-mutation:v1:")
+    .update(tenantId).update(":").update(deviceId).update(":").update(operationId).digest();
+  digest[6] = ((digest[6] ?? 0) & 0x0f) | 0x80;
+  digest[8] = ((digest[8] ?? 0) & 0x3f) | 0x80;
+  const hex = digest.subarray(0, 16).toString("hex");
+  return hex.slice(0,8)+"-"+hex.slice(8,12)+"-"+hex.slice(12,16)+"-"+hex.slice(16,20)+"-"+hex.slice(20,32);
+}
 const errorResult = (operationId: string, code: string, message: string) => ({
   operationId, status: "rejected" as const, code, message
 });
@@ -45,12 +54,16 @@ export async function registerSyncRoutes(app: FastifyInstance, pool: Pool): Prom
   app.post<{Params:SyncParams;Body:SyncBatch}>("/api/v1/tenants/:tenantId/sync/batches",
     {schema:{params:paramsSchema,...batchSchema}},
     (req,reply)=>withTenantContext(req,reply,pool,req.params.tenantId,"sync:push",async(client,actor)=>{
+      const deviceAuth = await authenticateSyncDevice(req, client, actor);
+      if (!isAuthenticatedSyncDevice(deviceAuth)) return deviceAuth;
+      const { deviceId } = deviceAuth;
+
       const results: Array<Record<string, unknown>> = [];
       for (const operation of req.body.operations) {
         const payloadHash = hash({ type: operation.type, payload: operation.payload });
         const prior = await client.query(
-          "SELECT payload_hash,status,result FROM sync_operations WHERE tenant_id=$1 AND device_id=$2 AND operation_id=$3",
-          [actor.tenantId,req.body.deviceId,operation.operationId]
+          "SELECT payload_hash,status,result FROM sync_operations WHERE tenant_id=$1 AND verified_device_id=$2 AND operation_id=$3",
+          [actor.tenantId,deviceId,operation.operationId]
         );
         if (prior.rows[0]) {
           if (prior.rows[0].payload_hash !== payloadHash) {
@@ -65,8 +78,11 @@ export async function registerSyncRoutes(app: FastifyInstance, pool: Pool): Prom
         let result: Record<string, unknown> | undefined;
         try {
           const p=operation.payload;
+          // Hold a shared row lock until the enclosing tenant transaction commits.
+          // Lifecycle transitions use FOR UPDATE, so they cannot close this cycle
+          // between the active-status check and observation/metric persistence.
           const cycleResult=await client.query(
-            "SELECT id,crop_id,status FROM planting_cycles WHERE id=$1 AND tenant_id=$2",
+            "SELECT id,crop_id,status FROM planting_cycles WHERE id=$1 AND tenant_id=$2 FOR SHARE",
             [p.cycleId,actor.tenantId]
           );
           const cycle=cycleResult.rows[0];
@@ -84,7 +100,7 @@ export async function registerSyncRoutes(app: FastifyInstance, pool: Pool): Prom
                 result=errorResult(operation.operationId,"DUPLICATE_METRIC","Metrik yang sama tidak boleh dikirim dua kali.");
               } else {
                 const valid=ids.length ? await client.query(
-                  "SELECT id,value_type FROM crop_metrics WHERE crop_id=$1 AND is_active=true AND id=ANY($2::uuid[])",
+                  "SELECT id,value_type FROM crop_metrics WHERE crop_id=$1 AND is_active=true AND id=ANY($2::uuid[]) FOR SHARE",
                   [cycle.crop_id,ids]
                 ) : {rows:[]};
                 const types=new Map(valid.rows.map((row:{id:string;value_type:string})=>[row.id,row.value_type]));
@@ -95,7 +111,7 @@ export async function registerSyncRoutes(app: FastifyInstance, pool: Pool): Prom
                 if (mismatch) {
                   result=errorResult(operation.operationId,"INVALID_CROP_METRIC","Metrik tidak aktif, bukan milik tanaman, atau tipe nilainya tidak sesuai.");
                 } else {
-                  const clientMutationId=operation.operationId;
+                  const clientMutationId=deterministicMutationId(actor.tenantId,deviceId,operation.operationId);
                   const observationHash=createHash("sha256").update(JSON.stringify({
                     cycleId:cycle.id,observedAt:p.observedAt,summary:p.summary??null,
                     notes:p.notes??null,metrics
@@ -144,24 +160,24 @@ export async function registerSyncRoutes(app: FastifyInstance, pool: Pool): Prom
         } catch (error) {
           await client.query("ROLLBACK TO SAVEPOINT sync_operation");
           await client.query("RELEASE SAVEPOINT sync_operation");
-          req.log.error({err:error,operationId:operation.operationId},"sync operation failed");
+          req.log.error({eventCode:"SYNC_OPERATION_FAILED",requestId:req.id,operationId:operation.operationId,errorName:error instanceof Error?error.name:"UnknownError"},"sync operation failed");
           result=errorResult(operation.operationId,"OPERATION_PROCESSING_FAILED","Operasi tidak dapat diproses; operasi dapat dicoba kembali.");
         }
 
         let finalResult = result ?? errorResult(operation.operationId,"OPERATION_PROCESSING_FAILED","Operasi tidak dapat diproses.");
         const stored=await client.query(
           `INSERT INTO sync_operations
-            (tenant_id,device_id,operation_id,operation_type,payload_hash,status,result,actor_user_id)
-           VALUES ($1,$2,$3,$4,$5,$6,$7::jsonb,$8)
-           ON CONFLICT (tenant_id,device_id,operation_id) DO NOTHING
+            (tenant_id,device_id,verified_device_id,operation_id,operation_type,payload_hash,status,result,actor_user_id)
+           VALUES ($1,$2,$2,$3,$4,$5,$6,$7::jsonb,$8)
+           ON CONFLICT (tenant_id,verified_device_id,operation_id) WHERE verified_device_id IS NOT NULL DO NOTHING
            RETURNING id`,
-          [actor.tenantId,req.body.deviceId,operation.operationId,operation.type,payloadHash,
+          [actor.tenantId,deviceId,operation.operationId,operation.type,payloadHash,
             finalResult.status==="accepted"?"accepted":"rejected",JSON.stringify(finalResult),actor.userId]
         );
         if (!stored.rows[0]) {
           const raced=await client.query(
-            "SELECT payload_hash,result FROM sync_operations WHERE tenant_id=$1 AND device_id=$2 AND operation_id=$3",
-            [actor.tenantId,req.body.deviceId,operation.operationId]
+            "SELECT payload_hash,result FROM sync_operations WHERE tenant_id=$1 AND verified_device_id=$2 AND operation_id=$3",
+            [actor.tenantId,deviceId,operation.operationId]
           );
           if (raced.rows[0]?.payload_hash===payloadHash) finalResult={...raced.rows[0].result,replayed:true};
           else finalResult={operationId:operation.operationId,status:"conflict",code:"OPERATION_ID_REUSED",message:"operationId sudah digunakan untuk payload berbeda."};
@@ -173,7 +189,7 @@ export async function registerSyncRoutes(app: FastifyInstance, pool: Pool): Prom
         rejected:results.filter(r=>r.status==="rejected").length,
         conflict:results.filter(r=>r.status==="conflict").length
       };
-      return {body:{data:{deviceId:req.body.deviceId,results,counts}}};
+      return {body:{data:{deviceId,results,counts}}};
     }));
 
   app.get<{Params:SyncParams;Querystring:SyncQuery}>("/api/v1/tenants/:tenantId/sync/changes",
@@ -181,6 +197,8 @@ export async function registerSyncRoutes(app: FastifyInstance, pool: Pool): Prom
       after:{type:"string",pattern:"^(0|[1-9][0-9]*)$",maxLength:19},limit:{type:"integer",minimum:1,maximum:200}
     },additionalProperties:false}}},
     (req,reply)=>withTenantContext(req,reply,pool,req.params.tenantId,"sync:pull",async(client,actor)=>{
+      const deviceAuth=await authenticateSyncDevice(req,client,actor);
+      if(!isAuthenticatedSyncDevice(deviceAuth)) return deviceAuth;
       const after=BigInt(req.query.after??"0");
       if (after > 9223372036854775807n) return {statusCode:400,body:{error:{code:"INVALID_SYNC_CURSOR",message:"Cursor sinkronisasi berada di luar rentang yang didukung."}}};
       const limit=req.query.limit??100;

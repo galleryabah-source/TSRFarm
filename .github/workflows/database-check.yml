@@ -6,6 +6,10 @@ on:
   pull_request:
     branches: [main, "feature/**"]
 
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.head.ref || github.ref_name }}
+  cancel-in-progress: true
+
 permissions:
   contents: read
 
@@ -62,6 +66,11 @@ jobs:
           psql -v ON_ERROR_STOP=1 -f database/migrations/0009_offline_sync_receipts_and_change_feed.sql
           psql -v ON_ERROR_STOP=1 -f database/migrations/0010_offline_bootstrap_snapshots.sql
           psql -v ON_ERROR_STOP=1 -f database/migrations/0011_oidc_issuer_aware_identity.sql
+          psql -v ON_ERROR_STOP=1 -f database/migrations/0012_bootstrap_quota_lifecycle.sql
+          psql -v ON_ERROR_STOP=1 -f database/migrations/0013_protect_core_cultivation_records.sql
+          psql -v ON_ERROR_STOP=1 -f database/migrations/0014_shared_sync_device_identity.sql
+          psql -v ON_ERROR_STOP=1 -f database/migrations/0015_sync_device_enrollment_and_verified_receipts.sql
+          psql -v ON_ERROR_STOP=1 -f database/migrations/0016_bind_bootstrap_sessions_to_verified_device.sql
 
       - name: Run cultivation lifecycle schema checks
         run: psql -v ON_ERROR_STOP=1 -f database/tests/cultivation_lifecycle_smoke.sql
@@ -69,11 +78,17 @@ jobs:
       - name: Run offline sync schema checks
         run: psql -v ON_ERROR_STOP=1 -f database/tests/offline_sync_schema_smoke.sql
 
+      - name: Run bootstrap quota and lifecycle schema checks
+        run: psql -v ON_ERROR_STOP=1 -f database/tests/bootstrap_quota_lifecycle_smoke.sql
+
       - name: Run tenant RLS smoke tests
         run: psql -v ON_ERROR_STOP=1 -f database/tests/tenant_rls_smoke.sql
 
       - name: Run issuer-aware identity schema checks
         run: psql -v ON_ERROR_STOP=1 -f database/tests/issuer_aware_identity_smoke.sql
+
+      - name: Run shared sync device identity checks
+        run: psql -v ON_ERROR_STOP=1 -f database/tests/sync_device_identity_smoke.sql
 
       - name: Verify actual restricted runtime login
         env:

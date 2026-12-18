@@ -56,6 +56,55 @@ BEGIN
     WHEN insufficient_privilege THEN NULL;
   END;
 
+  -- All six bootstrap snapshot source tables are lifecycle/append-only data.
+  -- Runtime must not hard-delete or truncate any source behind a bootstrap snapshot.
+  IF has_table_privilege(current_user, 'tsrfarm.farms', 'DELETE')
+     OR has_table_privilege(current_user, 'tsrfarm.plots', 'DELETE')
+     OR has_table_privilege(current_user, 'tsrfarm.planting_cycles', 'DELETE')
+     OR has_table_privilege(current_user, 'tsrfarm.planting_cycle_events', 'DELETE')
+     OR has_table_privilege(current_user, 'tsrfarm.observations', 'DELETE')
+     OR has_table_privilege(current_user, 'tsrfarm.observation_metrics', 'DELETE')
+     OR has_table_privilege(current_user, 'tsrfarm.farms', 'TRUNCATE')
+     OR has_table_privilege(current_user, 'tsrfarm.plots', 'TRUNCATE')
+     OR has_table_privilege(current_user, 'tsrfarm.planting_cycles', 'TRUNCATE')
+     OR has_table_privilege(current_user, 'tsrfarm.planting_cycle_events', 'TRUNCATE')
+     OR has_table_privilege(current_user, 'tsrfarm.observations', 'TRUNCATE')
+     OR has_table_privilege(current_user, 'tsrfarm.observation_metrics', 'TRUNCATE') THEN
+    RAISE EXCEPTION 'Runtime login must not hard-delete or truncate any bootstrap snapshot source table';
+  END IF;
+
+  BEGIN
+    EXECUTE 'DELETE FROM tsrfarm.farms WHERE false';
+    RAISE EXCEPTION 'Runtime login unexpectedly deleted from farms';
+  EXCEPTION WHEN insufficient_privilege THEN NULL;
+  END;
+  BEGIN
+    EXECUTE 'DELETE FROM tsrfarm.plots WHERE false';
+    RAISE EXCEPTION 'Runtime login unexpectedly deleted from plots';
+  EXCEPTION WHEN insufficient_privilege THEN NULL;
+  END;
+  BEGIN
+    EXECUTE 'DELETE FROM tsrfarm.planting_cycles WHERE false';
+    RAISE EXCEPTION 'Runtime login unexpectedly deleted from planting_cycles';
+  EXCEPTION WHEN insufficient_privilege THEN NULL;
+  END;
+
+  BEGIN
+    EXECUTE 'DELETE FROM tsrfarm.planting_cycle_events WHERE false';
+    RAISE EXCEPTION 'Runtime login unexpectedly deleted from planting_cycle_events';
+  EXCEPTION WHEN insufficient_privilege THEN NULL;
+  END;
+  BEGIN
+    EXECUTE 'DELETE FROM tsrfarm.observations WHERE false';
+    RAISE EXCEPTION 'Runtime login unexpectedly deleted from observations';
+  EXCEPTION WHEN insufficient_privilege THEN NULL;
+  END;
+  BEGIN
+    EXECUTE 'DELETE FROM tsrfarm.observation_metrics WHERE false';
+    RAISE EXCEPTION 'Runtime login unexpectedly deleted from observation_metrics';
+  EXCEPTION WHEN insufficient_privilege THEN NULL;
+  END;
+
   SELECT count(*) INTO visible_farms FROM tsrfarm.farms;
   IF visible_farms <> 0 THEN
     RAISE EXCEPTION 'RLS must fail closed without tenant context; visible farms %',

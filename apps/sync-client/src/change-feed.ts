@@ -125,6 +125,7 @@ export async function pullChangeFeed(
 export function createHttpChangeFeedTransport(options: {
   baseUrl: string;
   getAccessToken: () => Promise<string>;
+  getDeviceCredential: () => Promise<string>;
   fetchImpl?: typeof fetch;
 }): ChangeFeedTransport {
   const base = options.baseUrl.replace(/\/+$/, "");
@@ -134,11 +135,13 @@ export function createHttpChangeFeedTransport(options: {
     async fetchChanges(tenantId, after, limit) {
       const token = await options.getAccessToken();
       if (!token) throw new Error("Access token is unavailable");
+      const deviceCredential = await options.getDeviceCredential();
+      if (!deviceCredential) throw new Error("Enrolled device credential is unavailable");
       const url = base + "/api/v1/tenants/" + encodeURIComponent(tenantId) +
         "/sync/changes?after=" + encodeURIComponent(after) + "&limit=" + limit;
       const response = await fetcher(url, {
         method: "GET",
-        headers: { authorization: "Bearer " + token, accept: "application/json" }
+        headers: { authorization: "Bearer " + token, "x-device-credential": deviceCredential, accept: "application/json" }
       });
       let body: unknown;
       try {

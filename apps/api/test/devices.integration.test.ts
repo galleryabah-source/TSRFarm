@@ -1,0 +1,297 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { createServer } from "node:http";
+import { Pool } from "pg";
+import { exportJWK, generateKeyPair, SignJWT } from "jose";
+import { buildApp } from "../src/app.js";
+
+const databaseUrl = process.env.DATABASE_URL_RUNTIME;
+
+test("shared sync device enrollment, assignment, credential rotation and revocation", {
+  skip: !databaseUrl
+}, async () => {
+  const { publicKey, privateKey } = await generateKeyPair("ES256");
+  const jwk = await exportJWK(publicKey);
+  jwk.kid = "tsrfarm-device-ci";
+  jwk.alg = "ES256";
+  jwk.use = "sig";
+  const jwksServer = createServer((_request, response) => {
+    response.writeHead(200, { "content-type": "application/json", "cache-control": "public, max-age=60" });
+    response.end(JSON.stringify({ keys: [jwk] }));
+  });
+  await new Promise<void>((resolve) => jwksServer.listen(0, "127.0.0.1", resolve));
+  const address = jwksServer.address();
+  assert.ok(address && typeof address === "object");
+  const previous = {
+    issuer: process.env.AUTH_ISSUER,
+    audience: process.env.AUTH_AUDIENCE,
+    jwks: process.env.AUTH_JWKS_URL
+  };
+  process.env.AUTH_ISSUER = "https://issuer-one.example.test";
+  process.env.AUTH_AUDIENCE = "tsrfarm-api";
+  process.env.AUTH_JWKS_URL = `http://127.0.0.1:${address.port}/.well-known/jwks.json`;
+
+  const tokenFor = async (subject: string) => new SignJWT({})
+    .setProtectedHeader({ alg: "ES256", kid: "tsrfarm-device-ci" })
+    .setIssuer("https://issuer-one.example.test").setAudience("tsrfarm-api")
+    .setSubject(subject).setIssuedAt().setExpirationTime("5m").sign(privateKey);
+  const tenantId = "10000000-0000-4000-8000-000000000001";
+  const assignedOwner = await tokenFor("ci|alpha-owner");
+  const otherOwner = await tokenFor("ci|shared-subject");
+  const viewer = await tokenFor("ci|alpha-viewer");
+  const pool = new Pool({ connectionString: databaseUrl, max: 1 });
+  const app = buildApp(pool);
+
+  const sync = async (token: string, credential: string, operationId: string, summary?: string, cycleId = "40000000-0000-4000-8000-000000000001") => app.inject({
+    method: "POST",
+    url: `/api/v1/tenants/${tenantId}/sync/batches`,
+    headers: { authorization: `Bearer ${token}`, "x-device-credential": credential },
+    payload: { operations: [{
+      operationId, type: "observation.create",
+      payload: {
+        cycleId,
+        observedAt: "2026-12-18T10:00:00.000Z",
+        ...(summary ? { summary } : {})
+      }
+    }] }
+  });
+
+  try {
+    const deniedCreate = await app.inject({
+      method: "POST", url: `/api/v1/tenants/${tenantId}/sync/devices`,
+      headers: { authorization: `Bearer ${viewer}` },
+      payload: { deviceCode: "VIEWER-DEVICE", displayName: "Viewer device", deviceType: "shared_mobile" }
+    });
+    assert.equal(deniedCreate.statusCode, 403);
+
+    const created = await app.inject({
+      method: "POST", url: `/api/v1/tenants/${tenantId}/sync/devices`,
+      headers: { authorization: `Bearer ${assignedOwner}` },
+      payload: {
+        deviceCode: "CI-SHARED-TABLET-01",
+        displayName: "CI Shared Tablet",
+        deviceType: "shared_tablet",
+        assignedMembershipId: "10000000-0000-4000-8000-000000000111"
+      }
+    });
+    assert.equal(created.statusCode, 201);
+    const { deviceId, enrollmentCode } = created.json().data;
+    const duplicateCode = await app.inject({
+      method: "POST", url: `/api/v1/tenants/${tenantId}/sync/devices`,
+      headers: { authorization: `Bearer ${assignedOwner}` },
+      payload: {
+        deviceCode: "CI-SHARED-TABLET-01",
+        displayName: "Duplicate CI Tablet",
+        deviceType: "shared_tablet"
+      }
+    });
+    assert.equal(duplicateCode.statusCode, 409);
+    assert.equal(duplicateCode.json().error.code, "DEVICE_CODE_EXISTS");
+
+    const prematureReissue = await app.inject({
+      method: "POST", url: `/api/v1/tenants/${tenantId}/sync/devices/${deviceId}/enrollment/reissue`,
+      headers: { authorization: `Bearer ${assignedOwner}` }
+    });
+    assert.equal(prematureReissue.statusCode, 409);
+    assert.equal(prematureReissue.json().error.code, "ENROLLMENT_CODE_STILL_VALID");
+
+    const badActivation = await app.inject({
+      method: "POST", url: `/api/v1/tenants/${tenantId}/sync/devices/${deviceId}/activate`,
+      headers: { authorization: `Bearer ${assignedOwner}` },
+      payload: { enrollmentCode: "A".repeat(43) }
+    });
+    assert.equal(badActivation.statusCode, 400);
+
+    const activated = await app.inject({
+      method: "POST", url: `/api/v1/tenants/${tenantId}/sync/devices/${deviceId}/activate`,
+      headers: { authorization: `Bearer ${assignedOwner}` },
+      payload: { enrollmentCode }
+    });
+    assert.equal(activated.statusCode, 200);
+    const credential = activated.json().data.credential as string;
+    assert.match(credential, /^[0-9a-f-]{36}\.[A-Za-z0-9_-]{43}$/i);
+    const credentialSecret = credential.split(".")[1]!;
+    const activationAudit = await pool.query(
+      "SELECT action,metadata::text AS metadata FROM audit_logs WHERE tenant_id=$1 AND resource_type='sync_device' AND resource_id=$2 AND action='sync_device.activated'",
+      [tenantId, deviceId]
+    );
+    assert.equal(activationAudit.rows.length, 1);
+    assert.ok(activationAudit.rows[0].metadata.includes("credentialId"));
+    assert.equal(activationAudit.rows[0].metadata.includes(credentialSecret), false);
+
+    const changesWithoutDevice = await app.inject({
+      method: "GET", url: `/api/v1/tenants/${tenantId}/sync/changes?after=0&limit=10`,
+      headers: { authorization: `Bearer ${assignedOwner}` }
+    });
+    assert.equal(changesWithoutDevice.statusCode, 401);
+    const changesWithDevice = await app.inject({
+      method: "GET", url: `/api/v1/tenants/${tenantId}/sync/changes?after=0&limit=10`,
+      headers: { authorization: `Bearer ${assignedOwner}`, "x-device-credential": credential }
+    });
+    assert.equal(changesWithDevice.statusCode, 200);
+
+    const bootstrapWithoutDevice = await app.inject({
+      method: "POST", url: `/api/v1/tenants/${tenantId}/sync/bootstrap`,
+      headers: { authorization: `Bearer ${assignedOwner}` }
+    });
+    assert.equal(bootstrapWithoutDevice.statusCode, 401);
+    const bootstrapWithDevice = await app.inject({
+      method: "POST", url: `/api/v1/tenants/${tenantId}/sync/bootstrap`,
+      headers: { authorization: `Bearer ${assignedOwner}`, "x-device-credential": credential }
+    });
+    assert.equal(bootstrapWithDevice.statusCode, 201);
+    const bootstrapSessionId = bootstrapWithDevice.json().data.sessionId as string;
+    const accountingClient = await pool.connect();
+    try {
+      await accountingClient.query("BEGIN");
+      await accountingClient.query("SELECT set_config('app.tenant_id',$1,true)", [tenantId]);
+      const storedAccounting = await accountingClient.query(
+        "SELECT item_count::text AS item_count,payload_bytes::text AS payload_bytes FROM sync_bootstrap_sessions WHERE tenant_id=$1 AND id=$2",
+        [tenantId, bootstrapSessionId]
+      );
+      const measuredAccounting = await accountingClient.query(
+        "SELECT count(*)::text AS item_count,COALESCE(sum(octet_length(payload::text)::bigint),0)::text AS payload_bytes FROM sync_bootstrap_items WHERE tenant_id=$1 AND session_id=$2",
+        [tenantId, bootstrapSessionId]
+      );
+      assert.equal(storedAccounting.rows[0]?.item_count, measuredAccounting.rows[0]?.item_count);
+      assert.equal(storedAccounting.rows[0]?.payload_bytes, measuredAccounting.rows[0]?.payload_bytes);
+      assert.equal(String(bootstrapWithDevice.json().data.itemCount), measuredAccounting.rows[0]?.item_count);
+      assert.equal(bootstrapWithDevice.json().data.payloadBytes, measuredAccounting.rows[0]?.payload_bytes);
+      await accountingClient.query("COMMIT");
+    } finally {
+      await accountingClient.query("ROLLBACK").catch(() => undefined);
+      accountingClient.release();
+    }
+    const bootstrapPage = await app.inject({
+      method: "GET", url: `/api/v1/tenants/${tenantId}/sync/bootstrap/${bootstrapSessionId}/items?after=0&limit=50`,
+      headers: { authorization: `Bearer ${assignedOwner}`, "x-device-credential": credential }
+    });
+    assert.equal(bootstrapPage.statusCode, 200);
+    const secondDevice = await app.inject({
+      method: "POST", url: `/api/v1/tenants/${tenantId}/sync/devices`,
+      headers: { authorization: `Bearer ${assignedOwner}` },
+      payload: { deviceCode: "CI-SECOND-UNASSIGNED", displayName: "Second CI Device", deviceType: "shared_mobile" }
+    });
+    assert.equal(secondDevice.statusCode, 201);
+    const secondDeviceId = secondDevice.json().data.deviceId as string;
+    const secondActivated = await app.inject({
+      method: "POST", url: `/api/v1/tenants/${tenantId}/sync/devices/${secondDeviceId}/activate`,
+      headers: { authorization: `Bearer ${assignedOwner}` },
+      payload: { enrollmentCode: secondDevice.json().data.enrollmentCode }
+    });
+    assert.equal(secondActivated.statusCode, 200);
+    const secondCredential = secondActivated.json().data.credential as string;
+    const crossDeviceBootstrapPage = await app.inject({
+      method: "GET", url: `/api/v1/tenants/${tenantId}/sync/bootstrap/${bootstrapSessionId}/items?after=0&limit=50`,
+      headers: { authorization: `Bearer ${assignedOwner}`, "x-device-credential": secondCredential }
+    });
+    assert.equal(crossDeviceBootstrapPage.statusCode, 404);
+    const replayId = "50000000-0000-4000-8000-000000000001";
+    const first = await sync(assignedOwner, credential, replayId);
+    assert.equal(first.statusCode, 200);
+    assert.equal(first.json().data.results[0].code, "CYCLE_NOT_FOUND");
+    const replay = await sync(assignedOwner, credential, replayId);
+    assert.equal(replay.statusCode, 200);
+    assert.equal(replay.json().data.results[0].replayed, true);
+    const changedPayload = await sync(assignedOwner, credential, replayId, "different payload");
+    assert.equal(changedPayload.statusCode, 200);
+    assert.equal(changedPayload.json().data.results[0].code, "OPERATION_ID_REUSED");
+
+    const assignmentMismatch = await sync(otherOwner, credential, "50000000-0000-4000-8000-000000000002");
+    assert.equal(assignmentMismatch.statusCode, 403);
+    assert.equal(assignmentMismatch.json().error.code, "DEVICE_ASSIGNMENT_MISMATCH");
+
+    const invalidCredential = await sync(assignedOwner, credential.slice(0, -1) + (credential.endsWith("A") ? "B" : "A"), "50000000-0000-4000-8000-000000000003");
+    assert.equal(invalidCredential.statusCode, 401);
+
+    const rotated = await app.inject({
+      method: "POST", url: `/api/v1/tenants/${tenantId}/sync/devices/${deviceId}/credentials/rotate`,
+      headers: { authorization: `Bearer ${assignedOwner}` }
+    });
+    assert.equal(rotated.statusCode, 200);
+    const newCredential = rotated.json().data.credential as string;
+    const oldAfterRotation = await sync(assignedOwner, credential, "50000000-0000-4000-8000-000000000004");
+    assert.equal(oldAfterRotation.statusCode, 401);
+    const newAfterRotation = await sync(assignedOwner, newCredential, "50000000-0000-4000-8000-000000000005");
+    assert.equal(newAfterRotation.statusCode, 200);
+
+    const crop = await pool.query("SELECT id FROM crops WHERE code='rice' AND is_active=true LIMIT 1");
+    assert.ok(crop.rows[0]?.id);
+    const cycleResponse = await app.inject({
+      method: "POST",
+      url: `/api/v1/tenants/${tenantId}/plots/10000000-0000-4000-8000-000000000033/planting-cycles`,
+      headers: { authorization: `Bearer ${assignedOwner}` },
+      payload: { cropId: crop.rows[0].id, name: "CI device sync cycle", plantedOn: "2026-12-01" }
+    });
+    assert.equal(cycleResponse.statusCode, 201);
+    const cycleId = cycleResponse.json().data.id as string;
+    const activateCycle = await app.inject({
+      method: "POST",
+      url: `/api/v1/tenants/${tenantId}/planting-cycles/${cycleId}/status`,
+      headers: { authorization: `Bearer ${assignedOwner}` },
+      payload: { status: "active" }
+    });
+    assert.equal(activateCycle.statusCode, 200);
+
+    // Same operation ID is idempotent per verified device; distinct devices must not collide.
+    const crossDeviceOperationId = "50000000-0000-4000-8000-000000000010";
+    const firstDeviceObservation = await sync(assignedOwner, newCredential, crossDeviceOperationId, "same op", cycleId);
+    assert.equal(firstDeviceObservation.statusCode, 200);
+    assert.equal(firstDeviceObservation.json().data.results[0].status, "accepted");
+    const firstDeviceReplay = await sync(assignedOwner, newCredential, crossDeviceOperationId, "same op", cycleId);
+    assert.equal(firstDeviceReplay.json().data.results[0].replayed, true);
+    const secondDeviceObservation = await sync(assignedOwner, secondCredential, crossDeviceOperationId, "same op", cycleId);
+    assert.equal(secondDeviceObservation.statusCode, 200);
+    assert.equal(secondDeviceObservation.json().data.results[0].status, "accepted");
+    assert.notEqual(secondDeviceObservation.json().data.results[0].resourceId, firstDeviceObservation.json().data.results[0].resourceId);
+    const secondDeviceReplay = await sync(assignedOwner, secondCredential, crossDeviceOperationId, "same op", cycleId);
+    assert.equal(secondDeviceReplay.json().data.results[0].replayed, true);
+    const sharedDeviceByOtherMember = await sync(otherOwner, secondCredential, "50000000-0000-4000-8000-000000000011", "shared tablet", cycleId);
+    assert.equal(sharedDeviceByOtherMember.statusCode, 200);
+    assert.equal(sharedDeviceByOtherMember.json().data.results[0].status, "accepted");
+
+    const closeCycle = await app.inject({
+      method: "POST",
+      url: `/api/v1/tenants/${tenantId}/planting-cycles/${cycleId}/status`,
+      headers: { authorization: `Bearer ${assignedOwner}` },
+      payload: { status: "harvested" }
+    });
+    assert.equal(closeCycle.statusCode, 200);
+    const syncAfterClosure = await sync(assignedOwner, newCredential, "50000000-0000-4000-8000-000000000012", "must be rejected", cycleId);
+    assert.equal(syncAfterClosure.statusCode, 200);
+    assert.equal(syncAfterClosure.json().data.results[0].code, "CYCLE_NOT_ACTIVE");
+    const esp32Device = await app.inject({
+      method: "POST", url: `/api/v1/tenants/${tenantId}/sync/devices`,
+      headers: { authorization: `Bearer ${assignedOwner}` },
+      payload: { deviceCode: "CI-ESP32-01", displayName: "CI ESP32 Controller", deviceType: "esp32" }
+    });
+    assert.equal(esp32Device.statusCode, 201);
+    const esp32Activation = await app.inject({
+      method: "POST", url: `/api/v1/tenants/${tenantId}/sync/devices/${esp32Device.json().data.deviceId}/activate`,
+      headers: { authorization: `Bearer ${assignedOwner}` },
+      payload: { enrollmentCode: esp32Device.json().data.enrollmentCode }
+    });
+    assert.equal(esp32Activation.statusCode, 409);
+    assert.equal(esp32Activation.json().error.code, "MACHINE_DEVICE_FLOW_NOT_AVAILABLE");
+
+    const revoked = await app.inject({
+      method: "POST", url: `/api/v1/tenants/${tenantId}/sync/devices/${deviceId}/revoke`,
+      headers: { authorization: `Bearer ${assignedOwner}` },
+      payload: { reason: "CI lifecycle test completed" }
+    });
+    assert.equal(revoked.statusCode, 200);
+    const afterRevoke = await sync(assignedOwner, newCredential, "50000000-0000-4000-8000-000000000006");
+    assert.equal(afterRevoke.statusCode, 401);
+
+  } finally {
+    await app.close();
+    await pool.end();
+    if (previous.issuer === undefined) delete process.env.AUTH_ISSUER;
+    else process.env.AUTH_ISSUER = previous.issuer;
+    if (previous.audience === undefined) delete process.env.AUTH_AUDIENCE;
+    else process.env.AUTH_AUDIENCE = previous.audience;
+    if (previous.jwks === undefined) delete process.env.AUTH_JWKS_URL;
+    else process.env.AUTH_JWKS_URL = previous.jwks;
+    await new Promise<void>((resolve, reject) => jwksServer.close((error) => error ? reject(error) : resolve()));
+  }
+});

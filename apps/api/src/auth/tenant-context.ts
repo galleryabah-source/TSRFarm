@@ -2,13 +2,13 @@ import type { FastifyReply, FastifyRequest } from "fastify";
 import type { Pool, PoolClient } from "pg";
 import { isOidcConfigured, verifyAccessToken } from "../auth/oidc.js";
 
-export type TenantPermission = "farm:read" | "farm:write" | "plot:read" | "plot:write" | "plot:archive" | "cycle:read" | "cycle:write" | "observation:read" | "observation:write" | "sync:push" | "sync:pull";
-export type TenantActor = { userId: string; tenantId: string; role: string };
+export type TenantPermission = "farm:read" | "farm:write" | "plot:read" | "plot:write" | "plot:archive" | "cycle:read" | "cycle:write" | "observation:read" | "observation:write" | "sync:push" | "sync:pull" | "device:manage";
+export type TenantActor = { userId: string; membershipId: string; tenantId: string; role: string };
 export type TenantResult = { statusCode?: number; body: unknown };
 
 const ROLE_PERMISSIONS: Record<string, ReadonlySet<TenantPermission>> = {
-  owner: new Set(["farm:read", "farm:write", "plot:read", "plot:write", "plot:archive", "cycle:read", "cycle:write", "observation:read", "observation:write", "sync:push", "sync:pull"]),
-  admin: new Set(["farm:read", "farm:write", "plot:read", "plot:write", "plot:archive", "cycle:read", "cycle:write", "observation:read", "observation:write", "sync:push", "sync:pull"]),
+  owner: new Set(["farm:read", "farm:write", "plot:read", "plot:write", "plot:archive", "cycle:read", "cycle:write", "observation:read", "observation:write", "sync:push", "sync:pull", "device:manage"]),
+  admin: new Set(["farm:read", "farm:write", "plot:read", "plot:write", "plot:archive", "cycle:read", "cycle:write", "observation:read", "observation:write", "sync:push", "sync:pull", "device:manage"]),
   farm_manager: new Set(["farm:read", "farm:write", "plot:read", "plot:write", "plot:archive", "cycle:read", "cycle:write", "observation:read", "observation:write", "sync:push", "sync:pull"]),
   agronomist: new Set(["farm:read", "plot:read", "plot:write", "cycle:read", "cycle:write", "observation:read", "observation:write", "sync:push", "sync:pull"]),
   field_worker: new Set(["farm:read", "plot:read", "cycle:read", "observation:read", "observation:write", "sync:push", "sync:pull"]),
@@ -34,6 +34,8 @@ export async function withTenantContext(
   permission: TenantPermission,
   work: (client: PoolClient, actor: TenantActor) => Promise<TenantResult>
 ): Promise<FastifyReply> {
+  reply.header("Cache-Control", "no-store");
+  reply.header("Pragma", "no-cache");
   const token = readBearerToken(request.headers.authorization);
   if (!token) return reply.code(401).send({
     error: { code: "AUTHENTICATION_REQUIRED", message: "Token akses Bearer diperlukan." }
@@ -59,7 +61,7 @@ export async function withTenantContext(
     await client.query("SELECT set_config('app.auth_subject', $1, true)", [identity.subject]);
 
     const userResult = await client.query<{ id: string }>(
-      "SELECT id FROM app_users WHERE auth_issuer = $1 AND auth_subject = $2 AND status = 'active' LIMIT 1",
+      "SELECT id FROM app_users WHERE auth_issuer = $1 AND auth_subject = $2 AND status = 'active' LIMIT 1 FOR SHARE",
       [identity.issuer, identity.subject]
     );
     if (userResult.rows.length === 0) {
@@ -79,13 +81,14 @@ export async function withTenantContext(
       });
     }
     const userId = user.id;
-    const membershipResult = await client.query<{ role: string }>(
-      `SELECT tm.role
+    const membershipResult = await client.query<{ id: string; role: string }>(
+      `SELECT tm.id, tm.role
        FROM tenant_memberships tm
        JOIN tenants t ON t.id = tm.tenant_id
        WHERE tm.tenant_id = $1 AND tm.user_id = $2
          AND tm.status = 'active' AND t.status = 'active'
-       LIMIT 1`,
+       LIMIT 1
+       FOR SHARE OF tm`,
       [tenantId, userId]
     );
     const membership = membershipResult.rows[0];
@@ -106,14 +109,14 @@ export async function withTenantContext(
 
     // Tenant context is established only after membership and role checks.
     await client.query("SELECT set_config('app.tenant_id', $1, true)", [tenantId]);
-    const actor: TenantActor = { userId, tenantId, role: membership.role };
+    const actor: TenantActor = { userId, membershipId: membership.id, tenantId, role: membership.role };
     const result = await work(client, actor);
     await client.query("COMMIT");
     transactionOpen = false;
     return reply.code(result.statusCode ?? 200).send(result.body);
   } catch (error) {
     if (transactionOpen) await client.query("ROLLBACK").catch(() => undefined);
-    request.log.error({ err: error }, "tenant-scoped request failed");
+    request.log.error({ eventCode: "TENANT_REQUEST_FAILED", requestId: request.id, errorName: error instanceof Error ? error.name : "UnknownError" }, "tenant-scoped request failed");
     return reply.code(500).send({
       error: { code: "TENANT_REQUEST_FAILED", message: "Permintaan tenant tidak dapat diproses." }
     });

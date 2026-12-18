@@ -16,6 +16,10 @@ on:
       - "apps/api/**"
       - ".github/workflows/local-staging-rehearsal.yml"
 
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.head.ref || github.ref_name }}
+  cancel-in-progress: true
+
 permissions:
   contents: read
 

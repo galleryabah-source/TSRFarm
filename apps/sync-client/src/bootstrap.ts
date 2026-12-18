@@ -30,13 +30,15 @@ export async function runBootstrap(tenantId:string,transport:BootstrapTransport,
  return {status:"paused",pagesApplied,appliedCount:state.appliedCount,cursorWatermark:state.cursorWatermark};
 }
 
-export function createHttpBootstrapTransport(options:{baseUrl:string;getAccessToken:()=>Promise<string>;fetchImpl?:typeof fetch}):BootstrapTransport{
+export function createHttpBootstrapTransport(options:{baseUrl:string;getAccessToken:()=>Promise<string>;getDeviceCredential:()=>Promise<string>;fetchImpl?:typeof fetch}):BootstrapTransport{
  const base=options.baseUrl.replace(/\/+$/,"");
  const fetcher=options.fetchImpl??fetch;
  async function request<T>(url:string,init:RequestInit):Promise<T>{
   const token=await options.getAccessToken();
   if(!token)throw new Error("Access token is unavailable");
-  const headers=new Headers(init.headers);headers.set("authorization","Bearer "+token);headers.set("content-type","application/json");
+  const deviceCredential=await options.getDeviceCredential();
+  if(!deviceCredential)throw new Error("Enrolled device credential is unavailable");
+  const headers=new Headers(init.headers);headers.set("authorization","Bearer "+token);headers.set("x-device-credential",deviceCredential);headers.set("content-type","application/json");
   const response=await fetcher(url,{...init,headers});
   const body=await response.json() as {data?:unknown;page?:unknown;error?:{message?:string}};
   if(!response.ok)throw new BootstrapHttpError(body.error?.message??("Bootstrap request failed with HTTP "+response.status),response.status);

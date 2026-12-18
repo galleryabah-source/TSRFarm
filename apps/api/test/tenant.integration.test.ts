@@ -119,6 +119,49 @@ test("tenant farm and plot API enforces membership, role permissions and RLS wit
     assert.equal(viewerWrite.statusCode, 403);
     assert.equal(viewerWrite.json().error.code, "PERMISSION_DENIED");
 
+    // Authorization denial must not mutate tenant resources or append a success audit.
+    let denialBefore: { farms: number; audits: number };
+    {
+      const evidence = await pool.connect();
+      try {
+        await evidence.query("BEGIN");
+        await evidence.query("SELECT set_config('app.tenant_id', $1, true)", [alphaTenant]);
+        const result = await evidence.query(
+          "SELECT (SELECT count(*)::int FROM farms WHERE tenant_id=$1) AS farms, (SELECT count(*)::int FROM audit_logs WHERE tenant_id=$1) AS audits",
+          [alphaTenant]
+        );
+        denialBefore = result.rows[0];
+        await evidence.query("COMMIT");
+      } finally {
+        await evidence.query("ROLLBACK").catch(() => undefined);
+        evidence.release();
+      }
+    }
+
+    const forbiddenCreate = await app.inject({
+      method: "POST", url: `/api/v1/tenants/${alphaTenant}/farms`,
+      headers: { authorization: `Bearer ${alphaViewerToken}` },
+      payload: { name: "Must Not Be Created" }
+    });
+    assert.equal(forbiddenCreate.statusCode, 403);
+
+    {
+      const evidence = await pool.connect();
+      try {
+        await evidence.query("BEGIN");
+        await evidence.query("SELECT set_config('app.tenant_id', $1, true)", [alphaTenant]);
+        const result = await evidence.query(
+          "SELECT (SELECT count(*)::int FROM farms WHERE tenant_id=$1) AS farms, (SELECT count(*)::int FROM audit_logs WHERE tenant_id=$1) AS audits",
+          [alphaTenant]
+        );
+        assert.deepEqual(result.rows[0], denialBefore);
+        await evidence.query("COMMIT");
+      } finally {
+        await evidence.query("ROLLBACK").catch(() => undefined);
+        evidence.release();
+      }
+    }
+
     const createFarm = await app.inject({
       method: "POST", url: `/api/v1/tenants/${alphaTenant}/farms`,
       headers: { authorization: `Bearer ${alphaOwnerToken}` },
@@ -134,6 +177,24 @@ test("tenant farm and plot API enforces membership, role permissions and RLS wit
     });
     assert.equal(createPlot.statusCode, 201);
     const plotId = createPlot.json().data.id as string;
+
+    // A plot cannot be addressed through a different parent farm.
+    const mismatchedParent = await app.inject({
+      method: "PATCH",
+      url: `/api/v1/tenants/${alphaTenant}/farms/20000000-0000-4000-8000-000000000022/plots/${plotId}`,
+      headers: { authorization: `Bearer ${alphaOwnerToken}` },
+      payload: { name: "Tampered Through Wrong Parent" }
+    });
+    assert.equal(mismatchedParent.statusCode, 404);
+    assert.equal(mismatchedParent.json().error.code, "RESOURCE_NOT_FOUND");
+
+    const actualParentPlots = await app.inject({
+      method: "GET",
+      url: `/api/v1/tenants/${alphaTenant}/farms/${farmId}/plots`,
+      headers: { authorization: `Bearer ${alphaOwnerToken}` }
+    });
+    assert.equal(actualParentPlots.statusCode, 200);
+    assert.equal(actualParentPlots.json().data.find((plot: {id:string}) => plot.id === plotId).name, "North Plot");
 
     const archivePlot = await app.inject({
       method: "POST",

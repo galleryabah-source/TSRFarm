@@ -128,7 +128,8 @@ export async function registerCultivationRoutes(app: FastifyInstance, pool: Pool
 
   app.post<{Params:CycleParams;Body:ObservationBody}>("/api/v1/tenants/:tenantId/planting-cycles/:cycleId/observations",
     {schema:{params:cycleParams,...observationBody}},(req,reply)=>withTenantContext(req,reply,pool,req.params.tenantId,"observation:write",async(client,actor)=>{
-      const cycleResult=await client.query("SELECT id,crop_id,status FROM planting_cycles WHERE id=$1 AND tenant_id=$2",[req.params.cycleId,actor.tenantId]);
+      // Keep lifecycle transitions from closing the cycle between validation and persistence.
+      const cycleResult=await client.query("SELECT id,crop_id,status FROM planting_cycles WHERE id=$1 AND tenant_id=$2 FOR SHARE",[req.params.cycleId,actor.tenantId]);
       const cycle=cycleResult.rows[0]; if(!cycle) return missing("Siklus tanam");
       if(cycle.status!=="active") return {statusCode:409,body:{error:{code:"CYCLE_NOT_ACTIVE",message:"Observasi hanya dapat ditambahkan pada siklus aktif."}}};
       const b=req.body;
@@ -138,7 +139,7 @@ export async function registerCultivationRoutes(app: FastifyInstance, pool: Pool
       if(metrics.length){
         const ids=metrics.map(m=>m.cropMetricId);
         if(new Set(ids).size!==ids.length) return {statusCode:400,body:{error:{code:"DUPLICATE_METRIC","message":"Metrik yang sama tidak boleh dikirim dua kali."}}};
-        const valid=await client.query("SELECT id,value_type FROM crop_metrics WHERE crop_id=$1 AND is_active=true AND id=ANY($2::uuid[])",[cycle.crop_id,ids]);
+        const valid=await client.query("SELECT id,value_type FROM crop_metrics WHERE crop_id=$1 AND is_active=true AND id=ANY($2::uuid[]) FOR SHARE",[cycle.crop_id,ids]);
         if(valid.rows.length!==ids.length) return {statusCode:400,body:{error:{code:"INVALID_CROP_METRIC",message:"Metrik tidak aktif atau bukan milik tanaman pada siklus ini."}}};
         const typeById=new Map(valid.rows.map(row=>[row.id,row.value_type]));
         if(metrics.some(metric => {
