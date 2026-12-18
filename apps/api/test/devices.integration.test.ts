@@ -186,6 +186,61 @@ test("shared sync device enrollment, assignment, credential rotation and revocat
       headers: { authorization: `Bearer ${assignedOwner}`, "x-device-credential": secondCredential }
     });
     assert.equal(crossDeviceBootstrapPage.statusCode, 404);
+
+    const lastBootstrapCursor = await pool.query(
+      "SELECT COALESCE(max(item_cursor),0)::text AS cursor FROM sync_bootstrap_items WHERE tenant_id=$1 AND session_id=$2",
+      [tenantId, bootstrapSessionId]
+    );
+    const expectedBootstrapCursor = lastBootstrapCursor.rows[0]?.cursor as string;
+    const bootstrapCountMismatch = await app.inject({
+      method: "POST",
+      url: `/api/v1/tenants/${tenantId}/sync/bootstrap/${bootstrapSessionId}/complete`,
+      headers: { authorization: `Bearer ${assignedOwner}`, "x-device-credential": credential },
+      payload: { appliedItemCount: bootstrapWithDevice.json().data.itemCount + 1, lastItemCursor: expectedBootstrapCursor }
+    });
+    assert.equal(bootstrapCountMismatch.statusCode, 409);
+    assert.equal(bootstrapCountMismatch.json().error.code, "BOOTSTRAP_COMPLETION_MISMATCH");
+
+    const completedBootstrap = await app.inject({
+      method: "POST",
+      url: `/api/v1/tenants/${tenantId}/sync/bootstrap/${bootstrapSessionId}/complete`,
+      headers: { authorization: `Bearer ${assignedOwner}`, "x-device-credential": credential },
+      payload: { appliedItemCount: bootstrapWithDevice.json().data.itemCount, lastItemCursor: expectedBootstrapCursor }
+    });
+    assert.equal(completedBootstrap.statusCode, 200);
+    assert.equal(completedBootstrap.json().data.status, "complete");
+    assert.equal(completedBootstrap.json().data.idempotent, false);
+
+    const repeatedBootstrapCompletion = await app.inject({
+      method: "POST",
+      url: `/api/v1/tenants/${tenantId}/sync/bootstrap/${bootstrapSessionId}/complete`,
+      headers: { authorization: `Bearer ${assignedOwner}`, "x-device-credential": credential },
+      payload: { appliedItemCount: bootstrapWithDevice.json().data.itemCount, lastItemCursor: expectedBootstrapCursor }
+    });
+    assert.equal(repeatedBootstrapCompletion.statusCode, 200);
+    assert.equal(repeatedBootstrapCompletion.json().data.idempotent, true);
+
+    const completedBootstrapPage = await app.inject({
+      method: "GET",
+      url: `/api/v1/tenants/${tenantId}/sync/bootstrap/${bootstrapSessionId}/items?after=0&limit=50`,
+      headers: { authorization: `Bearer ${assignedOwner}`, "x-device-credential": credential }
+    });
+    assert.equal(completedBootstrapPage.statusCode, 404);
+
+    const completionBySecondDevice = await app.inject({
+      method: "POST",
+      url: `/api/v1/tenants/${tenantId}/sync/bootstrap/${bootstrapSessionId}/complete`,
+      headers: { authorization: `Bearer ${assignedOwner}`, "x-device-credential": secondCredential },
+      payload: { appliedItemCount: bootstrapWithDevice.json().data.itemCount, lastItemCursor: expectedBootstrapCursor }
+    });
+    assert.equal(completionBySecondDevice.statusCode, 404);
+
+    const completionAudit = await pool.query(
+      "SELECT count(*)::int AS count FROM audit_logs WHERE tenant_id=$1 AND resource_type='sync_bootstrap_session' AND resource_id=$2 AND action='sync_bootstrap.completed'",
+      [tenantId, bootstrapSessionId]
+    );
+    assert.equal(completionAudit.rows[0]?.count, 1);
+
     const replayId = "50000000-0000-4000-8000-000000000001";
     const first = await sync(assignedOwner, credential, replayId);
     assert.equal(first.statusCode, 200);
