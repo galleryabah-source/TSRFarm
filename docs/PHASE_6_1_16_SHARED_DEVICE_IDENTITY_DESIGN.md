@@ -1,8 +1,8 @@
 # Phase 6.1.16 — Shared Tenant-Owned Device Identity Design
 
-**Status:** owner policy decision accepted; detailed design proposal for review.  
+**Status:** owner policy decision accepted; schema and API implementation in isolated feature branch, pending CI review.  
 **Branch:** `feature/phase-6-1-15-abuse-observability`  
-**Implementation status:** documentation only. No migration, API behavior, credential, or database record has been changed.
+**Implementation status:** migrations 0014–0015, owner/admin device lifecycle routes, OIDC+device authentication for sync push/bootstrap/pull, and browser transport contract are implemented on the review branch only. No production migration, device record, merge, or deployment has been applied.
 
 ## 1. Accepted policy
 
@@ -28,7 +28,7 @@ A sync write is accepted only when all checks pass:
 - Actor has the required `sync:push` permission.
 - Device credential proves possession and resolves server-side to an active device in that same tenant.
 - If `assigned_membership_id` is non-null, the authenticated actor's active membership ID must match that assignment. If null, any active tenant member with the required sync permission may use the shared device.
-- Device is not revoked, expired, suspended, or otherwise blocked.
+- Device is active and its credential is active and not expired or otherwise blocked.
 - The request body cannot override the resolved tenant, device, or actor identity.
 
 For machine-only telemetry, define a separate device-to-service authorization path rather than fabricating a human actor. That path must be designed before ESP32 credentials are enabled.
@@ -58,8 +58,8 @@ Required constraints:
 - Unique `(tenant_id, device_code)`.
 - Composite FK `(tenant_id, assigned_membership_id)` to `tenant_memberships(tenant_id, id)`. The current schema already has `UNIQUE (tenant_id, id)` on memberships; this pins assignment to the exact tenant membership, not merely a global user ID.
 - Use the membership's `user_id` to compare with the OIDC actor. Verify `tenant_memberships.status = 'active'` and `app_users.status = 'active'` at authorization time; a foreign key alone cannot enforce active lifecycle state.
-- Status constrained to the enumerated lifecycle.
-- Revoked devices cannot transition back to active; replacement enrollment is preferred. A suspended device may be reactivated by an authorized administrator with an audit event.
+- Status constrained to `pending`, `active`, or `revoked`.
+- Revoked devices cannot transition back to active; replacement enrollment is preferred.
 
 ### `sync_device_credentials`
 
@@ -70,7 +70,6 @@ Separate credentials from the device record to support rotation and revocation w
 | `id` | Credential record UUID |
 | `tenant_id`, `device_id` | Composite tenant-safe device reference |
 | `secret_hash` | SHA-256 verifier of a uniformly random 256-bit secret; never plaintext |
-| `id` | Credential generation identifier; a new ID is issued on rotation |
 | `status` | `active`, `revoked` |
 | `created_at`, `expires_at`, `last_used_at` | Lifecycle metadata |
 | `revoked_at`, `revoked_by_membership_id` | Revocation evidence |
@@ -112,7 +111,7 @@ A device must never be reactivated by changing a client-supplied status. Adminis
 
 The current `sync_operations` table has `UNIQUE (tenant_id, device_id, operation_id)`, where `device_id` is supplied by the client and has no enrolled-device FK. Existing rows must be treated as **legacy/unverified**; do not auto-enroll or reinterpret their UUID values as trusted devices.
 
-Recommended additive transition:
+Implemented additive transition:
 - Keep legacy `device_id` values unchanged for historical evidence.
 - Add nullable `verified_device_id` to `sync_operations`.
 - Add composite FK `(tenant_id, verified_device_id)` to `sync_devices(tenant_id, id)`.
@@ -157,7 +156,7 @@ Audit events must be append-only to the extent supported by the platform audit d
 - Composite tenant FK rejects cross-tenant device references.
 - Assigned user must belong to the same tenant and be active.
 - Revocation and credential rotation are atomic.
-- Runtime role cannot mutate device lifecycle outside approved API paths.
+- Runtime role receives only column-scoped INSERT/UPDATE privileges for device lifecycle operations; tenant RLS remains the database boundary and owner/admin authorization is enforced in the API. The runtime DB credential is server-only and must never be exposed to clients.
 - RLS denies cross-tenant device and credential reads/writes.
 
 ### API and sync
@@ -171,7 +170,7 @@ Audit events must be append-only to the extent supported by the platform audit d
 - No raw credential appears in logs or error responses.
 
 ### Staging
-- Enroll, activate, assign, unassign, rotate, suspend, revoke, and lost-device recovery rehearsal.
+- Enroll, activate, reissue an expired enrollment code, assign, unassign, rotate, revoke, and lost-device recovery rehearsal.
 - Offline queue replay after reconnect.
 - Verify audit evidence and tenant isolation.
 - Attach exact commit SHA and workflow run URLs to release evidence.
