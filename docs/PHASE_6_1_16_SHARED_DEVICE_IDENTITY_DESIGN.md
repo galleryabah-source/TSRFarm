@@ -191,7 +191,7 @@ These remain design gates. Do not choose arbitrary production limits or apply a 
 
 1. Schema reconciliation and tenant-composite FKs are implemented in migrations 0014–0016, including verified-device binding for bootstrap sessions.
 2. Admin-mediated enrollment, credential issuance/rotation/revocation, assignment, and audit events are implemented in the API.
-3. OIDC actor + device credential verification is enforced for sync push, bootstrap, and change-feed routes; device/credential row locks serialize requests against rotation/revocation.
+3. OIDC actor + device credential verification is enforced for sync push, bootstrap, and change-feed routes; a per-device row lock serializes requests against rotation, reassignment, and revocation. Membership and user status are checked at request authorization; an already in-flight request may complete if the membership is disabled concurrently, while subsequent requests fail closed.
 4. The browser sync client obtains credentials from host-managed storage and sends them in `X-Device-Credential` for every push/bootstrap/pull request; its local IndexedDB ID remains a lease/outbox key only.
 5. API integration tests cover enrollment, wrong code, assigned-membership mismatch, replay/conflict, credential rotation, revocation, and device-gated bootstrap/change-feed.
 6. CI, database smoke tests, API PostgreSQL integration, browser sync tests, and disposable staging rehearsal must pass on the final branch head.
