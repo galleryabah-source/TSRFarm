@@ -133,12 +133,25 @@ BEGIN
       device_count, credential_count;
   END IF;
   IF has_table_privilege(current_user, 'tsrfarm.sync_devices', 'INSERT')
-     OR has_table_privilege(current_user, 'tsrfarm.sync_device_credentials', 'INSERT') THEN
-    RAISE EXCEPTION 'Runtime role must not enroll devices or issue credentials';
+     OR has_table_privilege(current_user, 'tsrfarm.sync_device_credentials', 'INSERT')
+     OR has_table_privilege(current_user, 'tsrfarm.sync_device_enrollment_challenges', 'INSERT')
+     OR has_table_privilege(current_user, 'tsrfarm.sync_devices', 'UPDATE')
+     OR has_table_privilege(current_user, 'tsrfarm.sync_device_credentials', 'UPDATE')
+     OR has_table_privilege(current_user, 'tsrfarm.sync_devices', 'DELETE')
+     OR has_table_privilege(current_user, 'tsrfarm.sync_device_credentials', 'DELETE')
+     OR has_table_privilege(current_user, 'tsrfarm.sync_devices', 'TRUNCATE')
+     OR has_table_privilege(current_user, 'tsrfarm.sync_device_credentials', 'TRUNCATE') THEN
+    RAISE EXCEPTION 'Runtime role must use column-scoped device lifecycle privileges';
   END IF;
-  IF has_column_privilege(current_user, 'tsrfarm.sync_devices', 'status', 'UPDATE')
-     OR has_column_privilege(current_user, 'tsrfarm.sync_device_credentials', 'status', 'UPDATE') THEN
-    RAISE EXCEPTION 'Runtime role must not change device or credential lifecycle status';
+  IF has_column_privilege(current_user, 'tsrfarm.sync_devices', 'status', 'INSERT')
+     OR has_column_privilege(current_user, 'tsrfarm.sync_device_credentials', 'status', 'INSERT')
+     OR has_column_privilege(current_user, 'tsrfarm.sync_device_enrollment_challenges', 'consumed_at', 'INSERT') THEN
+    RAISE EXCEPTION 'Runtime role must not set lifecycle status or consume enrollment at insert time';
+  END IF;
+  IF NOT has_column_privilege(current_user, 'tsrfarm.sync_devices', 'status', 'UPDATE')
+     OR NOT has_column_privilege(current_user, 'tsrfarm.sync_device_credentials', 'status', 'UPDATE')
+     OR NOT has_column_privilege(current_user, 'tsrfarm.sync_device_enrollment_challenges', 'consumed_at', 'UPDATE') THEN
+    RAISE EXCEPTION 'Runtime role is missing narrowly scoped lifecycle update privileges';
   END IF;
 END;
 $runtime_device_scope$;
