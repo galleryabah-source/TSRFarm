@@ -47,7 +47,7 @@ BEGIN
     RAISE EXCEPTION 'active bootstrap expiry index is missing';
   END IF;
 
-  -- Exercise JSONB byte accounting and the parent->items cascade contract.
+  -- Exercise logical JSON serialization byte accounting and the parent->items cascade contract.
   INSERT INTO tsrfarm.tenants(name,slug)
   VALUES ('Bootstrap lifecycle smoke','bootstrap-lifecycle-smoke')
   RETURNING id INTO v_tenant_id;
@@ -77,7 +77,7 @@ BEGIN
   RETURNING payload_bytes INTO v_payload_bytes;
 
   IF v_payload_bytes <= 0 THEN
-    RAISE EXCEPTION 'payload byte accounting did not record the JSONB payload size';
+    RAISE EXCEPTION 'payload byte accounting did not record the logical JSON text size';
   END IF;
 
   -- Both terminal states at once must be rejected by the database.
