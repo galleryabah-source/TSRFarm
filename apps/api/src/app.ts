@@ -58,9 +58,10 @@ export function buildApp(pool: Pool): FastifyInstance {
         route,
         statusCode: 429
       }, "request rejected by rate limit");
-      return reply.code(429).send({
+      reply.code(429).send({
         error: { code: "RATE_LIMITED", message: "Terlalu banyak permintaan. Coba kembali setelah beberapa saat." }
       });
+      return;
     }
   });
 
