@@ -157,10 +157,16 @@ Before writing a migration, inspect the actual DDL for:
 - any uniqueness or check constraints needed for tenant-safe session references;
 - nullable/completed/invalidated lifecycle columns and byte-accounting column.
 
-Likely additions, subject to the DDL review:
-- `payload_bytes BIGINT NOT NULL DEFAULT 0 CHECK (payload_bytes >= 0)` on sessions;
-- `completed_at` and/or `invalidated_at` only if lifecycle semantics are approved;
-- supporting indexes for cleanup selection and tenant quota aggregation.
+Implemented in migration 0012:
+- `payload_bytes BIGINT NOT NULL DEFAULT 0 CHECK (payload_bytes >= 0)` on sessions, backfilled from `sum(pg_column_size(payload))` for existing snapshot items;
+- `completed_at` and `invalidated_at` timestamps with mutually exclusive terminal-state constraint;
+- partial active-session index on `(tenant_id, expires_at)`.
+
+Still pending:
+- API quota preflight and configured limits;
+- completion/invalidation endpoint semantics and authorization;
+- cleanup worker and its least-privilege role;
+- measured query plans and capacity validation.
 
 Avoid a denormalized quota counter until the correctness and recovery strategy is explicit. Deriving active totals from indexed session metadata is simpler initially; if measured tenant volume makes aggregation expensive, introduce a transactional usage ledger with reconciliation tooling.
 
