@@ -43,7 +43,7 @@ OIDC's stable external principal is the issuer/subject pair `(iss, sub)`. A subj
 
 ### F-03 — JWKS and OIDC negative-path coverage is incomplete
 
-**Mitigation implemented:** wrong issuer, unknown `kid`, missing subject, unsupported algorithm and malformed JWT cases are now covered by OIDC unit tests; the full API workflow must be rerun on the latest commit.
+**Mitigation implemented and validated:** wrong issuer, unknown `kid`, missing subject, unsupported algorithm and malformed JWT cases are covered by OIDC unit tests. API checks #338 passed, including PostgreSQL integration and browser sync E2E.
 
 **Severity:** Medium.  
 **Evidence:** current OIDC test covers valid signature, wrong audience and expiry. The implementation uses a remote JWKS cache with timeout/cooldown/cache-age settings and rejects non-HTTPS remote URLs except loopback development.
@@ -104,10 +104,10 @@ This review does not modify any live database, create a Supabase project, config
 
 ## CI evidence for issuer-aware implementation
 
-Implementation commit: `1b42bf426670ac10e0816e340fe1275e9b5c860f`
+Implementation commit for issuer-aware identity: `1b42bf426670ac10e0816e340fe1275e9b5c860f`. OIDC negative-path tests were added in `4d3d325c1632fe6f67ad31d7d927e97ca6e14792`.
 
-- [Database checks #618 — success](https://github.com/galleryabah-source/TSRFarm/actions/runs/50207771886)
-- [API checks #334 — success](https://github.com/galleryabah-source/TSRFarm/actions/runs/50207772016)
-- [Local staging rehearsal #36 — success](https://github.com/galleryabah-source/TSRFarm/actions/runs/50207771940)
+- [Database checks #626 — success](https://github.com/galleryabah-source/TSRFarm/actions/runs/50208042549)
+- [API checks #338 — success](https://github.com/galleryabah-source/TSRFarm/actions/runs/50208025033)
+- [Local staging rehearsal #40 — success](https://github.com/galleryabah-source/TSRFarm/actions/runs/50208025127)
 
 The API workflow includes TypeScript build, unit tests, PostgreSQL integration, browser offline-sync E2E and sync-client checks. The staging workflow applied migrations 0001–0011 and ran the tenant, identity and runtime-role checks against a disposable PostgreSQL instance.
