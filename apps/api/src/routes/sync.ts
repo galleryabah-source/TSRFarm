@@ -78,8 +78,11 @@ export async function registerSyncRoutes(app: FastifyInstance, pool: Pool): Prom
         let result: Record<string, unknown> | undefined;
         try {
           const p=operation.payload;
+          // Hold a shared row lock until the enclosing tenant transaction commits.
+          // Lifecycle transitions use FOR UPDATE, so they cannot close this cycle
+          // between the active-status check and observation/metric persistence.
           const cycleResult=await client.query(
-            "SELECT id,crop_id,status FROM planting_cycles WHERE id=$1 AND tenant_id=$2",
+            "SELECT id,crop_id,status FROM planting_cycles WHERE id=$1 AND tenant_id=$2 FOR SHARE",
             [p.cycleId,actor.tenantId]
           );
           const cycle=cycleResult.rows[0];
