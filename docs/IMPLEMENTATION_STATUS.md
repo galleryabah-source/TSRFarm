@@ -3,8 +3,8 @@
 **Updated:** 2026-12-18  
 **Foundation PR:** [#1 — PostgreSQL foundation](https://github.com/galleryabah-source/TSRFarm/pull/1)  
 **CIME PR:** [#2 — CIME and offline encyclopedia](https://github.com/galleryabah-source/TSRFarm/pull/2)  
-**Current review slice:** Coordinated security hardening plan — Phases 6.1.15–6.1.18  
-**Working branch:** `feature/phase-6-1-15-18-security-hardening`
+**Current review slice:** Phase 6.1.15 implementation with parallel Phase 6.1.16–6.1.18 hardening artifacts  
+**Working branch:** `feature/phase-6-1-15-abuse-observability`
 
 ## Status summary
 
@@ -24,7 +24,7 @@
 | Farm/plot API | Implemented baseline; farm assignment policy review remains | Tenant routes and PostgreSQL integration tests |
 | Cultivation/observation API | Implemented baseline | Cultivation routes and integration tests |
 | Cross-tenant/object-level authorization tests | Implemented baseline; full route/table matrix remains | Tenant integration tests |
-| Phases 6.1.15–6.1.18 security hardening | Architecture and acceptance plan added; implementation not yet accepted | `docs/SECURITY_HARDENING_PHASES_6_1_15_TO_6_1_18.md` |
+| Phase 6.1.15 abuse protection | Request correlation, process-local rate limits, safe error metadata implemented in isolated branch; CI pending | `apps/api/src/security-controls.ts`, `docs/PHASE_6_1_15_ABUSE_PROTECTION_IMPLEMENTATION.md` |\n| Phase 6.1.16 resource authorization | Route/table inventory and role matrix baseline documented; owner farm-scope decision and negative-test closure pending | `docs/PHASE_6_1_16_RESOURCE_AUTHORIZATION_MATRIX.md` |\n| Phase 6.1.17 identity lifecycle | Controlled provisioning/disable/revocation runbook drafted; no identity records changed | `docs/PHASE_6_1_17_IDENTITY_LIFECYCLE_RUNBOOK.md` |\n| Phase 6.1.18 production security gate | Release gate and evidence bundle defined; production remains blocked | `docs/PHASE_6_1_18_PRODUCTION_SECURITY_GATE.md` |
 | Web and Android clients | Not implemented | Later roadmap phases |
 | AI, weather and IoT adapters | Not implemented | Later roadmap phases |
 
@@ -60,3 +60,17 @@ The detailed scope and acceptance criteria are maintained in `docs/SECURITY_HARD
 No dedicated TSRFARM production database has been confirmed. Do not deploy against unrelated Supabase projects, do not use migration-owner credentials for API traffic, and do not expose the API publicly until all security phases, CI, authentication, runtime privileges, TLS, rate limiting, monitoring, backups and owner approval are complete.
 
 **Current posture: security hardening under review; no merge to `main` or production deployment is authorized.**
+
+
+## Current implementation slice — isolated review branch
+
+- Phase 6.1.15 now generates server-side request IDs, returns `X-Request-ID`, adds bounded fixed-window limits for identity/write/read route classes, and emits deterministic 429 responses.
+- Proxy trust remains disabled; the limiter keys from the direct socket peer. Caller-supplied `X-Forwarded-For` and `X-Request-ID` are not trusted.
+- The limiter is process-local only. It is not distributed, resets on process restart, and is defence-in-depth until an approved edge/shared-store topology exists.
+- Fastify logger redaction covers common credentials; global, identity, tenant and sync error logs emit safe metadata rather than raw exception objects.
+- Phase 6.1.16 route/table inventory and role matrix are documented, but farm assignment semantics remain a product-owner gate.
+- Phase 6.1.17 controlled identity lifecycle runbook is documented. No provisioning, relinking, disabling or membership changes have been executed.
+- Phase 6.1.18 production security gate and release evidence bundle are documented. No DNS, Cloudflare, remote Supabase, paid service or deployment changes were made.
+- New automated tests cover rate-limit windows, bucket isolation, policy classes, server-generated request IDs and identity burst rejection. CI must still confirm the implementation.
+
+**Review boundary:** branch is based on the existing Phase 6.1.15–6.1.18 planning branch. It must remain a Draft PR until API build, unit tests, PostgreSQL integration, browser/offline-sync E2E and staging rehearsal are green. No merge to `main`, no live DB mutation and no deployment are authorized.
