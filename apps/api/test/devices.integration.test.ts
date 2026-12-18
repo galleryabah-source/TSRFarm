@@ -76,6 +76,17 @@ test("shared sync device enrollment, assignment, credential rotation and revocat
     });
     assert.equal(created.statusCode, 201);
     const { deviceId, enrollmentCode } = created.json().data;
+    const duplicateCode = await app.inject({
+      method: "POST", url: `/api/v1/tenants/${tenantId}/sync/devices`,
+      headers: { authorization: `Bearer ${assignedOwner}` },
+      payload: {
+        deviceCode: "CI-SHARED-TABLET-01",
+        displayName: "Duplicate CI Tablet",
+        deviceType: "shared_tablet"
+      }
+    });
+    assert.equal(duplicateCode.statusCode, 409);
+    assert.equal(duplicateCode.json().error.code, "DEVICE_CODE_EXISTS");
 
     const prematureReissue = await app.inject({
       method: "POST", url: `/api/v1/tenants/${tenantId}/sync/devices/${deviceId}/enrollment/reissue`,
