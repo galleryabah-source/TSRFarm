@@ -54,8 +54,8 @@ The detailed scope and acceptance criteria are maintained in `docs/SECURITY_HARD
 
 - Legacy identity relinking is documented but not executed; do not infer issuer provenance or bulk-backfill.
 - Farm assignment semantics (tenant-wide role vs explicit farm assignment) require product-owner decision.
-- Offline sync currently accepts a client-supplied device identifier scoped to tenant operations; device enrollment, revocation and actor/shared-device binding require an explicit design and tests.
-- Bootstrap snapshot creation copies tenant data into session items; per-tenant active-session quotas, item/byte caps, concurrency limits, TTL and cleanup require an approved capacity design.
+- Offline sync currently accepts a client-supplied device identifier; migrations 0001–0011 contain no `sync_devices` registry and `sync_operations.device_id` has no enrolled-device foreign key. Device enrollment, revocation and actor/shared-device binding require an explicit design and tests.
+- Bootstrap snapshot creation copies tenant data into session items; migration 0010 sets a 24-hour expiry but no cleanup worker exists in migrations 0001–0011. Per-tenant active-session quotas, item/byte caps, concurrency limits and cleanup require an approved capacity design.
 - Rate-limit implementation must match actual deployment topology; a process-local limiter must not be represented as cluster-wide protection.
 - Trusted proxy addresses, JWKS egress allowlist, backup/restore target and production deployment environment are not approved.
 - No production database, external identity provider, paid telemetry service or deployment is authorized.
