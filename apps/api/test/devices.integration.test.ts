@@ -209,6 +209,19 @@ test("shared sync device enrollment, assignment, credential rotation and revocat
     const sharedDeviceByOtherMember = await sync(otherOwner, secondCredential, "50000000-0000-4000-8000-000000000011", "shared tablet", cycleId);
     assert.equal(sharedDeviceByOtherMember.statusCode, 200);
     assert.equal(sharedDeviceByOtherMember.json().data.results[0].status, "accepted");
+    const esp32Device = await app.inject({
+      method: "POST", url: `/api/v1/tenants/${tenantId}/sync/devices`,
+      headers: { authorization: `Bearer ${assignedOwner}` },
+      payload: { deviceCode: "CI-ESP32-01", displayName: "CI ESP32 Controller", deviceType: "esp32" }
+    });
+    assert.equal(esp32Device.statusCode, 201);
+    const esp32Activation = await app.inject({
+      method: "POST", url: `/api/v1/tenants/${tenantId}/sync/devices/${esp32Device.json().data.deviceId}/activate`,
+      headers: { authorization: `Bearer ${assignedOwner}` },
+      payload: { enrollmentCode: esp32Device.json().data.enrollmentCode }
+    });
+    assert.equal(esp32Activation.statusCode, 409);
+    assert.equal(esp32Activation.json().error.code, "MACHINE_DEVICE_FLOW_NOT_AVAILABLE");
 
     const revoked = await app.inject({
       method: "POST", url: `/api/v1/tenants/${tenantId}/sync/devices/${deviceId}/revoke`,
