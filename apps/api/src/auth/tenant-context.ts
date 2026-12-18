@@ -34,6 +34,8 @@ export async function withTenantContext(
   permission: TenantPermission,
   work: (client: PoolClient, actor: TenantActor) => Promise<TenantResult>
 ): Promise<FastifyReply> {
+  reply.header("Cache-Control", "no-store");
+  reply.header("Pragma", "no-cache");
   const token = readBearerToken(request.headers.authorization);
   if (!token) return reply.code(401).send({
     error: { code: "AUTHENTICATION_REQUIRED", message: "Token akses Bearer diperlukan." }
