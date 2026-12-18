@@ -30,7 +30,7 @@ export async function runBootstrap(tenantId:string,transport:BootstrapTransport,
  return {status:"paused",pagesApplied,appliedCount:state.appliedCount,cursorWatermark:state.cursorWatermark};
 }
 
-export function createHttpBootstrapTransport(options:{baseUrl:string;getAccessToken:()=>Promise<string>;fetchImpl?:typeof fetch}):BootstrapTransport{
+export function createHttpBootstrapTransport(options:{baseUrl:string;getAccessToken:()=>Promise<string>;getDeviceCredential:()=>Promise<string>;fetchImpl?:typeof fetch}):BootstrapTransport{
  const base=options.baseUrl.replace(/\/+$/,"");
  const fetcher=options.fetchImpl??fetch;
  async function request<T>(url:string,init:RequestInit):Promise<T>{
