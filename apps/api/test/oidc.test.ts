@@ -44,6 +44,13 @@ test("OIDC verifier validates asymmetric signature, issuer, audience and expiry"
       .sign(privateKey);
     assert.equal(await verifyAccessToken(wrongAudience), null);
 
+    const wrongIssuer = await new SignJWT({})
+      .setProtectedHeader({ alg: "ES256", kid: "tsrfarm-oidc-test" })
+      .setIssuer("https://unexpected-issuer.example.test").setAudience("tsrfarm-api")
+      .setSubject("user-123").setIssuedAt().setExpirationTime("5m")
+      .sign(privateKey);
+    assert.equal(await verifyAccessToken(wrongIssuer), null);
+
     const expired = await new SignJWT({})
       .setProtectedHeader({ alg: "ES256", kid: "tsrfarm-oidc-test" })
       .setIssuer(issuer).setAudience("tsrfarm-api")
