@@ -2,7 +2,7 @@
 
 **Status:** owner policy decision accepted; schema and API implementation in isolated feature branch, pending CI review.  
 **Branch:** `feature/phase-6-1-15-abuse-observability`  
-**Implementation status:** migrations 0014–0015, owner/admin device lifecycle routes, OIDC+device authentication for sync push/bootstrap/pull, and browser transport contract are implemented on the review branch only. No production migration, device record, merge, or deployment has been applied.
+**Implementation status:** migrations 0014–0016, owner/admin device lifecycle routes, OIDC+device authentication for sync push/bootstrap/pull, and browser transport contract are implemented on the review branch only. Bootstrap sessions are now bound to their creating verified device. The owner/admin lifecycle-role policy is implemented as a conservative default pending explicit owner acceptance. No production migration, device record, merge, or deployment has been applied.
 
 ## 1. Accepted policy
 
@@ -87,7 +87,7 @@ Credential rules:
 ## 4. Enrollment and lifecycle
 
 1. An owner/admin creates a pending device record for a tenant.
-2. The API issues a 256-bit random, 10-minute, single-use enrollment code and stores only its SHA-256 hash in `sync_device_enrollment_challenges`.
+2. The API issues a 256-bit random, 10-minute, single-use enrollment code and stores only its SHA-256 hash in `sync_device_enrollment_challenges`. An expired code can be replaced with the owner/admin reissue endpoint.
 3. An owner/admin submits the code to the activation endpoint. The endpoint consumes it atomically, generates a 256-bit device secret, stores only its SHA-256 verifier, and returns `credentialId.secret` once to the administrator for protected provisioning.
 4. The device is activated only after this admin-mediated exchange. The current flow proves possession of the enrollment code by the administrator; it does not yet implement a device-originated cryptographic challenge/attestation.
 5. The host application must store the secret in approved protected storage; the browser sync controller does not persist it. ESP32 activation is rejected with `MACHINE_DEVICE_FLOW_NOT_AVAILABLE` until a separate secure machine provisioning flow is reviewed.
@@ -189,10 +189,10 @@ These remain design gates. Do not choose arbitrary production limits or apply a 
 
 ## 10. Implementation sequence
 
-1. Schema reconciliation and tenant-composite FKs are implemented in migrations 0014–0015.
+1. Schema reconciliation and tenant-composite FKs are implemented in migrations 0014–0016, including verified-device binding for bootstrap sessions.
 2. Admin-mediated enrollment, credential issuance/rotation/revocation, assignment, and audit events are implemented in the API.
 3. OIDC actor + device credential verification is enforced for sync push, bootstrap, and change-feed routes; device/credential row locks serialize requests against rotation/revocation.
-4. The browser sync client obtains credentials from host-managed storage and sends them in `X-Device-Credential`; its local IndexedDB ID remains a lease/outbox key only.
+4. The browser sync client obtains credentials from host-managed storage and sends them in `X-Device-Credential` for every push/bootstrap/pull request; its local IndexedDB ID remains a lease/outbox key only.
 5. API integration tests cover enrollment, wrong code, assigned-membership mismatch, replay/conflict, credential rotation, revocation, and device-gated bootstrap/change-feed.
 6. CI, database smoke tests, API PostgreSQL integration, browser sync tests, and disposable staging rehearsal must pass on the final branch head.
 7. Machine-only ESP32 flow, credential expiry policy, bootstrap quotas/cleanup, and production migration/rollback plan remain separate gates.
