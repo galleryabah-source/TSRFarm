@@ -13,10 +13,11 @@ export async function registerBootstrapRoutes(app: FastifyInstance,pool: Pool): 
  (req,reply)=>withTenantContext(req,reply,pool,req.params.tenantId,"sync:pull",async(client,actor)=>{
   const deviceAuth=await authenticateSyncDevice(req,client,actor);
   if(!isAuthenticatedSyncDevice(deviceAuth)) return deviceAuth;
+  const {deviceId}=deviceAuth;
   await client.query("SELECT id FROM tenants WHERE id=$1 FOR UPDATE",[actor.tenantId]);
   const w=await client.query("SELECT COALESCE(MAX(change_cursor),0)::text AS watermark FROM sync_changes WHERE tenant_id=$1",[actor.tenantId]);
   const watermark=w.rows[0]?.watermark??"0";
-  const s=await client.query("INSERT INTO sync_bootstrap_sessions(tenant_id,created_by,cursor_watermark) VALUES($1,$2,$3::bigint) RETURNING id,expires_at AS \"expiresAt\"",[actor.tenantId,actor.userId,watermark]);
+  const s=await client.query("INSERT INTO sync_bootstrap_sessions(tenant_id,created_by,cursor_watermark) VALUES($1,$2,$3::bigint) RETURNING id,expires_at AS \"expiresAt\"",[actor.tenantId,actor.userId,watermark,deviceId]);
   const sessionId=s.rows[0].id as string;
   const tables=[["farm","farms"],["plot","plots"],["planting_cycle","planting_cycles"],["planting_cycle_event","planting_cycle_events"],["observation","observations"],["observation_metric","observation_metrics"]] as const;
   for(const [entityType,table] of tables) {
@@ -38,9 +39,10 @@ export async function registerBootstrapRoutes(app: FastifyInstance,pool: Pool): 
  (req,reply)=>withTenantContext(req,reply,pool,req.params.tenantId,"sync:pull",async(client,actor)=>{
   const deviceAuth=await authenticateSyncDevice(req,client,actor);
   if(!isAuthenticatedSyncDevice(deviceAuth)) return deviceAuth;
+  const {deviceId}=deviceAuth;
   const after=BigInt(req.query.after??"0");
   if(after>9223372036854775807n) return {statusCode:400,body:{error:{code:"INVALID_BOOTSTRAP_CURSOR",message:"Cursor bootstrap di luar rentang."}}};
-  const sr=await client.query("SELECT id,cursor_watermark::text AS \"cursorWatermark\",item_count AS \"itemCount\",expires_at AS \"expiresAt\" FROM sync_bootstrap_sessions WHERE id=$1 AND tenant_id=$2 AND expires_at>now() AND completed_at IS NULL AND invalidated_at IS NULL",[req.params.sessionId,actor.tenantId]);
+  const sr=await client.query("SELECT id,cursor_watermark::text AS \"cursorWatermark\",item_count AS \"itemCount\",expires_at AS \"expiresAt\" FROM sync_bootstrap_sessions WHERE id=$1 AND tenant_id=$2 AND expires_at>now() AND completed_at IS NULL AND invalidated_at IS NULL AND verified_device_id=$3",[req.params.sessionId,actor.tenantId,deviceId]);
   const session=sr.rows[0];
   if(!session) return {statusCode:404,body:{error:{code:"BOOTSTRAP_SESSION_NOT_FOUND",message:"Sesi bootstrap tidak ditemukan atau kedaluwarsa."}}};
   const limit=req.query.limit??100;
