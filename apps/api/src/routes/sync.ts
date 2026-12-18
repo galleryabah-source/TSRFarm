@@ -144,7 +144,7 @@ export async function registerSyncRoutes(app: FastifyInstance, pool: Pool): Prom
         } catch (error) {
           await client.query("ROLLBACK TO SAVEPOINT sync_operation");
           await client.query("RELEASE SAVEPOINT sync_operation");
-          req.log.error({err:error,operationId:operation.operationId},"sync operation failed");
+          req.log.error({eventCode:"SYNC_OPERATION_FAILED",requestId:req.id,operationId:operation.operationId,errorName:error instanceof Error?error.name:"UnknownError"},"sync operation failed");
           result=errorResult(operation.operationId,"OPERATION_PROCESSING_FAILED","Operasi tidak dapat diproses; operasi dapat dicoba kembali.");
         }
 
