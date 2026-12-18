@@ -18,16 +18,26 @@ export async function authenticateSyncDevice(
 
   const credentialId = match[1];
   const presentedHash = createHash("sha256").update(match[2]).digest();
-  const result = await client.query(
-    `SELECT c.id,c.secret_hash,d.id AS device_id,d.assigned_membership_id
-     FROM sync_device_credentials c
-     JOIN sync_devices d ON d.tenant_id=c.tenant_id AND d.id=c.device_id
-     WHERE c.tenant_id=$1 AND c.id=$2 AND c.status='active'
-       AND (c.expires_at IS NULL OR c.expires_at>now()) AND d.status='active'
-     FOR SHARE OF c,d`,
+  const identity = await client.query(
+    "SELECT device_id FROM sync_device_credentials WHERE tenant_id=$1 AND id=$2",
     [actor.tenantId, credentialId]
   );
-  const row = result.rows[0];
+  const deviceId = identity.rows[0]?.device_id as string | undefined;
+  if (!deviceId) return { statusCode: 401, body: { error: { code: "INVALID_DEVICE_CREDENTIAL", message: "Kredensial perangkat tidak valid, kedaluwarsa, atau telah dicabut." } } };
+
+  // Lock in the same order as rotation/revocation: device first, credential second.
+  const device = await client.query(
+    "SELECT id,assigned_membership_id FROM sync_devices WHERE tenant_id=$1 AND id=$2 AND status='active' FOR SHARE",
+    [actor.tenantId, deviceId]
+  );
+  const deviceRow = device.rows[0];
+  if (!deviceRow) return { statusCode: 401, body: { error: { code: "INVALID_DEVICE_CREDENTIAL", message: "Kredensial perangkat tidak valid, kedaluwarsa, atau telah dicabut." } } };
+
+  const credential = await client.query(
+    "SELECT secret_hash FROM sync_device_credentials WHERE tenant_id=$1 AND id=$2 AND device_id=$3 AND status='active' AND (expires_at IS NULL OR expires_at>now()) FOR SHARE",
+    [actor.tenantId, credentialId, deviceId]
+  );
+  const row = credential.rows[0];
   if (!row || !Buffer.isBuffer(row.secret_hash) || row.secret_hash.length !== presentedHash.length ||
       !timingSafeEqual(row.secret_hash, presentedHash)) {
     return { statusCode: 401, body: { error: { code: "INVALID_DEVICE_CREDENTIAL", message: "Kredensial perangkat tidak valid, kedaluwarsa, atau telah dicabut." } } };
@@ -37,7 +47,7 @@ export async function authenticateSyncDevice(
   }
   await client.query("UPDATE sync_device_credentials SET last_used_at=now() WHERE tenant_id=$1 AND id=$2", [actor.tenantId, credentialId]);
   await client.query("UPDATE sync_devices SET last_seen_at=now() WHERE tenant_id=$1 AND id=$2", [actor.tenantId, row.device_id]);
-  return { deviceId: row.device_id as string };
+  return { deviceId };
 }
 
 export function isAuthenticatedSyncDevice(value: AuthenticatedSyncDevice | TenantResult): value is AuthenticatedSyncDevice {
