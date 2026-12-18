@@ -175,14 +175,6 @@ test("shared sync device enrollment, assignment, credential rotation and revocat
     const newAfterRotation = await sync(assignedOwner, newCredential, "50000000-0000-4000-8000-000000000005");
     assert.equal(newAfterRotation.statusCode, 200);
 
-    const revoked = await app.inject({
-      method: "POST", url: `/api/v1/tenants/${tenantId}/sync/devices/${deviceId}/revoke`,
-      headers: { authorization: `Bearer ${assignedOwner}` },
-      payload: { reason: "CI lifecycle test completed" }
-    });
-    assert.equal(revoked.statusCode, 200);
-    const afterRevoke = await sync(assignedOwner, newCredential, "50000000-0000-4000-8000-000000000006");
-    assert.equal(afterRevoke.statusCode, 401);
     const crop = await pool.query("SELECT id FROM crops WHERE code='rice' AND is_active=true LIMIT 1");
     assert.ok(crop.rows[0]?.id);
     const cycleResponse = await app.inject({
@@ -203,13 +195,27 @@ test("shared sync device enrollment, assignment, credential rotation and revocat
 
     // Same operation ID is idempotent per verified device; distinct devices must not collide.
     const crossDeviceOperationId = "50000000-0000-4000-8000-000000000010";
-    const revokedPrimaryAttempt = await sync(assignedOwner, newCredential, crossDeviceOperationId, "same op", cycleId);
-    assert.equal(revokedPrimaryAttempt.statusCode, 401);
+    const firstDeviceObservation = await sync(assignedOwner, newCredential, crossDeviceOperationId, "same op", cycleId);
+    assert.equal(firstDeviceObservation.statusCode, 200);
+    assert.equal(firstDeviceObservation.json().data.results[0].status, "accepted");
+    const firstDeviceReplay = await sync(assignedOwner, newCredential, crossDeviceOperationId, "same op", cycleId);
+    assert.equal(firstDeviceReplay.json().data.results[0].replayed, true);
     const secondDeviceObservation = await sync(assignedOwner, secondCredential, crossDeviceOperationId, "same op", cycleId);
     assert.equal(secondDeviceObservation.statusCode, 200);
     assert.equal(secondDeviceObservation.json().data.results[0].status, "accepted");
+    assert.notEqual(secondDeviceObservation.json().data.results[0].resourceId, firstDeviceObservation.json().data.results[0].resourceId);
     const secondDeviceReplay = await sync(assignedOwner, secondCredential, crossDeviceOperationId, "same op", cycleId);
     assert.equal(secondDeviceReplay.json().data.results[0].replayed, true);
+
+    const revoked = await app.inject({
+      method: "POST", url: `/api/v1/tenants/${tenantId}/sync/devices/${deviceId}/revoke`,
+      headers: { authorization: `Bearer ${assignedOwner}` },
+      payload: { reason: "CI lifecycle test completed" }
+    });
+    assert.equal(revoked.statusCode, 200);
+    const afterRevoke = await sync(assignedOwner, newCredential, "50000000-0000-4000-8000-000000000006");
+    assert.equal(afterRevoke.statusCode, 401);
+
   } finally {
     await app.close();
     await pool.end();
