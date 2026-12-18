@@ -20,11 +20,12 @@ test("cultivation lifecycle enforces crop ownership, transitions, observations a
   await new Promise<void>((resolve) => jwksServer.listen(0, "127.0.0.1", resolve));
   const address = jwksServer.address();
   assert.ok(address && typeof address === "object");
-  const issuer = `http://127.0.0.1:${address.port}`;
+  const issuer = "https://issuer-one.example.test";
+  const jwksUrl = `http://127.0.0.1:${address.port}/.well-known/jwks.json`;
   const previous = { issuer: process.env.AUTH_ISSUER, audience: process.env.AUTH_AUDIENCE, jwks: process.env.AUTH_JWKS_URL };
   process.env.AUTH_ISSUER = issuer;
   process.env.AUTH_AUDIENCE = "tsrfarm-api";
-  process.env.AUTH_JWKS_URL = `${issuer}/.well-known/jwks.json`;
+  process.env.AUTH_JWKS_URL = jwksUrl;
   const token = await new SignJWT({})
     .setProtectedHeader({ alg: "ES256", kid: "tsrfarm-cultivation-ci" })
     .setIssuer(issuer).setAudience("tsrfarm-api").setSubject("ci|alpha-owner")
