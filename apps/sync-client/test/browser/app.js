@@ -10,6 +10,7 @@ const mounted = mountBrowserSyncPanel(root, onStatus => new BrowserSyncControlle
     tenantId: tenantSelect.value,
     subjectId: "browser-e2e-user",
     getAccessToken: async () => "browser-e2e-token",
+    getDeviceCredential: async () => "browser-e2e-device-credential",
     // The outbox is empty in this harness; production apps inject their API client.
     sendBatch: async () => []
   }),
