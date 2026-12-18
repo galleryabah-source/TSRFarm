@@ -100,7 +100,7 @@ export async function registerSyncRoutes(app: FastifyInstance, pool: Pool): Prom
                 result=errorResult(operation.operationId,"DUPLICATE_METRIC","Metrik yang sama tidak boleh dikirim dua kali.");
               } else {
                 const valid=ids.length ? await client.query(
-                  "SELECT id,value_type FROM crop_metrics WHERE crop_id=$1 AND is_active=true AND id=ANY($2::uuid[])",
+                  "SELECT id,value_type FROM crop_metrics WHERE crop_id=$1 AND is_active=true AND id=ANY($2::uuid[]) FOR SHARE",
                   [cycle.crop_id,ids]
                 ) : {rows:[]};
                 const types=new Map(valid.rows.map((row:{id:string;value_type:string})=>[row.id,row.value_type]));
