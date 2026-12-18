@@ -110,6 +110,14 @@ test("shared sync device enrollment, assignment, credential rotation and revocat
     assert.equal(activated.statusCode, 200);
     const credential = activated.json().data.credential as string;
     assert.match(credential, /^[0-9a-f-]{36}\.[A-Za-z0-9_-]{43}$/i);
+    const credentialSecret = credential.split(".")[1]!;
+    const activationAudit = await pool.query(
+      "SELECT action,metadata::text AS metadata FROM audit_logs WHERE tenant_id=$1 AND resource_type='sync_device' AND resource_id=$2 AND action='sync_device.activated'",
+      [tenantId, deviceId]
+    );
+    assert.equal(activationAudit.rows.length, 1);
+    assert.ok(activationAudit.rows[0].metadata.includes("credentialId"));
+    assert.equal(activationAudit.rows[0].metadata.includes(credentialSecret), false);
 
     const changesWithoutDevice = await app.inject({
       method: "GET", url: `/api/v1/tenants/${tenantId}/sync/changes?after=0&limit=10`,
