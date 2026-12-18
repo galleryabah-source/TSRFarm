@@ -120,32 +120,46 @@ test("tenant farm and plot API enforces membership, role permissions and RLS wit
     assert.equal(viewerWrite.json().error.code, "PERMISSION_DENIED");
 
     // Authorization denial must not mutate tenant resources or append a success audit.
-    const denialEvidence = await pool.connect();
-    try {
-      await denialEvidence.query("BEGIN");
-      await denialEvidence.query("SELECT set_config('app.tenant_id', $1, true)", [alphaTenant]);
-      const before = await denialEvidence.query(
-        "SELECT (SELECT count(*)::int FROM farms WHERE tenant_id=$1) AS farms, (SELECT count(*)::int FROM audit_logs WHERE tenant_id=$1) AS audits",
-        [alphaTenant]
-      );
-      await denialEvidence.query("COMMIT");
-      const forbiddenCreate = await app.inject({
-        method: "POST", url: `/api/v1/tenants/${alphaTenant}/farms`,
-        headers: { authorization: `Bearer ${alphaViewerToken}` },
-        payload: { name: "Must Not Be Created" }
-      });
-      assert.equal(forbiddenCreate.statusCode, 403);
-      await denialEvidence.query("BEGIN");
-      await denialEvidence.query("SELECT set_config('app.tenant_id', $1, true)", [alphaTenant]);
-      const after = await denialEvidence.query(
-        "SELECT (SELECT count(*)::int FROM farms WHERE tenant_id=$1) AS farms, (SELECT count(*)::int FROM audit_logs WHERE tenant_id=$1) AS audits",
-        [alphaTenant]
-      );
-      assert.deepEqual(after.rows[0], before.rows[0]);
-      await denialEvidence.query("COMMIT");
-    } finally {
-      await denialEvidence.query("ROLLBACK").catch(() => undefined);
-      denialEvidence.release();
+    let denialBefore: { farms: number; audits: number };
+    {
+      const evidence = await pool.connect();
+      try {
+        await evidence.query("BEGIN");
+        await evidence.query("SELECT set_config('app.tenant_id', $1, true)", [alphaTenant]);
+        const result = await evidence.query(
+          "SELECT (SELECT count(*)::int FROM farms WHERE tenant_id=$1) AS farms, (SELECT count(*)::int FROM audit_logs WHERE tenant_id=$1) AS audits",
+          [alphaTenant]
+        );
+        denialBefore = result.rows[0];
+        await evidence.query("COMMIT");
+      } finally {
+        await evidence.query("ROLLBACK").catch(() => undefined);
+        evidence.release();
+      }
+    }
+
+    const forbiddenCreate = await app.inject({
+      method: "POST", url: `/api/v1/tenants/${alphaTenant}/farms`,
+      headers: { authorization: `Bearer ${alphaViewerToken}` },
+      payload: { name: "Must Not Be Created" }
+    });
+    assert.equal(forbiddenCreate.statusCode, 403);
+
+    {
+      const evidence = await pool.connect();
+      try {
+        await evidence.query("BEGIN");
+        await evidence.query("SELECT set_config('app.tenant_id', $1, true)", [alphaTenant]);
+        const result = await evidence.query(
+          "SELECT (SELECT count(*)::int FROM farms WHERE tenant_id=$1) AS farms, (SELECT count(*)::int FROM audit_logs WHERE tenant_id=$1) AS audits",
+          [alphaTenant]
+        );
+        assert.deepEqual(result.rows[0], denialBefore);
+        await evidence.query("COMMIT");
+      } finally {
+        await evidence.query("ROLLBACK").catch(() => undefined);
+        evidence.release();
+      }
     }
 
     const createFarm = await app.inject({
