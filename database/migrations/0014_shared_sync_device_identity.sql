@@ -37,8 +37,10 @@ CREATE TABLE sync_devices (
   FOREIGN KEY (tenant_id, revoked_by_membership_id)
     REFERENCES tenant_memberships(tenant_id, id) ON DELETE RESTRICT,
   CHECK (
-    (status = 'revoked' AND revoked_at IS NOT NULL)
-    OR (status <> 'revoked' AND revoked_at IS NULL)
+    (status = 'revoked' AND revoked_at IS NOT NULL
+      AND revoked_by_membership_id IS NOT NULL AND revoked_reason IS NOT NULL)
+    OR (status <> 'revoked' AND revoked_at IS NULL
+      AND revoked_by_membership_id IS NULL)
   ),
   CHECK (
     (status = 'active' AND activated_at IS NOT NULL)
@@ -83,8 +85,10 @@ CREATE TABLE sync_device_credentials (
   FOREIGN KEY (tenant_id, revoked_by_membership_id)
     REFERENCES tenant_memberships(tenant_id, id) ON DELETE RESTRICT,
   CHECK (
-    (status = 'revoked' AND revoked_at IS NOT NULL)
-    OR (status = 'active' AND revoked_at IS NULL)
+    (status = 'revoked' AND revoked_at IS NOT NULL
+      AND revoked_by_membership_id IS NOT NULL)
+    OR (status = 'active' AND revoked_at IS NULL
+      AND revoked_by_membership_id IS NULL)
   ),
   CHECK (expires_at IS NULL OR expires_at > created_at),
   CHECK (revoked_at IS NULL OR revoked_at >= created_at)
