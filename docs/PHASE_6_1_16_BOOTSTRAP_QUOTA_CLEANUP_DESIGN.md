@@ -42,31 +42,42 @@ These are conservative **starting proposals**, not measured production capacity 
 
 ## 3. Admission control and race safety
 
+### Verified existing serialization contract
+
+Migration 0009 defines `record_sync_change()`, which locks the tenant row with `FOR UPDATE` before allocating a change-feed cursor. Migration 0010 attaches that trigger to farms and plots. The same trigger covers planting-cycle inserts/updates and observation/event/metric inserts. The current bootstrap route also locks that same tenant row before reading the watermark and copying the six snapshot families.
+
+For the currently exposed mutation routes, this creates a per-tenant write fence:
+- a write already holding the tenant row lock must finish before bootstrap acquires it;
+- after bootstrap acquires it, writes whose change-feed triggers use that lock wait until bootstrap commits;
+- cursor allocation for the tracked changes is serialized behind the same tenant lock, so per-tenant cursor order follows transaction completion order.
+
+Therefore, the existing tenant lock is not merely incidental: it is part of the current commit-consistent watermark protocol and already serializes bootstrap creation for the same tenant. Do not replace it with an advisory lock or separate quota row without preserving this write-fence invariant.
+
 ### Required behavior
 
 1. Authenticate OIDC actor and verify active tenant membership plus `sync:pull`.
-2. Acquire a per-tenant transaction-scoped bootstrap admission lock.
+2. Acquire the existing tenant-row `FOR UPDATE` lock before any watermark or snapshot data read.
 3. Re-evaluate active session count and retained item/byte usage while holding that lock.
 4. Reject if the active-session or tenant-retention ceiling would be exceeded.
-5. Establish one consistent database snapshot for the watermark, preflight estimates and copied rows.
-6. Calculate expected item count and payload bytes before inserting the snapshot.
-7. Reject an oversized snapshot before materializing all items.
-8. Insert the session and items, store final item/byte totals, and commit atomically.
-9. Release the admission lock automatically at transaction end.
+5. Calculate expected item count and payload bytes before inserting the snapshot.
+6. Reject an oversized snapshot before materializing all items.
+7. Insert the session and items, store final item/byte totals, and commit atomically.
+8. Release the tenant lock automatically at transaction end.
 
-The existing tenant-row `FOR UPDATE` currently serializes bootstrap creation. Prefer a dedicated per-tenant admission lock or quota row so bootstrap admission is an explicit contract and does not rely on an incidental broad tenant lock. A transaction-scoped advisory lock is one possible implementation; a dedicated quota row with `SELECT ... FOR UPDATE` is an alternative. Select one only after checking the existing lock conventions and PostgreSQL version.
+The tenant lock also serializes relevant writes for the duration of snapshot creation. Measure lock wait and snapshot duration under realistic data volumes. If the lock becomes too expensive, redesign the change-feed write fence and bootstrap snapshot protocol together; do not optimize quota admission in isolation.
 
-### Snapshot consistency
+### Snapshot consistency and mandatory regression coverage
 
-The current route reads the watermark and copies each entity family in separate statements. Under PostgreSQL READ COMMITTED, each statement may observe a different committed snapshot. A transaction boundary alone does not guarantee one repeatable snapshot.
+The current route uses PostgreSQL's default READ COMMITTED isolation, but the reviewed schema has an explicit tenant-lock protocol: all currently exposed mutations of the six copied entity families are expected to execute a trigger that locks the same tenant row before inserting a change cursor. This means the current bootstrap lock can provide a stable view for those mutations even though separate READ COMMITTED statements normally may see different snapshots.
 
-Before implementation, define and test a consistent snapshot contract:
-- watermark and all copied entity rows must represent the same database snapshot;
-- use a transaction isolation strategy established before the first data read in that transaction (e.g. an opt-in REPEATABLE READ mode in `withTenantContext` for bootstrap requests);
-- verify the change-cursor watermark semantics against concurrent writers, especially if cursor values are allocated from a sequence before transaction commit;
-- a cursor must never cause a change committed after the snapshot to be skipped by a client.
+This guarantee is conditional and must be tested:
+- verify every insert/update route that can mutate farms, plots, planting cycles, planting-cycle events, observations and observation metrics fires a trigger that acquires the same tenant row lock;
+- verify there are no untracked DELETE or UPDATE paths for snapshot source tables;
+- verify a concurrent write that started first completes before bootstrap watermark capture;
+- verify a write started after bootstrap acquires the lock cannot commit until after snapshot commit and is therefore delivered by the subsequent change feed;
+- verify per-tenant cursor allocation follows commit order under concurrent writers.
 
-Do not claim that the existing tenant row lock solves snapshot consistency unless every relevant writer participates in the same locking protocol and that protocol is verified.
+Do not change to REPEATABLE READ merely as a substitute for these tests. If future write paths bypass the trigger/tenant-lock protocol, either bring them into the protocol or adopt a stronger snapshot/isolation design with a proven cursor contract.
 
 ## 4. Preflight item and byte estimation
 
