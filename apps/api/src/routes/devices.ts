@@ -58,8 +58,6 @@ export async function registerDeviceRoutes(app: FastifyInstance, pool: Pool): Pr
     (req, reply) => withTenantContext(req, reply, pool, req.params.tenantId, "device:manage", async (client, actor) => {
       if (!adminOnly(actor.role)) return { statusCode: 403, body: forbidden };
       if (req.body.displayName.trim().length < 2) return { statusCode: 400, body: { error: { code: "INVALID_DEVICE_NAME", message: "Nama perangkat minimal dua karakter." } } };
-      const duplicate = await client.query("SELECT 1 FROM sync_devices WHERE tenant_id=$1 AND device_code=$2", [actor.tenantId, req.body.deviceCode.trim()]);
-      if (duplicate.rows[0]) return { statusCode: 409, body: { error: { code: "DEVICE_CODE_EXISTS", message: "Kode perangkat sudah digunakan pada tenant ini." } } };
       if (req.body.assignedMembershipId) {
         const member = await client.query(
           "SELECT 1 FROM tenant_memberships tm WHERE tm.tenant_id=$1 AND tm.id=$2 AND tm.status='active' FOR SHARE OF tm",
@@ -67,11 +65,15 @@ export async function registerDeviceRoutes(app: FastifyInstance, pool: Pool): Pr
         );
         if (!member.rows[0]) return { statusCode: 400, body: { error: { code: "INVALID_DEVICE_ASSIGNMENT", message: "Membership penugasan tidak aktif atau bukan milik tenant ini." } } };
       }
-      const deviceId = (await client.query(
+      const insertedDevice = await client.query(
         `INSERT INTO sync_devices (tenant_id,device_code,display_name,device_type,assigned_membership_id,created_by_membership_id)
-         VALUES ($1,$2,$3,$4,$5,$6) RETURNING id`,
+         VALUES ($1,$2,$3,$4,$5,$6)
+         ON CONFLICT (tenant_id,device_code) DO NOTHING
+         RETURNING id`,
         [actor.tenantId, req.body.deviceCode.trim(), req.body.displayName.trim(), req.body.deviceType, req.body.assignedMembershipId ?? null, actor.membershipId]
-      )).rows[0].id as string;
+      );
+      const deviceId = insertedDevice.rows[0]?.id as string | undefined;
+      if (!deviceId) return { statusCode: 409, body: { error: { code: "DEVICE_CODE_EXISTS", message: "Kode perangkat sudah digunakan pada tenant ini." } } };
       const enrollmentCode = randomBytes(32).toString("base64url");
       const expiresAt = new Date(Date.now() + 10 * 60 * 1000);
       await client.query(
