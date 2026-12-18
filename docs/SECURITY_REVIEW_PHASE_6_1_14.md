@@ -23,7 +23,7 @@ These are implementation facts, not a declaration that the complete production s
 
 ### F-01 — Local identity key omits issuer
 
-<badge>Mitigation implemented in review branch; CI pending</badge>
+**Mitigation implemented in review branch; CI pending.**
 
 **Severity:** High before multi-issuer support or identity-provider migration.  
 **Evidence:** Migration 0001 defines `app_users.auth_subject TEXT NOT NULL UNIQUE`. The verifier returns both `subject` and `issuer`, but identity and tenant middleware query `app_users` using `auth_subject = subject` only.
@@ -34,7 +34,7 @@ OIDC's stable external principal is the issuer/subject pair `(iss, sub)`. A subj
 
 ### F-02 — RLS self-read policy follows subject only
 
-<badge>Mitigation implemented in review branch; CI pending</badge>
+**Mitigation implemented in review branch; CI pending.**
 
 **Severity:** High, coupled to F-01.  
 **Evidence:** Migration 0007's `app_users_self_read` policy compares `auth_subject` with transaction-local `app.auth_subject` only.
