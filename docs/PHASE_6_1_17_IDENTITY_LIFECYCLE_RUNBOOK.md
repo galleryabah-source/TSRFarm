@@ -1,6 +1,6 @@
 # Phase 6.1.17 — Identity Lifecycle Operations Runbook
 
-**Status:** controlled operational design; no identity rows or memberships have been changed.
+**Status:** controlled operational design; platform-level audit schema is proposed but not migrated; no identity rows or memberships have been changed.
 **Identity key:** exact OIDC `(auth_issuer, auth_subject)`.
 **Security boundary:** no self-provisioning, no email-based account linking, no public administrative endpoint.
 
@@ -66,7 +66,7 @@ Required semantics:
 - Apply changes in one transaction and verify that the next API request is denied.
 - Do not hard-delete user, membership, audit or cultivation history.
 
-If audit evidence cannot be written atomically for every affected tenant, stop and design a platform-level identity audit event before running the change.
+If audit evidence cannot be written atomically, stop. The proposed platform-level event contract is documented in `PHASE_6_1_17_PLATFORM_IDENTITY_AUDIT_DESIGN.md`; it is not yet migrated or approved.
 
 ## 5. Restore access
 
