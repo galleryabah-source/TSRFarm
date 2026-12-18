@@ -7,6 +7,8 @@
 
 - [ ] Phase 6.1.14 issuer-aware identity migration reviewed and rehearsed.
 - [ ] Legacy identity inventory and any required one-by-one relinking have approved evidence.
+- [ ] Phase 6.1.17 platform identity audit schema contract is approved and migrated.
+- [ ] Identity lifecycle mutations append immutable platform audit events atomically; maintenance/reviewer roles pass real-role privilege tests.
 - [ ] OIDC issuer, audience and JWKS destination are deployment-controlled.
 - [ ] JWKS redirects, DNS resolution, private/link-local destination access and TLS certificate validation are tested.
 - [ ] Invalid token and JWKS outage are distinguishable in safe operational telemetry.
