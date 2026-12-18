@@ -14,9 +14,9 @@ A provider's ID token must not be substituted for an access token unless its con
 
 ## Local identity mapping
 
-The verified JWT `sub` is mapped to `app_users.auth_subject`. The local user must already exist and be active. This release deliberately does not auto-create users from arbitrary valid external tokens. Provisioning requires a controlled administrative process.
+The verified JWT issuer/subject pair `(iss, sub)` is mapped to `app_users.auth_issuer` + `app_users.auth_subject`. Both values are bound to transaction-local `app.auth_issuer` and `app.auth_subject`; the `app_users` RLS self-read policy requires both. The local user must already exist and be active. This release deliberately does not auto-create users from arbitrary valid external tokens. Provisioning requires a controlled administrative process.
 
-**Hardening finding:** the current database key is `auth_subject` alone, while OIDC identity is the pair `(iss, sub)`. The verifier returns the issuer, but the current database lookup does not include it. Before enabling issuer migration or multiple identity providers, add an issuer-aware identity key and a controlled backfill/relink process. Do not silently reinterpret existing subjects during provider changes. See `SECURITY_REVIEW_PHASE_6_1_14.md`.
+**Migration 0011:** issuer-aware identity mapping is now implemented in the review branch. `app_users` supports unique `(auth_issuer, auth_subject)` pairs, while legacy rows with `auth_issuer IS NULL` retain a separate uniqueness constraint and cannot authenticate. This is intentionally fail-closed. Existing identities require an explicit, verified account-relink operation; do not bulk-fill the current issuer because historical provenance is not established. See `SECURITY_REVIEW_PHASE_6_1_14.md`.
 
 ## Membership discovery
 
@@ -48,7 +48,7 @@ Tenant IDs in route paths are selectors, not authorization credentials. PostgreS
 
 ## Remaining hardening gates
 
-- Make local identity mapping issuer-aware (`iss + sub`) with a reviewed migration and controlled account relinking.
+- Complete issuer-aware identity migration rehearsal and implement a controlled account-relink workflow for legacy NULL-issuer rows.
 - Test unknown `kid`, JWKS rotation, unreachable JWKS, malformed tokens, oversized tokens and configuration changes.
 - Review JWKS endpoint egress policy and cache invalidation semantics.
 - Verify all tenant-owned tables and every CRUD path under the non-owner runtime role, including missing tenant context.
