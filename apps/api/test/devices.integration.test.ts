@@ -141,6 +141,27 @@ test("shared sync device enrollment, assignment, credential rotation and revocat
     });
     assert.equal(bootstrapWithDevice.statusCode, 201);
     const bootstrapSessionId = bootstrapWithDevice.json().data.sessionId as string;
+    const accountingClient = await pool.connect();
+    try {
+      await accountingClient.query("BEGIN");
+      await accountingClient.query("SELECT set_config('app.tenant_id',$1,true)", [tenantId]);
+      const storedAccounting = await accountingClient.query(
+        "SELECT item_count::text AS item_count,payload_bytes::text AS payload_bytes FROM sync_bootstrap_sessions WHERE tenant_id=$1 AND id=$2",
+        [tenantId, bootstrapSessionId]
+      );
+      const measuredAccounting = await accountingClient.query(
+        "SELECT count(*)::text AS item_count,COALESCE(sum(pg_column_size(payload)::bigint),0)::text AS payload_bytes FROM sync_bootstrap_items WHERE tenant_id=$1 AND session_id=$2",
+        [tenantId, bootstrapSessionId]
+      );
+      assert.equal(storedAccounting.rows[0]?.item_count, measuredAccounting.rows[0]?.item_count);
+      assert.equal(storedAccounting.rows[0]?.payload_bytes, measuredAccounting.rows[0]?.payload_bytes);
+      assert.equal(String(bootstrapWithDevice.json().data.itemCount), measuredAccounting.rows[0]?.item_count);
+      assert.equal(bootstrapWithDevice.json().data.payloadBytes, measuredAccounting.rows[0]?.payload_bytes);
+      await accountingClient.query("COMMIT");
+    } finally {
+      await accountingClient.query("ROLLBACK").catch(() => undefined);
+      accountingClient.release();
+    }
     const bootstrapPage = await app.inject({
       method: "GET", url: `/api/v1/tenants/${tenantId}/sync/bootstrap/${bootstrapSessionId}/items?after=0&limit=50`,
       headers: { authorization: `Bearer ${assignedOwner}`, "x-device-credential": credential }
