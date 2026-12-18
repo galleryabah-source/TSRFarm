@@ -23,17 +23,17 @@ export async function registerBootstrapRoutes(app: FastifyInstance,pool: Pool): 
   // from crossing the watermark/preflight/materialization boundary.
   const estimate=await client.query(
    `WITH source_rows AS (
-      SELECT pg_column_size(to_jsonb(src))::bigint AS payload_bytes FROM tsrfarm.farms src WHERE tenant_id=$1
+      SELECT octet_length(to_jsonb(src)::text)::bigint AS payload_bytes FROM tsrfarm.farms src WHERE tenant_id=$1
       UNION ALL
-      SELECT pg_column_size(to_jsonb(src))::bigint FROM tsrfarm.plots src WHERE tenant_id=$1
+      SELECT octet_length(to_jsonb(src)::text)::bigint FROM tsrfarm.plots src WHERE tenant_id=$1
       UNION ALL
-      SELECT pg_column_size(to_jsonb(src))::bigint FROM tsrfarm.planting_cycles src WHERE tenant_id=$1
+      SELECT octet_length(to_jsonb(src)::text)::bigint FROM tsrfarm.planting_cycles src WHERE tenant_id=$1
       UNION ALL
-      SELECT pg_column_size(to_jsonb(src))::bigint FROM tsrfarm.planting_cycle_events src WHERE tenant_id=$1
+      SELECT octet_length(to_jsonb(src)::text)::bigint FROM tsrfarm.planting_cycle_events src WHERE tenant_id=$1
       UNION ALL
-      SELECT pg_column_size(to_jsonb(src))::bigint FROM tsrfarm.observations src WHERE tenant_id=$1
+      SELECT octet_length(to_jsonb(src)::text)::bigint FROM tsrfarm.observations src WHERE tenant_id=$1
       UNION ALL
-      SELECT pg_column_size(to_jsonb(src))::bigint FROM tsrfarm.observation_metrics src WHERE tenant_id=$1
+      SELECT octet_length(to_jsonb(src)::text)::bigint FROM tsrfarm.observation_metrics src WHERE tenant_id=$1
     )
     SELECT count(*)::text AS item_count,
       COALESCE(sum(payload_bytes),0)::text AS payload_bytes
@@ -54,7 +54,7 @@ export async function registerBootstrapRoutes(app: FastifyInstance,pool: Pool): 
    await client.query(sql,[sessionId,actor.tenantId,entityType]);
   }
   const c=await client.query(
-   "SELECT count(*)::text AS item_count, COALESCE(sum(pg_column_size(payload)::bigint),0)::text AS payload_bytes FROM sync_bootstrap_items WHERE tenant_id=$1 AND session_id=$2",
+   "SELECT count(*)::text AS item_count, COALESCE(sum(octet_length(payload::text)::bigint),0)::text AS payload_bytes FROM sync_bootstrap_items WHERE tenant_id=$1 AND session_id=$2",
    [actor.tenantId,sessionId]
   );
   const actualItemCount=c.rows[0]?.item_count??"0";
