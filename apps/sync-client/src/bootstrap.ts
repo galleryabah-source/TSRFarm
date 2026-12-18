@@ -3,7 +3,7 @@ export type BootstrapItem = { cursor:string; entityType:BootstrapEntityType; ent
 export type BootstrapSession = { sessionId:string; cursorWatermark:string; itemCount:number; expiresAt:string; pageSize:number };
 export type BootstrapPage = { data:BootstrapItem[]; page:{nextCursor:string;hasMore:boolean;cursorWatermark:string;itemCount:number;expiresAt:string} };
 export type BootstrapState = {tenantId:string;sessionId:string;cursorWatermark:string;itemCount:number;nextCursor:string;appliedCount:number;status:"applying"|"complete";expiresAt:string};
-export interface BootstrapTransport { createSession(tenantId:string):Promise<BootstrapSession>; fetchPage(tenantId:string,sessionId:string,after:string,limit:number):Promise<BootstrapPage> }
+export interface BootstrapTransport { createSession(tenantId:string):Promise<BootstrapSession>; fetchPage(tenantId:string,sessionId:string,after:string,limit:number):Promise<BootstrapPage>; completeSession(tenantId:string,sessionId:string,appliedItemCount:number,lastItemCursor:string):Promise<void> }
 export interface BootstrapStore { getState(tenantId:string):Promise<BootstrapState|undefined>; begin(state:BootstrapState):Promise<void>; applyPage(tenantId:string,sessionId:string,page:BootstrapPage):Promise<BootstrapState>; reset(tenantId:string):Promise<void> }
 export class BootstrapHttpError extends Error { constructor(message:string,readonly status:number){super(message);this.name="BootstrapHttpError";} }
 const DB="tsrfarm-offline-sync", VERSION=2, META="meta", ITEMS="snapshotItems";
@@ -19,14 +19,14 @@ export async function runBootstrap(tenantId:string,transport:BootstrapTransport,
  if(!tenantId) throw new Error("tenantId is required");
  const limit=Math.min(Math.max(options.pageSize??200,1),200),maxPages=Math.max(options.maxPagesPerRun??50,1);
  let state=await store.getState(tenantId);
- if(state?.status==="complete") return {status:"complete",pagesApplied:0,appliedCount:state.appliedCount,cursorWatermark:state.cursorWatermark};
+ if(state?.status==="complete"){await transport.completeSession(tenantId,state.sessionId,state.appliedCount,state.nextCursor);return {status:"complete",pagesApplied:0,appliedCount:state.appliedCount,cursorWatermark:state.cursorWatermark};}
  const createState=async()=>{await options.checkpoint?.();const s=await transport.createSession(tenantId);if(!s.sessionId||!valid(s.cursorWatermark)||!Number.isSafeInteger(s.itemCount)||s.itemCount<0)throw new Error("Invalid bootstrap session response");const next:BootstrapState={tenantId,sessionId:s.sessionId,cursorWatermark:s.cursorWatermark,itemCount:s.itemCount,nextCursor:"0",appliedCount:0,status:"applying",expiresAt:s.expiresAt};await options.checkpoint?.();await store.begin(next);return next;};
  if(!state)state=await createState();
  let pagesApplied=0;
  while(pagesApplied<maxPages){let page:BootstrapPage;await options.checkpoint?.();try{page=await transport.fetchPage(tenantId,state.sessionId,state.nextCursor,limit);}catch(error){if(error instanceof BootstrapHttpError&&(error.status===404||error.status===410)){await options.checkpoint?.();await store.reset(tenantId);state=await createState();continue;}throw error;}await options.checkpoint?.();validate(page,state);
  if(page.page.expiresAt!==state.expiresAt)throw new Error("Bootstrap session expiry changed");
  await options.checkpoint?.();state=await store.applyPage(tenantId,state.sessionId,page);pagesApplied++;
- if(state.status==="complete")return {status:"complete",pagesApplied,appliedCount:state.appliedCount,cursorWatermark:state.cursorWatermark};}
+ if(state.status==="complete"){await transport.completeSession(tenantId,state.sessionId,state.appliedCount,state.nextCursor);return {status:"complete",pagesApplied,appliedCount:state.appliedCount,cursorWatermark:state.cursorWatermark};}}
  return {status:"paused",pagesApplied,appliedCount:state.appliedCount,cursorWatermark:state.cursorWatermark};
 }
 
@@ -47,6 +47,7 @@ export function createHttpBootstrapTransport(options:{baseUrl:string;getAccessTo
  return {
   async createSession(tenantId){const body=await request<{data:BootstrapSession}>(base+"/api/v1/tenants/"+encodeURIComponent(tenantId)+"/sync/bootstrap",{method:"POST"});if(!body.data)throw new Error("Bootstrap session response is missing data");return body.data as BootstrapSession;},
   async fetchPage(tenantId,sessionId,after,limit){const url=base+"/api/v1/tenants/"+encodeURIComponent(tenantId)+"/sync/bootstrap/"+encodeURIComponent(sessionId)+"/items?after="+encodeURIComponent(after)+"&limit="+limit;const body=await request<BootstrapPage>(url,{method:"GET"});if(!Array.isArray(body.data)||!body.page)throw new Error("Invalid bootstrap page response");return body as BootstrapPage;}
+  async completeSession(tenantId,sessionId,appliedItemCount,lastItemCursor){const url=base+"/api/v1/tenants/"+encodeURIComponent(tenantId)+"/sync/bootstrap/"+encodeURIComponent(sessionId)+"/complete";await request(url,{method:"POST",body:JSON.stringify({appliedItemCount,lastItemCursor})});}
  };
 }
 
