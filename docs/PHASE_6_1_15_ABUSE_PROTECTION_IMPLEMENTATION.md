@@ -1,7 +1,7 @@
 # Phase 6.1.15 — API Abuse Protection and Safe Observability
 
 **Implementation slice:** request correlation, process-local rate limiting and safe error telemetry.
-**Status:** implemented in isolated review branch; CI and integration acceptance pending.
+**Status:** implemented in isolated review branch; commit `ab61e7f` passed API, database and disposable staging workflows. Additional Phase 6.1.16 integration assertions are being revalidated.
 **Scope boundary:** no distributed rate-limit claim and no proxy trust is enabled.
 
 ## Implemented controls
@@ -19,7 +19,7 @@
 
 The implementation uses an in-memory fixed-window map. Its enforcement scope is **one Node.js process**. It resets on process restart, does not coordinate multiple replicas, and must not be described as a global quota. The map has a bounded entry count and periodic expiry pruning.
 
-Before multi-instance/public deployment, choose and approve a shared limiter store or enforce equivalent limits at a trusted edge. Until then this code is defence-in-depth only. No Redis, paid dependency, or external telemetry vendor is introduced.
+Before multi-instance/public deployment, choose and approve a shared limiter store or enforce equivalent limits at a trusted edge. Until then this code is defence-in-depth only. No Redis, paid dependency, or external telemetry vendor is introduced.\n\n**Reverse-proxy caveat:** because proxy trust is deliberately disabled, every request arriving through the same tunnel/reverse-proxy socket may share one `request.ip` bucket. This avoids spoofed forwarded-IP bypass but can aggregate unrelated users and cause false throttling. Do not enable this policy unchanged behind Cloudflare Tunnel or another proxy for production traffic. First approve exact trusted proxy hops and a separate, spoof-resistant client-key design, or enforce per-client quotas at the trusted edge.
 
 ## Acceptance checklist
 
