@@ -26,6 +26,40 @@ INSERT INTO sync_device_credentials (
   decode(repeat('ab', 32), 'hex'),
   '10000000-0000-0000-0000-000000000111'
 );
+INSERT INTO sync_devices (
+  id, tenant_id, device_code, display_name, device_type, created_by_membership_id
+) VALUES (
+  '20000000-0000-0000-0000-000000000302',
+  '20000000-0000-0000-0000-000000000002',
+  'BETA-TABLET-01',
+  'Beta shared tablet',
+  'shared_tablet',
+  '20000000-0000-0000-0000-000000000222'
+);
+
+INSERT INTO sync_bootstrap_sessions (tenant_id,created_by,cursor_watermark,verified_device_id)
+VALUES (
+  '10000000-0000-0000-0000-000000000001',
+  '10000000-0000-0000-0000-000000000101',
+  0,
+  '10000000-0000-0000-0000-000000000301'
+);
+
+DO $bootstrap_device_fk$
+BEGIN
+  BEGIN
+    INSERT INTO sync_bootstrap_sessions (tenant_id,created_by,cursor_watermark,verified_device_id)
+    VALUES (
+      '10000000-0000-0000-0000-000000000001',
+      '10000000-0000-0000-0000-000000000101',
+      0,
+      '20000000-0000-0000-0000-000000000302'
+    );
+    RAISE EXCEPTION 'Cross-tenant bootstrap device binding unexpectedly succeeded';
+  EXCEPTION WHEN foreign_key_violation THEN NULL;
+  END;
+END;
+$bootstrap_device_fk$;
 
 -- The enrolled-device reference is tenant-composite and cannot cross tenants.
 DO $tenant_consistent_device_fk$
