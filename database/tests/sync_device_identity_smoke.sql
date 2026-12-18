@@ -127,7 +127,7 @@ DO $runtime_device_scope$
 DECLARE device_count integer; credential_count integer;
 BEGIN
   SELECT count(*) INTO device_count FROM sync_devices;
-  SELECT count(*) INTO credential_count FROM sync_device_credentials;
+  SELECT count(id) INTO credential_count FROM sync_device_credentials;
   IF device_count <> 1 OR credential_count <> 1 THEN
     RAISE EXCEPTION 'Device RLS failed: devices %, credentials %',
       device_count, credential_count;
