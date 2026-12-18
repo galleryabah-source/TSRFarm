@@ -35,3 +35,40 @@ test("rate limiter isolates client buckets", () => {
   assert.equal(limiter.consume("client-a", policy, 10_000).allowed, true);
   assert.equal(limiter.consume("client-b", policy, 10_000).allowed, true);
 });
+
+import { buildApp } from "../src/app.js";
+import type { Pool } from "pg";
+
+test("API emits server-generated request IDs and throttles identity bursts", async () => {
+  const previous = process.env.NODE_ENV;
+  process.env.NODE_ENV = "test";
+  const pool = { connect: async () => { throw new Error("database must not be reached"); } } as unknown as Pool;
+  const app = buildApp(pool);
+  try {
+    const ids = new Set<string>();
+    let lastStatus = 0;
+    for (let i = 0; i < 31; i += 1) {
+      const response = await app.inject({
+        method: "GET",
+        url: "/api/v1/identity/me",
+        headers: { "x-request-id": "attacker-controlled-id", "x-forwarded-for": "203.0.113.99" }
+      });
+      const requestId = response.headers["x-request-id"];
+      assert.equal(typeof requestId, "string");
+      assert.notEqual(requestId, "attacker-controlled-id");
+      ids.add(String(requestId));
+      lastStatus = response.statusCode;
+      if (i === 30) {
+        assert.equal(response.statusCode, 429);
+        assert.equal(response.json().error.code, "RATE_LIMITED");
+        assert.equal(response.headers["retry-after"], "60");
+      }
+    }
+    assert.equal(ids.size, 31);
+    assert.equal(lastStatus, 429);
+  } finally {
+    await app.close();
+    if (previous === undefined) delete process.env.NODE_ENV;
+    else process.env.NODE_ENV = previous;
+  }
+});
