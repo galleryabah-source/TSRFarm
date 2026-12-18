@@ -34,6 +34,9 @@ const server = createServer(async (request, response) => {
     if (request.headers.authorization !== "Bearer browser-e2e-token") {
       return json(response, 401, { error: { message: "Unauthorized test session" } });
     }
+    if (request.headers["x-device-credential"] !== "browser-e2e-device-credential") {
+      return json(response, 401, { error: { message: "Unauthorized test device" } });
+    }
     const match = url.pathname.match(/^\/api\/v1\/tenants\/([^/]+)\/sync\/(.*)$/);
     if (!match) return json(response, 404, { error: { message: "Unknown test API route" } });
     const tenantId = decodeURIComponent(match[1]);
