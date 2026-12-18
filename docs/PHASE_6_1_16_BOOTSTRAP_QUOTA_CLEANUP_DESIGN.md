@@ -12,10 +12,10 @@ Current behavior:
 - Bootstrap creation runs inside the transaction opened by `withTenantContext`.
 - The route locks the tenant row using `SELECT ... FOR UPDATE`, reads the maximum visible `sync_changes.change_cursor`, creates a session, and copies six tenant data families into `sync_bootstrap_items`.
 - The six copied families are farms, plots, planting cycles, planting-cycle events, observations and observation metrics.
-- The route counts items and calculates `sum(pg_column_size(payload))` only after all snapshot rows have been inserted; it then stores `item_count` and `payload_bytes` on the session.
+- The route now performs a PostgreSQL-side preflight over the fixed six-table allowlist before creating a session or inserting items. It estimates total item count and JSONB payload bytes, rejects counts that exceed the current `INTEGER` schema representation, then materializes the snapshot and compares actual item/byte totals against the preflight estimate before commit. A mismatch throws and rolls back the enclosing tenant transaction. The stored `item_count` and `payload_bytes` are populated only after the comparison succeeds.
 - Migration `0012_bootstrap_quota_lifecycle.sql` adds `payload_bytes`, `completed_at`, `invalidated_at`, mutually exclusive terminal-state checks, a partial active-session index, and narrowly scoped runtime UPDATE privileges. Existing payload byte counts are backfilled.
 - Pagination excludes completed and invalidated sessions as well as expired sessions.
-- The route does not currently enforce active-session, item-count, byte-size, or tenant-storage quotas.
+- The route does not currently enforce approved active-session, item-count, byte-size, or tenant-storage quotas. The only current preflight rejection is the hard representational ceiling imposed by the existing `INTEGER` `item_count` column; this is not a configurable capacity policy.
 - The route has no completion/acknowledgement endpoint.
 - Pagination is bounded to a maximum of 200 items per request.
 - Item retrieval rejects missing or expired sessions, but this does not delete their stored rows.
@@ -165,7 +165,7 @@ Implemented in migration 0012:
 - partial active-session index on `(tenant_id, expires_at)`.
 
 Still pending:
-- API quota preflight and configured limits;
+- configurable quota admission and approved limits (preflight estimation and actual-vs-estimated accounting are now implemented);
 - completion/invalidation endpoint semantics and authorization;
 - cleanup worker and its least-privilege role;
 - measured query plans and capacity validation.
@@ -240,4 +240,4 @@ Do not label these staging targets as production SLOs until measured.
 | Expired session response | 404 or 410 | Choose one API contract |
 | Snapshot isolation / cursor contract | Repeatable snapshot + no skipped change cursor | Mandatory correctness gate |
 
-**Disposition:** schema preparation and post-insert payload accounting are implemented on the feature branch in migration `0012` and `apps/api/src/routes/bootstrap.ts`; they are not applied to production. No numeric quota is enforced, no preflight admission check exists, no completion/invalidation endpoint exists, and no cleanup worker/role exists. Proceed with quota implementation only after capacity limits and lifecycle policy are approved and validated against staging data.
+**Disposition:** schema preparation is implemented on the feature branch in migration `0012`; PostgreSQL-side preflight estimation and actual-vs-estimated accounting are implemented in `apps/api/src/routes/bootstrap.ts`, with an API integration assertion for stored counts/bytes. These changes are not applied to production. No owner-approved numeric quota is enforced, no completion/invalidation endpoint exists, and no cleanup worker/role exists. Proceed with policy enforcement only after capacity limits and lifecycle policy are approved and validated against staging data.
