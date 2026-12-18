@@ -16,6 +16,7 @@
 | Offline encyclopedia starter data | 26 candidate profiles; publication governed | E1/E2 seeds and publication guard |
 | Published encyclopedia read model | Implemented | Migrations 0005–0006 |
 | Tenant identity bootstrap and audit append-only controls | Implemented baseline | Migration 0007 and RLS smoke tests |
+| Issuer-aware OIDC identity key | Implemented in review branch; CI pending | Migration 0011, issuer/subject RLS policy and duplicate-subject integration test |
 | Public crop search/detail API | Implemented | `apps/api`; published-only PostgreSQL view |
 | OIDC/JWT verification | Implemented baseline; hardening remains | `apps/api/src/auth/oidc.ts`, OIDC tests |
 | Local identity and membership discovery | Implemented baseline | `GET /api/v1/identity/me` |
@@ -37,7 +38,7 @@
 
 ## Active security hardening
 
-1. Resolve identity-key semantics: OIDC identity is `(iss, sub)`, but current local lookup uses `auth_subject` alone. A reviewed migration and controlled account-relink process are required before multiple issuers or issuer changes.
+1. Rehearse migration 0011 and complete controlled account relinking for legacy rows whose `auth_issuer` is NULL. Runtime lookup now requires exact `(iss, sub)` and fails closed for legacy rows.
 2. Expand OIDC negative tests for unknown key IDs, key rotation, unavailable JWKS, malformed/oversized tokens and configuration changes.
 3. Verify RLS behavior for every tenant-owned table with absent context and a non-owner runtime role.
 4. Review all route handlers for object-level authorization and cross-tenant foreign-key integrity.
