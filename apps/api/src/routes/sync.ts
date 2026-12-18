@@ -194,6 +194,8 @@ export async function registerSyncRoutes(app: FastifyInstance, pool: Pool): Prom
       after:{type:"string",pattern:"^(0|[1-9][0-9]*)$",maxLength:19},limit:{type:"integer",minimum:1,maximum:200}
     },additionalProperties:false}}},
     (req,reply)=>withTenantContext(req,reply,pool,req.params.tenantId,"sync:pull",async(client,actor)=>{
+      const deviceAuth=await authenticateSyncDevice(req,client,actor);
+      if(!isAuthenticatedSyncDevice(deviceAuth)) return deviceAuth;
       const after=BigInt(req.query.after??"0");
       if (after > 9223372036854775807n) return {statusCode:400,body:{error:{code:"INVALID_SYNC_CURSOR",message:"Cursor sinkronisasi berada di luar rentang yang didukung."}}};
       const limit=req.query.limit??100;
