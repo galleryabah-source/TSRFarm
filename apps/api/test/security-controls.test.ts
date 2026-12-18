@@ -36,6 +36,23 @@ test("rate limiter isolates client buckets", () => {
   assert.equal(limiter.consume("client-b", policy, 10_000).allowed, true);
 });
 
+test("rate limiter never evicts an active bucket when its key capacity is reached", () => {
+  const limiter = new ProcessLocalRateLimiter(100);
+  const policy = { name: "test", max: 1, windowMs: 10_000 };
+
+  for (let i = 0; i < 100; i += 1) {
+    assert.equal(limiter.consume(`client-${i}`, policy, 10_000).allowed, true);
+  }
+
+  assert.equal(limiter.consume("client-0", policy, 10_001).allowed, false);
+  const overflow = limiter.consume("new-client", policy, 10_001);
+  assert.equal(overflow.allowed, false);
+  assert.equal(overflow.remaining, 0);
+
+  // A previously limited active client must remain limited; overflow cannot reset its counter.
+  assert.equal(limiter.consume("client-0", policy, 10_002).allowed, false);
+});
+
 import { buildApp } from "../src/app.js";
 import type { Pool } from "pg";
 
