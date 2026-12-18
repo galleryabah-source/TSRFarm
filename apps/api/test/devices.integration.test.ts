@@ -77,6 +77,13 @@ test("shared sync device enrollment, assignment, credential rotation and revocat
     assert.equal(created.statusCode, 201);
     const { deviceId, enrollmentCode } = created.json().data;
 
+    const prematureReissue = await app.inject({
+      method: "POST", url: `/api/v1/tenants/${tenantId}/sync/devices/${deviceId}/enrollment/reissue`,
+      headers: { authorization: `Bearer ${assignedOwner}` }
+    });
+    assert.equal(prematureReissue.statusCode, 409);
+    assert.equal(prematureReissue.json().error.code, "ENROLLMENT_CODE_STILL_VALID");
+
     const badActivation = await app.inject({
       method: "POST", url: `/api/v1/tenants/${tenantId}/sync/devices/${deviceId}/activate`,
       headers: { authorization: `Bearer ${assignedOwner}` },
