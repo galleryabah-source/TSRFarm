@@ -129,6 +129,28 @@ INSERT INTO sync_operations (
   '{"status":"accepted"}'::jsonb
 );
 
+DO $verified_device_mirror$
+BEGIN
+  BEGIN
+    INSERT INTO sync_operations (
+      tenant_id, device_id, verified_device_id, operation_id,
+      operation_type, payload_hash, status, result
+    ) VALUES (
+      '10000000-0000-0000-0000-000000000001',
+      '20000000-0000-0000-0000-000000000302',
+      '10000000-0000-0000-0000-000000000301',
+      '10000000-0000-0000-0000-000000000503',
+      'observation.create',
+      repeat('c', 64),
+      'accepted',
+      '{"status":"accepted"}'::jsonb
+    );
+    RAISE EXCEPTION 'Mismatched legacy/verified device mirror unexpectedly succeeded';
+  EXCEPTION WHEN check_violation THEN NULL;
+  END;
+END;
+$verified_device_mirror$;
+
 DO $verified_receipt_fk$
 BEGIN
   BEGIN
