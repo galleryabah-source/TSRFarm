@@ -76,6 +76,32 @@ BEGIN
 END;
 $cross_tenant_write$;
 
+-- Core cultivation records are lifecycle-managed; runtime cannot hard-delete them.
+DO $core_delete_denied$
+BEGIN
+  IF has_table_privilege(current_user, 'tsrfarm.farms', 'DELETE')
+     OR has_table_privilege(current_user, 'tsrfarm.plots', 'DELETE')
+     OR has_table_privilege(current_user, 'tsrfarm.planting_cycles', 'DELETE') THEN
+    RAISE EXCEPTION 'Runtime role must not hard-delete farms, plots, or planting cycles';
+  END IF;
+  BEGIN
+    DELETE FROM farms WHERE false;
+    RAISE EXCEPTION 'Farm DELETE unexpectedly succeeded';
+  EXCEPTION WHEN insufficient_privilege THEN NULL;
+  END;
+  BEGIN
+    DELETE FROM plots WHERE false;
+    RAISE EXCEPTION 'Plot DELETE unexpectedly succeeded';
+  EXCEPTION WHEN insufficient_privilege THEN NULL;
+  END;
+  BEGIN
+    DELETE FROM planting_cycles WHERE false;
+    RAISE EXCEPTION 'Planting cycle DELETE unexpectedly succeeded';
+  EXCEPTION WHEN insufficient_privilege THEN NULL;
+  END;
+END;
+$core_delete_denied$;
+
 DO $audit_append_only$
 BEGIN
   IF has_table_privilege(current_user, 'tsrfarm.audit_logs', 'UPDATE')
