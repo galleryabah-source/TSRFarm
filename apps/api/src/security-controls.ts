@@ -23,17 +23,30 @@ export class ProcessLocalRateLimiter {
     if (this.operations % 256 === 0) this.prune(now);
 
     let bucket = this.buckets.get(key);
-    if (!bucket || bucket.resetAt <= now) {
+    if (bucket && bucket.resetAt <= now) {
+      this.buckets.delete(key);
+      bucket = undefined;
+    }
+
+    if (!bucket) {
+      // Never evict a live client's counter to make room for a new key.
+      // At capacity, expire stale entries first and fail closed if all slots remain active.
+      if (this.buckets.size >= this.maxEntries) this.prune(now);
+      if (this.buckets.size >= this.maxEntries) {
+        const earliestResetAt = Math.min(...Array.from(this.buckets.values(), entry => entry.resetAt));
+        return {
+          allowed: false,
+          limit: policy.max,
+          remaining: 0,
+          resetAt: earliestResetAt,
+          retryAfterSeconds: Math.max(1, Math.ceil((earliestResetAt - now) / 1000))
+        };
+      }
       bucket = { count: 0, resetAt: now + policy.windowMs };
       this.buckets.set(key, bucket);
     }
 
     bucket.count += 1;
-    if (this.buckets.size > this.maxEntries) {
-      const oldestKey = this.buckets.keys().next().value;
-      if (oldestKey !== undefined && oldestKey !== key) this.buckets.delete(oldestKey);
-    }
-
     const allowed = bucket.count <= policy.max;
     return {
       allowed,
