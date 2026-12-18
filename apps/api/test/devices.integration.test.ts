@@ -93,6 +93,33 @@ test("shared sync device enrollment, assignment, credential rotation and revocat
     const credential = activated.json().data.credential as string;
     assert.match(credential, /^[0-9a-f-]{36}\.[A-Za-z0-9_-]{43}$/i);
 
+    const changesWithoutDevice = await app.inject({
+      method: "GET", url: `/api/v1/tenants/${tenantId}/sync/changes?after=0&limit=10`,
+      headers: { authorization: `Bearer ${assignedOwner}` }
+    });
+    assert.equal(changesWithoutDevice.statusCode, 401);
+    const changesWithDevice = await app.inject({
+      method: "GET", url: `/api/v1/tenants/${tenantId}/sync/changes?after=0&limit=10`,
+      headers: { authorization: `Bearer ${assignedOwner}`, "x-device-credential": credential }
+    });
+    assert.equal(changesWithDevice.statusCode, 200);
+
+    const bootstrapWithoutDevice = await app.inject({
+      method: "POST", url: `/api/v1/tenants/${tenantId}/sync/bootstrap`,
+      headers: { authorization: `Bearer ${assignedOwner}` }
+    });
+    assert.equal(bootstrapWithoutDevice.statusCode, 401);
+    const bootstrapWithDevice = await app.inject({
+      method: "POST", url: `/api/v1/tenants/${tenantId}/sync/bootstrap`,
+      headers: { authorization: `Bearer ${assignedOwner}`, "x-device-credential": credential }
+    });
+    assert.equal(bootstrapWithDevice.statusCode, 201);
+    const bootstrapSessionId = bootstrapWithDevice.json().data.sessionId as string;
+    const bootstrapPage = await app.inject({
+      method: "GET", url: `/api/v1/tenants/${tenantId}/sync/bootstrap/${bootstrapSessionId}/items?after=0&limit=50`,
+      headers: { authorization: `Bearer ${assignedOwner}`, "x-device-credential": credential }
+    });
+    assert.equal(bootstrapPage.statusCode, 200);
     const replayId = "50000000-0000-4000-8000-000000000001";
     const first = await sync(assignedOwner, credential, replayId);
     assert.equal(first.statusCode, 200);
