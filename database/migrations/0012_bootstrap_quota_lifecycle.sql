@@ -20,7 +20,7 @@ ALTER TABLE sync_bootstrap_sessions
 -- by quota accounting. This is not a measurement of total physical disk use.
 UPDATE sync_bootstrap_sessions AS s
 SET payload_bytes = COALESCE((
-  SELECT SUM(pg_column_size(i.payload)::bigint)
+  SELECT SUM(octet_length(i.payload::text)::bigint)
   FROM sync_bootstrap_items AS i
   WHERE i.session_id = s.id
     AND i.tenant_id = s.tenant_id
@@ -31,7 +31,7 @@ CREATE INDEX idx_sync_bootstrap_sessions_active_expiry
   WHERE completed_at IS NULL AND invalidated_at IS NULL;
 
 COMMENT ON COLUMN sync_bootstrap_sessions.payload_bytes IS
-  'Sum of pg_column_size(payload) across this session items; JSONB payload accounting only, not total physical storage.';
+  'Sum of octet_length(payload::text) across session items; logical serialized JSON bytes in the database encoding, not compressed or total physical storage.';
 COMMENT ON COLUMN sync_bootstrap_sessions.completed_at IS
   'Timestamp when the client acknowledged applying the complete bootstrap snapshot.';
 COMMENT ON COLUMN sync_bootstrap_sessions.invalidated_at IS
