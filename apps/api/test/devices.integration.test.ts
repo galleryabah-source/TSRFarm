@@ -1,0 +1,144 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { createServer } from "node:http";
+import { Pool } from "pg";
+import { exportJWK, generateKeyPair, SignJWT } from "jose";
+import { buildApp } from "../src/app.js";
+
+const databaseUrl = process.env.DATABASE_URL_RUNTIME;
+
+test("shared sync device enrollment, assignment, credential rotation and revocation", {
+  skip: !databaseUrl
+}, async () => {
+  const { publicKey, privateKey } = await generateKeyPair("ES256");
+  const jwk = await exportJWK(publicKey);
+  jwk.kid = "tsrfarm-device-ci";
+  jwk.alg = "ES256";
+  jwk.use = "sig";
+  const jwksServer = createServer((_request, response) => {
+    response.writeHead(200, { "content-type": "application/json", "cache-control": "public, max-age=60" });
+    response.end(JSON.stringify({ keys: [jwk] }));
+  });
+  await new Promise<void>((resolve) => jwksServer.listen(0, "127.0.0.1", resolve));
+  const address = jwksServer.address();
+  assert.ok(address && typeof address === "object");
+  const previous = {
+    issuer: process.env.AUTH_ISSUER,
+    audience: process.env.AUTH_AUDIENCE,
+    jwks: process.env.AUTH_JWKS_URL
+  };
+  process.env.AUTH_ISSUER = "https://issuer-one.example.test";
+  process.env.AUTH_AUDIENCE = "tsrfarm-api";
+  process.env.AUTH_JWKS_URL = `http://127.0.0.1:${address.port}/.well-known/jwks.json`;
+
+  const tokenFor = async (subject: string) => new SignJWT({})
+    .setProtectedHeader({ alg: "ES256", kid: "tsrfarm-device-ci" })
+    .setIssuer("https://issuer-one.example.test").setAudience("tsrfarm-api")
+    .setSubject(subject).setIssuedAt().setExpirationTime("5m").sign(privateKey);
+  const tenantId = "10000000-0000-4000-8000-000000000001";
+  const assignedOwner = await tokenFor("ci|alpha-owner");
+  const otherOwner = await tokenFor("ci|shared-subject");
+  const viewer = await tokenFor("ci|alpha-viewer");
+  const pool = new Pool({ connectionString: databaseUrl, max: 1 });
+  const app = buildApp(pool);
+
+  const sync = async (token: string, credential: string, operationId: string, summary?: string) => app.inject({
+    method: "POST",
+    url: `/api/v1/tenants/${tenantId}/sync/batches`,
+    headers: { authorization: `Bearer ${token}`, "x-device-credential": credential },
+    payload: { operations: [{
+      operationId, type: "observation.create",
+      payload: {
+        cycleId: "40000000-0000-4000-8000-000000000001",
+        observedAt: "2026-12-18T10:00:00.000Z",
+        ...(summary ? { summary } : {})
+      }
+    }] }
+  });
+
+  try {
+    const deniedCreate = await app.inject({
+      method: "POST", url: `/api/v1/tenants/${tenantId}/sync/devices`,
+      headers: { authorization: `Bearer ${viewer}` },
+      payload: { deviceCode: "VIEWER-DEVICE", displayName: "Viewer device", deviceType: "shared_mobile" }
+    });
+    assert.equal(deniedCreate.statusCode, 403);
+
+    const created = await app.inject({
+      method: "POST", url: `/api/v1/tenants/${tenantId}/sync/devices`,
+      headers: { authorization: `Bearer ${assignedOwner}` },
+      payload: {
+        deviceCode: "CI-SHARED-TABLET-01",
+        displayName: "CI Shared Tablet",
+        deviceType: "shared_tablet",
+        assignedMembershipId: "10000000-0000-4000-8000-000000000111"
+      }
+    });
+    assert.equal(created.statusCode, 201);
+    const { deviceId, enrollmentCode } = created.json().data;
+
+    const badActivation = await app.inject({
+      method: "POST", url: `/api/v1/tenants/${tenantId}/sync/devices/${deviceId}/activate`,
+      headers: { authorization: `Bearer ${assignedOwner}` },
+      payload: { enrollmentCode: "A".repeat(43) }
+    });
+    assert.equal(badActivation.statusCode, 400);
+
+    const activated = await app.inject({
+      method: "POST", url: `/api/v1/tenants/${tenantId}/sync/devices/${deviceId}/activate`,
+      headers: { authorization: `Bearer ${assignedOwner}` },
+      payload: { enrollmentCode }
+    });
+    assert.equal(activated.statusCode, 200);
+    const credential = activated.json().data.credential as string;
+    assert.match(credential, /^[0-9a-f-]{36}\.[A-Za-z0-9_-]{43}$/i);
+
+    const replayId = "50000000-0000-4000-8000-000000000001";
+    const first = await sync(assignedOwner, credential, replayId);
+    assert.equal(first.statusCode, 200);
+    assert.equal(first.json().data.results[0].code, "CYCLE_NOT_FOUND");
+    const replay = await sync(assignedOwner, credential, replayId);
+    assert.equal(replay.statusCode, 200);
+    assert.equal(replay.json().data.results[0].replayed, true);
+    const changedPayload = await sync(assignedOwner, credential, replayId, "different payload");
+    assert.equal(changedPayload.statusCode, 200);
+    assert.equal(changedPayload.json().data.results[0].code, "OPERATION_ID_REUSED");
+
+    const assignmentMismatch = await sync(otherOwner, credential, "50000000-0000-4000-8000-000000000002");
+    assert.equal(assignmentMismatch.statusCode, 403);
+    assert.equal(assignmentMismatch.json().error.code, "DEVICE_ASSIGNMENT_MISMATCH");
+
+    const invalidCredential = await sync(assignedOwner, credential.slice(0, -1) + (credential.endsWith("A") ? "B" : "A"), "50000000-0000-4000-8000-000000000003");
+    assert.equal(invalidCredential.statusCode, 401);
+
+    const rotated = await app.inject({
+      method: "POST", url: `/api/v1/tenants/${tenantId}/sync/devices/${deviceId}/credentials/rotate`,
+      headers: { authorization: `Bearer ${assignedOwner}` }
+    });
+    assert.equal(rotated.statusCode, 200);
+    const newCredential = rotated.json().data.credential as string;
+    const oldAfterRotation = await sync(assignedOwner, credential, "50000000-0000-4000-8000-000000000004");
+    assert.equal(oldAfterRotation.statusCode, 401);
+    const newAfterRotation = await sync(assignedOwner, newCredential, "50000000-0000-4000-8000-000000000005");
+    assert.equal(newAfterRotation.statusCode, 200);
+
+    const revoked = await app.inject({
+      method: "POST", url: `/api/v1/tenants/${tenantId}/sync/devices/${deviceId}/revoke`,
+      headers: { authorization: `Bearer ${assignedOwner}` },
+      payload: { reason: "CI lifecycle test completed" }
+    });
+    assert.equal(revoked.statusCode, 200);
+    const afterRevoke = await sync(assignedOwner, newCredential, "50000000-0000-4000-8000-000000000006");
+    assert.equal(afterRevoke.statusCode, 401);
+  } finally {
+    await app.close();
+    await pool.end();
+    if (previous.issuer === undefined) delete process.env.AUTH_ISSUER;
+    else process.env.AUTH_ISSUER = previous.issuer;
+    if (previous.audience === undefined) delete process.env.AUTH_AUDIENCE;
+    else process.env.AUTH_AUDIENCE = previous.audience;
+    if (previous.jwks === undefined) delete process.env.AUTH_JWKS_URL;
+    else process.env.AUTH_JWKS_URL = previous.jwks;
+    await new Promise<void>((resolve, reject) => jwksServer.close((error) => error ? reject(error) : resolve()));
+  }
+});
