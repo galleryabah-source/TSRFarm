@@ -1,6 +1,6 @@
 # Phase 6.1.16 — Bootstrap Quota, Snapshot Budget and Cleanup Design
 
-**Status:** design proposal; no migration or runtime implementation.  
+**Status:** design plus partial schema/API implementation; numerical quota enforcement and cleanup remain pending.  
 **Branch:** `feature/phase-6-1-15-abuse-observability`  
 **Scope:** offline bootstrap session creation, retained snapshot storage, concurrency and cleanup.
 
@@ -12,7 +12,9 @@ Current behavior:
 - Bootstrap creation runs inside the transaction opened by `withTenantContext`.
 - The route locks the tenant row using `SELECT ... FOR UPDATE`, reads the maximum visible `sync_changes.change_cursor`, creates a session, and copies six tenant data families into `sync_bootstrap_items`.
 - The six copied families are farms, plots, planting cycles, planting-cycle events, observations and observation metrics.
-- The route counts items only after all snapshot rows have been inserted.
+- The route counts items and calculates `sum(pg_column_size(payload))` only after all snapshot rows have been inserted; it then stores `item_count` and `payload_bytes` on the session.
+- Migration `0012_bootstrap_quota_lifecycle.sql` adds `payload_bytes`, `completed_at`, `invalidated_at`, mutually exclusive terminal-state checks, a partial active-session index, and narrowly scoped runtime UPDATE privileges. Existing payload byte counts are backfilled.
+- Pagination excludes completed and invalidated sessions as well as expired sessions.
 - The route does not currently enforce active-session, item-count, byte-size, or tenant-storage quotas.
 - The route has no completion/acknowledgement endpoint.
 - Pagination is bounded to a maximum of 200 items per request.
@@ -20,7 +22,7 @@ Current behavior:
 - The tenant row lock serializes bootstrap-creation transactions for the same tenant because every creation takes the same lock. It is not an explicit quota and does not provide a durable storage budget.
 - `withTenantContext` uses the default PostgreSQL transaction isolation level unless changed; the bootstrap handler does not currently request a repeatable-read snapshot.
 
-The migration review recorded that the bootstrap session TTL defaults to 24 hours and that items remain until the parent session is deleted. Confirm the exact migration path, FK delete behavior and indexes during migration preparation; do not assume cascade behavior without inspecting the DDL.
+Migration `0010_offline_bootstrap_snapshots.sql` sets the default TTL to 24 hours and defines `sync_bootstrap_items.session_id` with `ON DELETE CASCADE`. The existing `(tenant_id, session_id, item_cursor)` index supports tenant-scoped pagination. Migration `0012` adds lifecycle/accounting metadata but does not create a cleanup worker or grant DELETE privileges.
 
 ## 2. Resource model and quota definitions
 
@@ -238,4 +240,4 @@ Do not label these staging targets as production SLOs until measured.
 | Expired session response | 404 or 410 | Choose one API contract |
 | Snapshot isolation / cursor contract | Repeatable snapshot + no skipped change cursor | Mandatory correctness gate |
 
-**Disposition:** quota, snapshot and cleanup design documented. No migration, worker, API endpoint or runtime behavior has been implemented. Proceed to migration preparation only after limits and lifecycle decisions are reviewed against actual schema and staging data.
+**Disposition:** schema preparation and post-insert payload accounting are implemented on the feature branch in migration `0012` and `apps/api/src/routes/bootstrap.ts`; they are not applied to production. No numeric quota is enforced, no preflight admission check exists, no completion/invalidation endpoint exists, and no cleanup worker/role exists. Proceed with quota implementation only after capacity limits and lifecycle policy are approved and validated against staging data.
