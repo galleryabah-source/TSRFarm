@@ -42,11 +42,11 @@ export async function authenticateSyncDevice(
       !timingSafeEqual(row.secret_hash, presentedHash)) {
     return { statusCode: 401, body: { error: { code: "INVALID_DEVICE_CREDENTIAL", message: "Kredensial perangkat tidak valid, kedaluwarsa, atau telah dicabut." } } };
   }
-  if (row.assigned_membership_id && row.assigned_membership_id !== actor.membershipId) {
+  if (deviceRow.assigned_membership_id && deviceRow.assigned_membership_id !== actor.membershipId) {
     return { statusCode: 403, body: { error: { code: "DEVICE_ASSIGNMENT_MISMATCH", message: "Perangkat ini ditugaskan kepada anggota tenant lain." } } };
   }
   await client.query("UPDATE sync_device_credentials SET last_used_at=now() WHERE tenant_id=$1 AND id=$2", [actor.tenantId, credentialId]);
-  await client.query("UPDATE sync_devices SET last_seen_at=now() WHERE tenant_id=$1 AND id=$2", [actor.tenantId, row.device_id]);
+  await client.query("UPDATE sync_devices SET last_seen_at=now() WHERE tenant_id=$1 AND id=$2", [actor.tenantId, deviceId]);
   return { deviceId };
 }
 
