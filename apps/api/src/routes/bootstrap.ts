@@ -17,7 +17,7 @@ export async function registerBootstrapRoutes(app: FastifyInstance,pool: Pool): 
   await client.query("SELECT id FROM tenants WHERE id=$1 FOR UPDATE",[actor.tenantId]);
   const w=await client.query("SELECT COALESCE(MAX(change_cursor),0)::text AS watermark FROM sync_changes WHERE tenant_id=$1",[actor.tenantId]);
   const watermark=w.rows[0]?.watermark??"0";
-  const s=await client.query("INSERT INTO sync_bootstrap_sessions(tenant_id,created_by,cursor_watermark) VALUES($1,$2,$3::bigint) RETURNING id,expires_at AS \"expiresAt\"",[actor.tenantId,actor.userId,watermark,deviceId]);
+  const s=await client.query("INSERT INTO sync_bootstrap_sessions(tenant_id,created_by,cursor_watermark,verified_device_id) VALUES($1,$2,$3::bigint,$4) RETURNING id,expires_at AS \"expiresAt\"",[actor.tenantId,actor.userId,watermark,deviceId]);
   const sessionId=s.rows[0].id as string;
   const tables=[["farm","farms"],["plot","plots"],["planting_cycle","planting_cycles"],["planting_cycle_event","planting_cycle_events"],["observation","observations"],["observation_metric","observation_metrics"]] as const;
   for(const [entityType,table] of tables) {
