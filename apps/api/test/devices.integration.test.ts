@@ -150,7 +150,7 @@ test("shared sync device enrollment, assignment, credential rotation and revocat
         [tenantId, bootstrapSessionId]
       );
       const measuredAccounting = await accountingClient.query(
-        "SELECT count(*)::text AS item_count,COALESCE(sum(pg_column_size(payload)::bigint),0)::text AS payload_bytes FROM sync_bootstrap_items WHERE tenant_id=$1 AND session_id=$2",
+        "SELECT count(*)::text AS item_count,COALESCE(sum(octet_length(payload::text)::bigint),0)::text AS payload_bytes FROM sync_bootstrap_items WHERE tenant_id=$1 AND session_id=$2",
         [tenantId, bootstrapSessionId]
       );
       assert.equal(storedAccounting.rows[0]?.item_count, measuredAccounting.rows[0]?.item_count);
