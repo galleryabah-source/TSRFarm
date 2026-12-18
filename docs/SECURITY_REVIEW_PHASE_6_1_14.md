@@ -23,7 +23,7 @@ These are implementation facts, not a declaration that the complete production s
 
 ### F-01 — Local identity key omits issuer
 
-**Mitigation implemented in review branch; CI pending.**
+**Mitigation implemented; database, API and staging CI passed on implementation commit `1b42bf426670ac10e0816e340fe1275e9b5c860f`.**
 
 **Severity:** High before multi-issuer support or identity-provider migration.  
 **Evidence:** Migration 0001 defines `app_users.auth_subject TEXT NOT NULL UNIQUE`. The verifier returns both `subject` and `issuer`, but identity and tenant middleware query `app_users` using `auth_subject = subject` only.
@@ -39,7 +39,7 @@ OIDC's stable external principal is the issuer/subject pair `(iss, sub)`. A subj
 **Severity:** High, coupled to F-01.  
 **Evidence:** Migration 0007's `app_users_self_read` policy compares `auth_subject` with transaction-local `app.auth_subject` only.
 
-**Implemented in this branch:** both API authentication paths set transaction-local `app.auth_issuer` and `app.auth_subject`; the self-read RLS policy requires both. Schema smoke and API integration tests cover duplicate subjects across issuers. CI evidence is pending.
+**Implemented and validated:** both API authentication paths set transaction-local `app.auth_issuer` and `app.auth_subject`; the self-read RLS policy requires both. Database schema smoke, API/PostgreSQL integration, TypeScript build/unit tests, browser sync E2E and disposable staging rehearsal passed on implementation commit `1b42bf426670ac10e0816e340fe1275e9b5c860f`.
 
 ### F-03 — JWKS and OIDC negative-path coverage is incomplete
 
@@ -85,7 +85,8 @@ OIDC's stable external principal is the issuer/subject pair `(iss, sub)`. A subj
 
 ## 4. Exit criteria
 
-- [ ] Issuer-aware identity schema and RLS policy pass CI; controlled backfill/relink procedure is approved and executed for any pre-existing production identities.
+- [x] Issuer-aware identity schema and RLS policy pass CI.
+- [ ] Controlled backfill/relink procedure is approved and executed for any pre-existing production identities.
 - [ ] Same-sub/different-issuer isolation tests pass.
 - [ ] OIDC/JWKS negative-path tests pass.
 - [ ] All tenant-owned tables are tested with a non-owner runtime role and absent context.
@@ -97,3 +98,14 @@ OIDC's stable external principal is the issuer/subject pair `(iss, sub)`. A subj
 ## 5. Change-control boundary
 
 This review does not modify any live database, create a Supabase project, configure an identity provider, deploy an API or merge a pull request. Schema changes affecting identity keys require a dedicated migration and data-relink design. Production changes remain blocked until the exit criteria and owner approval are satisfied.
+
+
+## CI evidence for issuer-aware implementation
+
+Implementation commit: `1b42bf426670ac10e0816e340fe1275e9b5c860f`
+
+- [Database checks #618 — success](https://github.com/galleryabah-source/TSRFarm/actions/runs/50207771886)
+- [API checks #334 — success](https://github.com/galleryabah-source/TSRFarm/actions/runs/50207772016)
+- [Local staging rehearsal #36 — success](https://github.com/galleryabah-source/TSRFarm/actions/runs/50207771940)
+
+The API workflow includes TypeScript build, unit tests, PostgreSQL integration, browser offline-sync E2E and sync-client checks. The staging workflow applied migrations 0001–0011 and ran the tenant, identity and runtime-role checks against a disposable PostgreSQL instance.
