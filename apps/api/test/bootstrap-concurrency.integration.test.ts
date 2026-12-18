@@ -80,6 +80,16 @@ test("bootstrap write-fence preserves writes on either side of the snapshot wate
     );
     for (const row of triggerCatalog.rows) {
       assert.match(row.definition, /AFTER INSERT/, `${row.table_name} must emit changes on insert`);
+      assert.match(
+        row.definition,
+        row.table_name === "observation_metrics"
+          ? /record_observation_metric_sync_change/
+          : /record_sync_change/,
+        `${row.table_name} must invoke the tenant-serialized change-feed trigger function`
+      );
+      if (["farms", "plots", "planting_cycles"].includes(row.table_name)) {
+        assert.match(row.definition, /UPDATE/, `${row.table_name} updates must participate in the write fence`);
+      }
     }
 
     await pool.query(
