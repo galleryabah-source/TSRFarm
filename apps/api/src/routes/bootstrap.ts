@@ -20,16 +20,22 @@ export async function registerBootstrapRoutes(app: FastifyInstance,pool: Pool): 
    const sql="INSERT INTO sync_bootstrap_items(session_id,tenant_id,entity_type,entity_id,payload) SELECT $1,$2,$3,id,to_jsonb(src) FROM tsrfarm."+table+" src WHERE tenant_id=$2";
    await client.query(sql,[sessionId,actor.tenantId,entityType]);
   }
-  const c=await client.query("SELECT count(*)::integer AS count FROM sync_bootstrap_items WHERE tenant_id=$1 AND session_id=$2",[actor.tenantId,sessionId]);
-  await client.query("UPDATE sync_bootstrap_sessions SET item_count=$1 WHERE id=$2 AND tenant_id=$3",[c.rows[0].count,sessionId,actor.tenantId]);
-  return {statusCode:201,body:{data:{sessionId,cursorWatermark:watermark,itemCount:c.rows[0].count,expiresAt:s.rows[0].expiresAt,pageSize:200}}};
+  const c=await client.query(
+   "SELECT count(*)::integer AS count, COALESCE(sum(pg_column_size(payload)::bigint),0)::bigint::text AS payload_bytes FROM sync_bootstrap_items WHERE tenant_id=$1 AND session_id=$2",
+   [actor.tenantId,sessionId]
+  );
+  await client.query(
+   "UPDATE sync_bootstrap_sessions SET item_count=$1,payload_bytes=$2::bigint WHERE id=$3 AND tenant_id=$4",
+   [c.rows[0].count,c.rows[0].payload_bytes,sessionId,actor.tenantId]
+  );
+  return {statusCode:201,body:{data:{sessionId,cursorWatermark:watermark,itemCount:c.rows[0].count,payloadBytes:c.rows[0].payload_bytes,expiresAt:s.rows[0].expiresAt,pageSize:200}}};
  }));
  app.get<{Params:SessionParams;Querystring:PageQuery}>("/api/v1/tenants/:tenantId/sync/bootstrap/:sessionId/items",
  {schema:{params:sessionParams,querystring:{type:"object",properties:{after:{type:"string",pattern:"^(0|[1-9][0-9]*)$",maxLength:19},limit:{type:"integer",minimum:1,maximum:200}},additionalProperties:false}}},
  (req,reply)=>withTenantContext(req,reply,pool,req.params.tenantId,"sync:pull",async(client,actor)=>{
   const after=BigInt(req.query.after??"0");
   if(after>9223372036854775807n) return {statusCode:400,body:{error:{code:"INVALID_BOOTSTRAP_CURSOR",message:"Cursor bootstrap di luar rentang."}}};
-  const sr=await client.query("SELECT id,cursor_watermark::text AS \"cursorWatermark\",item_count AS \"itemCount\",expires_at AS \"expiresAt\" FROM sync_bootstrap_sessions WHERE id=$1 AND tenant_id=$2 AND expires_at>now()",[req.params.sessionId,actor.tenantId]);
+  const sr=await client.query("SELECT id,cursor_watermark::text AS \"cursorWatermark\",item_count AS \"itemCount\",expires_at AS \"expiresAt\" FROM sync_bootstrap_sessions WHERE id=$1 AND tenant_id=$2 AND expires_at>now() AND completed_at IS NULL AND invalidated_at IS NULL",[req.params.sessionId,actor.tenantId]);
   const session=sr.rows[0];
   if(!session) return {statusCode:404,body:{error:{code:"BOOTSTRAP_SESSION_NOT_FOUND",message:"Sesi bootstrap tidak ditemukan atau kedaluwarsa."}}};
   const limit=req.query.limit??100;
