@@ -39,7 +39,7 @@ A tenant member with `sync:push` may be able to submit operations under another 
 
 **Schema verification:** migration 0010 sets a default session TTL of 24 hours and indexes `tenant_id, expires_at`, but the reviewed route has no quota/concurrency guard and no cleanup worker is present in migrations 0001–0011. The expiry timestamp alone does not remove snapshot rows; `sync_bootstrap_items` are deleted only when their parent session is deleted.
 
-The bootstrap endpoint locks the tenant row, captures a change-cursor watermark, copies tenant-owned rows into a bootstrap session, and returns a paginated session. This provides a useful consistent snapshot boundary, but each request may copy a volume of data proportional to the tenant's dataset.
+The bootstrap endpoint locks the tenant row, captures a change-cursor watermark, copies tenant-owned rows into a bootstrap session, and returns a paginated session. The current transaction uses PostgreSQL's default READ COMMITTED isolation; the watermark and six copy statements are therefore not yet proven to represent one repeatable snapshot. Cursor allocation/commit ordering also needs a concurrent-writer test to prove that no post-snapshot change can be skipped. Each request may copy a volume of data proportional to the tenant's dataset.
 
 ### Risk
 
@@ -56,6 +56,8 @@ A caller with `sync:pull` can repeatedly request bootstrap sessions. The current
 - Record session creation, completion, expiry and cleanup metrics.
 - Verify that snapshot rows and session metadata are deleted atomically or by a recoverable cleanup process.
 - Preserve the cursor watermark contract so cleanup does not invalidate active sessions.
+- Verify one consistent snapshot for the watermark and all copied tables; default READ COMMITTED does not guarantee a repeatable snapshot across statements.
+- Verify cursor allocation versus transaction commit ordering to ensure the client cannot skip a change committed after the snapshot.
 
 ### Required negative and load tests
 
@@ -77,9 +79,9 @@ The API rate limiter is process-local and keyed by the direct socket peer becaus
 |---|---|
 | Shared tenant-owned device model with optional user assignment | ACCEPTED; detailed design in `PHASE_6_1_16_SHARED_DEVICE_IDENTITY_DESIGN.md`; implementation pending |
 | Shared-device policy for field workers | OWNER DECISION REQUIRED |
-| Active bootstrap sessions per tenant | PENDING CAPACITY DESIGN |
-| Maximum bootstrap items/bytes | PENDING CAPACITY DESIGN |
-| Bootstrap TTL and cleanup schedule | PENDING OPERATIONS DESIGN |
+| Active bootstrap sessions per tenant | PROPOSED: 2; pending workload validation and owner approval |
+| Maximum bootstrap items/bytes | PROPOSED: 25,000 items / 32 MiB per session; 50,000 items / 64 MiB retained per tenant; pending validation and approval |
+| Bootstrap TTL and cleanup schedule | PROPOSED: preserve 24-hour TTL; cleanup every 15 minutes in batches of 500; worker and FK behavior require verification |
 | Device and bootstrap audit retention | PENDING POLICY |
 
 No schema change or implementation is authorized by this review alone.
