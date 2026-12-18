@@ -37,7 +37,7 @@ A tenant member with `sync:push` may be able to submit operations under another 
 
 ## 2. Bootstrap creation needs resource and concurrency controls
 
-**Schema verification:** migration 0010 sets a default session TTL of 24 hours and indexes `tenant_id, expires_at`, but the reviewed route has no quota/concurrency guard and no cleanup worker is present in migrations 0001–0011. The expiry timestamp alone does not remove snapshot rows; `sync_bootstrap_items` are deleted only when their parent session is deleted.
+**Schema verification:** migration 0010 sets a default session TTL of 24 hours, indexes tenant/session pagination and defines `ON DELETE CASCADE` from bootstrap items to sessions. Migration 0012 adds `payload_bytes`, `completed_at`, `invalidated_at`, mutually exclusive terminal-state checks, a partial active-session index and column-scoped runtime update grants. The API records payload bytes after copying the snapshot and excludes completed/invalidated/expired sessions from pagination. There is still no preflight quota/concurrency admission, completion/invalidation endpoint, or cleanup worker. Expiry alone does not delete snapshot rows; items are removed when the parent session is deleted.
 
 The bootstrap endpoint locks the tenant row, captures a change-cursor watermark, copies tenant-owned rows into a bootstrap session, and returns a paginated session. Migration 0009's change-feed trigger locks the same tenant row before allocating a cursor; migration 0010 attaches that trigger to farms and plots. The reviewed API mutation routes for the other snapshot source tables also write through those triggers. This shared lock is the current per-tenant write fence: bootstrap waits for earlier tracked writes and blocks later tracked writes until the snapshot commits. The guarantee is conditional on every mutation path retaining the trigger/lock protocol; concurrent-writer regression tests are still required. Each request may copy a volume of data proportional to the tenant's dataset.
 
@@ -56,7 +56,7 @@ A caller with `sync:pull` can repeatedly request bootstrap sessions. The current
 - Record session creation, completion, expiry and cleanup metrics.
 - Verify that snapshot rows and session metadata are deleted atomically or by a recoverable cleanup process.
 - Preserve the cursor watermark contract so cleanup does not invalidate active sessions.
-- Verify one consistent snapshot for the watermark and all copied tables; default READ COMMITTED does not guarantee a repeatable snapshot across statements.
+- Preserve and regression-test the existing per-tenant write-fence contract: the bootstrap transaction locks the tenant row, while change-feed triggers for all currently copied entity families acquire that same row lock before cursor allocation. Earlier tracked writes must complete before watermark capture; later tracked writes must wait until snapshot commit and then appear in the subsequent change feed. This guarantee is conditional on every mutation path retaining the trigger protocol.
 - Verify cursor allocation versus transaction commit ordering to ensure the client cannot skip a change committed after the snapshot.
 
 ### Required negative and load tests
@@ -84,7 +84,7 @@ The API rate limiter is process-local and keyed by the direct socket peer becaus
 | Bootstrap TTL and cleanup schedule | PROPOSED: preserve 24-hour TTL; cleanup every 15 minutes in batches of 500; worker and FK behavior require verification |
 | Device and bootstrap audit retention | PENDING POLICY |
 
-No schema change or implementation is authorized by this review alone.
+Migration 0012 and post-insert API payload accounting are implemented on the isolated review branch, but not applied to production. This review does not authorize numeric quota enforcement, worker deployment, production migration, merge, or release.
 
 ## 5. Exit criteria
 
