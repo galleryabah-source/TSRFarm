@@ -3,10 +3,10 @@ INSERT INTO tenants (id, name, slug) VALUES
  ('10000000-0000-4000-8000-000000000001', 'CI Tenant Alpha', 'ci-tenant-alpha'),
  ('20000000-0000-4000-8000-000000000002', 'CI Tenant Beta', 'ci-tenant-beta');
 
-INSERT INTO app_users (id, auth_subject, email, display_name) VALUES
- ('10000000-0000-4000-8000-000000000101', 'ci|alpha-owner', 'alpha-owner@example.test', 'Alpha Owner'),
- ('10000000-0000-4000-8000-000000000102', 'ci|alpha-viewer', 'alpha-viewer@example.test', 'Alpha Viewer'),
- ('20000000-0000-4000-8000-000000000202', 'ci|beta-owner', 'beta-owner@example.test', 'Beta Owner');
+INSERT INTO app_users (id, auth_issuer, auth_subject, email, display_name) VALUES
+ ('10000000-0000-4000-8000-000000000101', 'https://issuer-one.example.test', 'ci|alpha-owner', 'alpha-owner@example.test', 'Alpha Owner'),
+ ('10000000-0000-4000-8000-000000000102', 'https://issuer-one.example.test', 'ci|alpha-viewer', 'alpha-viewer@example.test', 'Alpha Viewer'),
+ ('20000000-0000-4000-8000-000000000202', 'https://issuer-one.example.test', 'ci|beta-owner', 'beta-owner@example.test', 'Beta Owner');
 
 -- Same subject under two distinct issuers must remain two distinct principals.
 INSERT INTO app_users (id, auth_issuer, auth_subject, email, display_name) VALUES
