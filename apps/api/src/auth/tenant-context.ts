@@ -113,7 +113,7 @@ export async function withTenantContext(
     return reply.code(result.statusCode ?? 200).send(result.body);
   } catch (error) {
     if (transactionOpen) await client.query("ROLLBACK").catch(() => undefined);
-    request.log.error({ err: error }, "tenant-scoped request failed");
+    request.log.error({ eventCode: "TENANT_REQUEST_FAILED", requestId: request.id, errorName: error instanceof Error ? error.name : "UnknownError" }, "tenant-scoped request failed");
     return reply.code(500).send({
       error: { code: "TENANT_REQUEST_FAILED", message: "Permintaan tenant tidak dapat diproses." }
     });
