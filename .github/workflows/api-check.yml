@@ -96,6 +96,7 @@ jobs:
           psql -v ON_ERROR_STOP=1 -f database/migrations/0008_cultivation_lifecycle_events_and_observation_idempotency.sql
           psql -v ON_ERROR_STOP=1 -f database/migrations/0009_offline_sync_receipts_and_change_feed.sql
           psql -v ON_ERROR_STOP=1 -f database/migrations/0010_offline_bootstrap_snapshots.sql
+          psql -v ON_ERROR_STOP=1 -f database/migrations/0011_oidc_issuer_aware_identity.sql
 
       - name: Load encyclopedia candidate data
         run: |
