@@ -46,6 +46,10 @@ Tenant IDs in route paths are selectors, not authorization credentials. PostgreS
 - Audit records for tenant mutations.
 - Integration coverage for cross-tenant denial, object-level access, role denial and pooled-connection reuse.
 
+## Legacy identity relinking
+
+Existing rows with `auth_issuer IS NULL` are intentionally denied by the new authentication lookup. Use the reviewed [Legacy OIDC Identity Relinking Runbook](LEGACY_IDENTITY_RELINK_RUNBOOK.md) for individual, evidence-backed relinking. Never bulk-assign an issuer or match accounts by email alone.
+
 ## Remaining hardening gates
 
 - Complete issuer-aware identity migration rehearsal and implement a controlled account-relink workflow for legacy NULL-issuer rows.
