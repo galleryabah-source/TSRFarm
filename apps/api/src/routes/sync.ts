@@ -1,7 +1,8 @@
-import { createHash, timingSafeEqual } from "node:crypto";
+import { createHash } from "node:crypto";
 import type { FastifyInstance } from "fastify";
 import type { Pool } from "pg";
-import { withTenantContext, type TenantResult } from "../auth/tenant-context.js";
+import { withTenantContext } from "../auth/tenant-context.js";
+import { authenticateSyncDevice, isAuthenticatedSyncDevice } from "../auth/sync-device.js";
 
 type SyncParams = { tenantId: string };
 type SyncQuery = { after?: string; limit?: number };
@@ -53,32 +54,9 @@ export async function registerSyncRoutes(app: FastifyInstance, pool: Pool): Prom
   app.post<{Params:SyncParams;Body:SyncBatch}>("/api/v1/tenants/:tenantId/sync/batches",
     {schema:{params:paramsSchema,...batchSchema}},
     (req,reply)=>withTenantContext(req,reply,pool,req.params.tenantId,"sync:push",async(client,actor)=>{
-      const credentialHeader = req.headers["x-device-credential"];
-      const credentialMatch = typeof credentialHeader === "string"
-        ? /^([0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12})\.([A-Za-z0-9_-]{43})$/i.exec(credentialHeader)
-        : null;
-      if (!credentialMatch) return { statusCode: 401, body: { error: { code: "DEVICE_CREDENTIAL_REQUIRED", message: "Kredensial perangkat yang valid diperlukan." } } };
-      const credentialId = credentialMatch[1];
-      const presentedSecretHash = createHash("sha256").update(credentialMatch[2]).digest();
-      const deviceAuth = await client.query(
-        `SELECT c.id,c.secret_hash,d.id AS device_id,d.assigned_membership_id
-         FROM sync_device_credentials c
-         JOIN sync_devices d ON d.tenant_id=c.tenant_id AND d.id=c.device_id
-         WHERE c.tenant_id=$1 AND c.id=$2 AND c.status='active'
-           AND (c.expires_at IS NULL OR c.expires_at>now()) AND d.status='active'
-         FOR SHARE OF c,d`,
-        [actor.tenantId, credentialId]
-      );
-      const deviceRow = deviceAuth.rows[0];
-      if (!deviceRow || !Buffer.isBuffer(deviceRow.secret_hash) || deviceRow.secret_hash.length !== presentedSecretHash.length || !timingSafeEqual(deviceRow.secret_hash, presentedSecretHash)) {
-        return { statusCode: 401, body: { error: { code: "INVALID_DEVICE_CREDENTIAL", message: "Kredensial perangkat tidak valid, kedaluwarsa, atau telah dicabut." } } };
-      }
-      const deviceId = deviceRow.device_id as string;
-      if (deviceRow.assigned_membership_id && deviceRow.assigned_membership_id !== actor.membershipId) {
-        return { statusCode: 403, body: { error: { code: "DEVICE_ASSIGNMENT_MISMATCH", message: "Perangkat ini ditugaskan kepada anggota tenant lain." } } };
-      }
-      await client.query("UPDATE sync_device_credentials SET last_used_at=now() WHERE tenant_id=$1 AND id=$2", [actor.tenantId, credentialId]);
-      await client.query("UPDATE sync_devices SET last_seen_at=now() WHERE tenant_id=$1 AND id=$2", [actor.tenantId, deviceId]);
+      const deviceAuth = await authenticateSyncDevice(req, client, actor);
+      if (!isAuthenticatedSyncDevice(deviceAuth)) return deviceAuth;
+      const { deviceId } = deviceAuth;
 
       const results: Array<Record<string, unknown>> = [];
       for (const operation of req.body.operations) {
