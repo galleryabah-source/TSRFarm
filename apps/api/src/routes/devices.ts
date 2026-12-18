@@ -81,6 +81,38 @@ export async function registerDeviceRoutes(app: FastifyInstance, pool: Pool): Pr
       return { statusCode: 201, body: { data: { deviceId, status: "pending", enrollmentCode, expiresAt: expiresAt.toISOString(), warning: "Kode enrollment hanya ditampilkan sekali. Simpan secara aman dan jangan masukkan ke log." } } };
     }));
 
+  app.post<{ Params: DeviceParams }>("/api/v1/tenants/:tenantId/sync/devices/:deviceId/enrollment/reissue",
+    { schema: { params: { ...paramsSchema, required: ["tenantId", "deviceId"] } } },
+    (req, reply) => withTenantContext(req, reply, pool, req.params.tenantId, "sync:push", async (client, actor) => {
+      if (!adminOnly(actor.role)) return { statusCode: 403, body: forbidden };
+      const device = await client.query(
+        "SELECT status FROM sync_devices WHERE tenant_id=$1 AND id=$2 FOR UPDATE",
+        [actor.tenantId, req.params.deviceId]
+      );
+      if (!device.rows[0] || device.rows[0].status !== "pending") {
+        return { statusCode: 409, body: { error: { code: "DEVICE_NOT_PENDING", message: "Hanya perangkat pending yang dapat menerima kode enrollment baru." } } };
+      }
+      const challenge = await client.query(
+        "SELECT id,expires_at FROM sync_device_enrollment_challenges WHERE tenant_id=$1 AND device_id=$2 AND consumed_at IS NULL FOR UPDATE",
+        [actor.tenantId, req.params.deviceId]
+      );
+      const activeChallenge = challenge.rows[0];
+      if (activeChallenge && new Date(activeChallenge.expires_at).getTime() > Date.now()) {
+        return { statusCode: 409, body: { error: { code: "ENROLLMENT_CODE_STILL_VALID", message: "Kode enrollment sebelumnya masih berlaku." } } };
+      }
+      if (activeChallenge) {
+        await client.query("UPDATE sync_device_enrollment_challenges SET consumed_at=now() WHERE id=$1", [activeChallenge.id]);
+      }
+      const enrollmentCode = randomBytes(32).toString("base64url");
+      const expiresAt = new Date(Date.now() + 10 * 60 * 1000);
+      await client.query(
+        "INSERT INTO sync_device_enrollment_challenges (tenant_id,device_id,code_hash,created_by_membership_id,expires_at) VALUES ($1,$2,$3,$4,$5)",
+        [actor.tenantId, req.params.deviceId, sha256(enrollmentCode), actor.membershipId, expiresAt]
+      );
+      await audit(client, actor.tenantId, actor.userId, actor.membershipId, "sync_device.enrollment_reissued", req.params.deviceId, req.id);
+      return { body: { data: { deviceId: req.params.deviceId, enrollmentCode, expiresAt: expiresAt.toISOString(), warning: "Kode enrollment hanya ditampilkan sekali." } } };
+    }));
+
   app.post<{ Params: DeviceParams; Body: ActivateBody }>("/api/v1/tenants/:tenantId/sync/devices/:deviceId/activate",
     { schema: { params: { ...paramsSchema, required: ["tenantId", "deviceId"] }, ...activateSchema } },
     (req, reply) => withTenantContext(req, reply, pool, req.params.tenantId, "sync:push", async (client, actor) => {
