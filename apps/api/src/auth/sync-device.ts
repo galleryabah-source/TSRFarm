@@ -19,7 +19,7 @@ export async function authenticateSyncDevice(
   const credentialId = match[1];
   const presentedHash = createHash("sha256").update(match[2]).digest();
   const identity = await client.query(
-    "SELECT device_id FROM sync_device_credentials WHERE tenant_id=$1 AND id=$2",
+    "SELECT device_id FROM sync_device_credentials WHERE tenant_id=$1 AND id=$2 AND status='active' AND (expires_at IS NULL OR expires_at>now())",
     [actor.tenantId, credentialId]
   );
   const deviceId = identity.rows[0]?.device_id as string | undefined;
