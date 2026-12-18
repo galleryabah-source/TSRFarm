@@ -117,18 +117,20 @@ export async function registerDeviceRoutes(app: FastifyInstance, pool: Pool): Pr
     { schema: { params: { ...paramsSchema, required: ["tenantId", "deviceId"] }, ...activateSchema } },
     (req, reply) => withTenantContext(req, reply, pool, req.params.tenantId, "sync:push", async (client, actor) => {
       if (!adminOnly(actor.role)) return { statusCode: 403, body: forbidden };
-      const challenge = await client.query(
-        `SELECT c.id,c.code_hash,d.status,d.device_type FROM sync_device_enrollment_challenges c
-         JOIN sync_devices d ON d.tenant_id=c.tenant_id AND d.id=c.device_id
-         WHERE c.tenant_id=$1 AND c.device_id=$2 AND c.consumed_at IS NULL
-           AND c.expires_at>now() FOR UPDATE OF c,d`,
+      const device = await client.query(
+        "SELECT status,device_type FROM sync_devices WHERE tenant_id=$1 AND id=$2 FOR UPDATE",
         [actor.tenantId, req.params.deviceId]
       );
-      const row = challenge.rows[0];
-      if (row?.device_type === "esp32") {
+      const deviceRow = device.rows[0];
+      if (deviceRow?.device_type === "esp32") {
         return { statusCode: 409, body: { error: { code: "MACHINE_DEVICE_FLOW_NOT_AVAILABLE", message: "Aktivasi perangkat ESP32 menunggu jalur autentikasi mesin yang terpisah." } } };
       }
-      if (!row || row.status !== "pending" || !Buffer.isBuffer(row.code_hash) ||
+      const challenge = deviceRow?.status === "pending" ? await client.query(
+        "SELECT id,code_hash FROM sync_device_enrollment_challenges WHERE tenant_id=$1 AND device_id=$2 AND consumed_at IS NULL AND expires_at>now() FOR UPDATE",
+        [actor.tenantId, req.params.deviceId]
+      ) : { rows: [] };
+      const row = challenge.rows[0];
+      if (!deviceRow || deviceRow.status !== "pending" || !row || !Buffer.isBuffer(row.code_hash) ||
           row.code_hash.length !== 32 || !timingSafeEqual(sha256(req.body.enrollmentCode), row.code_hash)) {
         return { statusCode: 400, body: { error: { code: "INVALID_ENROLLMENT_CODE", message: "Kode enrollment tidak valid, kedaluwarsa, atau sudah digunakan." } } };
       }
