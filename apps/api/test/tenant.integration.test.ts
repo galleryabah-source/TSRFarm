@@ -23,19 +23,21 @@ test("tenant farm and plot API enforces membership, role permissions and RLS wit
   await new Promise<void>((resolve) => jwksServer.listen(0, "127.0.0.1", resolve));
   const address = jwksServer.address();
   assert.ok(address && typeof address === "object");
-  const issuer = `http://127.0.0.1:${address.port}`;
+  const issuerOne = "https://issuer-one.example.test";
+  const issuerTwo = "https://issuer-two.example.test";
+  const jwksUrl = `http://127.0.0.1:${address.port}/.well-known/jwks.json`;
   const previous = {
     issuer: process.env.AUTH_ISSUER,
     audience: process.env.AUTH_AUDIENCE,
     jwks: process.env.AUTH_JWKS_URL
   };
-  process.env.AUTH_ISSUER = issuer;
+  process.env.AUTH_ISSUER = issuerOne;
   process.env.AUTH_AUDIENCE = "tsrfarm-api";
-  process.env.AUTH_JWKS_URL = `${issuer}/.well-known/jwks.json`;
+  process.env.AUTH_JWKS_URL = jwksUrl;
 
-  const tokenFor = async (subject: string) => new SignJWT({})
+  const tokenFor = async (subject: string, tokenIssuer = issuerOne) => new SignJWT({})
     .setProtectedHeader({ alg: "ES256", kid: "tsrfarm-tenant-ci" })
-    .setIssuer(issuer).setAudience("tsrfarm-api")
+    .setIssuer(tokenIssuer).setAudience("tsrfarm-api")
     .setSubject(subject).setIssuedAt().setExpirationTime("5m").sign(privateKey);
 
   const alphaTenant = "10000000-0000-4000-8000-000000000001";
@@ -80,6 +82,25 @@ test("tenant farm and plot API enforces membership, role permissions and RLS wit
     });
     assert.equal(crossTenant.statusCode, 403);
     assert.equal(crossTenant.json().error.code, "TENANT_ACCESS_DENIED");
+
+    // A duplicate sub under another issuer is a different principal.
+    // Switching the configured issuer must resolve only that issuer's local account.
+    const sharedSubjectIssuerTwo = await tokenFor("ci|shared-subject", issuerTwo);
+    process.env.AUTH_ISSUER = issuerTwo;
+    const issuerCollisionAlpha = await app.inject({
+      method: "GET", url: `/api/v1/tenants/${alphaTenant}/farms`,
+      headers: { authorization: `Bearer ${sharedSubjectIssuerTwo}` }
+    });
+    assert.equal(issuerCollisionAlpha.statusCode, 403);
+    assert.equal(issuerCollisionAlpha.json().error.code, "TENANT_ACCESS_DENIED");
+
+    const issuerCollisionBeta = await app.inject({
+      method: "GET", url: `/api/v1/tenants/${betaTenant}/farms`,
+      headers: { authorization: `Bearer ${sharedSubjectIssuerTwo}` }
+    });
+    assert.equal(issuerCollisionBeta.statusCode, 200);
+    assert.equal(issuerCollisionBeta.json().data[0].name, "CI Beta Farm");
+    process.env.AUTH_ISSUER = issuerOne;
 
     // Same one-connection pool now serves a different subject and tenant.
     const betaList = await app.inject({

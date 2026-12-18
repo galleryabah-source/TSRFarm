@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { createServer } from "node:http";
 import { generateKeyPair, exportJWK, SignJWT } from "jose";
-import { verifyAccessToken } from "../src/auth/oidc.js";
+import { isOidcConfigured, verifyAccessToken } from "../src/auth/oidc.js";
 
 test("OIDC verifier validates asymmetric signature, issuer, audience and expiry", async () => {
   const { publicKey, privateKey } = await generateKeyPair("ES256");
@@ -44,12 +44,49 @@ test("OIDC verifier validates asymmetric signature, issuer, audience and expiry"
       .sign(privateKey);
     assert.equal(await verifyAccessToken(wrongAudience), null);
 
+    const wrongIssuer = await new SignJWT({})
+      .setProtectedHeader({ alg: "ES256", kid: "tsrfarm-oidc-test" })
+      .setIssuer("https://unexpected-issuer.example.test").setAudience("tsrfarm-api")
+      .setSubject("user-123").setIssuedAt().setExpirationTime("5m")
+      .sign(privateKey);
+    assert.equal(await verifyAccessToken(wrongIssuer), null);
+
     const expired = await new SignJWT({})
       .setProtectedHeader({ alg: "ES256", kid: "tsrfarm-oidc-test" })
       .setIssuer(issuer).setAudience("tsrfarm-api")
       .setSubject("user-123").setIssuedAt().setExpirationTime("0s")
       .sign(privateKey);
     assert.equal(await verifyAccessToken(expired), null);
+
+    const unknownKid = await new SignJWT({})
+      .setProtectedHeader({ alg: "ES256", kid: "unknown-key-id" })
+      .setIssuer(issuer).setAudience("tsrfarm-api")
+      .setSubject("user-123").setIssuedAt().setExpirationTime("5m")
+      .sign(privateKey);
+    assert.equal(await verifyAccessToken(unknownKid), null);
+
+    const missingSubject = await new SignJWT({})
+      .setProtectedHeader({ alg: "ES256", kid: "tsrfarm-oidc-test" })
+      .setIssuer(issuer).setAudience("tsrfarm-api")
+      .setIssuedAt().setExpirationTime("5m")
+      .sign(privateKey);
+    assert.equal(await verifyAccessToken(missingSubject), null);
+
+    const unsupportedAlgorithm = await new SignJWT({})
+      .setProtectedHeader({ alg: "HS256" })
+      .setIssuer(issuer).setAudience("tsrfarm-api")
+      .setSubject("user-123").setIssuedAt().setExpirationTime("5m")
+      .sign(new TextEncoder().encode("not-a-provider-signing-key"));
+    assert.equal(await verifyAccessToken(unsupportedAlgorithm), null);
+
+    assert.equal(await verifyAccessToken("not.a.valid.jwt"), null);
+    assert.equal(await verifyAccessToken("a".repeat(16_385)), null);
+
+    process.env.AUTH_ISSUER = "http://untrusted.example.test";
+    assert.equal(isOidcConfigured(), false);
+    process.env.AUTH_ISSUER = "http://127.0.0.1:43123";
+    process.env.AUTH_JWKS_URL = "http://user:password@127.0.0.1:43123/jwks";
+    assert.equal(isOidcConfigured(), false);
   } finally {
     if (previous.issuer === undefined) delete process.env.AUTH_ISSUER;
     else process.env.AUTH_ISSUER = previous.issuer;

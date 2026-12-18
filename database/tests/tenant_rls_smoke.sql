@@ -5,9 +5,9 @@ INSERT INTO tenants (id, name, slug) VALUES
   ('10000000-0000-0000-0000-000000000001', 'Tenant Alpha', 'tenant-alpha'),
   ('20000000-0000-0000-0000-000000000002', 'Tenant Beta', 'tenant-beta');
 
-INSERT INTO app_users (id, auth_subject, email) VALUES
-  ('10000000-0000-0000-0000-000000000101', 'alpha-subject', 'alpha@example.test'),
-  ('20000000-0000-0000-0000-000000000202', 'beta-subject', 'beta@example.test');
+INSERT INTO app_users (id, auth_issuer, auth_subject, email) VALUES
+  ('10000000-0000-0000-0000-000000000101', 'https://issuer-one.example.test', 'alpha-subject', 'alpha@example.test'),
+  ('20000000-0000-0000-0000-000000000202', 'https://issuer-one.example.test', 'beta-subject', 'beta@example.test');
 
 INSERT INTO tenant_memberships (id, tenant_id, user_id, role, status) VALUES
   ('10000000-0000-0000-0000-000000000111', '10000000-0000-0000-0000-000000000001', '10000000-0000-0000-0000-000000000101', 'owner', 'active'),
@@ -24,6 +24,7 @@ INSERT INTO audit_logs (tenant_id, action, resource_type) VALUES
 -- Resolve the authenticated user's memberships before a tenant has been selected.
 BEGIN;
 SET LOCAL ROLE app_runtime;
+SELECT set_config('app.auth_issuer', 'https://issuer-one.example.test', true);
 SELECT set_config('app.auth_subject', 'alpha-subject', true);
 
 DO $bootstrap$

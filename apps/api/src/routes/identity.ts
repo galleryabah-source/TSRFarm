@@ -30,10 +30,11 @@ export async function registerIdentityRoutes(app: FastifyInstance, pool: Pool): 
     const client = await pool.connect();
     try {
       await client.query("BEGIN");
+      await client.query("SELECT set_config('app.auth_issuer', $1, true)", [identity.issuer]);
       await client.query("SELECT set_config('app.auth_subject', $1, true)", [identity.subject]);
       const userResult = await client.query(
-        "SELECT id, email, display_name FROM app_users WHERE auth_subject = $1 AND status = 'active' LIMIT 1",
-        [identity.subject]
+        "SELECT id, email, display_name FROM app_users WHERE auth_issuer = $1 AND auth_subject = $2 AND status = 'active' LIMIT 1",
+        [identity.issuer, identity.subject]
       );
       if (userResult.rows.length === 0) {
         await client.query("ROLLBACK");

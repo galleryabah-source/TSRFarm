@@ -5,6 +5,11 @@ type OidcConfig = { issuer: string; audience: string; jwksUrl: URL };
 let cachedConfigKey = "";
 let cachedJwks: ReturnType<typeof createRemoteJWKSet> | undefined;
 
+function isLoopbackHost(hostname: string): boolean {
+  const normalized = hostname.replace(/^\\[|\\]$/g, "").toLowerCase();
+  return normalized === "localhost" || normalized === "127.0.0.1" || normalized === "::1";
+}
+
 function readOidcConfig(): OidcConfig | null {
   const issuerValue = process.env.AUTH_ISSUER?.trim();
   const audience = process.env.AUTH_AUDIENCE?.trim();
@@ -13,10 +18,15 @@ function readOidcConfig(): OidcConfig | null {
   try {
     const issuerUrl = new URL(issuerValue);
     const jwksUrl = new URL(jwksValue);
-    const localHttp = jwksUrl.protocol === "http:"
-      && ["localhost", "127.0.0.1", "::1"].includes(jwksUrl.hostname);
-    if (issuerUrl.protocol !== "https:" && !(localHttp && issuerUrl.protocol === "http:")) return null;
-    if (jwksUrl.protocol !== "https:" && !localHttp) return null;
+    const localIssuerHttp = issuerUrl.protocol === "http:" && isLoopbackHost(issuerUrl.hostname);
+    const localJwksHttp = jwksUrl.protocol === "http:" && isLoopbackHost(jwksUrl.hostname);
+
+    // OIDC issuer identifiers must be canonical URLs, not credential-bearing
+    // or fragment-bearing URLs. Plain HTTP is restricted to loopback testing.
+    if (issuerUrl.username || issuerUrl.password || issuerUrl.search || issuerUrl.hash) return null;
+    if (jwksUrl.username || jwksUrl.password || jwksUrl.hash) return null;
+    if (issuerUrl.protocol !== "https:" && !localIssuerHttp) return null;
+    if (jwksUrl.protocol !== "https:" && !localJwksHttp) return null;
     return { issuer: issuerValue, audience, jwksUrl };
   } catch { return null; }
 }
@@ -34,6 +44,7 @@ function getRemoteJwks(config: OidcConfig) {
 }
 
 export async function verifyAccessToken(token: string): Promise<VerifiedIdentity | null> {
+  if (token.length === 0 || token.length > 16_384) return null;
   const config = readOidcConfig();
   if (!config) return null;
   try {
