@@ -59,6 +59,72 @@ test("tenant farm and plot API enforces membership, role permissions and RLS wit
     assert.equal(alphaList.json().data.length, 1);
     assert.equal(alphaList.json().data[0].name, "CI Alpha Farm");
 
+    // Membership row locks serialize authorization against concurrent role
+    // downgrade. An already-authorized transaction finishes first; the
+    // downgrade then commits, and the next request observes the new role.
+    const authorizationLockClient = await concurrentPool.connect();
+    const roleDowngradeClient = await concurrentPool.connect();
+    let alphaMembershipId: string | undefined;
+    try {
+      await authorizationLockClient.query("BEGIN");
+      await authorizationLockClient.query("SELECT set_config('app.auth_issuer', $1, true)", [issuerOne]);
+      await authorizationLockClient.query("SELECT set_config('app.auth_subject', $1, true)", ["ci|alpha-owner"]);
+      const lockedUser = await authorizationLockClient.query<{ id: string }>(
+        "SELECT tsrfarm.lock_active_app_user($1, $2) AS id", [issuerOne, "ci|alpha-owner"]
+      );
+      assert.ok(lockedUser.rows[0]?.id);
+      await authorizationLockClient.query("SELECT set_config('app.tenant_id', $1, true)", [alphaTenant]);
+      const lockedMembership = await authorizationLockClient.query<{ id: string; role: string }>(
+        "SELECT id, role FROM tsrfarm.lock_active_tenant_membership($1, $2)",
+        [alphaTenant, lockedUser.rows[0].id]
+      );
+      assert.equal(lockedMembership.rows[0]?.role, "owner");
+      alphaMembershipId = lockedMembership.rows[0]?.id;
+      assert.ok(alphaMembershipId);
+
+      await roleDowngradeClient.query("BEGIN");
+      await roleDowngradeClient.query("SELECT set_config('app.tenant_id', $1, true)", [alphaTenant]);
+      let downgradeFinished = false;
+      const downgrade = roleDowngradeClient.query(
+        "UPDATE tenant_memberships SET role='viewer' WHERE tenant_id=$1 AND id=$2 RETURNING id",
+        [alphaTenant, alphaMembershipId]
+      ).then(result => {
+        downgradeFinished = true;
+        assert.equal(result.rowCount, 1);
+      });
+
+      // The updater must be blocked by the FOR SHARE lock held by the
+      // authorization transaction; it cannot change the role mid-request.
+      await new Promise(resolve => setTimeout(resolve, 100));
+      assert.equal(downgradeFinished, false, "role downgrade bypassed the active membership lock");
+
+      await authorizationLockClient.query("COMMIT");
+      await downgrade;
+      await roleDowngradeClient.query("COMMIT");
+
+      const downgradedWrite = await app.inject({
+        method: "POST", url: `/api/v1/tenants/${alphaTenant}/farms`,
+        headers: { authorization: `Bearer ${alphaOwnerToken}` },
+        payload: { name: "Must Be Denied After Role Downgrade" }
+      });
+      assert.equal(downgradedWrite.statusCode, 403);
+      assert.equal(downgradedWrite.json().error.code, "PERMISSION_DENIED");
+    } finally {
+      await authorizationLockClient.query("ROLLBACK").catch(() => undefined);
+      await roleDowngradeClient.query("ROLLBACK").catch(() => undefined);
+      if (alphaMembershipId) {
+        await roleDowngradeClient.query("BEGIN").catch(() => undefined);
+        await roleDowngradeClient.query("SELECT set_config('app.tenant_id', $1, true)", [alphaTenant]).catch(() => undefined);
+        await roleDowngradeClient.query(
+          "UPDATE tenant_memberships SET role='owner' WHERE tenant_id=$1 AND id=$2",
+          [alphaTenant, alphaMembershipId]
+        ).catch(() => undefined);
+        await roleDowngradeClient.query("COMMIT").catch(() => undefined);
+      }
+      authorizationLockClient.release();
+      roleDowngradeClient.release();
+    }
+
     // A valid Alpha member must not access Beta resources by guessing their IDs
     // while keeping the URL tenant set to Alpha (IDOR / object-level authorization).
     const betaFarmReadAsAlpha = await app.inject({
