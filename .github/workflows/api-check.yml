@@ -109,6 +109,9 @@ jobs:
           psql -v ON_ERROR_STOP=1 -f database/migrations/0015_sync_device_enrollment_and_verified_receipts.sql
           psql -v ON_ERROR_STOP=1 -f database/migrations/0016_bind_bootstrap_sessions_to_verified_device.sql
           psql -v ON_ERROR_STOP=1 -f database/migrations/0017_restricted_identity_row_lock.sql
+          psql -v ON_ERROR_STOP=1 -f database/migrations/0018_harden_function_search_paths.sql
+          psql -v ON_ERROR_STOP=1 -f database/migrations/0019_restrict_function_execute.sql
+          psql -v ON_ERROR_STOP=1 -f database/migrations/0020_serialize_tenant_lifecycle_authorization.sql
           psql -v ON_ERROR_STOP=1 -f database/tests/bootstrap_quota_lifecycle_smoke.sql
 
       - name: Load encyclopedia candidate data
