@@ -1,0 +1,113 @@
+# TSRFARM — Preliminary Tenant Authorization & RLS Audit
+Date: 2026-12-19
+Repository: galleryabah-source/TSRFarm
+Audit branch: security/tenant-authorization-rls-audit
+Baseline: b8c27c740064e5977f46a487735ff3a2bf5bd18a
+Source branch: feature/phase-6-1-19b-bootstrap-invalidation
+
+## Scope and safety boundary
+
+This is a source-level audit of API route registration, tenant authorization middleware, and migrations 0001–0017. No production deployment, production migration, or database mutation was performed. Main was not modified. Findings marked OPEN require executable PostgreSQL integration tests and/or privilege catalog inspection before closure.
+
+## Route inventory
+
+The source currently exposes:
+- Tenant-scoped routes: farms/plots (7), cultivation/cycles/observations (8), sync devices (7), sync batches/change feed (2), bootstrap (4): 28 routes.
+- Authenticated identity discovery: GET /api/v1/identity/me (1).
+- Public published crop encyclopedia reads: GET /api/v1/crops and GET /api/v1/crops/:code (2).
+
+Tenant-scoped permission mapping observed:
+- farms list: farm:read; farm create/update: farm:write.
+- plots list: plot:read; create/update: plot:write; archive: plot:archive.
+- planting-cycle list, field guide, events: cycle:read; create/stage/status: cycle:write.
+- observations list/create: observation:read / observation:write.
+- device registry and lifecycle endpoints: device:manage.
+- sync batch push / change pull: sync:push / sync:pull.
+- bootstrap create/complete/items: sync:pull; invalidation: device:manage, with an additional owner/admin role guard.
+
+The tenant-scoped routes use withTenantContext. That middleware verifies Bearer/OIDC identity, resolves the active app user using issuer+subject, locks active membership, checks role permission, then sets transaction-local app.tenant_id before running route SQL. It also sets no-store response headers and commits/rolls back a single tenant transaction.
+
+## Role permission model observed
+
+- owner/admin: all declared tenant permissions, including device:manage.
+- farm_manager: farm, plot (including archive), cycle, observation and sync permissions; no device:manage.
+- agronomist: farm read, plot read/write, cycle read/write, observation read/write, sync push/pull; no archive or device management.
+- field_worker: farm/plot/cycle read, observation read/write, sync push/pull.
+- viewer: farm/plot/cycle/observation read and sync pull.
+
+Unknown roles fail closed in roleCan.
+
+## RLS inventory observed in migrations
+
+Tenant-owned tables with ENABLE ROW LEVEL SECURITY + FORCE ROW LEVEL SECURITY and tenant_id-scoped policies:
+1. tenants
+2. tenant_memberships
+3. farms
+4. plots
+5. planting_cycles
+6. observations
+7. observation_metrics
+8. audit_logs
+9. planting_cycle_events
+10. sync_operations
+11. sync_changes
+12. sync_bootstrap_sessions
+13. sync_bootstrap_items
+14. sync_devices
+15. sync_device_credentials
+16. sync_device_enrollment_challenges
+
+Identity tables app_users also have ENABLE + FORCE RLS. Final policy in migration 0017 binds visibility to both app.auth_issuer and app.auth_subject. The membership identity-lock function is owned by a restricted NOLOGIN role.
+
+Global/platform-managed tables include the crop/agronomy catalog, crop profiles/source links, knowledge workflow, and maintenance workflow tables. They are not tenant-owned by the current schema design; absence of tenant RLS is not itself a defect. Their runtime grants, write paths, and SECURITY DEFINER boundaries still require a separate privilege review.
+
+## Positive controls verified from source
+
+- Core tenant-owned data tables use FORCE RLS, not merely ENABLE.
+- Tenant RLS predicates use transaction-local app.tenant_id.
+- Composite tenant foreign keys protect farm/plot/cycle/observation and device relationships against cross-tenant references.
+- Runtime hard-delete privileges are revoked from core cultivation records.
+- Audit log mutation privileges are restricted; runtime is granted SELECT/INSERT.
+- Sync receipt/change feed and bootstrap snapshots have RLS and restricted runtime mutation grants.
+- Device credentials persist SHA-256 verifiers for high-entropy random secrets; device credential checks use timingSafeEqual after server-side device resolution.
+- Bootstrap sessions are bound to verified device identity.
+
+## Open findings / verification queue
+
+### AUTHZ-001 — Route-level authorization and object ownership adversarial coverage
+Status: OPEN — source mapping looks consistent; not closed.
+Required tests: each role × each route; cross-tenant farm/plot/cycle/observation/device IDs; mismatched nested parent IDs; revoked/suspended membership; disabled user; suspended tenant; token issuer/subject collisions; role downgrade concurrent with writes.
+
+### RLS-001 — Runtime role bypass and complete table inventory
+Status: OPEN — migration source indicates FORCE RLS for the tenant-owned inventory above, but live catalog proof is not available in this source audit.
+Required tests/queries: pg_class.relrowsecurity/relforcerowsecurity for every table in tsrfarm; pg_roles rolsuper/rolbypassrls for app_runtime and all inherited roles; table/sequence/schema privileges; default privileges; owner and SECURITY DEFINER function audit.
+
+### RLS-002 — Platform/global tables privilege boundary
+Status: OPEN.
+Required tests: inspect effective app_runtime privileges on knowledge_*, maintenance_*, crops, crop_profiles, crop_profile_sources, and published_crop_encyclopedia; verify app_runtime cannot mutate curated knowledge or maintenance approvals unless a narrowly authorized workflow explicitly requires it.
+
+### AUTH-001 — Identity discovery path parity
+Status: OPEN — /api/v1/identity/me verifies OIDC and uses issuer+subject RLS, but it implements its own transaction rather than withTenantContext (appropriate because no tenant is selected yet).
+Required tests: no-store headers, active user filtering, active tenant/membership filtering, issuer/subject collision, and concurrent membership/user deactivation. Do not blindly wrap this route in tenant middleware.
+
+### RLS-003 — SECURITY DEFINER and trigger function review
+Status: OPEN.
+Required tests: enumerate function owner, proconfig/search_path, EXECUTE grants, PUBLIC grants, dynamic SQL, trigger execution privileges, and confirm all privileged functions use trusted fixed search_path and least-privilege owners.
+
+### API-001 — Error and cache behavior
+Status: OPEN.
+Required tests: no-store on all authenticated identity/tenant responses; no sensitive data in logs; errors do not leak SQL, tokens, credential hashes, or cross-tenant existence.
+
+## Exit criteria
+
+- No unresolved Critical/High findings.
+- All tenant-owned tables have FORCE RLS and fail-closed policies.
+- app_runtime is non-superuser, NOBYPASSRLS, not table owner, and has no inherited bypass role.
+- Every route has a documented authentication and permission contract.
+- Cross-tenant and role-matrix PostgreSQL integration tests pass.
+- SECURITY DEFINER functions and platform/global tables pass effective-privilege review.
+- CI is green on this audit branch and review is completed before any merge decision.
+
+## Explicit non-actions
+
+No changes to main, no merge of PR #26, no production database migration, and no deployment.
