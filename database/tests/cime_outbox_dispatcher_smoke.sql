@@ -73,6 +73,30 @@ SELECT (:'ack_event_id'::uuid = '00000000-0000-4000-8000-000000000031'::uuid
 \endif
 
 SET ROLE app_cime_outbox_dispatcher;
+SELECT tsrfarm.heartbeat_cime_outbox_event(
+  :'ack_event_id'::uuid, 'ci-outbox-worker-a', :'ack_lease_token'::uuid, 120
+) AS heartbeat_ok \gset
+RESET ROLE;
+
+SELECT (:'heartbeat_ok'::boolean) AS heartbeat_assertion \gset
+\if :heartbeat_assertion
+\else
+  \echo 'Outbox lease heartbeat assertion failed'
+  \quit 1
+\endif
+
+SELECT EXISTS (
+  SELECT 1 FROM tsrfarm.maintenance_outbox_events
+  WHERE id = :'ack_event_id'::uuid
+    AND lease_until > :'ack_lease_until'::timestamptz
+) AS heartbeat_extended \gset
+\if :heartbeat_extended
+\else
+  \echo 'Outbox heartbeat did not extend the lease'
+  \quit 1
+\endif
+
+SET ROLE app_cime_outbox_dispatcher;
 SELECT tsrfarm.ack_cime_outbox_event(
   :'ack_event_id'::uuid, 'ci-outbox-worker-a', :'ack_lease_token'::uuid
 ) AS acked \gset
@@ -99,6 +123,9 @@ UPDATE tsrfarm.maintenance_outbox_events
 
 SET ROLE app_cime_outbox_dispatcher;
 SELECT * FROM tsrfarm.claim_cime_outbox_event('ci-outbox-worker-c', 60) \gset retry_second_
+SELECT tsrfarm.heartbeat_cime_outbox_event(
+  :'retry_first_event_id'::uuid, 'ci-outbox-worker-b', :'retry_first_lease_token'::uuid, 60
+) AS stale_heartbeat \gset
 SELECT tsrfarm.ack_cime_outbox_event(
   :'retry_first_event_id'::uuid, 'ci-outbox-worker-b', :'retry_first_lease_token'::uuid
 ) AS stale_ack \gset
@@ -113,6 +140,7 @@ SELECT (
   AND :'retry_first_lease_token'::uuid <> :'retry_second_lease_token'::uuid
   AND :'retry_second_lease_generation'::bigint = 2
   AND :'retry_second_attempt_count'::integer = 2
+  AND :'stale_heartbeat'::boolean = false
   AND :'stale_ack'::boolean = false
   AND :'retry_acked'::boolean = true
 ) AS retry_fencing_ok \gset
