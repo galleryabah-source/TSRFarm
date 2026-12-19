@@ -157,15 +157,14 @@ test("identity discovery exposes only active memberships and active tenants", {
         method: "GET", url: "/api/v1/identity/me",
         headers: { authorization: `Bearer ${token}` }
       });
-      const gatePid = (await deactivationGate.query<{ pid: number }>(
-        "SELECT pg_backend_pid() AS pid"
-      )).rows[0]?.pid;
-      assert.ok(gatePid);
-
       let identityBlocked = false;
       for (let attempt = 0; attempt < 100; attempt += 1) {
         const waitState = await adminPool.query<{ blocked: boolean }>(
-          "SELECT cardinality(pg_blocking_pids($1)) > 0 AS blocked", [gatePid]
+          `SELECT EXISTS (
+             SELECT 1 FROM pg_stat_activity a
+             WHERE a.application_name = 'tsrfarm-identity-runtime-integration'
+               AND cardinality(pg_blocking_pids(a.pid)) > 0
+           ) AS blocked`
         );
         if (waitState.rows[0]?.blocked === true) {
           identityBlocked = true;
