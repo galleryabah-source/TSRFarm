@@ -44,18 +44,34 @@ const expectedRoutes: Array<{ method: string; url: string }> = [
   { method: "GET", url: "/api/v1/tenants/:tenantId/sync/bootstrap/:sessionId/items" }
 ];
 
-test("registered API routes match the reviewed authorization inventory", async () => {
+function routeKey(method: string, url: string): string {
+  return `${method.toUpperCase()} ${url}`;
+}
+
+test("registered API routes exactly match the reviewed authorization inventory", async () => {
   const app = buildApp({} as Pool);
+  const registeredRoutes = new Set<string>();
+
+  // Fastify invokes onRoute as plugins register routes during app.ready().
+  // Collect the actual registration set, not just positive hasRoute lookups.
+  app.addHook("onRoute", (route) => {
+    if (!route.url.startsWith("/api/v1/")) return;
+    const methods = Array.isArray(route.method) ? route.method : [route.method];
+    for (const method of methods) registeredRoutes.add(routeKey(method, route.url));
+  });
+
   try {
     await app.ready();
-    for (const route of expectedRoutes) {
-      assert.equal(
-        app.hasRoute({ method: route.method, url: route.url }),
-        true,
-        `missing registered route: ${route.method} ${route.url}`
-      );
-    }
+    const expected = new Set(expectedRoutes.map(route => routeKey(route.method, route.url)));
+    assert.equal(expected.size, expectedRoutes.length, "authorization inventory contains duplicate routes");
     assert.equal(expectedRoutes.length, 31, "reviewed route inventory count changed");
+
+    const missing = [...expected].filter(route => !registeredRoutes.has(route)).sort();
+    const undocumented = [...registeredRoutes].filter(route => !expected.has(route)).sort();
+
+    assert.deepEqual(missing, [], `registered API routes missing from Fastify: ${missing.join(", ")}`);
+    assert.deepEqual(undocumented, [], `undocumented API routes detected: ${undocumented.join(", ")}`);
+    assert.equal(registeredRoutes.size, expected.size, "registered API route count differs from reviewed inventory");
   } finally {
     await app.close();
   }
