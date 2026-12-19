@@ -34,6 +34,10 @@ test("cultivation lifecycle enforces crop ownership, transitions, observations a
     .setProtectedHeader({ alg: "ES256", kid: "tsrfarm-cultivation-ci" })
     .setIssuer(issuer).setAudience("tsrfarm-api").setSubject("ci|alpha-viewer")
     .setIssuedAt().setExpirationTime("5m").sign(privateKey);
+  const betaOwnerToken = await new SignJWT({})
+    .setProtectedHeader({ alg: "ES256", kid: "tsrfarm-cultivation-ci" })
+    .setIssuer(issuer).setAudience("tsrfarm-api").setSubject("ci|beta-owner")
+    .setIssuedAt().setExpirationTime("5m").sign(privateKey);
   const tenantId = "10000000-0000-4000-8000-000000000001";
   const plotId = "10000000-0000-4000-8000-000000000033";
   const pool = new Pool({ connectionString: databaseUrl, max: 1 });
@@ -46,6 +50,75 @@ test("cultivation lifecycle enforces crop ownership, transitions, observations a
     });
     assert.equal(created.statusCode, 201);
     const cycleId = created.json().data.id as string;
+
+    // Create a real Beta-tenant cycle, then probe every cycle-scoped route
+    // through Alpha credentials. Tenant membership alone must not expose
+    // another tenant's cycle, even when the caller guesses its UUID.
+    const betaTenantId = "20000000-0000-4000-8000-000000000002";
+    const betaPlotId = "20000000-0000-4000-8000-000000000033";
+    const cropId = (await pool.query("SELECT id FROM crops WHERE code='rice'")).rows[0].id as string;
+    const betaCycleResponse = await app.inject({
+      method: "POST",
+      url: `/api/v1/tenants/${betaTenantId}/plots/${betaPlotId}/planting-cycles`,
+      headers: { authorization: `Bearer ${betaOwnerToken}` },
+      payload: { cropId, name: "CI Beta Private Cycle", plantedOn: "2026-12-02" }
+    });
+    assert.equal(betaCycleResponse.statusCode, 201);
+    const betaCycleId = betaCycleResponse.json().data.id as string;
+
+    const crossTenantPlotRead = await app.inject({
+      method: "GET",
+      url: `/api/v1/tenants/${tenantId}/plots/${betaPlotId}/planting-cycles`,
+      headers
+    });
+    assert.equal(crossTenantPlotRead.statusCode, 404);
+
+    const crossTenantPlotCreate = await app.inject({
+      method: "POST",
+      url: `/api/v1/tenants/${tenantId}/plots/${betaPlotId}/planting-cycles`,
+      headers,
+      payload: { cropId, name: "Must Not Create In Beta Plot" }
+    });
+    assert.equal(crossTenantPlotCreate.statusCode, 404);
+
+    for (const probe of [
+      { method: "GET", suffix: "observations" },
+      { method: "GET", suffix: "field-guide" },
+      { method: "GET", suffix: "events" }
+    ] as const) {
+      const response = await app.inject({
+        method: probe.method,
+        url: `/api/v1/tenants/${tenantId}/planting-cycles/${betaCycleId}/${probe.suffix}`,
+        headers
+      });
+      assert.equal(response.statusCode, 404, `Alpha must not read Beta cycle ${probe.suffix}`);
+    }
+
+    const crossTenantStageWrite = await app.inject({
+      method: "POST",
+      url: `/api/v1/tenants/${tenantId}/planting-cycles/${betaCycleId}/stage`,
+      headers,
+      payload: { stageId: "30000000-0000-4000-8000-000000000001" }
+    });
+    assert.equal(crossTenantStageWrite.statusCode, 404);
+
+    const crossTenantStatusWrite = await app.inject({
+      method: "POST",
+      url: `/api/v1/tenants/${tenantId}/planting-cycles/${betaCycleId}/status`,
+      headers,
+      payload: { status: "active" }
+    });
+    assert.equal(crossTenantStatusWrite.statusCode, 404);
+
+    const betaCycleAfterProbes = await app.inject({
+      method: "GET",
+      url: `/api/v1/tenants/${betaTenantId}/plots/${betaPlotId}/planting-cycles`,
+      headers: { authorization: `Bearer ${betaOwnerToken}` }
+    });
+    assert.equal(betaCycleAfterProbes.statusCode, 200);
+    assert.ok(betaCycleAfterProbes.json().data.some((cycle: { id: string; status: string }) =>
+      cycle.id === betaCycleId && cycle.status === "planned"
+    ));
 
     const cycleList = await app.inject({
       method: "GET",
