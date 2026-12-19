@@ -62,6 +62,17 @@ BEGIN
                AND position(
                  'app.tenant_id' IN concat_ws(' ', p.qual, p.with_check)
                ) = 0
+               -- Membership discovery must lock an active membership before
+               -- app.tenant_id exists. Permit only its dedicated policy when
+               -- restricted to app_identity_lock and bound to both verified
+               -- OIDC transaction claims.
+               AND NOT (
+                 p.tablename = 'tenant_memberships'
+                 AND p.policyname = 'memberships_identity_lock'
+                 AND p.roles @> ARRAY['app_identity_lock']::name[]
+                 AND position('app.auth_issuer' IN concat_ws(' ', p.qual, p.with_check)) > 0
+                 AND position('app.auth_subject' IN concat_ws(' ', p.qual, p.with_check)) > 0
+               )
            )
       INTO permissive_policy_count, unscoped_permissive_count
     FROM pg_policies p
