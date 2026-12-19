@@ -111,7 +111,7 @@ export async function registerBootstrapRoutes(app: FastifyInstance,pool: Pool): 
  (req,reply)=>withTenantContext(req,reply,pool,req.params.tenantId,"device:manage",async(client,actor)=>{
   if(actor.role!=="owner" && actor.role!=="admin") return {statusCode:403,body:{error:{code:"BOOTSTRAP_ADMIN_REQUIRED",message:"Hanya owner atau admin tenant yang dapat membatalkan sesi bootstrap."}}};
   const reason=req.body.reason.trim();
-  if(reason.length<3 || reason.length>500 || /[\\u0000-\\u001f\\u007f]/.test(reason)) {
+  if(reason.length<3 || reason.length>500 || /[\u0000-\u001f\u007f]/.test(reason)) {
    return {statusCode:400,body:{error:{code:"INVALID_BOOTSTRAP_INVALIDATION_REASON",message:"Alasan pembatalan harus 3–500 karakter dan tidak mengandung karakter kontrol."}}};
   }
   const locked=await client.query(
