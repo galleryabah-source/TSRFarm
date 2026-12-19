@@ -63,14 +63,11 @@ SET ROLE app_cime_outbox_dispatcher;
 SELECT * FROM tsrfarm.claim_cime_outbox_event('ci-outbox-worker-a', 60) \gset ack_
 RESET ROLE;
 
-SELECT (:'ack_event_id'::uuid = '00000000-0000-4000-8000-000000000031'::uuid
+SELECT 1 / CASE WHEN (
+  :'ack_event_id'::uuid = '00000000-0000-4000-8000-000000000031'::uuid
   AND :'ack_attempt_count'::integer = 1
-  AND :'ack_lease_generation'::bigint = 1) AS first_claim_ok \gset
-\if :first_claim_ok
-\else
-  \echo 'Outbox first claim assertion failed'
-  \quit 1
-\endif
+  AND :'ack_lease_generation'::bigint = 1
+) THEN 1 ELSE 0 END AS first_claim_assertion;
 
 SET ROLE app_cime_outbox_dispatcher;
 SELECT tsrfarm.heartbeat_cime_outbox_event(
@@ -102,12 +99,7 @@ SELECT tsrfarm.ack_cime_outbox_event(
 ) AS acked \gset
 RESET ROLE;
 
-SELECT (:'acked'::boolean) AS ack_ok \gset
-\if :ack_ok
-\else
-  \echo 'Outbox acknowledgement assertion failed'
-  \quit 1
-\endif
+SELECT 1 / CASE WHEN :'acked'::boolean THEN 1 ELSE 0 END AS ack_assertion;
 
 SET ROLE app_cime_outbox_dispatcher;
 SELECT * FROM tsrfarm.claim_cime_outbox_event('ci-outbox-worker-b', 60) \gset retry_first_
@@ -134,7 +126,7 @@ SELECT tsrfarm.ack_cime_outbox_event(
 ) AS retry_acked \gset
 RESET ROLE;
 
-SELECT (
+SELECT 1 / CASE WHEN (
   :'retry_status' = 'queued'
   AND :'retry_first_event_id'::uuid = :'retry_second_event_id'::uuid
   AND :'retry_first_lease_token'::uuid <> :'retry_second_lease_token'::uuid
@@ -143,12 +135,7 @@ SELECT (
   AND :'stale_heartbeat'::boolean = false
   AND :'stale_ack'::boolean = false
   AND :'retry_acked'::boolean = true
-) AS retry_fencing_ok \gset
-\if :retry_fencing_ok
-\else
-  \echo 'Outbox retry and fencing assertion failed'
-  \quit 1
-\endif
+) THEN 1 ELSE 0 END AS retry_fencing_assertion;
 
 UPDATE tsrfarm.maintenance_outbox_events
    SET available_at = now() - interval '1 second'
