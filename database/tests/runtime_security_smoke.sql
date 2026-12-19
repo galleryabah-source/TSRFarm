@@ -301,6 +301,51 @@ BEGIN
   IF audited_count <> 6 THEN
     RAISE EXCEPTION 'Expected six audited trigger/identity functions, found %', audited_count;
   END IF;
+
+  -- SECURITY DEFINER entry points must not be callable by PUBLIC. Only the
+  -- restricted runtime role receives EXECUTE; its CI login inherits that grant.
+  IF EXISTS (
+    SELECT 1
+    FROM pg_proc p
+    JOIN pg_namespace n ON n.oid = p.pronamespace
+    CROSS JOIN LATERAL aclexplode(
+      COALESCE(p.proacl, acldefault('f', p.proowner))
+    ) acl
+    WHERE n.nspname = 'tsrfarm'
+      AND p.proname IN ('lock_active_tenant_membership', 'lock_active_app_user')
+      AND acl.grantee = 0
+      AND acl.privilege_type = 'EXECUTE'
+  ) THEN
+    RAISE EXCEPTION 'Identity SECURITY DEFINER functions must not grant EXECUTE to PUBLIC';
+  END IF;
+
+  IF EXISTS (
+    SELECT 1
+    FROM pg_proc p
+    JOIN pg_namespace n ON n.oid = p.pronamespace
+    CROSS JOIN LATERAL aclexplode(
+      COALESCE(p.proacl, acldefault('f', p.proowner))
+    ) acl
+    WHERE n.nspname = 'tsrfarm'
+      AND p.proname IN ('lock_active_tenant_membership', 'lock_active_app_user')
+      AND acl.grantee NOT IN (
+        p.proowner,
+        (SELECT oid FROM pg_roles WHERE rolname = 'app_runtime'),
+        (SELECT oid FROM pg_roles WHERE rolname = 'app_identity_lock')
+      )
+      AND acl.privilege_type = 'EXECUTE'
+  ) THEN
+    RAISE EXCEPTION 'Identity SECURITY DEFINER functions expose EXECUTE to an unexpected role';
+  END IF;
+
+  IF NOT has_function_privilege(
+       'app_runtime', 'tsrfarm.lock_active_tenant_membership(uuid,uuid)', 'EXECUTE'
+     )
+     OR NOT has_function_privilege(
+       'app_runtime', 'tsrfarm.lock_active_app_user(text,text)', 'EXECUTE'
+     ) THEN
+    RAISE EXCEPTION 'Restricted runtime role is missing required identity lock EXECUTE';
+  END IF;
 END;
 $function_security$;
 
