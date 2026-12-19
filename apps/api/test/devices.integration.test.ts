@@ -282,12 +282,15 @@ test("shared sync device enrollment, assignment, credential rotation and revocat
       assert.equal(response.headers["cache-control"], "no-store");
     }
 
-    const betaDeviceAfterProbes = await pool.query(
-      "SELECT status,assigned_membership_id FROM tsrfarm.sync_devices WHERE tenant_id=$1 AND id=$2",
-      [betaTenantId, betaDeviceId]
-    );
-    assert.equal(betaDeviceAfterProbes.rows[0]?.status, "pending");
-    assert.equal(betaDeviceAfterProbes.rows[0]?.assigned_membership_id, "20000000-0000-4000-8000-000000000222");
+    const betaDeviceAfterProbes = await app.inject({
+      method: "GET",
+      url: `/api/v1/tenants/${betaTenantId}/sync/devices`,
+      headers: { authorization: `Bearer ${betaOwner}` }
+    });
+    assert.equal(betaDeviceAfterProbes.statusCode, 200);
+    const unchangedBetaDevice = betaDeviceAfterProbes.json().data.find((device: { id: string }) => device.id === betaDeviceId);
+    assert.equal(unchangedBetaDevice?.status, "pending");
+    assert.equal(unchangedBetaDevice?.assignedMembershipId, "20000000-0000-4000-8000-000000000222");
 
     const created = await app.inject({
       method: "POST", url: `/api/v1/tenants/${tenantId}/sync/devices`,
