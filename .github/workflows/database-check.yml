@@ -75,6 +75,7 @@ jobs:
           psql -v ON_ERROR_STOP=1 -f database/migrations/0018_harden_function_search_paths.sql
           psql -v ON_ERROR_STOP=1 -f database/migrations/0019_restrict_function_execute.sql
           psql -v ON_ERROR_STOP=1 -f database/migrations/0020_serialize_tenant_lifecycle_authorization.sql
+          psql -v ON_ERROR_STOP=1 -f database/migrations/0021_use_transaction_advisory_locks_for_sync_order.sql
 
       - name: Run cultivation lifecycle schema checks
         run: psql -v ON_ERROR_STOP=1 -f database/tests/cultivation_lifecycle_smoke.sql
