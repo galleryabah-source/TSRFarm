@@ -309,10 +309,10 @@ BEGIN
     JOIN pg_namespace n ON n.oid = d.defaclnamespace
     CROSS JOIN LATERAL aclexplode(d.defaclacl) acl
     WHERE n.nspname = 'tsrfarm'
-      AND acl.grantee IN (
-        0,
-        (SELECT oid FROM pg_roles WHERE rolname = 'app_runtime'),
-        (SELECT oid FROM pg_roles WHERE rolname = 'app_runtime_ci')
+      AND (
+        acl.grantee = 0
+        OR pg_has_role('app_runtime', acl.grantee, 'USAGE')
+        OR pg_has_role('app_runtime_ci', acl.grantee, 'USAGE')
       )
       AND acl.privilege_type IN (
         'SELECT', 'INSERT', 'UPDATE', 'DELETE', 'TRUNCATE',
