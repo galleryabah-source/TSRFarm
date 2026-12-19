@@ -496,6 +496,87 @@ test("shared sync device enrollment, assignment, credential rotation and revocat
     assert.ok(activationAudit.rows[0].metadata.includes("credentialId"));
     assert.equal(activationAudit.rows[0].metadata.includes(credentialSecret), false);
 
+    // Exercise every device-management mutation against every non-admin tenant role.
+    // Each denied request must leave device, enrollment, credential and audit state unchanged.
+    const pendingForRoleMatrix = await app.inject({
+      method: "POST",
+      url: `/api/v1/tenants/${tenantId}/sync/devices`,
+      headers: { authorization: `Bearer ${assignedOwner}` },
+      payload: {
+        deviceCode: "CI-ROLE-MATRIX-PENDING",
+        displayName: "Role matrix pending device",
+        deviceType: "shared_mobile"
+      }
+    });
+    assert.equal(pendingForRoleMatrix.statusCode, 201);
+    const pendingMatrixDeviceId = pendingForRoleMatrix.json().data.deviceId as string;
+    const pendingMatrixEnrollmentCode = pendingForRoleMatrix.json().data.enrollmentCode as string;
+    const roleMatrixDeviceIds = [deviceId, pendingMatrixDeviceId];
+
+    const readDeviceMutationState = () => tenantQuery(
+      `SELECT
+         (SELECT count(*)::int FROM sync_devices WHERE tenant_id=$1 AND id=ANY($2::uuid[])) AS devices,
+         (SELECT string_agg(id::text || ':' || status, ',' ORDER BY id) FROM sync_devices WHERE tenant_id=$1 AND id=ANY($2::uuid[])) AS device_states,
+         (SELECT count(*)::int FROM sync_device_credentials WHERE tenant_id=$1 AND device_id=ANY($2::uuid[])) AS credentials,
+         (SELECT count(*)::int FROM sync_device_credentials WHERE tenant_id=$1 AND device_id=ANY($2::uuid[]) AND status='active') AS active_credentials,
+         (SELECT count(*)::int FROM sync_device_enrollment_challenges WHERE tenant_id=$1 AND device_id=ANY($2::uuid[])) AS challenges,
+         (SELECT count(*)::int FROM sync_device_enrollment_challenges WHERE tenant_id=$1 AND device_id=ANY($2::uuid[]) AND consumed_at IS NOT NULL) AS consumed_challenges,
+         (SELECT count(*)::int FROM audit_logs WHERE tenant_id=$1 AND resource_type='sync_device' AND resource_id=ANY($2::uuid[]::text[])) AS audits`,
+      [tenantId, roleMatrixDeviceIds]
+    );
+
+    const beforeAllDeviceMutationDenials = await readDeviceMutationState();
+    for (const roleCase of deviceReaders.filter((item) => !item.allowed)) {
+      const headers = { authorization: `Bearer ${roleCase.token}` };
+      const deniedMutations = [
+        {
+          name: "enrollment reissue",
+          method: "POST",
+          suffix: `/${pendingMatrixDeviceId}/enrollment/reissue`,
+          payload: undefined
+        },
+        {
+          name: "activation",
+          method: "POST",
+          suffix: `/${pendingMatrixDeviceId}/activate`,
+          payload: { enrollmentCode: pendingMatrixEnrollmentCode }
+        },
+        {
+          name: "credential rotation",
+          method: "POST",
+          suffix: `/${deviceId}/credentials/rotate`,
+          payload: undefined
+        },
+        {
+          name: "assignment change",
+          method: "PATCH",
+          suffix: `/${deviceId}/assignment`,
+          payload: { assignedMembershipId: null }
+        },
+        {
+          name: "revocation",
+          method: "POST",
+          suffix: `/${deviceId}/revoke`,
+          payload: { reason: "Role matrix denied mutation probe" }
+        }
+      ] as const;
+
+      for (const mutation of deniedMutations) {
+        const response = await app.inject({
+          method: mutation.method,
+          url: `/api/v1/tenants/${tenantId}/sync/devices${mutation.suffix}`,
+          headers,
+          ...(mutation.payload ? { payload: mutation.payload } : {})
+        });
+        assert.equal(response.statusCode, 403,
+          `${roleCase.role} must be denied device ${mutation.name}`);
+        assert.equal(response.headers["cache-control"], "no-store");
+      }
+    }
+    const afterAllDeviceMutationDenials = await readDeviceMutationState();
+    assert.deepEqual(afterAllDeviceMutationDenials.rows[0], beforeAllDeviceMutationDenials.rows[0],
+      "all device-management mutations must deny every non-admin role without changing device, challenge, credential or audit state");
+
     const changesWithoutDevice = await app.inject({
       method: "GET", url: `/api/v1/tenants/${tenantId}/sync/changes?after=0&limit=10`,
       headers: { authorization: `Bearer ${assignedOwner}` }
