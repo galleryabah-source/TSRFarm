@@ -134,6 +134,43 @@ test("tenant farm and plot API enforces membership, role permissions and RLS wit
         assert.deepEqual(afterDeniedPlotWrite.rows[0], beforeDeniedPlotWrite?.rows[0],
           `${roleCase.role} denied plot write must not mutate data or append audit records`);
       }
+
+      // Archive has a narrower permission set than plot:write. Give every
+      // role its own active plot so allowed mutations cannot affect later probes.
+      const archiveTarget = await app.inject({
+        method: "POST",
+        url: `/api/v1/tenants/${alphaTenant}/farms/${alphaFarmId}/plots`,
+        headers: { authorization: `Bearer ${alphaOwnerToken}` },
+        payload: { name: `Archive matrix target ${roleCase.role}` }
+      });
+      assert.equal(archiveTarget.statusCode, 201);
+      const archiveTargetId = archiveTarget.json().data.id as string;
+      const beforeArchiveProbe = await adminPool.query(
+        `SELECT
+           (SELECT status FROM tsrfarm.plots WHERE tenant_id=$1 AND id=$2) AS status,
+           (SELECT count(*)::int FROM tsrfarm.audit_logs WHERE tenant_id=$1 AND resource_type='plot' AND resource_id=$2::text AND action='plot.archived') AS archive_audits`,
+        [alphaTenant, archiveTargetId]
+      );
+      const archiveAttempt = await app.inject({
+        method: "POST",
+        url: `/api/v1/tenants/${alphaTenant}/farms/${alphaFarmId}/plots/${archiveTargetId}/archive`,
+        headers: { authorization: `Bearer ${roleCase.token}` }
+      });
+      const archiveAllowed = ["owner", "admin", "farm_manager"].includes(roleCase.role);
+      assert.equal(archiveAttempt.statusCode, archiveAllowed ? 200 : 403,
+        `${roleCase.role} plot:archive authorization mismatch`);
+      if (!archiveAllowed) {
+        const afterArchiveProbe = await adminPool.query(
+          `SELECT
+             (SELECT status FROM tsrfarm.plots WHERE tenant_id=$1 AND id=$2) AS status,
+             (SELECT count(*)::int FROM tsrfarm.audit_logs WHERE tenant_id=$1 AND resource_type='plot' AND resource_id=$2::text AND action='plot.archived') AS archive_audits`,
+          [alphaTenant, archiveTargetId]
+        );
+        assert.deepEqual(afterArchiveProbe.rows[0], beforeArchiveProbe.rows[0],
+          `${roleCase.role} denied plot archive must preserve active state and audit log`);
+      } else {
+        assert.equal(archiveAttempt.json().data.status, "archived");
+      }
     }
 
     // Force a database exception containing sensitive-looking internals and
