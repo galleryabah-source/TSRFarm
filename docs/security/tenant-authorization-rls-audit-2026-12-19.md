@@ -7,7 +7,7 @@ Source branch: feature/phase-6-1-19b-bootstrap-invalidation
 
 ## Scope and safety boundary
 
-This is a source-level audit of API route registration, tenant authorization middleware, and migrations 0001–0017. No production deployment, production migration, or database mutation was performed. Main was not modified. Findings marked OPEN require executable PostgreSQL integration tests and/or privilege catalog inspection before closure.
+This is a source-level audit of API route registration, tenant authorization middleware, and migrations 0001–0018. No production deployment, production migration, or database mutation was performed. Main was not modified. Findings marked OPEN require executable PostgreSQL integration tests and/or privilege catalog inspection before closure.
 
 ## Route inventory
 
@@ -61,7 +61,11 @@ Identity tables app_users also have ENABLE + FORCE RLS. Final policy in migratio
 
 Global/platform-managed tables include the crop/agronomy catalog, crop profiles/source links, knowledge workflow, and maintenance workflow tables. They are not tenant-owned by the current schema design; absence of tenant RLS is not itself a defect. Their runtime grants, write paths, and SECURITY DEFINER boundaries still require a separate privilege review.
 
-## Positive controls verified from source
+## Positive controls verified from source and CI
+
+- Migration 0018 pins the six audited trigger/identity functions to `search_path = pg_catalog, tsrfarm, pg_temp`; the runtime security smoke test asserts the exact setting and verifies the two identity functions remain SECURITY DEFINER under `app_identity_lock`.
+- `database/tests/tenant_rls_catalog_smoke.sql` now checks all 16 tenant-owned tables for both ENABLE and FORCE RLS, verifies a tenant-context policy is present, verifies `app_users` is issuer+subject scoped, checks runtime/identity-lock roles for BYPASSRLS/SUPERUSER, checks inherited roles of `app_runtime_ci`, and rejects runtime ownership of application relations.
+- CI on commit `70e249970d47df6dad174f7b40c3d54dcfce5012`: Database checks PASS; Local staging rehearsal PASS; API checks PASS. Staging rehearsal uses a disposable PostgreSQL container and no remote database.
 
 - Core tenant-owned data tables use FORCE RLS, not merely ENABLE.
 - Tenant RLS predicates use transaction-local app.tenant_id.
@@ -79,8 +83,8 @@ Status: OPEN — source mapping looks consistent; not closed.
 Required tests: each role × each route; cross-tenant farm/plot/cycle/observation/device IDs; mismatched nested parent IDs; revoked/suspended membership; disabled user; suspended tenant; token issuer/subject collisions; role downgrade concurrent with writes.
 
 ### RLS-001 — Runtime role bypass and complete table inventory
-Status: OPEN — migration source indicates FORCE RLS for the tenant-owned inventory above, but live catalog proof is not available in this source audit.
-Required tests/queries: pg_class.relrowsecurity/relforcerowsecurity for every table in tsrfarm; pg_roles rolsuper/rolbypassrls for app_runtime and all inherited roles; table/sequence/schema privileges; default privileges; owner and SECURITY DEFINER function audit.
+Status: PARTIALLY VERIFIED — the new catalog smoke test passes in Database checks and Local staging rehearsal for the 16 declared tenant-owned tables, app_users, runtime role bypass attributes, inherited bypass roles, and runtime relation ownership.
+Remaining queries: effective table/sequence/schema privileges across all relations, ALTER DEFAULT PRIVILEGES, ownership of all functions/views/sequences, and live target-database ACL verification before any deployment.
 
 ### RLS-002 — Platform/global tables privilege boundary
 Status: OPEN.
@@ -88,15 +92,15 @@ Required tests: inspect effective app_runtime privileges on knowledge_*, mainten
 
 ### AUTH-001 — Identity discovery path parity
 Status: PARTIALLY MITIGATED — `/api/v1/identity/me` now emits `Cache-Control: no-store` and `Pragma: no-cache`, with a unit assertion. The route correctly retains its own transaction because no tenant has been selected yet.
-Remaining tests: active user filtering, active tenant/membership filtering, issuer/subject collision, and concurrent membership/user deactivation. Do not blindly wrap this route in tenant middleware.
+Source confirms active-user filtering and active tenant/membership filtering. Tenant API integration tests exercise issuer/subject collisions, while the dedicated membership-lock integration test exercises concurrent membership changes and account deactivation for the tenant-context path. Remaining: direct `/identity/me` integration assertions for suspended membership/tenant and concurrent deactivation. Do not blindly wrap this route in tenant middleware.
 
 ### PRIV-001 — CI runtime fixture over-granted global catalog writes
 Status: FIXED IN THIS BRANCH — `database/tests/prepare_runtime_role.sql` now grants SELECT-only access to `crops`, `crop_varieties`, `growth_stages`, and `crop_metrics`; write privileges are no longer granted to the runtime role. `runtime_security_smoke.sql` now asserts that these catalog tables are read-only and that crop-profile, knowledge, and maintenance workflow backing tables are inaccessible to the ordinary runtime login while the published encyclopedia view remains readable.
 Runtime sequence privileges are also allowlisted to the audit log, sync change feed, and bootstrap item sequences; all other schema sequences are denied by the smoke test. Remaining verification: GitHub Database checks must pass. This is CI role provisioning evidence; production runtime ACLs still require verification against the actual target database before staging/production approval.
 
 ### RLS-003 — SECURITY DEFINER and trigger function review
-Status: OPEN.
-Required tests: enumerate function owner, proconfig/search_path, EXECUTE grants, PUBLIC grants, dynamic SQL, trigger execution privileges, and confirm all privileged functions use trusted fixed search_path and least-privilege owners.
+Status: PARTIALLY MITIGATED — migration 0018 pins the six trigger/identity functions to `pg_catalog, tsrfarm, pg_temp`; runtime smoke tests verify exact proconfig for all six and least-privilege ownership/SECURITY DEFINER mode for both identity-lock functions.
+Remaining tests: enumerate every function (not only the six audited functions), effective EXECUTE grants including PUBLIC, trigger execution privileges, dynamic SQL, and least-privilege owners for any other privileged functions.
 
 ### API-001 — Error and cache behavior
 Status: OPEN.
