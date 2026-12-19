@@ -485,7 +485,7 @@ test("shared sync device enrollment, assignment, credential rotation and revocat
       await fixtureClient.query("BEGIN");
       await fixtureClient.query("SELECT set_config('app.tenant_id',$1,true)", [tenantId]);
       const expireEnrollment = await fixtureClient.query(
-        "UPDATE sync_device_enrollment_challenges SET expires_at=now()-interval '1 second' WHERE tenant_id=$1 AND device_id=$2 AND consumed_at IS NULL RETURNING id",
+        "UPDATE sync_device_enrollment_challenges SET created_at=now()-interval '2 minutes', expires_at=now()-interval '1 second' WHERE tenant_id=$1 AND device_id=$2 AND consumed_at IS NULL RETURNING id",
         [tenantId, deviceId]
       );
       expiredChallengeCount = expireEnrollment.rowCount ?? 0;
