@@ -52,8 +52,13 @@ SELECT tsrfarm.start_monitor_maintenance_job(
 ) AS first_started \gset
 RESET ROLE;
 
-SELECT CASE WHEN :'first_job_id'::uuid = '00000000-0000-4000-8000-000000000024'::uuid
-  AND :'first_started'::boolean THEN 1 ELSE 1/0 END AS first_claim_assertion;
+SELECT (:'first_job_id'::uuid = '00000000-0000-4000-8000-000000000024'::uuid
+  AND :'first_started'::boolean) AS first_claim_ok \\gset
+\\if :first_claim_ok
+\\else
+  \\echo 'CIME first claim assertion failed'
+  \\quit 1
+\\endif
 
 UPDATE tsrfarm.maintenance_jobs
    SET lease_until = now() - interval '1 second'
@@ -80,15 +85,20 @@ SELECT tsrfarm.complete_monitor_maintenance_job(
 ) AS current_completion \gset
 RESET ROLE;
 
-SELECT CASE
-  WHEN :'first_lease_token'::uuid <> :'second_lease_token'::uuid
-   AND :'second_lease_generation'::bigint = 2
-   AND :'stale_heartbeat'::boolean = false
-   AND :'stale_completion'::boolean = false
-   AND :'second_started'::boolean = true
-   AND :'current_heartbeat'::boolean = true
-   AND :'current_completion'::boolean = true
-  THEN 1 ELSE 1/0 END AS fencing_assertion;
+SELECT (
+  :'first_lease_token'::uuid <> :'second_lease_token'::uuid
+  AND :'second_lease_generation'::bigint = 2
+  AND :'stale_heartbeat'::boolean = false
+  AND :'stale_completion'::boolean = false
+  AND :'second_started'::boolean = true
+  AND :'current_heartbeat'::boolean = true
+  AND :'current_completion'::boolean = true
+) AS fencing_ok \\gset
+\\if :fencing_ok
+\\else
+  \\echo 'CIME lease fencing assertion failed'
+  \\quit 1
+\\endif
 
 DO $cime_final_state$
 DECLARE
