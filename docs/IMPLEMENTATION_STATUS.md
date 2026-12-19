@@ -130,3 +130,10 @@ This section supersedes older branch/PR/CI references above where they conflict.
   - [Database checks](https://github.com/galleryabah-source/TSRFarm/actions/runs/50457167207)
   - [Disposable staging rehearsal](https://github.com/galleryabah-source/TSRFarm/actions/runs/50457167181)
 - This closes the tenant-suspension concurrency implementation gate for isolated CI/staging only. It does not certify production ACLs or authorize merge, production migration, or deployment. Complete route × role × method × object coverage and target-environment runtime ACL certification remain open.
+
+
+- Route authorization coverage advanced: all 31 registered route patterns now have at least one executable integration exercise across public crop, identity, farm/plot, cultivation, device, sync and bootstrap route families. Added device-assignment tests for valid same-tenant assignment, cross-tenant membership rejection, viewer denial, unchanged state/no audit side effect on denied writes, and missing-device handling. Added planting-cycle list coverage for owner/viewer and viewer write denial. Evidence and remaining closure criteria are recorded in `docs/ROUTE_AUTHORIZATION_MATRIX_2026-12-19.md`.
+- Validation on functional commit `4bc9146182b5310e689182973587869328bf546f`: API build/unit, PostgreSQL integration, browser sync E2E, database migration/RLS/runtime ACL, and disposable staging rehearsal all PASS. Route × role × method × object exhaustive closure remains OPEN; route presence coverage is not a substitute for exhaustive adversarial coverage.
+  - [API checks](https://github.com/galleryabah-source/TSRFarm/actions/runs/50457619280)
+  - [Database checks](https://github.com/galleryabah-source/TSRFarm/actions/runs/50457619395)
+  - [Disposable staging rehearsal](https://github.com/galleryabah-source/TSRFarm/actions/runs/50457619281)
