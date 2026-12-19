@@ -211,6 +211,43 @@ test("cultivation lifecycle enforces crop ownership, transitions, observations a
       }
     }
 
+    // Exercise the status route independently for every role. Each role gets
+    // its own planned cycle so an allowed transition cannot mask a later case.
+    for (const roleCase of cycleWriteCases) {
+      const roleCycle = await app.inject({
+        method: "POST",
+        url: `/api/v1/tenants/${tenantId}/plots/${plotId}/planting-cycles`,
+        headers,
+        payload: { cropId, name: `CI status matrix ${roleCase.role}`, plantedOn: "2026-12-19" }
+      });
+      assert.equal(roleCycle.statusCode, 201, "owner fixture creation for status matrix");
+      const roleCycleId = roleCycle.json().data.id as string;
+      const before = await tenantQuery(
+        "SELECT status, (SELECT count(*)::int FROM planting_cycle_events WHERE tenant_id=$1 AND planting_cycle_id=$2) AS events, (SELECT count(*)::int FROM audit_logs WHERE tenant_id=$1 AND resource_type='planting_cycle' AND resource_id=$2::text) AS audits FROM planting_cycles WHERE tenant_id=$1 AND id=$2",
+        [tenantId, roleCycleId]
+      );
+      const response = await app.inject({
+        method: "POST",
+        url: `/api/v1/tenants/${tenantId}/planting-cycles/${roleCycleId}/status`,
+        headers: { authorization: `Bearer ${roleTokens[roleCase.role]}` },
+        payload: { status: "active" }
+      });
+      assert.equal(response.statusCode, roleCase.allowed ? 200 : 403,
+        `${roleCase.role} cycle status authorization mismatch`);
+      const after = await tenantQuery(
+        "SELECT status, (SELECT count(*)::int FROM planting_cycle_events WHERE tenant_id=$1 AND planting_cycle_id=$2) AS events, (SELECT count(*)::int FROM audit_logs WHERE tenant_id=$1 AND resource_type='planting_cycle' AND resource_id=$2::text) AS audits FROM planting_cycles WHERE tenant_id=$1 AND id=$2",
+        [tenantId, roleCycleId]
+      );
+      if (roleCase.allowed) {
+        assert.equal(after.rows[0].status, "active", `${roleCase.role} must activate its cycle`);
+        assert.equal(after.rows[0].events, before.rows[0].events + 1);
+        assert.equal(after.rows[0].audits, before.rows[0].audits + 1);
+      } else {
+        assert.deepEqual(after.rows[0], before.rows[0],
+          `${roleCase.role} denied cycle status write must not mutate lifecycle or audit state`);
+      }
+    }
+
     const observationWriteCases = [
       { role: "owner", allowed: true },
       { role: "admin", allowed: true },
