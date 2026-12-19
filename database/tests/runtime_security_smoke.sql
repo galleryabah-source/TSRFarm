@@ -198,6 +198,32 @@ BEGIN
     END IF;
   END LOOP;
 
+  IF NOT has_sequence_privilege(current_user, 'tsrfarm.audit_logs_id_seq', 'USAGE')
+     OR NOT has_sequence_privilege(current_user, 'tsrfarm.sync_changes_change_cursor_seq', 'USAGE')
+     OR NOT has_sequence_privilege(current_user, 'tsrfarm.sync_bootstrap_items_item_cursor_seq', 'USAGE') THEN
+    RAISE EXCEPTION 'Runtime append-only paths are missing their required sequence privileges';
+  END IF;
+
+  IF EXISTS (
+    SELECT 1
+    FROM pg_class c
+    JOIN pg_namespace n ON n.oid = c.relnamespace
+    WHERE n.nspname = 'tsrfarm'
+      AND c.relkind = 'S'
+      AND c.relname NOT IN (
+        'audit_logs_id_seq',
+        'sync_changes_change_cursor_seq',
+        'sync_bootstrap_items_item_cursor_seq'
+      )
+      AND (
+        has_sequence_privilege(current_user, c.oid, 'USAGE')
+        OR has_sequence_privilege(current_user, c.oid, 'SELECT')
+        OR has_sequence_privilege(current_user, c.oid, 'UPDATE')
+      )
+  ) THEN
+    RAISE EXCEPTION 'Runtime has access to an unapproved application sequence';
+  END IF;
+
   IF NOT has_table_privilege(current_user, 'tsrfarm.published_crop_encyclopedia', 'SELECT') THEN
     RAISE EXCEPTION 'Runtime must retain read access to the published crop encyclopedia view';
   END IF;
