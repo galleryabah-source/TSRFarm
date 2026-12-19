@@ -153,12 +153,12 @@ Implemented and verified on disposable PostgreSQL:
 - Migration 0026 adds a fenced outbox lease-heartbeat function.
 - Migration 0027 adds a dedicated scheduler capability and an idempotent job enqueue function. It validates allowlisted job types, bounded JSON scope, canonical SHA-256 input-hash format, policy version and retry budget; same-key/same-input returns the existing job, while changed input conflicts. Job insert, audit event and `maintenance.job.queued` outbox event commit atomically.
 - Runtime catalog smoke tests enforce exact function inventory, pinned search paths, dedicated function owners, PUBLIC revocation, role separation and no direct API runtime access.
-- Disposable PostgreSQL tests cover monitor lease reclaim/stale worker rejection, outbox claim/ack/retry/dead-letter/heartbeat, idempotent scheduler enqueue and key/input conflicts, and a concurrent outbox claim race where only one worker can acquire the same event.
-- Latest verified database workflow: Run #1291 passed for commit `8d6eec12fa5b5c6bb3553696587dce60a746c1f3`.
+- Disposable PostgreSQL tests cover monitor lease reclaim/stale worker rejection, outbox claim/ack/retry/dead-letter/heartbeat, idempotent scheduler enqueue and key/input conflicts, concurrent monitor-worker and outbox claim races where only one worker can acquire the same job/event.
+- Latest verified database workflow: Run #1299 passed for commit `661f52d65614769a20114292b293a41ce7c19649`.
 
 Still open before CIME is production-ready:
 - Outbox consumer inbox/deduplication implementation and failure-injection test for the delivery/acknowledgement crash window. Delivery remains at-least-once; external side effects are not exactly-once.
-- Concurrent monitor-worker claim test and full monitor retry/dead-letter failure matrix.
+- Full monitor retry/dead-letter failure matrix.
 - Explicit cancellation request and cooperative cancellation semantics.
 - Approval re-check/consumption contract before sensitive actions.
 - Worker login principal, process runtime, observability, alerting, operational runbook and staging rehearsal.
