@@ -674,7 +674,8 @@ BEGIN
         'heartbeat_cime_outbox_event',
         'enqueue_cime_maintenance_job',
         'request_cime_maintenance_job_cancellation',
-        'finish_monitor_maintenance_job_cancellation'
+        'finish_monitor_maintenance_job_cancellation',
+        'consume_cime_maintenance_approval'
       )
   LOOP
     audited_count := audited_count + 1;
@@ -741,6 +742,13 @@ BEGIN
         function_record.function_signature;
     END IF;
 
+    IF function_record.proname = 'consume_cime_maintenance_approval'
+       AND (NOT function_record.prosecdef
+         OR function_record.owner_name <> 'app_cime_approval_executor') THEN
+      RAISE EXCEPTION 'CIME approval consumer function has unsafe mode or owner: %',
+        function_record.function_signature;
+    END IF;
+
     IF function_record.proname NOT IN (
          'lock_active_tenant_membership',
          'lock_active_app_user',
@@ -755,7 +763,8 @@ BEGIN
          'heartbeat_cime_outbox_event',
          'enqueue_cime_maintenance_job',
          'request_cime_maintenance_job_cancellation',
-         'finish_monitor_maintenance_job_cancellation'
+         'finish_monitor_maintenance_job_cancellation',
+         'consume_cime_maintenance_approval'
        )
        AND function_record.prosecdef THEN
       RAISE EXCEPTION 'Trigger helper must not be SECURITY DEFINER: %',
@@ -763,8 +772,8 @@ BEGIN
     END IF;
   END LOOP;
 
-  IF audited_count <> 18 THEN
-    RAISE EXCEPTION 'Expected eighteen audited trigger/identity/CIME functions, found %', audited_count;
+  IF audited_count <> 19 THEN
+    RAISE EXCEPTION 'Expected nineteen audited trigger/identity/CIME functions, found %', audited_count;
   END IF;
 
   -- Enumerate every SECURITY DEFINER function in the application schema.
@@ -818,6 +827,9 @@ BEGIN
         OR
         (p.proname = 'finish_monitor_maintenance_job_cancellation'
           AND p.oid = 'tsrfarm.finish_monitor_maintenance_job_cancellation(uuid,text,uuid)'::regprocedure)
+        OR
+        (p.proname = 'consume_cime_maintenance_approval'
+          AND p.oid = 'tsrfarm.consume_cime_maintenance_approval(uuid,uuid,text,uuid,text)'::regprocedure)
       )
   ) THEN
     RAISE EXCEPTION 'Unexpected SECURITY DEFINER function exists in tsrfarm';
@@ -827,8 +839,8 @@ BEGIN
     SELECT count(*) FROM pg_proc p
     JOIN pg_namespace n ON n.oid = p.pronamespace
     WHERE n.nspname = 'tsrfarm' AND p.prosecdef
-  ) <> 14 THEN
-    RAISE EXCEPTION 'Expected exactly fourteen SECURITY DEFINER functions in tsrfarm';
+  ) <> 15 THEN
+    RAISE EXCEPTION 'Expected exactly fifteen SECURITY DEFINER functions in tsrfarm';
   END IF;
 
   -- SECURITY DEFINER entry points must not be callable by PUBLIC. Only the
@@ -891,7 +903,7 @@ BEGIN
     FROM pg_proc p
     JOIN pg_namespace n ON n.oid = p.pronamespace
     WHERE n.nspname = 'tsrfarm'
-  ) <> 18 THEN
+  ) <> 19 THEN
     RAISE EXCEPTION 'Unexpected application function inventory; review every new tsrfarm function';
   END IF;
 
@@ -1030,11 +1042,37 @@ BEGIN
   END IF;
 
   IF EXISTS (
+    SELECT 1 FROM pg_proc p
+    WHERE p.oid = 'tsrfarm.consume_cime_maintenance_approval(uuid,uuid,text,uuid,text)'::regprocedure
+      AND (
+        has_function_privilege('app_runtime', p.oid, 'EXECUTE')
+        OR has_function_privilege('app_runtime_ci', p.oid, 'EXECUTE')
+        OR NOT has_function_privilege('app_cime_approval_consumer', p.oid, 'EXECUTE')
+        OR NOT has_function_privilege('app_cime_approval_executor', p.oid, 'EXECUTE')
+        OR has_function_privilege('app_cime_monitor', p.oid, 'EXECUTE')
+        OR has_function_privilege('app_cime_monitor_executor', p.oid, 'EXECUTE')
+        OR has_function_privilege('app_cime_control', p.oid, 'EXECUTE')
+        OR has_function_privilege('app_cime_scheduler', p.oid, 'EXECUTE')
+        OR has_function_privilege('app_cime_outbox_dispatcher', p.oid, 'EXECUTE')
+      )
+  ) THEN
+    RAISE EXCEPTION 'CIME approval function must be executable only by its dedicated consumer capability and definer owner';
+  END IF;
+
+  IF NOT has_column_privilege('app_cime_approval_executor',
+       'tsrfarm.maintenance_jobs', 'lease_heartbeat_at', 'UPDATE')
+     OR has_column_privilege('app_cime_approval_executor',
+       'tsrfarm.maintenance_jobs', 'scope', 'UPDATE') THEN
+    RAISE EXCEPTION 'Approval executor must have only the narrow job row-lock update privilege';
+  END IF;
+
+  IF EXISTS (
     SELECT 1 FROM pg_roles
     WHERE rolname IN ('app_cime_monitor', 'app_cime_monitor_executor',
                       'app_cime_outbox_dispatcher', 'app_cime_outbox_executor',
                       'app_cime_scheduler', 'app_cime_scheduler_executor',
-                      'app_cime_control', 'app_cime_control_executor')
+                      'app_cime_control', 'app_cime_control_executor',
+                      'app_cime_approval_consumer', 'app_cime_approval_executor')
       AND (rolcanlogin OR rolsuper OR rolbypassrls OR rolcreatedb OR rolcreaterole
            OR rolreplication OR rolinherit)
   ) THEN
@@ -1048,7 +1086,8 @@ BEGIN
       WHERE rolname IN ('app_cime_monitor', 'app_cime_monitor_executor',
                         'app_cime_outbox_dispatcher', 'app_cime_outbox_executor',
                         'app_cime_scheduler', 'app_cime_scheduler_executor',
-                        'app_cime_control', 'app_cime_control_executor')
+                        'app_cime_control', 'app_cime_control_executor',
+                        'app_cime_approval_consumer', 'app_cime_approval_executor')
     )
     OR member IN (
       SELECT oid FROM pg_roles
