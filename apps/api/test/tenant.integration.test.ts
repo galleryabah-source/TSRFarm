@@ -44,6 +44,10 @@ test("tenant farm and plot API enforces membership, role permissions and RLS wit
   const betaTenant = "20000000-0000-4000-8000-000000000002";
   const alphaOwnerToken = await tokenFor("ci|alpha-owner");
   const alphaViewerToken = await tokenFor("ci|alpha-viewer");
+  const alphaAdminToken = await tokenFor("ci|alpha-admin");
+  const alphaFarmManagerToken = await tokenFor("ci|alpha-farm-manager");
+  const alphaAgronomistToken = await tokenFor("ci|alpha-agronomist");
+  const alphaFieldWorkerToken = await tokenFor("ci|alpha-field-worker");
   const betaOwnerToken = await tokenFor("ci|beta-owner");
   const pool = new Pool({ connectionString: databaseUrl, max: 1 });
   const adminDatabaseUrl = process.env.DATABASE_URL;
@@ -75,6 +79,68 @@ test("tenant farm and plot API enforces membership, role permissions and RLS wit
     assert.equal(alphaList.headers.pragma, "no-cache");
     assert.equal(alphaList.json().data.length, 1);
     assert.equal(alphaList.json().data[0].name, "CI Alpha Farm");
+
+    // Exercise real route handlers against the complete tenant role matrix.
+    // Read permissions are checked for all roles; write permissions are checked
+    // with both allowed and denied roles on farm and plot routes.
+    const roleMatrix = [
+      { role: "owner", token: alphaOwnerToken, farmWrite: true, plotWrite: true },
+      { role: "admin", token: alphaAdminToken, farmWrite: true, plotWrite: true },
+      { role: "farm_manager", token: alphaFarmManagerToken, farmWrite: true, plotWrite: true },
+      { role: "agronomist", token: alphaAgronomistToken, farmWrite: false, plotWrite: true },
+      { role: "field_worker", token: alphaFieldWorkerToken, farmWrite: false, plotWrite: false },
+      { role: "viewer", token: alphaViewerToken, farmWrite: false, plotWrite: false }
+    ] as const;
+    const alphaFarmId = "10000000-0000-4000-8000-000000000011";
+    const alphaFixturePlotId = "10000000-0000-4000-8000-000000000033";
+
+    for (const roleCase of roleMatrix) {
+      const farmRead = await app.inject({
+        method: "GET", url: `/api/v1/tenants/${alphaTenant}/farms`,
+        headers: { authorization: `Bearer ${roleCase.token}` }
+      });
+      assert.equal(farmRead.statusCode, 200, `${roleCase.role} must retain farm:read`);
+
+      const plotRead = await app.inject({
+        method: "GET", url: `/api/v1/tenants/${alphaTenant}/farms/${alphaFarmId}/plots`,
+        headers: { authorization: `Bearer ${roleCase.token}` }
+      });
+      assert.equal(plotRead.statusCode, 200, `${roleCase.role} must retain plot:read`);
+
+      const farmWrite = await app.inject({
+        method: "PATCH", url: `/api/v1/tenants/${alphaTenant}/farms/${alphaFarmId}`,
+        headers: { authorization: `Bearer ${roleCase.token}` },
+        payload: { name: "CI Alpha Farm" }
+      });
+      assert.equal(farmWrite.statusCode, roleCase.farmWrite ? 200 : 403,
+        `${roleCase.role} farm:write authorization mismatch`);
+
+      const beforeDeniedPlotWrite = roleCase.plotWrite ? null : await adminPool.query<{ plots: number; audits: number }>(
+        "SELECT (SELECT count(*)::int FROM tsrfarm.plots WHERE tenant_id=$1) AS plots, (SELECT count(*)::int FROM tsrfarm.audit_logs WHERE tenant_id=$1) AS audits",
+        [alphaTenant]
+      );
+      const plotWrite = await app.inject({
+        method: "POST", url: `/api/v1/tenants/${alphaTenant}/farms/${alphaFarmId}/plots`,
+        headers: { authorization: `Bearer ${roleCase.token}` },
+        payload: { name: `Role matrix plot ${roleCase.role}` }
+      });
+      assert.equal(plotWrite.statusCode, roleCase.plotWrite ? 201 : 403,
+        `${roleCase.role} plot:write authorization mismatch`);
+      if (!roleCase.plotWrite) {
+        const afterDeniedPlotWrite = await adminPool.query<{ plots: number; audits: number }>(
+          "SELECT (SELECT count(*)::int FROM tsrfarm.plots WHERE tenant_id=$1) AS plots, (SELECT count(*)::int FROM tsrfarm.audit_logs WHERE tenant_id=$1) AS audits",
+          [alphaTenant]
+        );
+        assert.deepEqual(afterDeniedPlotWrite.rows[0], beforeDeniedPlotWrite?.rows[0],
+          `${roleCase.role} denied plot write must not mutate data or append audit records`);
+      }
+    }
+
+    const fixturePlot = await adminPool.query<{ farm_id: string }>(
+      "SELECT farm_id FROM tsrfarm.plots WHERE tenant_id=$1 AND id=$2",
+      [alphaTenant, alphaFixturePlotId]
+    );
+    assert.equal(fixturePlot.rows[0]?.farm_id, alphaFarmId);
 
     // Membership row locks serialize authorization against concurrent role
     // downgrade. An already-authorized transaction finishes first; the
