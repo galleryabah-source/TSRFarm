@@ -116,7 +116,9 @@ BEGIN
   -- A retry by the same live fenced execution is idempotently accepted.
   -- A different worker or lease generation cannot reuse the consumed approval.
   IF v_approval.consumed_at IS NOT NULL THEN
-    RETURN v_approval.consumed_by_job_id = p_job_id
+    RETURN v_approval.status = 'approved'
+       AND v_approval.expires_at > clock_timestamp()
+       AND v_approval.consumed_by_job_id = p_job_id
        AND v_approval.consumed_by_worker_id = p_worker_id
        AND v_approval.consumed_by_lease_generation = v_job.lease_generation;
   END IF;
