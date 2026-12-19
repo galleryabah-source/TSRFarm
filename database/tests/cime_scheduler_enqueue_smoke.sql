@@ -122,4 +122,19 @@ BEGIN
 END;
 $scheduler_persistence$;
 
+DELETE FROM tsrfarm.maintenance_audit_events
+ WHERE target_type = 'maintenance_job'
+   AND target_id = (
+     SELECT id::text FROM tsrfarm.maintenance_jobs
+     WHERE idempotency_key = 'ci-cime-scheduler-idempotency-001'
+   );
+DELETE FROM tsrfarm.maintenance_outbox_events
+ WHERE idempotency_key = (
+   SELECT 'maintenance.job.queued:' || id::text
+   FROM tsrfarm.maintenance_jobs
+   WHERE idempotency_key = 'ci-cime-scheduler-idempotency-001'
+ );
+DELETE FROM tsrfarm.maintenance_jobs
+ WHERE idempotency_key = 'ci-cime-scheduler-idempotency-001';
+
 SELECT 'cime_scheduler_enqueue_checks_passed' AS result;
