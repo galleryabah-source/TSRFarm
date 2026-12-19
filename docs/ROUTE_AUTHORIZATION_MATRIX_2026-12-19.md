@@ -176,6 +176,29 @@ Exact-head CI for commit `7b9ac9ab69935849b09f77d54370210c85a1ef6e` completed su
 
 These results are CI/disposable-environment evidence and do not certify the production database.
 
+### Farm creation six-role authorization matrix — 2026-12-19
+
+The tenant integration suite now exercises `POST /api/v1/tenants/:tenantId/farms` for all six tenant roles:
+
+| Role | Expected result | Side-effect assertion |
+|---|---:|---|
+| owner | 201 | Exactly one farm and one audit event created |
+| admin | 201 | Exactly one farm and one audit event created |
+| farm_manager | 201 | Exactly one farm and one audit event created |
+| agronomist | 403 | Farm and audit counts unchanged |
+| field_worker | 403 | Farm and audit counts unchanged |
+| viewer | 403 | Farm and audit counts unchanged |
+
+The matrix uses an isolated Fastify instance and checks persisted farm/audit counts before and after each request. The existing concurrent tenant-isolation fixture count was updated to account for the three newly created authorized role-matrix farms; no authorization expectation was relaxed.
+
+Exact-head CI for commit `26363c4992173d9c3fae32c05baaf84f86759eb6` passed:
+
+- [API checks](https://github.com/galleryabah-source/TSRFarm/actions/runs/50487738293): API build/unit, PostgreSQL API integration and browser sync E2E all passed.
+- [Database checks](https://github.com/galleryabah-source/TSRFarm/actions/runs/50487738299): PostgreSQL migration/RLS passed.
+- [Disposable PostgreSQL rehearsal](https://github.com/galleryabah-source/TSRFarm/actions/runs/50487738304): passed.
+
+The preceding commit `9923347` exposed a stale expected fixture count (actual 5, expected 2) after adding the three authorized farm-create cases. The test fixture expectation was corrected to reflect the new deterministic fixture state, then all exact-head checks passed on `26363c4`. This is a test-fixture accounting correction, not a change to application authorization behavior.
+
 ### Remaining closure work
 
 Route presence is not equivalent to exhaustive authorization closure. Still required:
