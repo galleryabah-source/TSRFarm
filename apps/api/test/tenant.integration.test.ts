@@ -94,6 +94,42 @@ test("tenant farm and plot API enforces membership, role permissions and RLS wit
     const alphaFarmId = "10000000-0000-4000-8000-000000000011";
     const alphaFixturePlotId = "10000000-0000-4000-8000-000000000033";
 
+    // Farm creation has its own six-role matrix; farm PATCH alone does
+    // not prove POST authorization. Isolate this matrix's rate-limit budget.
+    const farmCreateMatrixApp = buildApp(pool);
+    try {
+      for (const roleCase of roleMatrix) {
+        const before = await adminPool.query(
+          "SELECT (SELECT count(*)::int FROM tsrfarm.farms WHERE tenant_id=$1) AS farms, (SELECT count(*)::int FROM tsrfarm.audit_logs WHERE tenant_id=$1) AS audits",
+          [alphaTenant]
+        );
+        const response = await farmCreateMatrixApp.inject({
+          method: "POST",
+          url: `/api/v1/tenants/${alphaTenant}/farms`,
+          headers: { authorization: `Bearer ${roleCase.token}` },
+          payload: { name: `Farm create role matrix ${roleCase.role}` }
+        });
+        assert.equal(response.statusCode, roleCase.farmWrite ? 201 : 403,
+          `${roleCase.role} farm:write POST authorization mismatch`);
+        const after = await adminPool.query(
+          "SELECT (SELECT count(*)::int FROM tsrfarm.farms WHERE tenant_id=$1) AS farms, (SELECT count(*)::int FROM tsrfarm.audit_logs WHERE tenant_id=$1) AS audits",
+          [alphaTenant]
+        );
+        if (roleCase.farmWrite) {
+          assert.equal(response.json().data.name, `Farm create role matrix ${roleCase.role}`);
+          assert.equal(after.rows[0].farms, before.rows[0].farms + 1,
+            `${roleCase.role} farm create must persist exactly one farm`);
+          assert.equal(after.rows[0].audits, before.rows[0].audits + 1,
+            `${roleCase.role} farm create must persist exactly one audit event`);
+        } else {
+          assert.deepEqual(after.rows[0], before.rows[0],
+            `${roleCase.role} denied farm create must not mutate farm or audit state`);
+        }
+      }
+    } finally {
+      await farmCreateMatrixApp.close();
+    }
+
     for (const roleCase of roleMatrix) {
       const farmRead = await app.inject({
         method: "GET", url: `/api/v1/tenants/${alphaTenant}/farms`,
