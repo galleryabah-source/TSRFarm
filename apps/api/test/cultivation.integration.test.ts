@@ -90,8 +90,26 @@ test("cultivation lifecycle enforces crop ownership, transitions, observations a
     assert.equal(conflicting.statusCode, 409);
     assert.equal(conflicting.json().error.code, "IDEMPOTENCY_KEY_REUSED");
 
+    const syncDevice = await app.inject({
+      method: "POST", url: `/api/v1/tenants/${tenantId}/sync/devices`, headers,
+      payload: {
+        deviceCode: "CI-CULTIVATION-SYNC-DEVICE",
+        displayName: "CI Cultivation Sync Device",
+        deviceType: "shared_mobile",
+        assignedMembershipId: "10000000-0000-4000-8000-000000000111"
+      }
+    });
+    assert.equal(syncDevice.statusCode, 201);
+    const syncDeviceId = syncDevice.json().data.deviceId as string;
+    const syncActivation = await app.inject({
+      method: "POST", url: `/api/v1/tenants/${tenantId}/sync/devices/${syncDeviceId}/activate`, headers,
+      payload: { enrollmentCode: syncDevice.json().data.enrollmentCode }
+    });
+    assert.equal(syncActivation.statusCode, 200);
+    const syncCredential = syncActivation.json().data.credential as string;
+    const syncHeaders = { ...headers, "x-device-credential": syncCredential };
+
     const syncPayload = {
-      deviceId: "50000000-0000-4000-8000-000000000001",
       operations: [{
         operationId: "60000000-0000-4000-8000-000000000001",
         type: "observation.create",
@@ -102,36 +120,36 @@ test("cultivation lifecycle enforces crop ownership, transitions, observations a
       }]
     };
     const syncFirst = await app.inject({
-      method: "POST", url: `/api/v1/tenants/${tenantId}/sync/batches`, headers, payload: syncPayload
+      method: "POST", url: `/api/v1/tenants/${tenantId}/sync/batches`, headers: syncHeaders, payload: syncPayload
     });
     assert.equal(syncFirst.statusCode, 200);
     assert.equal(syncFirst.json().data.counts.accepted, 1);
     const syncReplay = await app.inject({
-      method: "POST", url: `/api/v1/tenants/${tenantId}/sync/batches`, headers, payload: syncPayload
+      method: "POST", url: `/api/v1/tenants/${tenantId}/sync/batches`, headers: syncHeaders, payload: syncPayload
     });
     assert.equal(syncReplay.statusCode, 200);
     assert.equal(syncReplay.json().data.results[0].replayed, true);
     const syncConflict = await app.inject({
-      method: "POST", url: `/api/v1/tenants/${tenantId}/sync/batches`, headers,
+      method: "POST", url: `/api/v1/tenants/${tenantId}/sync/batches`, headers: syncHeaders,
       payload: { ...syncPayload, operations: [{ ...syncPayload.operations[0], payload: { ...syncPayload.operations[0].payload, summary: "Changed offline payload" } }] }
     });
     assert.equal(syncConflict.json().data.counts.conflict, 1);
     const pulled = await app.inject({
-      method: "GET", url: `/api/v1/tenants/${tenantId}/sync/changes?after=0&limit=200`, headers
+      method: "GET", url: `/api/v1/tenants/${tenantId}/sync/changes?after=0&limit=200`, headers: syncHeaders
     });
     assert.equal(pulled.statusCode, 200);
     assert.ok(pulled.json().data.length >= 5);
     assert.ok(pulled.json().data.some((change: {entityType:string}) => change.entityType === "observation"));
 
     const bootstrap = await app.inject({
-      method: "POST", url: `/api/v1/tenants/${tenantId}/sync/bootstrap`, headers
+      method: "POST", url: `/api/v1/tenants/${tenantId}/sync/bootstrap`, headers: syncHeaders
     });
     assert.equal(bootstrap.statusCode, 201);
     const bootstrapData = bootstrap.json().data as {sessionId:string;cursorWatermark:string;itemCount:number};
     assert.ok(bootstrapData.sessionId);
     assert.ok(bootstrapData.itemCount >= 6);
     const snapshotPage = await app.inject({
-      method: "GET", url: `/api/v1/tenants/${tenantId}/sync/bootstrap/${bootstrapData.sessionId}/items?after=0&limit=200`, headers
+      method: "GET", url: `/api/v1/tenants/${tenantId}/sync/bootstrap/${bootstrapData.sessionId}/items?after=0&limit=200`, headers: syncHeaders
     });
     assert.equal(snapshotPage.statusCode, 200);
     assert.equal(snapshotPage.json().data.length, bootstrapData.itemCount);
@@ -143,12 +161,12 @@ test("cultivation lifecycle enforces crop ownership, transitions, observations a
     assert.ok(snapshotTypes.has("observation"));
     assert.ok(snapshotTypes.has("observation_metric"));
     const postSnapshot = await app.inject({
-      method: "POST", url: `/api/v1/tenants/${tenantId}/sync/batches`, headers,
+      method: "POST", url: `/api/v1/tenants/${tenantId}/sync/batches`, headers: syncHeaders,
       payload: { ...syncPayload, operations: [{ ...syncPayload.operations[0], operationId: "60000000-0000-4000-8000-000000000002", payload: { ...syncPayload.operations[0].payload, summary: "Created after bootstrap watermark" } }] }
     });
     assert.equal(postSnapshot.statusCode, 200);
     const delta = await app.inject({
-      method: "GET", url: `/api/v1/tenants/${tenantId}/sync/changes?after=${bootstrapData.cursorWatermark}&limit=200`, headers
+      method: "GET", url: `/api/v1/tenants/${tenantId}/sync/changes?after=${bootstrapData.cursorWatermark}&limit=200`, headers: syncHeaders
     });
     assert.equal(delta.statusCode, 200);
     assert.ok(delta.json().data.some((change:{entityType:string})=>change.entityType==="observation"));

@@ -71,6 +71,7 @@ jobs:
           psql -v ON_ERROR_STOP=1 -f database/migrations/0014_shared_sync_device_identity.sql
           psql -v ON_ERROR_STOP=1 -f database/migrations/0015_sync_device_enrollment_and_verified_receipts.sql
           psql -v ON_ERROR_STOP=1 -f database/migrations/0016_bind_bootstrap_sessions_to_verified_device.sql
+          psql -v ON_ERROR_STOP=1 -f database/migrations/0017_restricted_identity_row_lock.sql
 
       - name: Run cultivation lifecycle schema checks
         run: psql -v ON_ERROR_STOP=1 -f database/tests/cultivation_lifecycle_smoke.sql

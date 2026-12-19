@@ -27,7 +27,7 @@ test("offline observation shared lock serializes cycle closure", {
   const clientMutationId = randomUUID();
   let observationId: string | undefined;
   const closerName = `tsrfarm-cycle-closer-${randomUUID()}`;
-  const pool = new Pool({ connectionString: databaseUrl, max: 3 });
+  const pool = new Pool({ connectionString: databaseUrl, max: 4 });
   const sync = await pool.connect();
   const closer = await pool.connect();
   const observer = await pool.connect();

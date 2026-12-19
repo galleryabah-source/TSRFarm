@@ -64,6 +64,11 @@ const server = createServer(async (request, response) => {
         page: { nextCursor: "0", hasMore: false, cursorWatermark: "0", itemCount: 0, expiresAt }
       });
     }
+    if (request.method === "POST" && route.startsWith("bootstrap/") && route.endsWith("/complete")) {
+      return json(response, 200, {
+        data: { status: "complete", idempotent: false }
+      });
+    }
     if (request.method === "GET" && route === "changes") {
       count(stats.changes, tenantId);
       return json(response, 200, { data: [], nextCursor: url.searchParams.get("after") ?? "0", hasMore: false });

@@ -105,6 +105,53 @@ BEGIN
   EXCEPTION WHEN insufficient_privilege THEN NULL;
   END;
 
+  -- app_runtime must not receive direct UPDATE rights merely to obtain row locks.
+  IF has_table_privilege(current_user, 'tsrfarm.app_users', 'UPDATE')
+     OR has_column_privilege(current_user, 'tsrfarm.app_users', 'id', 'UPDATE') THEN
+    RAISE EXCEPTION 'Runtime login must not update app_users directly';
+  END IF;
+
+  IF NOT has_function_privilege(current_user,
+       'tsrfarm.lock_active_app_user(text,text)', 'EXECUTE')
+     OR NOT has_function_privilege(current_user,
+       'tsrfarm.lock_active_tenant_membership(uuid,uuid)', 'EXECUTE') THEN
+    RAISE EXCEPTION 'Runtime login must be able to execute the restricted identity and membership lock functions';
+  END IF;
+
+  IF (SELECT count(*) FROM tsrfarm.lock_active_tenant_membership(
+        '10000000-0000-4000-8000-000000000001'::uuid,
+        '10000000-0000-4000-8000-000000000101'::uuid
+      )) <> 0 THEN
+    RAISE EXCEPTION 'Unexpected membership fixture found during pre-seed security smoke';
+  END IF;
+
+  IF EXISTS (
+    SELECT 1 FROM pg_roles
+    WHERE rolname = 'app_identity_lock'
+      AND (rolcanlogin OR rolsuper OR rolbypassrls OR rolcreatedb OR rolcreaterole)
+  ) THEN
+    RAISE EXCEPTION 'Identity lock function owner has unsafe role attributes';
+  END IF;
+
+  PERFORM set_config('app.auth_issuer', 'https://issuer-one.example.test', true);
+  PERFORM set_config('app.auth_subject', 'ci|runtime-security-probe', true);
+  IF tsrfarm.lock_active_app_user(
+       'https://issuer-one.example.test', 'ci|runtime-security-probe'
+     ) IS NOT NULL THEN
+    RAISE EXCEPTION 'Unexpected identity fixture found during pre-seed security smoke';
+  END IF;
+
+  BEGIN
+    EXECUTE $sql$
+      SELECT id FROM tsrfarm.app_users
+      WHERE auth_issuer = 'https://issuer-one.example.test'
+      FOR SHARE
+    $sql$;
+    RAISE EXCEPTION 'Runtime login unexpectedly acquired a direct app_users row lock';
+  EXCEPTION
+    WHEN insufficient_privilege THEN NULL;
+  END;
+
   SELECT count(*) INTO visible_farms FROM tsrfarm.farms;
   IF visible_farms <> 0 THEN
     RAISE EXCEPTION 'RLS must fail closed without tenant context; visible farms %',

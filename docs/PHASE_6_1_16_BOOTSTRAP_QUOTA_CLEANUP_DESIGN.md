@@ -166,7 +166,7 @@ Implemented in migration 0012:
 
 Still pending:
 - configurable quota admission and approved limits (preflight estimation and actual-vs-estimated accounting are now implemented);
-- invalidation endpoint semantics and authorization; completion endpoint is implemented on the Phase 6.1.19A draft branch but awaits CI acceptance;
+- cleanup worker and least-privilege role design; Phase 6.1.19A completion and Phase 6.1.19B invalidation are implemented on separate draft branches and await CI acceptance;
 - cleanup worker and its least-privilege role;
 - measured query plans and capacity validation.
 
@@ -240,4 +240,44 @@ Do not label these staging targets as production SLOs until measured.
 | Expired session response | 404 or 410 | Choose one API contract |
 | Snapshot isolation / cursor contract | Repeatable snapshot + no skipped change cursor | Mandatory correctness gate |
 
-**Disposition:** schema preparation is implemented on the feature branch in migration `0012`; PostgreSQL-side preflight estimation and actual-vs-estimated accounting are implemented in `apps/api/src/routes/bootstrap.ts`, with an API integration assertion for stored counts/bytes. These changes are not applied to production. No owner-approved numeric quota is enforced, the completion endpoint and client retry flow are implemented on draft PR #25 and await CI acceptance; invalidation remains unimplemented, and no cleanup worker/role exists. Proceed with policy enforcement only after capacity limits and lifecycle policy are approved and validated against staging data.
+**Disposition:** schema preparation is implemented on the feature branch in migration `0012`; PostgreSQL-side preflight estimation and actual-vs-estimated accounting are implemented in `apps/api/src/routes/bootstrap.ts`, with an API integration assertion for stored counts/bytes. These changes are not applied to production. No owner-approved numeric quota is enforced, the completion endpoint and client retry flow are implemented on draft PR #25; administrative invalidation is implemented on draft PR #26. Both await CI acceptance. No cleanup worker/role exists. Proceed with policy enforcement only after capacity limits and lifecycle policy are approved and validated against staging data.
+
+
+## Phase 6.1.19B — Administrative invalidation draft
+
+The separate branch `feature/phase-6-1-19b-bootstrap-invalidation` adds `POST /api/v1/tenants/:tenantId/sync/bootstrap/:sessionId/invalidate`.
+
+- Requires tenant `device:manage` permission and an explicit owner/admin role check.
+- Requires a 3–500 character reason; leading/trailing whitespace is trimmed and control characters are rejected.
+- Locks the tenant-scoped session row with `FOR UPDATE` before checking terminal state; the page-read path holds `FOR SHARE` through page retrieval so invalidation serializes against in-flight page reads.
+- A completed session returns `409 BOOTSTRAP_SESSION_ALREADY_COMPLETED`; a missing/cross-tenant session returns 404.
+- First invalidation sets `invalidated_at` and writes one `sync_bootstrap.invalidated` audit event in the same transaction, including the normalized reason.
+- Repeated invalidation is idempotent and does not create duplicate audit events.
+- The existing page endpoint rejects invalidated sessions; snapshot rows are retained for the future cleanup worker.
+
+API integration coverage includes viewer denial, successful invalidation, repeated request idempotency, page denial, and exactly one audit event. CI acceptance is pending. No schema migration, production DB change, or deletion is part of this phase.
+
+
+## Phase 6.1.19C — Cleanup worker design (implementation held)
+
+The cleanup worker remains design-only until retention policy and operational execution are explicitly approved. It must not be implemented by granting broad delete rights to `app_runtime`.
+
+### Required worker properties
+
+- Run outside request handlers; a crash or restart must be safe and resumable.
+- Claim bounded batches with `FOR UPDATE SKIP LOCKED` and deterministic ordering by eligibility timestamp plus session ID.
+- Delete only parent bootstrap sessions; rely on the existing `ON DELETE CASCADE` relationship for snapshot items, with no direct application delete path.
+- Process tenant-scoped work under a dedicated least-privilege identity and RLS context; do not use a superuser or a general `BYPASSRLS` worker role.
+- Keep batch size, concurrency and execution cadence configurable; do not embed unapproved numeric quotas in migrations.
+- Emit aggregate operational metrics only: sessions/items removed, logical payload bytes reclaimed, duration, failures and oldest eligible-session age. Never log snapshot payloads, OIDC tokens, enrollment codes or device credentials.
+- Support dry-run/observe mode before destructive execution and a kill switch that stops new batches without affecting request traffic.
+
+### Retention policy decisions still open
+
+1. Expired sessions: eligible immediately after `expires_at`, or after an additional grace period?
+2. Completed sessions: retain for a recovery window (suggest evaluating 0–60 minutes) before deletion; exact duration requires owner approval.
+3. Invalidated sessions: immediate deletion or short forensic/recovery hold; exact duration requires owner/security approval.
+4. Tenant isolation for worker scheduling: per-tenant invocation with explicit tenant context versus a narrowly scoped control-plane scheduler. The selected approach must preserve RLS and avoid broad cross-tenant access.
+5. Operational cadence and bounded batch size must be set from measured load, not guessed defaults.
+
+No cleanup worker, cleanup database role, scheduled job, hard-delete permission or retention migration is introduced by Phase 6.1.19A/B.

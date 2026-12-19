@@ -6,6 +6,7 @@ type TenantParams = { tenantId: string };
 type SessionParams = TenantParams & { sessionId: string };
 type PageQuery = { after?: string; limit?: number };
 type CompleteBody = { appliedItemCount: number; lastItemCursor: string };
+type InvalidateBody = { reason: string };
 const uuid = { type: "string", format: "uuid" };
 const tenantParams = { type: "object", required: ["tenantId"], properties: { tenantId: uuid }, additionalProperties: false };
 const sessionParams = { type: "object", required: ["tenantId","sessionId"], properties: { tenantId: uuid,sessionId: uuid }, additionalProperties: false };
@@ -105,6 +106,33 @@ export async function registerBootstrapRoutes(app: FastifyInstance,pool: Pool): 
   return {body:{data:{sessionId:session.id,status:"complete",itemCount:Number(actualCount),lastItemCursor:actualCursor,idempotent:false}}};
  }));
 
+ app.post<{Params:SessionParams;Body:InvalidateBody}>("/api/v1/tenants/:tenantId/sync/bootstrap/:sessionId/invalidate",
+ {schema:{params:sessionParams,body:{type:"object",required:["reason"],additionalProperties:false,properties:{reason:{type:"string"}}}}},
+ (req,reply)=>withTenantContext(req,reply,pool,req.params.tenantId,"device:manage",async(client,actor)=>{
+  if(actor.role!=="owner" && actor.role!=="admin") return {statusCode:403,body:{error:{code:"BOOTSTRAP_ADMIN_REQUIRED",message:"Hanya owner atau admin tenant yang dapat membatalkan sesi bootstrap."}}};
+  const reason=req.body.reason.trim();
+  if(reason.length<3 || reason.length>500 || /[\u0000-\u001f\u007f]/.test(reason)) {
+   return {statusCode:400,body:{error:{code:"INVALID_BOOTSTRAP_INVALIDATION_REASON",message:"Alasan pembatalan harus 3–500 karakter dan tidak mengandung karakter kontrol."}}};
+  }
+  const locked=await client.query(
+   "SELECT id,completed_at,invalidated_at FROM sync_bootstrap_sessions WHERE id=$1 AND tenant_id=$2 FOR UPDATE",
+   [req.params.sessionId,actor.tenantId]
+  );
+  const session=locked.rows[0];
+  if(!session) return {statusCode:404,body:{error:{code:"BOOTSTRAP_SESSION_NOT_FOUND",message:"Sesi bootstrap tidak ditemukan."}}};
+  if(session.completed_at) return {statusCode:409,body:{error:{code:"BOOTSTRAP_SESSION_ALREADY_COMPLETED",message:"Sesi yang sudah selesai tidak dapat dibatalkan."}}};
+  if(session.invalidated_at) return {body:{data:{sessionId:session.id,status:"invalidated",idempotent:true}}};
+  await client.query(
+   "UPDATE sync_bootstrap_sessions SET invalidated_at=now() WHERE tenant_id=$1 AND id=$2 AND completed_at IS NULL AND invalidated_at IS NULL",
+   [actor.tenantId,session.id]
+  );
+  await client.query(
+   "INSERT INTO audit_logs (tenant_id,actor_user_id,action,resource_type,resource_id,request_id,metadata) VALUES ($1,$2,'sync_bootstrap.invalidated','sync_bootstrap_session',$3,$4,$5::jsonb)",
+   [actor.tenantId,actor.userId,session.id,req.id,JSON.stringify({membershipId:actor.membershipId,reason})]
+  );
+  return {body:{data:{sessionId:session.id,status:"invalidated",idempotent:false}}};
+ }));
+
  app.get<{Params:SessionParams;Querystring:PageQuery}>("/api/v1/tenants/:tenantId/sync/bootstrap/:sessionId/items",
  {schema:{params:sessionParams,querystring:{type:"object",properties:{after:{type:"string",pattern:"^(0|[1-9][0-9]*)$",maxLength:19},limit:{type:"integer",minimum:1,maximum:200}},additionalProperties:false}}},
  (req,reply)=>withTenantContext(req,reply,pool,req.params.tenantId,"sync:pull",async(client,actor)=>{
@@ -113,7 +141,7 @@ export async function registerBootstrapRoutes(app: FastifyInstance,pool: Pool): 
   const {deviceId}=deviceAuth;
   const after=BigInt(req.query.after??"0");
   if(after>9223372036854775807n) return {statusCode:400,body:{error:{code:"INVALID_BOOTSTRAP_CURSOR",message:"Cursor bootstrap di luar rentang."}}};
-  const sr=await client.query("SELECT id,cursor_watermark::text AS \"cursorWatermark\",item_count AS \"itemCount\",expires_at AS \"expiresAt\" FROM sync_bootstrap_sessions WHERE id=$1 AND tenant_id=$2 AND expires_at>now() AND completed_at IS NULL AND invalidated_at IS NULL AND verified_device_id=$3",[req.params.sessionId,actor.tenantId,deviceId]);
+  const sr=await client.query("SELECT id,cursor_watermark::text AS \"cursorWatermark\",item_count AS \"itemCount\",expires_at AS \"expiresAt\" FROM sync_bootstrap_sessions WHERE id=$1 AND tenant_id=$2 AND expires_at>now() AND completed_at IS NULL AND invalidated_at IS NULL AND verified_device_id=$3 FOR SHARE",[req.params.sessionId,actor.tenantId,deviceId]);
   const session=sr.rows[0];
   if(!session) return {statusCode:404,body:{error:{code:"BOOTSTRAP_SESSION_NOT_FOUND",message:"Sesi bootstrap tidak ditemukan atau kedaluwarsa."}}};
   const limit=req.query.limit??100;
