@@ -34,7 +34,7 @@ CREATE OR REPLACE FUNCTION tsrfarm.enqueue_cime_maintenance_job(
   p_input_hash text,
   p_policy_version text,
   p_autonomy_level text DEFAULT 'automatic',
-  p_scheduled_at timestamptz DEFAULT now(),
+  p_scheduled_at timestamptz DEFAULT NULL,
   p_max_attempts integer DEFAULT 5,
   p_correlation_id text DEFAULT NULL
 )
@@ -46,6 +46,7 @@ AS $function$
 DECLARE
   v_job tsrfarm.maintenance_jobs%ROWTYPE;
   v_created boolean := false;
+  v_scheduled_at timestamptz := COALESCE(p_scheduled_at, clock_timestamp());
 BEGIN
   IF p_job_type IS NULL OR p_job_type NOT IN (
        'health_check', 'database_integrity', 'backup_verify', 'restore_rehearsal',
@@ -58,7 +59,6 @@ BEGIN
      OR p_input_hash IS NULL OR p_input_hash !~ '^[0-9a-f]{64}$'
      OR p_policy_version IS NULL OR length(trim(p_policy_version)) NOT BETWEEN 1 AND 100
      OR p_autonomy_level IS NULL OR p_autonomy_level NOT IN ('automatic', 'controlled', 'approval_required')
-     OR p_scheduled_at IS NULL
      OR p_max_attempts IS NULL OR p_max_attempts NOT BETWEEN 1 AND 20
      OR (p_correlation_id IS NOT NULL AND length(p_correlation_id) > 160) THEN
     RAISE EXCEPTION 'Invalid CIME job enqueue contract'
@@ -76,7 +76,7 @@ BEGIN
     input_hash, correlation_id
   ) VALUES (
     p_job_type, p_scope, 'queued', p_autonomy_level, p_idempotency_key,
-    p_policy_version, p_max_attempts, p_scheduled_at, p_scheduled_at,
+    p_policy_version, p_max_attempts, v_scheduled_at, v_scheduled_at,
     p_input_hash, p_correlation_id
   )
   ON CONFLICT (idempotency_key) DO NOTHING
@@ -127,7 +127,8 @@ BEGIN
        OR v_job.policy_version IS DISTINCT FROM p_policy_version
        OR v_job.autonomy_level IS DISTINCT FROM p_autonomy_level
        OR v_job.max_attempts IS DISTINCT FROM p_max_attempts
-       OR v_job.scheduled_at IS DISTINCT FROM p_scheduled_at THEN
+       OR (p_scheduled_at IS NOT NULL AND v_job.scheduled_at IS DISTINCT FROM p_scheduled_at)
+       OR v_job.correlation_id IS DISTINCT FROM p_correlation_id THEN
       RAISE EXCEPTION 'CIME idempotency key was reused with a different canonical input'
         USING ERRCODE = '23505';
     END IF;
