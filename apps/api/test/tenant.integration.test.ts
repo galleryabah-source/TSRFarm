@@ -668,7 +668,7 @@ test("tenant farm and plot API enforces membership, role permissions and RLS wit
       method: "POST",
       url: `/api/v1/tenants/${betaTenant}/sync/devices`,
       headers: { authorization: `Bearer ${betaOwnerToken}` },
-      payload: { deviceCode: "CI-BETA-PRIVATE-DEVICE", displayName: "Beta Private Device", deviceType: "shared_tablet" }
+      payload: { deviceCode: "CI-BETA-PRIVATE-DEVICE-TENANT-MATRIX", displayName: "Beta Private Device Tenant Matrix", deviceType: "shared_tablet" }
     });
     assert.equal(betaDevice.statusCode, 201);
     const betaDeviceId = betaDevice.json().data.deviceId as string;
