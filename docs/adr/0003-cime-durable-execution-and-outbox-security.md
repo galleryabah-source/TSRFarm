@@ -3,7 +3,7 @@
 **Status:** Partially implemented in isolated feature branch; merge and production rollout remain unapproved  
 **Date:** 2026-12-19  
 **Scope:** Platform-level CIME job execution, worker isolation, event dispatch and auditability  
-**Related:** ADR 0002, `docs/CONTINUOUS_MAINTENANCE_STRATEGY.md`, migrations 0001–0026
+**Related:** ADR 0002, `docs/CONTINUOUS_MAINTENANCE_STRATEGY.md`, migrations 0001–0027
 
 ## 1. Decision summary
 
@@ -151,13 +151,13 @@ Implemented and verified on disposable PostgreSQL:
 - Migration 0024 adds a NOLOGIN monitor capability and SECURITY DEFINER claim/start/heartbeat/complete/fail functions with lease fencing and bounded retry.
 - Migration 0025 adds an isolated NOLOGIN outbox dispatcher capability, claim/ack/fail functions, lease generations, retry and dead-letter handling.
 - Migration 0026 adds a fenced outbox lease-heartbeat function.
+- Migration 0027 adds a dedicated scheduler capability and an idempotent job enqueue function. It validates allowlisted job types, bounded JSON scope, canonical SHA-256 input-hash format, policy version and retry budget; same-key/same-input returns the existing job, while changed input conflicts. Job insert, audit event and `maintenance.job.queued` outbox event commit atomically.
 - Runtime catalog smoke tests enforce exact function inventory, pinned search paths, dedicated function owners, PUBLIC revocation, role separation and no direct API runtime access.
-- Disposable PostgreSQL tests cover monitor lease reclaim/stale worker rejection, outbox claim/ack/retry/dead-letter, and a concurrent outbox claim race where only one worker can acquire the same event.
-- Latest verified database workflow: Run #1280 passed for commit `bff91954a72be324d03c5a6a4abade557ea2943a`.
+- Disposable PostgreSQL tests cover monitor lease reclaim/stale worker rejection, outbox claim/ack/retry/dead-letter/heartbeat, idempotent scheduler enqueue and key/input conflicts, and a concurrent outbox claim race where only one worker can acquire the same event.
+- Latest verified database workflow: Run #1291 passed for commit `8d6eec12fa5b5c6bb3553696587dce60a746c1f3`.
 
 Still open before CIME is production-ready:
-- Idempotent scheduler/enqueue contract with canonical input hashing and conflict-on-key-reuse.
-- Outbox consumer inbox/deduplication contract and failure-injection test for the delivery/acknowledgement crash window. Delivery remains at-least-once; external side effects are not exactly-once.
+- Outbox consumer inbox/deduplication implementation and failure-injection test for the delivery/acknowledgement crash window. Delivery remains at-least-once; external side effects are not exactly-once.
 - Concurrent monitor-worker claim test and full monitor retry/dead-letter failure matrix.
 - Explicit cancellation request and cooperative cancellation semantics.
 - Approval re-check/consumption contract before sensitive actions.
