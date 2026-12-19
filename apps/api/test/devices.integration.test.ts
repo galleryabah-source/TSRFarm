@@ -250,6 +250,15 @@ test("shared sync device enrollment, assignment, credential rotation and revocat
     );
     assert.equal(completionAudit.rows[0]?.count, 1);
 
+    const invalidateCompletedSession = await app.inject({
+      method: "POST",
+      url: `/api/v1/tenants/${tenantId}/sync/bootstrap/${bootstrapSessionId}/invalidate`,
+      headers: { authorization: `Bearer ${assignedOwner}` },
+      payload: { reason: "Completed snapshots are immutable" }
+    });
+    assert.equal(invalidateCompletedSession.statusCode, 409);
+    assert.equal(invalidateCompletedSession.json().error.code, "BOOTSTRAP_SESSION_ALREADY_COMPLETED");
+
     const invalidationSessionResponse = await app.inject({
       method: "POST",
       url: `/api/v1/tenants/${tenantId}/sync/bootstrap`,
