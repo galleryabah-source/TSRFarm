@@ -89,6 +89,71 @@ test("shared sync device enrollment, assignment, credential rotation and revocat
     });
     assert.equal(created.statusCode, 201);
     const { deviceId, enrollmentCode } = created.json().data;
+
+    const assignedToViewer = await app.inject({
+      method: "PATCH",
+      url: `/api/v1/tenants/${tenantId}/sync/devices/${deviceId}/assignment`,
+      headers: { authorization: `Bearer ${assignedOwner}` },
+      payload: { assignedMembershipId: "10000000-0000-4000-8000-000000000112" }
+    });
+    assert.equal(assignedToViewer.statusCode, 200);
+    assert.equal(
+      assignedToViewer.json().data.assignedMembershipId,
+      "10000000-0000-4000-8000-000000000112"
+    );
+
+    const assignmentAuditBeforeDenials = await tenantQuery(
+      "SELECT count(*)::int AS count FROM audit_logs WHERE tenant_id=$1 AND resource_type='sync_device' AND resource_id=$2 AND action='sync_device.assignment_changed'",
+      [tenantId, deviceId]
+    );
+    assert.equal(assignmentAuditBeforeDenials.rows[0]?.count, 1);
+
+    const crossTenantAssignment = await app.inject({
+      method: "PATCH",
+      url: `/api/v1/tenants/${tenantId}/sync/devices/${deviceId}/assignment`,
+      headers: { authorization: `Bearer ${assignedOwner}` },
+      payload: { assignedMembershipId: "20000000-0000-4000-8000-000000000222" }
+    });
+    assert.equal(crossTenantAssignment.statusCode, 400);
+    assert.equal(crossTenantAssignment.json().error.code, "INVALID_DEVICE_ASSIGNMENT");
+
+    const viewerAssignment = await app.inject({
+      method: "PATCH",
+      url: `/api/v1/tenants/${tenantId}/sync/devices/${deviceId}/assignment`,
+      headers: { authorization: `Bearer ${viewer}` },
+      payload: { assignedMembershipId: null }
+    });
+    assert.equal(viewerAssignment.statusCode, 403);
+
+    const assignmentAfterDenials = await tenantQuery(
+      "SELECT assigned_membership_id AS membership_id FROM sync_devices WHERE tenant_id=$1 AND id=$2",
+      [tenantId, deviceId]
+    );
+    assert.equal(
+      assignmentAfterDenials.rows[0]?.membership_id,
+      "10000000-0000-4000-8000-000000000112"
+    );
+    const assignmentAuditAfterDenials = await tenantQuery(
+      "SELECT count(*)::int AS count FROM audit_logs WHERE tenant_id=$1 AND resource_type='sync_device' AND resource_id=$2 AND action='sync_device.assignment_changed'",
+      [tenantId, deviceId]
+    );
+    assert.equal(assignmentAuditAfterDenials.rows[0]?.count, 1);
+
+    const restoreOwnerAssignment = await app.inject({
+      method: "PATCH",
+      url: `/api/v1/tenants/${tenantId}/sync/devices/${deviceId}/assignment`,
+      headers: { authorization: `Bearer ${assignedOwner}` },
+      payload: { assignedMembershipId: "10000000-0000-4000-8000-000000000111" }
+    });
+    assert.equal(restoreOwnerAssignment.statusCode, 200);
+
+    const missingDeviceAssignment = await app.inject({
+      method: "PATCH",
+      url: `/api/v1/tenants/${tenantId}/sync/devices/90000000-0000-4000-8000-000000000999/assignment`,
+      headers: { authorization: `Bearer ${assignedOwner}` },
+      payload: { assignedMembershipId: "10000000-0000-4000-8000-000000000111" }
+    });
+    assert.equal(missingDeviceAssignment.statusCode, 404);
     const duplicateCode = await app.inject({
       method: "POST", url: `/api/v1/tenants/${tenantId}/sync/devices`,
       headers: { authorization: `Bearer ${assignedOwner}` },
