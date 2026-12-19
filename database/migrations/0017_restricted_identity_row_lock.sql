@@ -49,11 +49,21 @@ CREATE POLICY memberships_identity_lock
   TO app_identity_lock
   USING (
     status = 'active'
-    AND user_id IN (SELECT id FROM tsrfarm.app_users)
+    AND user_id IN (
+      SELECT id
+      FROM tsrfarm.app_users
+      WHERE auth_issuer = NULLIF(current_setting('app.auth_issuer', true), '')
+        AND auth_subject = NULLIF(current_setting('app.auth_subject', true), '')
+    )
   )
   WITH CHECK (
     status = 'active'
-    AND user_id IN (SELECT id FROM tsrfarm.app_users)
+    AND user_id IN (
+      SELECT id
+      FROM tsrfarm.app_users
+      WHERE auth_issuer = NULLIF(current_setting('app.auth_issuer', true), '')
+        AND auth_subject = NULLIF(current_setting('app.auth_subject', true), '')
+    )
   );
 
 CREATE OR REPLACE FUNCTION tsrfarm.lock_active_tenant_membership(
@@ -72,6 +82,15 @@ AS $function$
     AND tm.user_id = $2
     AND tm.status = 'active'
     AND t.status = 'active'
+    AND EXISTS (
+      SELECT 1
+      FROM tsrfarm.app_users AS u
+      WHERE u.id = tm.user_id
+        AND u.id = $2
+        AND u.auth_issuer = NULLIF(current_setting('app.auth_issuer', true), '')
+        AND u.auth_subject = NULLIF(current_setting('app.auth_subject', true), '')
+        AND u.status = 'active'
+    )
   LIMIT 1
   FOR SHARE OF tm
 $function$;
