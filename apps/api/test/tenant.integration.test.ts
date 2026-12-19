@@ -71,6 +71,8 @@ test("tenant farm and plot API enforces membership, role permissions and RLS wit
       headers: { authorization: `Bearer ${alphaOwnerToken}` }
     });
     assert.equal(alphaList.statusCode, 200);
+    assert.equal(alphaList.headers["cache-control"], "no-store");
+    assert.equal(alphaList.headers.pragma, "no-cache");
     assert.equal(alphaList.json().data.length, 1);
     assert.equal(alphaList.json().data[0].name, "CI Alpha Farm");
 
@@ -123,6 +125,8 @@ test("tenant farm and plot API enforces membership, role permissions and RLS wit
         payload: { name: "Must Be Denied After Role Downgrade" }
       });
       assert.equal(downgradedWrite.statusCode, 403);
+      assert.equal(downgradedWrite.headers["cache-control"], "no-store");
+      assert.equal(downgradedWrite.headers.pragma, "no-cache");
       assert.equal(downgradedWrite.json().error.code, "PERMISSION_DENIED");
     } finally {
       await authorizationLockClient.query("ROLLBACK").catch(() => undefined);
@@ -199,6 +203,8 @@ test("tenant farm and plot API enforces membership, role permissions and RLS wit
         headers: { authorization: `Bearer ${alphaOwnerToken}` }
       });
       assert.equal(requestAfterSuspension.statusCode, 403);
+      assert.equal(requestAfterSuspension.headers["cache-control"], "no-store");
+      assert.equal(requestAfterSuspension.headers.pragma, "no-cache");
       assert.equal(requestAfterSuspension.json().error.code, "TENANT_ACCESS_DENIED");
     } finally {
       if (suspensionLockOpen) await suspensionLockClient.query("ROLLBACK").catch(() => undefined);
@@ -287,6 +293,8 @@ test("tenant farm and plot API enforces membership, role permissions and RLS wit
         headers: { authorization: `Bearer ${alphaOwnerToken}` }
       });
       assert.equal(requestAfterTenantSuspension.statusCode, 403);
+      assert.equal(requestAfterTenantSuspension.headers["cache-control"], "no-store");
+      assert.equal(requestAfterTenantSuspension.headers.pragma, "no-cache");
       assert.equal(requestAfterTenantSuspension.json().error.code, "TENANT_ACCESS_DENIED");
     } finally {
       if (tenantAuthorizationOpen) await tenantAuthorizationLock.query("ROLLBACK").catch(() => undefined);
