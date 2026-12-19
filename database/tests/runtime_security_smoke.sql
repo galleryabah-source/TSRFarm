@@ -667,7 +667,10 @@ BEGIN
         'start_monitor_maintenance_job',
         'heartbeat_monitor_maintenance_job',
         'complete_monitor_maintenance_job',
-        'fail_monitor_maintenance_job'
+        'fail_monitor_maintenance_job',
+        'claim_cime_outbox_event',
+        'ack_cime_outbox_event',
+        'fail_cime_outbox_event'
       )
   LOOP
     audited_count := audited_count + 1;
@@ -705,7 +708,16 @@ BEGIN
        )
        AND (NOT function_record.prosecdef
          OR function_record.owner_name <> 'app_cime_monitor_executor') THEN
-      RAISE EXCEPTION 'CIME SECURITY DEFINER function has unsafe mode or owner: %',
+      RAISE EXCEPTION 'CIME monitor SECURITY DEFINER function has unsafe mode or owner: %',
+        function_record.function_signature;
+    END IF;
+
+    IF function_record.proname IN (
+         'claim_cime_outbox_event', 'ack_cime_outbox_event', 'fail_cime_outbox_event'
+       )
+       AND (NOT function_record.prosecdef
+         OR function_record.owner_name <> 'app_cime_outbox_executor') THEN
+      RAISE EXCEPTION 'CIME outbox SECURITY DEFINER function has unsafe mode or owner: %',
         function_record.function_signature;
     END IF;
 
@@ -716,7 +728,10 @@ BEGIN
          'start_monitor_maintenance_job',
          'heartbeat_monitor_maintenance_job',
          'complete_monitor_maintenance_job',
-         'fail_monitor_maintenance_job'
+         'fail_monitor_maintenance_job',
+         'claim_cime_outbox_event',
+         'ack_cime_outbox_event',
+         'fail_cime_outbox_event'
        )
        AND function_record.prosecdef THEN
       RAISE EXCEPTION 'Trigger helper must not be SECURITY DEFINER: %',
@@ -724,8 +739,8 @@ BEGIN
     END IF;
   END LOOP;
 
-  IF audited_count <> 11 THEN
-    RAISE EXCEPTION 'Expected eleven audited trigger/identity/CIME functions, found %', audited_count;
+  IF audited_count <> 14 THEN
+    RAISE EXCEPTION 'Expected fourteen audited trigger/identity/CIME functions, found %', audited_count;
   END IF;
 
   -- Enumerate every SECURITY DEFINER function in the application schema.
@@ -758,6 +773,15 @@ BEGIN
         OR
         (p.proname = 'fail_monitor_maintenance_job'
           AND p.oid = 'tsrfarm.fail_monitor_maintenance_job(uuid,text,uuid,text,text,boolean)'::regprocedure)
+        OR
+        (p.proname = 'claim_cime_outbox_event'
+          AND p.oid = 'tsrfarm.claim_cime_outbox_event(text,integer)'::regprocedure)
+        OR
+        (p.proname = 'ack_cime_outbox_event'
+          AND p.oid = 'tsrfarm.ack_cime_outbox_event(uuid,text,uuid)'::regprocedure)
+        OR
+        (p.proname = 'fail_cime_outbox_event'
+          AND p.oid = 'tsrfarm.fail_cime_outbox_event(uuid,text,uuid,text,text,boolean)'::regprocedure)
       )
   ) THEN
     RAISE EXCEPTION 'Unexpected SECURITY DEFINER function exists in tsrfarm';
@@ -767,8 +791,8 @@ BEGIN
     SELECT count(*) FROM pg_proc p
     JOIN pg_namespace n ON n.oid = p.pronamespace
     WHERE n.nspname = 'tsrfarm' AND p.prosecdef
-  ) <> 7 THEN
-    RAISE EXCEPTION 'Expected exactly seven SECURITY DEFINER functions in tsrfarm';
+  ) <> 10 THEN
+    RAISE EXCEPTION 'Expected exactly ten SECURITY DEFINER functions in tsrfarm';
   END IF;
 
   -- SECURITY DEFINER entry points must not be callable by PUBLIC. Only the
@@ -822,16 +846,16 @@ BEGIN
     RAISE EXCEPTION 'Restricted runtime role and CI login must inherit required identity lock EXECUTE';
   END IF;
 
-  -- The schema contains exactly six reviewed application functions. PostgreSQL
-  -- grants EXECUTE to PUBLIC by default; migration 0019 revokes that default
-  -- for current and future functions. Runtime may execute only the two
+  -- The schema function inventory is exact and reviewed. PostgreSQL grants EXECUTE
+  -- to PUBLIC by default; migration 0019 revokes that default for current and future
+  -- functions. Runtime may execute only the two
   -- explicitly approved identity-lock entry points.
   IF (
     SELECT count(*)
     FROM pg_proc p
     JOIN pg_namespace n ON n.oid = p.pronamespace
     WHERE n.nspname = 'tsrfarm'
-  ) <> 11 THEN
+  ) <> 14 THEN
     RAISE EXCEPTION 'Unexpected application function inventory; review every new tsrfarm function';
   END IF;
 
@@ -875,8 +899,9 @@ BEGIN
     RAISE EXCEPTION 'Runtime login effective EXECUTE privileges do not match the exact function allowlist';
   END IF;
 
-  -- CIME worker functions are a separate capability boundary: the API runtime
-  -- cannot invoke them, while only the non-login worker role can.
+  -- CIME worker functions are separate capability boundaries: the API runtime
+  -- cannot invoke monitor or outbox functions. Each capability role can invoke
+  -- only its own function family; executor roles own the SECURITY DEFINER code.
   IF EXISTS (
     SELECT 1
     FROM pg_proc p
@@ -898,8 +923,29 @@ BEGIN
   END IF;
 
   IF EXISTS (
+    SELECT 1
+    FROM pg_proc p
+    WHERE p.oid IN (
+      'tsrfarm.claim_cime_outbox_event(text,integer)'::regprocedure,
+      'tsrfarm.ack_cime_outbox_event(uuid,text,uuid)'::regprocedure,
+      'tsrfarm.fail_cime_outbox_event(uuid,text,uuid,text,text,boolean)'::regprocedure
+    )
+      AND (
+        has_function_privilege('app_runtime', p.oid, 'EXECUTE')
+        OR has_function_privilege('app_runtime_ci', p.oid, 'EXECUTE')
+        OR NOT has_function_privilege('app_cime_outbox_dispatcher', p.oid, 'EXECUTE')
+        OR NOT has_function_privilege('app_cime_outbox_executor', p.oid, 'EXECUTE')
+        OR has_function_privilege('app_cime_monitor', p.oid, 'EXECUTE')
+        OR has_function_privilege('app_cime_monitor_executor', p.oid, 'EXECUTE')
+      )
+  ) THEN
+    RAISE EXCEPTION 'Outbox functions must be executable only by their dedicated dispatcher and definer owner';
+  END IF;
+
+  IF EXISTS (
     SELECT 1 FROM pg_roles
-    WHERE rolname IN ('app_cime_monitor', 'app_cime_monitor_executor')
+    WHERE rolname IN ('app_cime_monitor', 'app_cime_monitor_executor',
+                      'app_cime_outbox_dispatcher', 'app_cime_outbox_executor')
       AND (rolcanlogin OR rolsuper OR rolbypassrls OR rolcreatedb OR rolcreaterole
            OR rolreplication OR rolinherit)
   ) THEN
@@ -910,11 +956,13 @@ BEGIN
     SELECT 1 FROM pg_auth_members
     WHERE roleid IN (
       SELECT oid FROM pg_roles
-      WHERE rolname IN ('app_cime_monitor', 'app_cime_monitor_executor')
+      WHERE rolname IN ('app_cime_monitor', 'app_cime_monitor_executor',
+                        'app_cime_outbox_dispatcher', 'app_cime_outbox_executor')
     )
     OR member IN (
       SELECT oid FROM pg_roles
-      WHERE rolname IN ('app_cime_monitor', 'app_cime_monitor_executor')
+      WHERE rolname IN ('app_cime_monitor', 'app_cime_monitor_executor',
+                        'app_cime_outbox_dispatcher', 'app_cime_outbox_executor')
     )
   ) THEN
     RAISE EXCEPTION 'CIME monitor roles must not participate in role inheritance';
