@@ -207,6 +207,88 @@ test("shared sync device enrollment, assignment, credential rotation and revocat
     assert.deepEqual(afterSyncRoleMatrix.rows[0], beforeSyncRoleMatrix.rows[0],
       "unauthenticated-device and denied-role requests must not mutate sync/bootstrap/audit state");
 
+    // A valid device UUID from another tenant must not become an object-level
+    // authorization bypass when the caller substitutes its own tenant ID.
+    const betaTenantId = "20000000-0000-4000-8000-000000000002";
+    const betaOwner = await tokenFor("ci|beta-owner");
+    const betaDeviceCreated = await app.inject({
+      method: "POST",
+      url: `/api/v1/tenants/${betaTenantId}/sync/devices`,
+      headers: { authorization: `Bearer ${betaOwner}` },
+      payload: {
+        deviceCode: "CI-BETA-PRIVATE-DEVICE",
+        displayName: "Beta private device",
+        deviceType: "shared_tablet",
+        assignedMembershipId: "20000000-0000-4000-8000-000000000222"
+      }
+    });
+    assert.equal(betaDeviceCreated.statusCode, 201);
+    const betaDeviceId = betaDeviceCreated.json().data.deviceId as string;
+
+    const alphaDeviceList = await app.inject({
+      method: "GET",
+      url: `/api/v1/tenants/${tenantId}/sync/devices`,
+      headers: { authorization: `Bearer ${assignedOwner}` }
+    });
+    assert.equal(alphaDeviceList.statusCode, 200);
+    assert.equal(alphaDeviceList.json().data.some((device: { id: string }) => device.id === betaDeviceId), false);
+
+    const crossTenantDeviceProbes = [
+      {
+        method: "POST",
+        suffix: "enrollment/reissue",
+        payload: undefined,
+        expectedStatus: 409,
+        expectedCode: "DEVICE_NOT_PENDING"
+      },
+      {
+        method: "POST",
+        suffix: "activate",
+        payload: { enrollmentCode: betaDeviceCreated.json().data.enrollmentCode },
+        expectedStatus: 400,
+        expectedCode: "INVALID_ENROLLMENT_CODE"
+      },
+      {
+        method: "POST",
+        suffix: "credentials/rotate",
+        payload: undefined,
+        expectedStatus: 404,
+        expectedCode: "ACTIVE_DEVICE_NOT_FOUND"
+      },
+      {
+        method: "PATCH",
+        suffix: "assignment",
+        payload: { assignedMembershipId: "10000000-0000-4000-8000-000000000111" },
+        expectedStatus: 404,
+        expectedCode: "DEVICE_NOT_FOUND"
+      },
+      {
+        method: "POST",
+        suffix: "revoke",
+        payload: { reason: "Cross-tenant authorization probe" },
+        expectedStatus: 404,
+        expectedCode: "DEVICE_NOT_FOUND"
+      }
+    ] as const;
+    for (const probe of crossTenantDeviceProbes) {
+      const response = await app.inject({
+        method: probe.method,
+        url: `/api/v1/tenants/${tenantId}/sync/devices/${betaDeviceId}/${probe.suffix}`,
+        headers: { authorization: `Bearer ${assignedOwner}` },
+        ...(probe.payload ? { payload: probe.payload } : {})
+      });
+      assert.equal(response.statusCode, probe.expectedStatus, `cross-tenant device ${probe.suffix} status`);
+      assert.equal(response.json().error.code, probe.expectedCode, `cross-tenant device ${probe.suffix} error`);
+      assert.equal(response.headers["cache-control"], "no-store");
+    }
+
+    const betaDeviceAfterProbes = await pool.query(
+      "SELECT status,assigned_membership_id FROM tsrfarm.sync_devices WHERE tenant_id=$1 AND id=$2",
+      [betaTenantId, betaDeviceId]
+    );
+    assert.equal(betaDeviceAfterProbes.rows[0]?.status, "pending");
+    assert.equal(betaDeviceAfterProbes.rows[0]?.assigned_membership_id, "20000000-0000-4000-8000-000000000222");
+
     const created = await app.inject({
       method: "POST", url: `/api/v1/tenants/${tenantId}/sync/devices`,
       headers: { authorization: `Bearer ${assignedOwner}` },
