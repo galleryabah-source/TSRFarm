@@ -136,6 +136,55 @@ test("tenant farm and plot API enforces membership, role permissions and RLS wit
       }
     }
 
+    // Force a database exception containing sensitive-looking internals and
+    // prove the tenant middleware returns only its fixed public error contract.
+    await adminPool.query(`
+      CREATE OR REPLACE FUNCTION public.ci_raise_sensitive_error()
+      RETURNS trigger
+      LANGUAGE plpgsql
+      SET search_path = pg_catalog, tsrfarm, pg_temp
+      AS $function$
+      BEGIN
+        IF NEW.name = 'CI_TRIGGER_ERROR_SENTINEL' THEN
+          RAISE EXCEPTION 'SQL_SENTINEL SELECT sync_device_credentials Bearer token-secret device-verifier-secret';
+        END IF;
+        RETURN NEW;
+      END;
+      $function$
+    `);
+    await adminPool.query(`
+      CREATE TRIGGER ci_raise_sensitive_error
+      BEFORE UPDATE ON tsrfarm.farms
+      FOR EACH ROW EXECUTE FUNCTION public.ci_raise_sensitive_error()
+    `);
+    try {
+      const forcedFailure = await app.inject({
+        method: "PATCH",
+        url: `/api/v1/tenants/${alphaTenant}/farms/${alphaFarmId}`,
+        headers: {
+          authorization: `Bearer ${alphaOwnerToken}`,
+          "x-device-credential": "device-verifier-secret"
+        },
+        payload: { name: "CI_TRIGGER_ERROR_SENTINEL" }
+      });
+      assert.equal(forcedFailure.statusCode, 500);
+      assert.equal(forcedFailure.headers["cache-control"], "no-store");
+      assert.equal(forcedFailure.headers.pragma, "no-cache");
+      assert.equal(forcedFailure.json().error.code, "TENANT_REQUEST_FAILED");
+      for (const secret of [
+        "SQL_SENTINEL",
+        "SELECT sync_device_credentials",
+        "token-secret",
+        "device-verifier-secret"
+      ]) {
+        assert.equal(forcedFailure.body.includes(secret), false,
+          `tenant error response leaked ${secret}`);
+      }
+    } finally {
+      await adminPool.query("DROP TRIGGER IF EXISTS ci_raise_sensitive_error ON tsrfarm.farms");
+      await adminPool.query("DROP FUNCTION IF EXISTS public.ci_raise_sensitive_error()");
+    }
+
     const fixturePlot = await adminPool.query<{ farm_id: string }>(
       "SELECT farm_id FROM tsrfarm.plots WHERE tenant_id=$1 AND id=$2",
       [alphaTenant, alphaFixturePlotId]
