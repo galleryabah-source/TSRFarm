@@ -452,16 +452,69 @@ test("shared sync device enrollment, assignment, credential rotation and revocat
     const invalidCredential = await sync(assignedOwner, credential.slice(0, -1) + (credential.endsWith("A") ? "B" : "A"), "50000000-0000-4000-8000-000000000003");
     assert.equal(invalidCredential.statusCode, 401);
 
-    const rotated = await app.inject({
-      method: "POST", url: `/api/v1/tenants/${tenantId}/sync/devices/${deviceId}/credentials/rotate`,
-      headers: { authorization: `Bearer ${assignedOwner}` }
-    });
-    assert.equal(rotated.statusCode, 200);
-    const newCredential = rotated.json().data.credential as string;
-    const oldAfterRotation = await sync(assignedOwner, credential, "50000000-0000-4000-8000-000000000004");
-    assert.equal(oldAfterRotation.statusCode, 401);
-    const newAfterRotation = await sync(assignedOwner, newCredential, "50000000-0000-4000-8000-000000000005");
-    assert.equal(newAfterRotation.statusCode, 200);
+    // Credential rotation and an in-flight sync must serialize on the device
+    // row. Hold that row first, let sync queue for its NO KEY UPDATE lock, then
+    // queue rotation's FOR UPDATE lock behind it. Once released, the sync that
+    // acquired the device lock first may finish; rotation then revokes its
+    // credential atomically and only the replacement credential remains valid.
+    const rotationRaceLock = await pool.connect();
+    let syncLockObserved = false;
+    let rotationLockObserved = false;
+    try {
+      await rotationRaceLock.query("BEGIN");
+      await rotationRaceLock.query("SELECT set_config('app.tenant_id',$1,true)", [tenantId]);
+      await rotationRaceLock.query(
+        "SELECT id FROM sync_devices WHERE tenant_id=$1 AND id=$2 FOR UPDATE",
+        [tenantId, deviceId]
+      );
+
+      const syncDuringRotation = sync(
+        assignedOwner, credential, "50000000-0000-4000-8000-000000000004"
+      );
+      for (let attempt = 0; attempt < 100; attempt += 1) {
+        const waiting = await tenantQuery(
+          "SELECT EXISTS (SELECT 1 FROM pg_stat_activity WHERE pid<>pg_backend_pid() AND application_name=$1 AND wait_event_type='Lock' AND query ILIKE 'SELECT id,assigned_membership_id FROM sync_devices%') AS blocked",
+          ["tsrfarm-device-integration"]
+        );
+        if (waiting.rows[0]?.blocked === true) {
+          syncLockObserved = true;
+          break;
+        }
+        await new Promise(resolve => setTimeout(resolve, 20));
+      }
+      assert.equal(syncLockObserved, true, "sync authentication must wait for the device row lock");
+
+      const rotationDuringSync = app.inject({
+        method: "POST", url: `/api/v1/tenants/${tenantId}/sync/devices/${deviceId}/credentials/rotate`,
+        headers: { authorization: `Bearer ${assignedOwner}` }
+      });
+      for (let attempt = 0; attempt < 100; attempt += 1) {
+        const waiting = await tenantQuery(
+          "SELECT EXISTS (SELECT 1 FROM pg_stat_activity WHERE pid<>pg_backend_pid() AND application_name=$1 AND wait_event_type='Lock' AND query ILIKE 'SELECT status FROM sync_devices%') AS blocked",
+          ["tsrfarm-device-integration"]
+        );
+        if (waiting.rows[0]?.blocked === true) {
+          rotationLockObserved = true;
+          break;
+        }
+        await new Promise(resolve => setTimeout(resolve, 20));
+      }
+      assert.equal(rotationLockObserved, true, "credential rotation must queue behind the in-flight sync lock");
+
+      await rotationRaceLock.query("COMMIT");
+      const [syncResult, rotated] = await Promise.all([syncDuringRotation, rotationDuringSync]);
+      assert.equal(syncResult.statusCode, 200);
+      assert.equal(rotated.statusCode, 200);
+      const newCredential = rotated.json().data.credential as string;
+
+      const oldAfterRotation = await sync(assignedOwner, credential, "50000000-0000-4000-8000-000000000005");
+      assert.equal(oldAfterRotation.statusCode, 401);
+      const newAfterRotation = await sync(assignedOwner, newCredential, "50000000-0000-4000-8000-000000000006");
+      assert.equal(newAfterRotation.statusCode, 200);
+    } finally {
+      await rotationRaceLock.query("ROLLBACK").catch(() => undefined);
+      rotationRaceLock.release();
+    }
 
     const crop = await tenantQuery("SELECT id FROM crops WHERE code='rice' AND is_active=true LIMIT 1");
     assert.ok(crop.rows[0]?.id);
