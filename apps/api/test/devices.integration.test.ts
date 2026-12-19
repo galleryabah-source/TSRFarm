@@ -41,6 +41,19 @@ test("shared sync device enrollment, assignment, credential rotation and revocat
   const viewer = await tokenFor("ci|alpha-viewer");
   const pool = new Pool({ connectionString: databaseUrl, max: 4, application_name: "tsrfarm-device-integration" });
   const app = buildApp(pool);
+  const tenantQuery = async (sql: string, values: unknown[] = []) => {
+    const client = await pool.connect();
+    try {
+      await client.query("BEGIN");
+      await client.query("SELECT set_config('app.tenant_id',$1,true)", [tenantId]);
+      const result = await client.query(sql, values);
+      await client.query("COMMIT");
+      return result;
+    } finally {
+      await client.query("ROLLBACK").catch(() => undefined);
+      client.release();
+    }
+  };
 
   const sync = async (token: string, credential: string, operationId: string, summary?: string, cycleId = "40000000-0000-4000-8000-000000000001") => app.inject({
     method: "POST",
@@ -111,7 +124,7 @@ test("shared sync device enrollment, assignment, credential rotation and revocat
     const credential = activated.json().data.credential as string;
     assert.match(credential, /^[0-9a-f-]{36}\.[A-Za-z0-9_-]{43}$/i);
     const credentialSecret = credential.split(".")[1]!;
-    const activationAudit = await pool.query(
+    const activationAudit = await tenantQuery(
       "SELECT action,metadata::text AS metadata FROM audit_logs WHERE tenant_id=$1 AND resource_type='sync_device' AND resource_id=$2 AND action='sync_device.activated'",
       [tenantId, deviceId]
     );
@@ -187,7 +200,7 @@ test("shared sync device enrollment, assignment, credential rotation and revocat
     });
     assert.equal(crossDeviceBootstrapPage.statusCode, 404);
 
-    const lastBootstrapCursor = await pool.query(
+    const lastBootstrapCursor = await tenantQuery(
       "SELECT COALESCE(max(item_cursor),0)::text AS cursor FROM sync_bootstrap_items WHERE tenant_id=$1 AND session_id=$2",
       [tenantId, bootstrapSessionId]
     );
@@ -244,7 +257,7 @@ test("shared sync device enrollment, assignment, credential rotation and revocat
     });
     assert.equal(completionBySecondDevice.statusCode, 404);
 
-    const completionAudit = await pool.query(
+    const completionAudit = await tenantQuery(
       "SELECT count(*)::int AS count FROM audit_logs WHERE tenant_id=$1 AND resource_type='sync_bootstrap_session' AND resource_id=$2 AND action='sync_bootstrap.completed'",
       [tenantId, bootstrapSessionId]
     );
@@ -327,7 +340,7 @@ test("shared sync device enrollment, assignment, credential rotation and revocat
     });
     assert.equal(invalidatedBootstrapPage.statusCode, 404);
 
-    const invalidationAudit = await pool.query(
+    const invalidationAudit = await tenantQuery(
       "SELECT count(*)::int AS count, min(metadata->>'reason') AS reason FROM audit_logs WHERE tenant_id=$1 AND resource_type='sync_bootstrap_session' AND resource_id=$2 AND action='sync_bootstrap.invalidated'",
       [tenantId, invalidationSessionId]
     );
@@ -358,7 +371,7 @@ test("shared sync device enrollment, assignment, credential rotation and revocat
       });
       let lockWaitObserved = false;
       for (let attempt = 0; attempt < 50; attempt += 1) {
-        const waiting = await pool.query(
+        const waiting = await tenantQuery(
           "SELECT EXISTS (SELECT 1 FROM pg_stat_activity WHERE pid<>pg_backend_pid() AND application_name=$1 AND wait_event_type='Lock' AND query ILIKE 'SELECT id,completed_at,invalidated_at FROM sync_bootstrap_sessions%') AS blocked",
           ["tsrfarm-device-integration"]
         );
@@ -386,7 +399,7 @@ test("shared sync device enrollment, assignment, credential rotation and revocat
     });
     assert.equal(terminalRaceSessionResponse.statusCode, 201);
     const terminalRaceSessionId = terminalRaceSessionResponse.json().data.sessionId as string;
-    const terminalRaceCursor = await pool.query(
+    const terminalRaceCursor = await tenantQuery(
       "SELECT COALESCE(max(item_cursor),0)::text AS cursor FROM sync_bootstrap_items WHERE tenant_id=$1 AND session_id=$2",
       [tenantId, terminalRaceSessionId]
     );
@@ -409,12 +422,12 @@ test("shared sync device enrollment, assignment, credential rotation and revocat
     const raceConflicted = [raceCompletion.statusCode, raceInvalidation.statusCode].filter(status => status === 409);
     assert.equal(raceSucceeded.length, 1, "exactly one terminal transition must succeed");
     assert.equal(raceConflicted.length, 1, "the losing terminal transition must conflict");
-    const terminalState = await pool.query(
+    const terminalState = await tenantQuery(
       "SELECT completed_at IS NOT NULL AS completed, invalidated_at IS NOT NULL AS invalidated FROM sync_bootstrap_sessions WHERE tenant_id=$1 AND id=$2",
       [tenantId, terminalRaceSessionId]
     );
     assert.notEqual(terminalState.rows[0]?.completed, terminalState.rows[0]?.invalidated, "exactly one terminal timestamp must be set");
-    const terminalAudit = await pool.query(
+    const terminalAudit = await tenantQuery(
       "SELECT action,count(*)::int AS count FROM audit_logs WHERE tenant_id=$1 AND resource_type='sync_bootstrap_session' AND resource_id=$2 AND action IN ('sync_bootstrap.completed','sync_bootstrap.invalidated') GROUP BY action",
       [tenantId, terminalRaceSessionId]
     );
@@ -450,7 +463,7 @@ test("shared sync device enrollment, assignment, credential rotation and revocat
     const newAfterRotation = await sync(assignedOwner, newCredential, "50000000-0000-4000-8000-000000000005");
     assert.equal(newAfterRotation.statusCode, 200);
 
-    const crop = await pool.query("SELECT id FROM crops WHERE code='rice' AND is_active=true LIMIT 1");
+    const crop = await tenantQuery("SELECT id FROM crops WHERE code='rice' AND is_active=true LIMIT 1");
     assert.ok(crop.rows[0]?.id);
     const cycleResponse = await app.inject({
       method: "POST",
