@@ -207,9 +207,48 @@ test("tenant farm and plot API enforces membership, role permissions and RLS wit
     assert.equal(alphaRevokesBetaDevice.statusCode, 404);
     assert.equal(alphaRevokesBetaDevice.json().error.code, "DEVICE_NOT_FOUND");
 
-    // The Beta observation identifier must also be inaccessible through Alpha's
-    // tenant context, even when its parent cycle identifier is known.
+    // Verify denied cross-tenant writes were non-mutating from Beta's own
+    // authorized tenant context. This reads through the runtime role and RLS,
+    // not an owner connection, and checks both row state and audit side effects.
     assert.ok(betaObservationId);
+    {
+      const evidence = await pool.connect();
+      try {
+        await evidence.query("BEGIN");
+        await evidence.query("SELECT set_config('app.tenant_id', $1, true)", [betaTenant]);
+
+        const cycleState = await evidence.query(
+          "SELECT status FROM planting_cycles WHERE tenant_id=$1 AND id=$2",
+          [betaTenant, betaCycleId]
+        );
+        assert.equal(cycleState.rows[0]?.status, "active");
+
+        const observationState = await evidence.query(
+          "SELECT count(*)::int AS count FROM observations WHERE tenant_id=$1 AND planting_cycle_id=$2",
+          [betaTenant, betaCycleId]
+        );
+        assert.equal(observationState.rows[0]?.count, 1);
+
+        const deviceState = await evidence.query(
+          "SELECT status, revoked_at FROM sync_devices WHERE tenant_id=$1 AND id=$2",
+          [betaTenant, betaDeviceId]
+        );
+        assert.equal(deviceState.rows[0]?.status, "pending");
+        assert.equal(deviceState.rows[0]?.revoked_at, null);
+
+        const revokeAudit = await evidence.query(
+          "SELECT count(*)::int AS count FROM audit_logs WHERE tenant_id=$1 AND resource_type='sync_device' AND resource_id=$2 AND action='sync_device.revoked'",
+          [betaTenant, betaDeviceId]
+        );
+        assert.equal(revokeAudit.rows[0]?.count, 0);
+        await evidence.query("ROLLBACK");
+      } catch (error) {
+        await evidence.query("ROLLBACK");
+        throw error;
+      } finally {
+        evidence.release();
+      }
+    }
 
     const viewerWrite = await app.inject({
       method: "POST", url: `/api/v1/tenants/${alphaTenant}/farms`,
