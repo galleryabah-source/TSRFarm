@@ -1,0 +1,132 @@
+-- Catalog-level proof that every tenant-owned relation enforces forced RLS.
+-- Run as migration owner after all migrations; runtime role behavior is tested separately.
+\set ON_ERROR_STOP on
+
+DO $tenant_rls_catalog$
+DECLARE
+  table_record record;
+  missing_count integer;
+  policy_expression text;
+BEGIN
+  FOR table_record IN
+    SELECT expected.table_name
+    FROM (VALUES
+      ('tenants'),
+      ('tenant_memberships'),
+      ('farms'),
+      ('plots'),
+      ('planting_cycles'),
+      ('observations'),
+      ('observation_metrics'),
+      ('audit_logs'),
+      ('planting_cycle_events'),
+      ('sync_operations'),
+      ('sync_changes'),
+      ('sync_bootstrap_sessions'),
+      ('sync_bootstrap_items'),
+      ('sync_devices'),
+      ('sync_device_credentials'),
+      ('sync_device_enrollment_challenges')
+    ) AS expected(table_name)
+  LOOP
+    IF NOT EXISTS (
+      SELECT 1
+      FROM pg_class c
+      JOIN pg_namespace n ON n.oid = c.relnamespace
+      WHERE n.nspname = 'tsrfarm'
+        AND c.relname = table_record.table_name
+        AND c.relkind IN ('r','p')
+    ) THEN
+      RAISE EXCEPTION 'Expected tenant-owned table is missing: %', table_record.table_name;
+    END IF;
+
+    IF NOT EXISTS (
+      SELECT 1
+      FROM pg_class c
+      JOIN pg_namespace n ON n.oid = c.relnamespace
+      WHERE n.nspname = 'tsrfarm'
+        AND c.relname = table_record.table_name
+        AND c.relrowsecurity
+        AND c.relforcerowsecurity
+    ) THEN
+      RAISE EXCEPTION 'Tenant-owned table must have ENABLE and FORCE RLS: %', table_record.table_name;
+    END IF;
+
+    SELECT string_agg(concat_ws(' ', p.qual, p.with_check), ' ')
+      INTO policy_expression
+    FROM pg_policies p
+    WHERE p.schemaname = 'tsrfarm'
+      AND p.tablename = table_record.table_name;
+
+    IF policy_expression IS NULL
+       OR position('app.tenant_id' IN policy_expression) = 0 THEN
+      RAISE EXCEPTION 'Tenant-owned table has no tenant-context RLS policy: %', table_record.table_name;
+    END IF;
+  END LOOP;
+
+  SELECT count(*) INTO missing_count
+  FROM pg_class c
+  JOIN pg_namespace n ON n.oid = c.relnamespace
+  WHERE n.nspname = 'tsrfarm'
+    AND c.relname = 'app_users'
+    AND c.relkind IN ('r','p')
+    AND c.relrowsecurity
+    AND c.relforcerowsecurity;
+
+  IF missing_count <> 1 THEN
+    RAISE EXCEPTION 'app_users must have ENABLE and FORCE RLS';
+  END IF;
+
+  SELECT string_agg(concat_ws(' ', p.qual, p.with_check), ' ')
+    INTO policy_expression
+  FROM pg_policies p
+  WHERE p.schemaname = 'tsrfarm'
+    AND p.tablename = 'app_users';
+
+  IF policy_expression IS NULL
+     OR position('app.auth_issuer' IN policy_expression) = 0
+     OR position('app.auth_subject' IN policy_expression) = 0 THEN
+    RAISE EXCEPTION 'app_users policies must bind verified issuer and subject';
+  END IF;
+
+  IF EXISTS (
+    SELECT 1 FROM pg_roles
+    WHERE rolname IN ('app_runtime','app_runtime_ci','app_identity_lock')
+      AND (rolsuper OR rolbypassrls)
+  ) THEN
+    RAISE EXCEPTION 'Runtime or identity-lock roles must not bypass RLS';
+  END IF;
+
+  IF EXISTS (
+    WITH RECURSIVE inherited_roles(role_oid) AS (
+      SELECT m.roleid
+      FROM pg_auth_members m
+      WHERE m.member = (SELECT oid FROM pg_roles WHERE rolname = 'app_runtime_ci')
+      UNION
+      SELECT m.roleid
+      FROM pg_auth_members m
+      JOIN inherited_roles ir ON m.member = ir.role_oid
+    )
+    SELECT 1
+    FROM inherited_roles ir
+    JOIN pg_roles r ON r.oid = ir.role_oid
+    WHERE r.rolsuper OR r.rolbypassrls
+  ) THEN
+    RAISE EXCEPTION 'app_runtime_ci inherits a role that bypasses RLS';
+  END IF;
+
+  IF EXISTS (
+    SELECT 1
+    FROM pg_class c
+    JOIN pg_namespace n ON n.oid = c.relnamespace
+    JOIN pg_roles owner_role ON owner_role.oid = c.relowner
+    WHERE n.nspname = 'tsrfarm'
+      AND c.relkind IN ('r','p','v','m','S')
+      AND owner_role.rolname IN ('app_runtime','app_runtime_ci')
+  ) THEN
+    RAISE EXCEPTION 'Runtime login/role must not own application relations';
+  END IF;
+END;
+$tenant_rls_catalog$;
+
+\echo 'Tenant RLS catalog coverage checks passed.'
