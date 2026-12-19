@@ -18,6 +18,8 @@ test("identity endpoint rejects missing bearer token before database access", as
   const response = await app.inject({ method: "GET", url: "/api/v1/identity/me" });
   assert.equal(response.statusCode, 401);
   assert.equal(response.json().error.code, "AUTHENTICATION_REQUIRED");
+  assert.equal(response.headers["cache-control"], "no-store");
+  assert.equal(response.headers.pragma, "no-cache");
   assert.equal(getConnectCalls(), 0);
   await app.close();
 });
