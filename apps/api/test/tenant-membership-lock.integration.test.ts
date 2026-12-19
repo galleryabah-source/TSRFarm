@@ -99,6 +99,29 @@ test("restricted runtime identity lock serializes account deactivation without d
     assert.equal(identity.rowCount, 1, "CI alpha owner identity fixture must exist");
     const userId = identity.rows[0].id as string;
 
+    const roleProbe = await adminPool.connect();
+    try {
+      await roleProbe.query("BEGIN");
+      await roleProbe.query("SET LOCAL ROLE app_identity_lock");
+      await roleProbe.query("SELECT set_config('app.auth_issuer',$1,true)", [issuer]);
+      await roleProbe.query("SELECT set_config('app.auth_subject',$1,true)", [subject]);
+      const roleVisibility = await roleProbe.query(
+        `SELECT current_user AS role,
+                current_setting('app.auth_issuer',true) AS issuer,
+                current_setting('app.auth_subject',true) AS subject,
+                (SELECT count(*)::int FROM tsrfarm.app_users
+                 WHERE auth_issuer=$1 AND auth_subject=$2) AS visible`,
+        [issuer, subject]
+      );
+      assert.deepEqual(roleVisibility.rows[0], {
+        role: "app_identity_lock", issuer, subject, visible: 1
+      }, "SECURITY DEFINER owner must satisfy the issuer-aware RLS policy");
+      await roleProbe.query("ROLLBACK");
+    } finally {
+      await roleProbe.query("ROLLBACK").catch(() => undefined);
+      roleProbe.release();
+    }
+
     await request.query("BEGIN");
     await request.query("SELECT set_config('app.auth_issuer',$1,true)", [issuer]);
     await request.query("SELECT set_config('app.auth_subject',$1,true)", [subject]);
