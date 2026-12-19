@@ -675,7 +675,8 @@ BEGIN
         'enqueue_cime_maintenance_job',
         'request_cime_maintenance_job_cancellation',
         'finish_monitor_maintenance_job_cancellation',
-        'consume_cime_maintenance_approval'
+        'consume_cime_maintenance_approval',
+        'consume_cime_inbox_event'
       )
   LOOP
     audited_count := audited_count + 1;
@@ -749,6 +750,13 @@ BEGIN
         function_record.function_signature;
     END IF;
 
+    IF function_record.proname = 'consume_cime_inbox_event'
+       AND (NOT function_record.prosecdef
+         OR function_record.owner_name <> 'app_cime_inbox_executor') THEN
+      RAISE EXCEPTION 'CIME inbox consumer function has unsafe mode or owner: %',
+        function_record.function_signature;
+    END IF;
+
     IF function_record.proname NOT IN (
          'lock_active_tenant_membership',
          'lock_active_app_user',
@@ -764,7 +772,8 @@ BEGIN
          'enqueue_cime_maintenance_job',
          'request_cime_maintenance_job_cancellation',
          'finish_monitor_maintenance_job_cancellation',
-         'consume_cime_maintenance_approval'
+         'consume_cime_maintenance_approval',
+         'consume_cime_inbox_event'
        )
        AND function_record.prosecdef THEN
       RAISE EXCEPTION 'Trigger helper must not be SECURITY DEFINER: %',
@@ -772,8 +781,8 @@ BEGIN
     END IF;
   END LOOP;
 
-  IF audited_count <> 19 THEN
-    RAISE EXCEPTION 'Expected nineteen audited trigger/identity/CIME functions, found %', audited_count;
+  IF audited_count <> 20 THEN
+    RAISE EXCEPTION 'Expected twenty audited trigger/identity/CIME functions, found %', audited_count;
   END IF;
 
   -- Enumerate every SECURITY DEFINER function in the application schema.
@@ -830,6 +839,9 @@ BEGIN
         OR
         (p.proname = 'consume_cime_maintenance_approval'
           AND p.oid = 'tsrfarm.consume_cime_maintenance_approval(uuid,uuid,text,uuid,text)'::regprocedure)
+        OR
+        (p.proname = 'consume_cime_inbox_event'
+          AND p.oid = 'tsrfarm.consume_cime_inbox_event(text,uuid)'::regprocedure)
       )
   ) THEN
     RAISE EXCEPTION 'Unexpected SECURITY DEFINER function exists in tsrfarm';
@@ -839,8 +851,8 @@ BEGIN
     SELECT count(*) FROM pg_proc p
     JOIN pg_namespace n ON n.oid = p.pronamespace
     WHERE n.nspname = 'tsrfarm' AND p.prosecdef
-  ) <> 15 THEN
-    RAISE EXCEPTION 'Expected exactly fifteen SECURITY DEFINER functions in tsrfarm';
+  ) <> 16 THEN
+    RAISE EXCEPTION 'Expected exactly sixteen SECURITY DEFINER functions in tsrfarm';
   END IF;
 
   -- SECURITY DEFINER entry points must not be callable by PUBLIC. Only the
@@ -903,7 +915,7 @@ BEGIN
     FROM pg_proc p
     JOIN pg_namespace n ON n.oid = p.pronamespace
     WHERE n.nspname = 'tsrfarm'
-  ) <> 19 THEN
+  ) <> 20 THEN
     RAISE EXCEPTION 'Unexpected application function inventory; review every new tsrfarm function';
   END IF;
 
@@ -1067,12 +1079,42 @@ BEGIN
   END IF;
 
   IF EXISTS (
+    SELECT 1 FROM pg_proc p
+    WHERE p.oid = 'tsrfarm.consume_cime_inbox_event(text,uuid)'::regprocedure
+      AND (
+        has_function_privilege('app_runtime', p.oid, 'EXECUTE')
+        OR has_function_privilege('app_runtime_ci', p.oid, 'EXECUTE')
+        OR NOT has_function_privilege('app_cime_inbox_consumer', p.oid, 'EXECUTE')
+        OR NOT has_function_privilege('app_cime_inbox_executor', p.oid, 'EXECUTE')
+        OR has_function_privilege('app_cime_monitor', p.oid, 'EXECUTE')
+        OR has_function_privilege('app_cime_control', p.oid, 'EXECUTE')
+        OR has_function_privilege('app_cime_approval_consumer', p.oid, 'EXECUTE')
+        OR has_function_privilege('app_cime_scheduler', p.oid, 'EXECUTE')
+        OR has_function_privilege('app_cime_outbox_dispatcher', p.oid, 'EXECUTE')
+      )
+  ) THEN
+    RAISE EXCEPTION 'CIME inbox function must be executable only by its dedicated consumer capability and definer owner';
+  END IF;
+
+  IF has_table_privilege('app_cime_inbox_consumer',
+       'tsrfarm.maintenance_inbox_receipts', 'SELECT')
+     OR has_table_privilege('app_cime_inbox_consumer',
+       'tsrfarm.maintenance_inbox_receipts', 'INSERT')
+     OR has_table_privilege('app_runtime',
+       'tsrfarm.maintenance_inbox_receipts', 'SELECT')
+     OR has_table_privilege('app_runtime_ci',
+       'tsrfarm.maintenance_inbox_receipts', 'INSERT') THEN
+    RAISE EXCEPTION 'Inbox receipt table must remain unavailable to runtime and consumer direct SQL';
+  END IF;
+
+  IF EXISTS (
     SELECT 1 FROM pg_roles
     WHERE rolname IN ('app_cime_monitor', 'app_cime_monitor_executor',
                       'app_cime_outbox_dispatcher', 'app_cime_outbox_executor',
                       'app_cime_scheduler', 'app_cime_scheduler_executor',
                       'app_cime_control', 'app_cime_control_executor',
-                      'app_cime_approval_consumer', 'app_cime_approval_executor')
+                      'app_cime_approval_consumer', 'app_cime_approval_executor',
+                      'app_cime_inbox_consumer', 'app_cime_inbox_executor')
       AND (rolcanlogin OR rolsuper OR rolbypassrls OR rolcreatedb OR rolcreaterole
            OR rolreplication OR rolinherit)
   ) THEN
@@ -1087,7 +1129,8 @@ BEGIN
                         'app_cime_outbox_dispatcher', 'app_cime_outbox_executor',
                         'app_cime_scheduler', 'app_cime_scheduler_executor',
                         'app_cime_control', 'app_cime_control_executor',
-                        'app_cime_approval_consumer', 'app_cime_approval_executor')
+                        'app_cime_approval_consumer', 'app_cime_approval_executor',
+                        'app_cime_inbox_consumer', 'app_cime_inbox_executor')
     )
     OR member IN (
       SELECT oid FROM pg_roles
