@@ -125,6 +125,77 @@ test("tenant farm and plot API enforces membership, role permissions and RLS wit
       roleDowngradeClient.release();
     }
 
+    // Membership suspension must serialize behind an already-authorized
+    // request holding the active-membership FOR SHARE lock.
+    assert.ok(alphaMembershipId);
+    const suspensionLockClient = await concurrentPool.connect();
+    const suspensionWriter = await concurrentPool.connect();
+    let suspensionLockOpen = false;
+    let suspensionWriterOpen = false;
+    try {
+      await suspensionLockClient.query("BEGIN");
+      suspensionLockOpen = true;
+      await suspensionLockClient.query("SELECT set_config('app.auth_issuer',$1,true)", [issuerOne]);
+      await suspensionLockClient.query("SELECT set_config('app.auth_subject',$1,true)", ["ci|alpha-owner"]);
+      const suspensionUser = await suspensionLockClient.query<{ id: string }>(
+        "SELECT tsrfarm.lock_active_app_user($1,$2) AS id", [issuerOne, "ci|alpha-owner"]
+      );
+      assert.ok(suspensionUser.rows[0]?.id);
+      await suspensionLockClient.query("SELECT set_config('app.tenant_id',$1,true)", [alphaTenant]);
+      const activeMembership = await suspensionLockClient.query<{ id: string }>(
+        "SELECT id FROM tsrfarm.lock_active_tenant_membership($1,$2)",
+        [alphaTenant, suspensionUser.rows[0].id]
+      );
+      assert.equal(activeMembership.rows[0]?.id, alphaMembershipId);
+
+      await suspensionWriter.query("BEGIN");
+      suspensionWriterOpen = true;
+      await suspensionWriter.query("SELECT set_config('app.tenant_id',$1,true)", [alphaTenant]);
+      const writerPidResult = await suspensionWriter.query<{ pid: number }>("SELECT pg_backend_pid() AS pid");
+      const writerPid = writerPidResult.rows[0]?.pid;
+      assert.ok(writerPid);
+      const suspendMembership = suspensionWriter.query(
+        "UPDATE tenant_memberships SET status='suspended' WHERE tenant_id=$1 AND id=$2 RETURNING id",
+        [alphaTenant, alphaMembershipId]
+      );
+
+      let blocked = false;
+      for (let attempt = 0; attempt < 100; attempt += 1) {
+        const waitState = await concurrentPool.query<{ blocked: boolean }>(
+          "SELECT cardinality(pg_blocking_pids($1)) > 0 AS blocked", [writerPid]
+        );
+        if (waitState.rows[0]?.blocked === true) {
+          blocked = true;
+          break;
+        }
+        await new Promise(resolve => setTimeout(resolve, 20));
+      }
+      assert.equal(blocked, true, "membership suspension must wait for the active authorization lock");
+
+      await suspensionLockClient.query("COMMIT");
+      suspensionLockOpen = false;
+      const suspended = await suspendMembership;
+      assert.equal(suspended.rowCount, 1);
+      await suspensionWriter.query("COMMIT");
+      suspensionWriterOpen = false;
+
+      const requestAfterSuspension = await app.inject({
+        method: "GET", url: `/api/v1/tenants/${alphaTenant}/farms`,
+        headers: { authorization: `Bearer ${alphaOwnerToken}` }
+      });
+      assert.equal(requestAfterSuspension.statusCode, 403);
+      assert.equal(requestAfterSuspension.json().error.code, "TENANT_ACCESS_DENIED");
+    } finally {
+      if (suspensionLockOpen) await suspensionLockClient.query("ROLLBACK").catch(() => undefined);
+      if (suspensionWriterOpen) await suspensionWriter.query("ROLLBACK").catch(() => undefined);
+      suspensionLockClient.release();
+      suspensionWriter.release();
+      await concurrentPool.query(
+        "UPDATE tenant_memberships SET status='active' WHERE tenant_id=$1 AND id=$2",
+        [alphaTenant, alphaMembershipId]
+      ).catch(() => undefined);
+    }
+
     // A valid Alpha member must not access Beta resources by guessing their IDs
     // while keeping the URL tenant set to Alpha (IDOR / object-level authorization).
     const betaFarmReadAsAlpha = await app.inject({
