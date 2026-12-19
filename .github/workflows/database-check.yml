@@ -77,6 +77,7 @@ jobs:
           psql -v ON_ERROR_STOP=1 -f database/migrations/0020_serialize_tenant_lifecycle_authorization.sql
           psql -v ON_ERROR_STOP=1 -f database/migrations/0021_use_transaction_advisory_locks_for_sync_order.sql
           psql -v ON_ERROR_STOP=1 -f database/migrations/0022_isolate_published_encyclopedia_view_owner.sql
+          psql -v ON_ERROR_STOP=1 -f database/migrations/0023_cime_durable_execution_foundation.sql
 
       - name: Run cultivation lifecycle schema checks
         run: psql -v ON_ERROR_STOP=1 -f database/tests/cultivation_lifecycle_smoke.sql
@@ -109,6 +110,9 @@ jobs:
       # Includes both UPDATE and direct INSERT publication-guard rejection tests.
       - name: Run knowledge and maintenance schema checks
         run: psql -v ON_ERROR_STOP=1 -f database/tests/knowledge_maintenance_schema_smoke.sql
+
+      - name: Run CIME durable execution schema checks
+        run: psql -v ON_ERROR_STOP=1 -f database/tests/cime_durable_execution_smoke.sql
 
       - name: Load offline crop encyclopedia starter data
         run: psql -v ON_ERROR_STOP=1 -f database/seeds/0001_indonesia_horticulture_starter.sql
