@@ -325,7 +325,7 @@ BEGIN
     actor_type, actor_id, action, target_type, target_id,
     policy_version, correlation_id, after_state
   ) VALUES (
-    'user', p_actor_id, 'maintenance_job.cancellation_requested',
+    'human', p_actor_id, 'maintenance_job.cancellation_requested',
     'maintenance_job', v_row.id::text, v_row.policy_version, v_row.correlation_id,
     jsonb_build_object('status', v_row.status,
                        'cancelRequestedAt', v_row.cancel_requested_at,
