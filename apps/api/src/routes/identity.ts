@@ -14,6 +14,9 @@ function bearerToken(header: string | undefined): string | null {
 
 export async function registerIdentityRoutes(app: FastifyInstance, pool: Pool): Promise<void> {
   app.get("/api/v1/identity/me", async (request, reply) => {
+    // Identity and tenant membership data must never be stored by shared or browser caches.
+    reply.header("Cache-Control", "no-store");
+    reply.header("Pragma", "no-cache");
     const token = bearerToken(request.headers.authorization);
     if (!token) return reply.code(401).send({
       error: { code: "AUTHENTICATION_REQUIRED", message: "Token akses Bearer diperlukan." }
