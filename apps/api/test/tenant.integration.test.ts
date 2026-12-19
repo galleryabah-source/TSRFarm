@@ -47,6 +47,8 @@ test("tenant farm and plot API enforces membership, role permissions and RLS wit
   const betaOwnerToken = await tokenFor("ci|beta-owner");
   const pool = new Pool({ connectionString: databaseUrl, max: 1 });
   const app = buildApp(pool);
+  const concurrentPool = new Pool({ connectionString: databaseUrl, max: 4 });
+  const concurrentApp = buildApp(concurrentPool);
 
   try {
     const alphaList = await app.inject({
@@ -110,6 +112,28 @@ test("tenant farm and plot API enforces membership, role permissions and RLS wit
     assert.equal(betaList.statusCode, 200);
     assert.equal(betaList.json().data.length, 1);
     assert.equal(betaList.json().data[0].name, "CI Beta Farm");
+
+    // Exercise simultaneous tenant requests over multiple pooled connections.
+    // Each response must reflect only its authenticated tenant despite overlap.
+    const concurrentRequests = await Promise.all(
+      Array.from({ length: 24 }, (_, index) => {
+        const isAlpha = index % 2 === 0;
+        const tenantId = isAlpha ? alphaTenant : betaTenant;
+        const token = isAlpha ? alphaOwnerToken : betaOwnerToken;
+        const expectedFarm = isAlpha ? "CI Alpha Farm" : "CI Beta Farm";
+        return concurrentApp.inject({
+          method: "GET",
+          url: `/api/v1/tenants/${tenantId}/farms`,
+          headers: { authorization: `Bearer ${token}` }
+        }).then(response => ({ response, expectedFarm, tenantId }));
+      })
+    );
+    for (const { response, expectedFarm, tenantId } of concurrentRequests) {
+      assert.equal(response.statusCode, 200, `concurrent tenant request failed for ${tenantId}`);
+      assert.equal(response.json().data.length, 1);
+      assert.equal(response.json().data[0].name, expectedFarm,
+        `pooled transaction context leaked across tenant ${tenantId}`);
+    }
 
     // Seed Beta-owned lifecycle and device objects through Beta's authenticated
     // API, then probe those identifiers while authenticated as Alpha.
@@ -358,6 +382,8 @@ test("tenant farm and plot API enforces membership, role permissions and RLS wit
       auditClient.release();
     }
   } finally {
+    await concurrentApp.close();
+    await concurrentPool.end();
     await app.close();
     await pool.end();
     if (previous.issuer === undefined) delete process.env.AUTH_ISSUER;
