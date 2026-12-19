@@ -6,7 +6,8 @@ DO $tenant_rls_catalog$
 DECLARE
   table_record record;
   missing_count integer;
-  policy_expression text;
+  policy_count integer;
+  unscoped_policy_count integer;
 BEGIN
   FOR table_record IN
     SELECT expected.table_name
@@ -52,15 +53,24 @@ BEGIN
       RAISE EXCEPTION 'Tenant-owned table must have ENABLE and FORCE RLS: %', table_record.table_name;
     END IF;
 
-    SELECT string_agg(concat_ws(' ', p.qual, p.with_check), ' ')
-      INTO policy_expression
+    -- PostgreSQL combines permissive policies with OR. Checking only that
+    -- one tenant-scoped policy exists is insufficient: an additional USING
+    -- (true) policy would silently bypass tenant isolation.
+    SELECT count(*),
+           count(*) FILTER (
+             WHERE position(
+               'app.tenant_id' IN concat_ws(' ', p.qual, p.with_check)
+             ) = 0
+           )
+      INTO policy_count, unscoped_policy_count
     FROM pg_policies p
     WHERE p.schemaname = 'tsrfarm'
       AND p.tablename = table_record.table_name;
 
-    IF policy_expression IS NULL
-       OR position('app.tenant_id' IN policy_expression) = 0 THEN
-      RAISE EXCEPTION 'Tenant-owned table has no tenant-context RLS policy: %', table_record.table_name;
+    IF policy_count = 0 OR unscoped_policy_count > 0 THEN
+      RAISE EXCEPTION
+        'Every tenant-owned RLS policy must be tenant-scoped: table %, policies %, unscoped %',
+        table_record.table_name, policy_count, unscoped_policy_count;
     END IF;
   END LOOP;
 
@@ -77,16 +87,22 @@ BEGIN
     RAISE EXCEPTION 'app_users must have ENABLE and FORCE RLS';
   END IF;
 
-  SELECT string_agg(concat_ws(' ', p.qual, p.with_check), ' ')
-    INTO policy_expression
+  -- As with tenant tables, every permissive app_users policy must bind both
+  -- verified OIDC dimensions; one safe policy cannot neutralize a broad OR peer.
+  SELECT count(*),
+         count(*) FILTER (
+           WHERE position('app.auth_issuer' IN concat_ws(' ', p.qual, p.with_check)) = 0
+              OR position('app.auth_subject' IN concat_ws(' ', p.qual, p.with_check)) = 0
+         )
+    INTO policy_count, unscoped_policy_count
   FROM pg_policies p
   WHERE p.schemaname = 'tsrfarm'
     AND p.tablename = 'app_users';
 
-  IF policy_expression IS NULL
-     OR position('app.auth_issuer' IN policy_expression) = 0
-     OR position('app.auth_subject' IN policy_expression) = 0 THEN
-    RAISE EXCEPTION 'app_users policies must bind verified issuer and subject';
+  IF policy_count = 0 OR unscoped_policy_count > 0 THEN
+    RAISE EXCEPTION
+      'Every app_users RLS policy must bind verified issuer and subject: policies %, unscoped %',
+      policy_count, unscoped_policy_count;
   END IF;
 
   IF EXISTS (
