@@ -1,9 +1,9 @@
 # CIME Durable Execution and Outbox Security Design
 
-**Status:** Proposed design; implementation not authorized by this document  
+**Status:** Partially implemented in isolated feature branch; merge and production rollout remain unapproved  
 **Date:** 2026-12-19  
 **Scope:** Platform-level CIME job execution, worker isolation, event dispatch and auditability  
-**Related:** ADR 0002, `docs/CONTINUOUS_MAINTENANCE_STRATEGY.md`, migrations 0001–0022
+**Related:** ADR 0002, `docs/CONTINUOUS_MAINTENANCE_STRATEGY.md`, migrations 0001–0026
 
 ## 1. Decision summary
 
@@ -16,7 +16,7 @@ TSRFARM already has platform-managed control-plane tables from migration `0002_a
 
 Do not create a second generic job table and do not reuse tenant offline-sync tables. Extend the existing CIME model only after the worker protocol and privilege model pass review.
 
-The existing `maintenance_jobs` table is a durable job registry, but it is not yet a complete safe multi-worker execution protocol. The current schema does not record a lease owner, a fencing token, heartbeat time, explicit retry availability, structured last failure, or a durable dispatch/outbox event. A lease expiry timestamp alone cannot prevent a worker whose lease expired from writing a late result after another worker has reclaimed the job.
+The existing `maintenance_jobs` table is a durable job registry, but it is not yet a complete safe multi-worker execution protocol. The original schema did not record a lease owner, fencing token, heartbeat time, explicit retry availability, structured last failure, or a durable dispatch/outbox event. Isolated feature-branch migrations 0023–0026 now add these primitives and the monitor/outbox capability functions. A lease expiry timestamp alone cannot prevent a worker whose lease expired from writing a late result after another worker has reclaimed the job.
 
 ## 2. Scope boundary
 
@@ -142,7 +142,29 @@ Production deployment, migration, data repair/deletion, security changes, retent
 - Approval replay, expiry, revocation, wrong-action and self-approval attempts are denied.
 - Tenant boundary tests are mandatory before any tenant-targeted job type is enabled.
 
-## 9. Rollout sequence
+## 9. Current implementation status (isolated feature branch)
+
+Branch: `cime/durable-execution-foundation`. No merge to `main`, worker LOGIN principal, production credential, or deployment has been authorized.
+
+Implemented and verified on disposable PostgreSQL:
+- Migration 0023 extends the canonical maintenance job registry and introduces a separate transactional outbox.
+- Migration 0024 adds a NOLOGIN monitor capability and SECURITY DEFINER claim/start/heartbeat/complete/fail functions with lease fencing and bounded retry.
+- Migration 0025 adds an isolated NOLOGIN outbox dispatcher capability, claim/ack/fail functions, lease generations, retry and dead-letter handling.
+- Migration 0026 adds a fenced outbox lease-heartbeat function.
+- Runtime catalog smoke tests enforce exact function inventory, pinned search paths, dedicated function owners, PUBLIC revocation, role separation and no direct API runtime access.
+- Disposable PostgreSQL tests cover monitor lease reclaim/stale worker rejection, outbox claim/ack/retry/dead-letter, and a concurrent outbox claim race where only one worker can acquire the same event.
+- Latest verified database workflow: Run #1280 passed for commit `bff91954a72be324d03c5a6a4abade557ea2943a`.
+
+Still open before CIME is production-ready:
+- Idempotent scheduler/enqueue contract with canonical input hashing and conflict-on-key-reuse.
+- Outbox consumer inbox/deduplication contract and failure-injection test for the delivery/acknowledgement crash window. Delivery remains at-least-once; external side effects are not exactly-once.
+- Concurrent monitor-worker claim test and full monitor retry/dead-letter failure matrix.
+- Explicit cancellation request and cooperative cancellation semantics.
+- Approval re-check/consumption contract before sensitive actions.
+- Worker login principal, process runtime, observability, alerting, operational runbook and staging rehearsal.
+- Full job-type policy registry and per-type timeout/lease/retry constraints.
+
+## 10. Rollout sequence
 
 1. Read-only inventory and catalog review of the existing CIME tables.
 2. Finalize job-type registry, JSON schemas, state transition table and per-type retry/time limits.
@@ -153,4 +175,4 @@ Production deployment, migration, data repair/deletion, security changes, retent
 7. Start with monitor-only workers; add quarantined knowledge ingestion next.
 8. Enable branch/PR repair proposals only after review; keep production adapters approval-gated.
 
-**Current gate:** design only. No migration, worker service, production credential or deployment adapter is introduced by this ADR.
+**Current gate:** database protocol is partially implemented and CI-verified in an isolated feature branch only. The worker runtime and production rollout remain blocked on the open items above and explicit owner approval.
