@@ -76,6 +76,9 @@ export async function registerSyncRoutes(app: FastifyInstance, pool: Pool): Prom
 
         await client.query("SAVEPOINT sync_operation");
         let result: Record<string, unknown> | undefined;
+        // Infrastructure/processing failures are retryable and must not become
+        // permanent idempotency receipts. Business rejections remain durable.
+        let persistReceipt = true;
         try {
           const p=operation.payload;
           // Hold a shared row lock until the enclosing tenant transaction commits.
@@ -161,10 +164,18 @@ export async function registerSyncRoutes(app: FastifyInstance, pool: Pool): Prom
           await client.query("ROLLBACK TO SAVEPOINT sync_operation");
           await client.query("RELEASE SAVEPOINT sync_operation");
           req.log.error({eventCode:"SYNC_OPERATION_FAILED",requestId:req.id,operationId:operation.operationId,errorName:error instanceof Error?error.name:"UnknownError"},"sync operation failed");
+          // The savepoint rollback leaves the outer transaction usable. Do not
+          // write a sync_operations receipt: the same operationId must be able
+          // to execute again after a transient database/dependency failure.
+          persistReceipt = false;
           result=errorResult(operation.operationId,"OPERATION_PROCESSING_FAILED","Operasi tidak dapat diproses; operasi dapat dicoba kembali.");
         }
 
         let finalResult = result ?? errorResult(operation.operationId,"OPERATION_PROCESSING_FAILED","Operasi tidak dapat diproses.");
+        if (!persistReceipt) {
+          results.push(finalResult);
+          continue;
+        }
         const stored=await client.query(
           `INSERT INTO sync_operations
             (tenant_id,device_id,verified_device_id,operation_id,operation_type,payload_hash,status,result,actor_user_id)
