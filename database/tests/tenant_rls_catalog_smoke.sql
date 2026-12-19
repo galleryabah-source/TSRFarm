@@ -242,3 +242,42 @@ BEGIN
 END;
 $published_view_catalog$;
 
+-- Fail closed on every view-like object in the application schema.
+-- The published encyclopedia is currently the only approved view; a new view
+-- must receive an explicit owner, security-option, dependency and ACL review.
+DO $view_inventory$
+DECLARE
+  actual_view_count integer;
+BEGIN
+  SELECT count(*)::integer
+    INTO actual_view_count
+  FROM pg_class relation
+  JOIN pg_namespace relation_schema ON relation_schema.oid = relation.relnamespace
+  WHERE relation_schema.nspname = 'tsrfarm'
+    AND relation.relkind = 'v';
+
+  IF actual_view_count <> 1 THEN
+    RAISE EXCEPTION
+      'Expected exactly one reviewed tsrfarm view, found %; review every new view before allowing it',
+      actual_view_count;
+  END IF;
+
+  IF EXISTS (
+    SELECT 1
+    FROM pg_class relation
+    JOIN pg_namespace relation_schema ON relation_schema.oid = relation.relnamespace
+    JOIN pg_roles owner_role ON owner_role.oid = relation.relowner
+    WHERE relation_schema.nspname = 'tsrfarm'
+      AND relation.relkind = 'v'
+      AND (
+        relation.relname <> 'published_crop_encyclopedia'
+        OR owner_role.rolname <> 'app_encyclopedia_reader'
+        OR NOT ('security_barrier=true' = ANY(coalesce(relation.reloptions, ARRAY[]::text[])))
+        OR NOT ('security_invoker=false' = ANY(coalesce(relation.reloptions, ARRAY[]::text[])))
+      )
+  ) THEN
+    RAISE EXCEPTION
+      'Unexpected tsrfarm view name, owner or security options; update the reviewed view allowlist explicitly';
+  END IF;
+END;
+$view_inventory$;
