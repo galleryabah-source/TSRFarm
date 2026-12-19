@@ -19,6 +19,23 @@ GRANT USAGE ON SCHEMA tsrfarm TO app_identity_lock;
 GRANT SELECT ON TABLE tsrfarm.app_users TO app_identity_lock;
 GRANT UPDATE (id) ON TABLE tsrfarm.app_users TO app_identity_lock;
 
+-- PostgreSQL applies UPDATE row-security policy checks to row-locking
+-- SELECT ... FOR SHARE operations. Scope this policy to the non-login function
+-- owner and only the identity already established by trusted transaction GUCs.
+DROP POLICY IF EXISTS app_users_identity_lock ON tsrfarm.app_users;
+CREATE POLICY app_users_identity_lock
+  ON tsrfarm.app_users
+  FOR UPDATE
+  TO app_identity_lock
+  USING (
+    auth_issuer = NULLIF(current_setting('app.auth_issuer', true), '')
+    AND auth_subject = NULLIF(current_setting('app.auth_subject', true), '')
+  )
+  WITH CHECK (
+    auth_issuer = NULLIF(current_setting('app.auth_issuer', true), '')
+    AND auth_subject = NULLIF(current_setting('app.auth_subject', true), '')
+  );
+
 CREATE OR REPLACE FUNCTION tsrfarm.lock_active_app_user(p_issuer text, p_subject text)
 RETURNS uuid
 LANGUAGE sql
