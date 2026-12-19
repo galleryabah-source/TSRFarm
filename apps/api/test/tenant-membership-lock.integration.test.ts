@@ -179,3 +179,71 @@ test("restricted runtime identity lock serializes account deactivation without d
     await adminPool.end();
   }
 });
+
+
+test("same OIDC subject under different issuers remains isolated for identity and membership lookup", {
+  skip: !databaseUrl || !process.env.DATABASE_URL_RUNTIME
+}, async () => {
+  const subject = "ci|shared-subject";
+  const issuerOne = "https://issuer-one.example.test";
+  const issuerTwo = "https://issuer-two.example.test";
+  const userOne = "30000000-0000-4000-8000-000000000301";
+  const userTwo = "30000000-0000-4000-8000-000000000302";
+  const tenantOne = "10000000-0000-4000-8000-000000000001";
+  const tenantTwo = "20000000-0000-4000-8000-000000000002";
+  const membershipOne = "30000000-0000-4000-8000-000000000311";
+  const membershipTwo = "30000000-0000-4000-8000-000000000312";
+  const runtimePool = new Pool({ connectionString: process.env.DATABASE_URL_RUNTIME, max: 1 });
+  const client = await runtimePool.connect();
+
+  try {
+    for (const scenario of [
+      { issuer: issuerOne, userId: userOne, tenantId: tenantOne, membershipId: membershipOne, otherIssuer: issuerTwo, otherUserId: userTwo, otherTenantId: tenantTwo },
+      { issuer: issuerTwo, userId: userTwo, tenantId: tenantTwo, membershipId: membershipTwo, otherIssuer: issuerOne, otherUserId: userOne, otherTenantId: tenantOne }
+    ]) {
+      await client.query("BEGIN");
+      await client.query("SELECT set_config('app.auth_issuer',$1,true)", [scenario.issuer]);
+      await client.query("SELECT set_config('app.auth_subject',$1,true)", [subject]);
+
+      const visible = await client.query(
+        "SELECT id FROM tsrfarm.app_users WHERE auth_subject=$1 ORDER BY id",
+        [subject]
+      );
+      assert.deepEqual(visible.rows.map(row => row.id), [scenario.userId],
+        "RLS must expose only the principal belonging to the verified issuer");
+
+      const resolved = await client.query(
+        "SELECT tsrfarm.lock_active_app_user($1,$2) AS id",
+        [scenario.issuer, subject]
+      );
+      assert.equal(resolved.rows[0]?.id, scenario.userId);
+
+      const mismatchedIssuer = await client.query(
+        "SELECT tsrfarm.lock_active_app_user($1,$2) AS id",
+        [scenario.otherIssuer, subject]
+      );
+      assert.equal(mismatchedIssuer.rows[0]?.id ?? null, null,
+        "lock function arguments must match the transaction's verified issuer");
+
+      const membership = await client.query(
+        "SELECT id, role FROM tsrfarm.lock_active_tenant_membership($1,$2)",
+        [scenario.tenantId, scenario.userId]
+      );
+      assert.equal(membership.rows[0]?.id, scenario.membershipId);
+      assert.equal(membership.rows[0]?.role, "owner");
+
+      const crossIssuerMembership = await client.query(
+        "SELECT id FROM tsrfarm.lock_active_tenant_membership($1,$2)",
+        [scenario.otherTenantId, scenario.otherUserId]
+      );
+      assert.equal(crossIssuerMembership.rowCount, 0,
+        "a matching subject from another issuer must not authorize its tenant membership");
+
+      await client.query("COMMIT");
+    }
+  } finally {
+    await client.query("ROLLBACK").catch(() => undefined);
+    client.release();
+    await runtimePool.end();
+  }
+});
