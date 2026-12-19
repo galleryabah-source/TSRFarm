@@ -141,7 +141,7 @@ export async function registerBootstrapRoutes(app: FastifyInstance,pool: Pool): 
   const {deviceId}=deviceAuth;
   const after=BigInt(req.query.after??"0");
   if(after>9223372036854775807n) return {statusCode:400,body:{error:{code:"INVALID_BOOTSTRAP_CURSOR",message:"Cursor bootstrap di luar rentang."}}};
-  const sr=await client.query("SELECT id,cursor_watermark::text AS \"cursorWatermark\",item_count AS \"itemCount\",expires_at AS \"expiresAt\" FROM sync_bootstrap_sessions WHERE id=$1 AND tenant_id=$2 AND expires_at>now() AND completed_at IS NULL AND invalidated_at IS NULL AND verified_device_id=$3",[req.params.sessionId,actor.tenantId,deviceId]);
+  const sr=await client.query("SELECT id,cursor_watermark::text AS \"cursorWatermark\",item_count AS \"itemCount\",expires_at AS \"expiresAt\" FROM sync_bootstrap_sessions WHERE id=$1 AND tenant_id=$2 AND expires_at>now() AND completed_at IS NULL AND invalidated_at IS NULL AND verified_device_id=$3 FOR SHARE",[req.params.sessionId,actor.tenantId,deviceId]);
   const session=sr.rows[0];
   if(!session) return {statusCode:404,body:{error:{code:"BOOTSTRAP_SESSION_NOT_FOUND",message:"Sesi bootstrap tidak ditemukan atau kedaluwarsa."}}};
   const limit=req.query.limit??100;
