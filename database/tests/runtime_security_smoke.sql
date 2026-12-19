@@ -672,7 +672,9 @@ BEGIN
         'ack_cime_outbox_event',
         'fail_cime_outbox_event',
         'heartbeat_cime_outbox_event',
-        'enqueue_cime_maintenance_job'
+        'enqueue_cime_maintenance_job',
+        'request_cime_maintenance_job_cancellation',
+        'finish_monitor_maintenance_job_cancellation'
       )
   LOOP
     audited_count := audited_count + 1;
@@ -706,7 +708,8 @@ BEGIN
          'start_monitor_maintenance_job',
          'heartbeat_monitor_maintenance_job',
          'complete_monitor_maintenance_job',
-         'fail_monitor_maintenance_job'
+         'fail_monitor_maintenance_job',
+         'finish_monitor_maintenance_job_cancellation'
        )
        AND (NOT function_record.prosecdef
          OR function_record.owner_name <> 'app_cime_monitor_executor') THEN
@@ -731,6 +734,13 @@ BEGIN
         function_record.function_signature;
     END IF;
 
+    IF function_record.proname = 'request_cime_maintenance_job_cancellation'
+       AND (NOT function_record.prosecdef
+         OR function_record.owner_name <> 'app_cime_control_executor') THEN
+      RAISE EXCEPTION 'CIME cancellation control function has unsafe mode or owner: %',
+        function_record.function_signature;
+    END IF;
+
     IF function_record.proname NOT IN (
          'lock_active_tenant_membership',
          'lock_active_app_user',
@@ -743,7 +753,9 @@ BEGIN
          'ack_cime_outbox_event',
          'fail_cime_outbox_event',
          'heartbeat_cime_outbox_event',
-         'enqueue_cime_maintenance_job'
+         'enqueue_cime_maintenance_job',
+         'request_cime_maintenance_job_cancellation',
+         'finish_monitor_maintenance_job_cancellation'
        )
        AND function_record.prosecdef THEN
       RAISE EXCEPTION 'Trigger helper must not be SECURITY DEFINER: %',
@@ -751,8 +763,8 @@ BEGIN
     END IF;
   END LOOP;
 
-  IF audited_count <> 16 THEN
-    RAISE EXCEPTION 'Expected sixteen audited trigger/identity/CIME functions, found %', audited_count;
+  IF audited_count <> 18 THEN
+    RAISE EXCEPTION 'Expected eighteen audited trigger/identity/CIME functions, found %', audited_count;
   END IF;
 
   -- Enumerate every SECURITY DEFINER function in the application schema.
@@ -800,6 +812,12 @@ BEGIN
         OR
         (p.proname = 'enqueue_cime_maintenance_job'
           AND p.oid = 'tsrfarm.enqueue_cime_maintenance_job(text,jsonb,text,text,text,text,timestamptz,integer,text)'::regprocedure)
+        OR
+        (p.proname = 'request_cime_maintenance_job_cancellation'
+          AND p.oid = 'tsrfarm.request_cime_maintenance_job_cancellation(uuid,text,text)'::regprocedure)
+        OR
+        (p.proname = 'finish_monitor_maintenance_job_cancellation'
+          AND p.oid = 'tsrfarm.finish_monitor_maintenance_job_cancellation(uuid,text,uuid)'::regprocedure)
       )
   ) THEN
     RAISE EXCEPTION 'Unexpected SECURITY DEFINER function exists in tsrfarm';
@@ -809,8 +827,8 @@ BEGIN
     SELECT count(*) FROM pg_proc p
     JOIN pg_namespace n ON n.oid = p.pronamespace
     WHERE n.nspname = 'tsrfarm' AND p.prosecdef
-  ) <> 12 THEN
-    RAISE EXCEPTION 'Expected exactly twelve SECURITY DEFINER functions in tsrfarm';
+  ) <> 14 THEN
+    RAISE EXCEPTION 'Expected exactly fourteen SECURITY DEFINER functions in tsrfarm';
   END IF;
 
   -- SECURITY DEFINER entry points must not be callable by PUBLIC. Only the
@@ -873,7 +891,7 @@ BEGIN
     FROM pg_proc p
     JOIN pg_namespace n ON n.oid = p.pronamespace
     WHERE n.nspname = 'tsrfarm'
-  ) <> 16 THEN
+  ) <> 18 THEN
     RAISE EXCEPTION 'Unexpected application function inventory; review every new tsrfarm function';
   END IF;
 
@@ -979,10 +997,44 @@ BEGIN
   END IF;
 
   IF EXISTS (
+    SELECT 1 FROM pg_proc p
+    WHERE p.oid = 'tsrfarm.request_cime_maintenance_job_cancellation(uuid,text,text)'::regprocedure
+      AND (
+        has_function_privilege('app_runtime', p.oid, 'EXECUTE')
+        OR has_function_privilege('app_runtime_ci', p.oid, 'EXECUTE')
+        OR NOT has_function_privilege('app_cime_control', p.oid, 'EXECUTE')
+        OR NOT has_function_privilege('app_cime_control_executor', p.oid, 'EXECUTE')
+        OR has_function_privilege('app_cime_monitor', p.oid, 'EXECUTE')
+        OR has_function_privilege('app_cime_monitor_executor', p.oid, 'EXECUTE')
+        OR has_function_privilege('app_cime_scheduler', p.oid, 'EXECUTE')
+        OR has_function_privilege('app_cime_outbox_dispatcher', p.oid, 'EXECUTE')
+      )
+  ) THEN
+    RAISE EXCEPTION 'CIME cancellation request must be executable only by its dedicated control capability and definer owner';
+  END IF;
+
+  IF EXISTS (
+    SELECT 1 FROM pg_proc p
+    WHERE p.oid = 'tsrfarm.finish_monitor_maintenance_job_cancellation(uuid,text,uuid)'::regprocedure
+      AND (
+        has_function_privilege('app_runtime', p.oid, 'EXECUTE')
+        OR has_function_privilege('app_runtime_ci', p.oid, 'EXECUTE')
+        OR NOT has_function_privilege('app_cime_monitor', p.oid, 'EXECUTE')
+        OR NOT has_function_privilege('app_cime_monitor_executor', p.oid, 'EXECUTE')
+        OR has_function_privilege('app_cime_control', p.oid, 'EXECUTE')
+        OR has_function_privilege('app_cime_scheduler', p.oid, 'EXECUTE')
+        OR has_function_privilege('app_cime_outbox_dispatcher', p.oid, 'EXECUTE')
+      )
+  ) THEN
+    RAISE EXCEPTION 'CIME cancellation acknowledgement must be executable only by the monitor capability and definer owner';
+  END IF;
+
+  IF EXISTS (
     SELECT 1 FROM pg_roles
     WHERE rolname IN ('app_cime_monitor', 'app_cime_monitor_executor',
                       'app_cime_outbox_dispatcher', 'app_cime_outbox_executor',
-                      'app_cime_scheduler', 'app_cime_scheduler_executor')
+                      'app_cime_scheduler', 'app_cime_scheduler_executor',
+                      'app_cime_control', 'app_cime_control_executor')
       AND (rolcanlogin OR rolsuper OR rolbypassrls OR rolcreatedb OR rolcreaterole
            OR rolreplication OR rolinherit)
   ) THEN
@@ -995,7 +1047,8 @@ BEGIN
       SELECT oid FROM pg_roles
       WHERE rolname IN ('app_cime_monitor', 'app_cime_monitor_executor',
                         'app_cime_outbox_dispatcher', 'app_cime_outbox_executor',
-                        'app_cime_scheduler', 'app_cime_scheduler_executor')
+                        'app_cime_scheduler', 'app_cime_scheduler_executor',
+                        'app_cime_control', 'app_cime_control_executor')
     )
     OR member IN (
       SELECT oid FROM pg_roles
