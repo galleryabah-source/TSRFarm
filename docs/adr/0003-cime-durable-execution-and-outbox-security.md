@@ -3,7 +3,7 @@
 **Status:** Partially implemented in isolated feature branch; merge and production rollout remain unapproved  
 **Date:** 2026-12-19  
 **Scope:** Platform-level CIME job execution, worker isolation, event dispatch and auditability  
-**Related:** ADR 0002, `docs/CONTINUOUS_MAINTENANCE_STRATEGY.md`, migrations 0001–0028
+**Related:** ADR 0002, `docs/CONTINUOUS_MAINTENANCE_STRATEGY.md`, migrations 0001–0029
 
 ## 1. Decision summary
 
@@ -153,14 +153,14 @@ Implemented and verified on disposable PostgreSQL:
 - Migration 0026 adds a fenced outbox lease-heartbeat function.
 - Migration 0027 adds a dedicated scheduler capability and an idempotent job enqueue function. It validates allowlisted job types, bounded JSON scope, canonical SHA-256 input-hash format, policy version and retry budget; same-key/same-input returns the existing job, while changed input conflicts. Job insert, audit event and `maintenance.job.queued` outbox event commit atomically.
 - Migration 0028 adds cooperative cancellation with a separate control capability. Queued jobs cancel immediately; active jobs receive a durable cancellation request, workers cannot heartbeat/complete/fail after the request, and must acknowledge cancellation using their current lease. If the lease expires first, the next claim operation finalizes the job as cancelled and does not reassign it.
+- Migration 0029 adds single-use approval consumption. A valid approval must be approved, unexpired, have a recorded decision and rationale, match the exact job and action type, and be consumed by the current running worker lease. Consumption is bound to the lease generation, audited, and emitted through the transactional outbox. Same-worker/same-generation retries are idempotently accepted; stale or different workers cannot reuse the approval.
 - Runtime catalog smoke tests enforce exact function inventory, pinned search paths, dedicated function owners, PUBLIC revocation, role separation and no direct API runtime access.
-- Disposable PostgreSQL tests cover monitor lease reclaim/stale worker rejection, transient retry exhaustion and permanent failure, queued/active/expired cooperative cancellation, outbox claim/ack/retry/dead-letter/heartbeat, idempotent scheduler enqueue and key/input conflicts, and concurrent monitor-worker and outbox claim races where only one worker can acquire the same job/event.
-- Latest verified database workflow: Run #1310 passed for commit `5cced79cc37fbb3d003f1dbb0d63b7e5e171f5ac`.
+- Disposable PostgreSQL tests cover monitor lease reclaim/stale worker rejection, transient retry exhaustion and permanent failure, queued/active/expired cooperative cancellation, approval expiry/action binding/single-use/lease fencing, outbox claim/ack/retry/dead-letter/heartbeat, idempotent scheduler enqueue and key/input conflicts, and concurrent monitor-worker and outbox claim races where only one worker can acquire the same job/event.
+- Latest verified database workflow: Run #1318 passed for commit `3212487046f62dca2a494855ace115b84a543212`.
 
 Still open before CIME is production-ready:
 - Outbox consumer inbox/deduplication implementation and failure-injection test for the delivery/acknowledgement crash window. Delivery remains at-least-once; external side effects are not exactly-once.
 - Full monitor retry/dead-letter failure matrix.
-- Approval re-check/consumption contract before sensitive actions.
 - Worker login principal, process runtime, observability, alerting, operational runbook and staging rehearsal.
 - Full job-type policy registry and per-type timeout/lease/retry constraints.
 
