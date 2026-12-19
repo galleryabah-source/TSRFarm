@@ -90,8 +90,9 @@ Status: PARTIALLY VERIFIED — the new catalog smoke test passes in Database che
 Remaining queries: ownership of all views/sequences, adversarial evaluation of policy expressions (not just catalog text matching), and live target-database ACL verification before any deployment. Runtime schema CREATE/ownership boundaries, PUBLIC CREATE on the private schema, effective table/column privileges, schema-scoped default ACLs, and application sequence privileges now have disposable-CI catalog assertions. Global/default ACL effects must still be assessed against the actual target database without changing shared global defaults.
 
 ### RLS-002 — Platform/global tables privilege boundary
-Status: OPEN.
-Required tests: inspect effective app_runtime privileges on knowledge_*, maintenance_*, crops, crop_profiles, crop_profile_sources, and published_crop_encyclopedia; verify app_runtime cannot mutate curated knowledge or maintenance approvals unless a narrowly authorized workflow explicitly requires it.
+Status: PARTIALLY MITIGATED — the disposable runtime-login smoke test verifies that the ordinary API runtime has no table-level privileges on crop profile/source backing records, knowledge curation/ingestion/review tables, or maintenance job/finding/approval/audit tables. The curated crop catalogs are explicitly read-only, and the published crop encyclopedia view is required to remain readable.
+Additional hardening on the current audit branch expands the read-only assertions to reject effective REFERENCES/TRIGGER grants and column-level INSERT/UPDATE/REFERENCES grants on catalog tables and the published view, in addition to INSERT/UPDATE/DELETE/TRUNCATE. The generic effective-ACL inventory also rejects unapproved table and column grants on all other application relations.
+Remaining: validate these stricter assertions in CI on the latest head; inventory ownership and mutation behavior of all views/materialized views; and prove any future platform workflow uses a separate, narrowly scoped identity rather than broadening app_runtime.
 
 ### AUTH-001 — Identity discovery path parity
 Status: PARTIALLY MITIGATED — `/api/v1/identity/me` emits `Cache-Control: no-store` and `Pragma: no-cache`; unit and PostgreSQL integration tests assert the headers. The route retains its own transaction because no tenant has been selected yet.
