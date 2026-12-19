@@ -1,18 +1,18 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-: "\${PGHOST:?PGHOST is required}"
-: "\${PGPORT:?PGPORT is required}"
-: "\${PGUSER:?PGUSER is required}"
-: "\${PGPASSWORD:?PGPASSWORD is required}"
-: "\${PGDATABASE:?PGDATABASE is required}"
+: "${PGHOST:?PGHOST is required}"
+: "${PGPORT:?PGPORT is required}"
+: "${PGUSER:?PGUSER is required}"
+: "${PGPASSWORD:?PGPASSWORD is required}"
+: "${PGDATABASE:?PGDATABASE is required}"
 
 job_id="00000000-0000-4000-8000-000000000051"
 app_name="cime-monitor-claim-a"
 lock_log="$(mktemp)"
 
 cleanup() {
-  if [[ -n "\${lock_pid:-}" ]]; then
+  if [[ -n "${lock_pid:-}" ]]; then
     wait "$lock_pid" 2>/dev/null || true
   fi
   psql -X -v ON_ERROR_STOP=1 >/dev/null <<SQL
