@@ -89,6 +89,9 @@ jobs:
       - name: Run issuer-aware identity schema checks
         run: psql -v ON_ERROR_STOP=1 -f database/tests/issuer_aware_identity_smoke.sql
 
+      - name: Verify forced RLS coverage for tenant-owned tables
+        run: psql -v ON_ERROR_STOP=1 -f database/tests/tenant_rls_catalog_smoke.sql
+
       - name: Run shared sync device identity checks
         run: psql -v ON_ERROR_STOP=1 -f database/tests/sync_device_identity_smoke.sql
 
