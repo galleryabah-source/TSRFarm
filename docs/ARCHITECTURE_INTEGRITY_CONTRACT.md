@@ -54,7 +54,7 @@ Every command, event handler, worker and API endpoint MUST preserve these invari
 Owns farms, plots, planting cycles, stage/status transitions, observations, metrics and harvest facts. It accepts validated commands and emits domain events only after the transaction commits. Other engines consume events; they do not write directly into cultivation tables.
 
 ### Knowledge and agronomy engine
-Owns curated crop profiles, varieties, growth stages, metric definitions, care rules and source/review lifecycle. It serves a deterministic published read model. Recommendations must include applicability, evidence class, source references, validity and uncertainty. High-impact pesticide/fertilizer advice requires governed evidence and human review according to policy.
+Owns curated crop profiles, varieties, growth stages, metric definitions, care rules and source/review lifecycle. It serves a deterministic published read model. The published view is owned by a dedicated non-login read identity with SELECT-only access to its curated source tables; API runtime reads the view and does not receive direct curation-table access. Recommendations must include applicability, evidence class, source references, validity and uncertainty. High-impact pesticide/fertilizer advice requires governed evidence and human review according to policy.
 
 ### AI analysis engine
 Consumes an authorized observation/media reference and returns a structured, versioned advisory linked to that source. It records provider/model/version, prompt or policy version, output schema, uncertainty, evidence references, status and review decision. It cannot change crop lifecycle, measurement facts, device state or knowledge publication state.
