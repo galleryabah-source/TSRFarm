@@ -67,6 +67,7 @@ Global/platform-managed tables include the crop/agronomy catalog, crop profiles/
 - `database/tests/tenant_rls_catalog_smoke.sql` checks all 16 tenant-owned tables for both ENABLE and FORCE RLS, verifies tenant-context scoping for permissive policies, verifies `app_users` is issuer+subject scoped, checks runtime/identity-lock roles for BYPASSRLS/SUPERUSER, checks inherited roles of `app_runtime_ci`, and rejects runtime ownership of application relations.
 - The catalog assertion has one narrowly scoped exception: `tenant_memberships.memberships_identity_lock` may be permissive without `app.tenant_id` only when assigned to `app_identity_lock` and when both `app.auth_issuer` and `app.auth_subject` appear in its predicate. This identity-lock policy must resolve the membership before tenant context exists; no other permissive policy receives this exception.
 - CI on commit `d85ebccb57a89cb391968eb4a69d46f2b2eb10ad`: Database checks PASS; Local staging rehearsal PASS; API build-and-test PASS; API PostgreSQL integration PASS; Browser sync E2E PASS (all 5 checks green). Staging rehearsal uses a disposable PostgreSQL container and no remote database.
+- CI on commit `4f81795beb7b8cb9281aa58cb846a37458180f28`: Database checks, API checks, and Local staging rehearsal all PASS. The effective sequence ACL smoke test inventories application sequences and permits only the append-only audit/sync/bootstrap sequence set, requiring USAGE + SELECT and denying UPDATE.
 
 - Core tenant-owned data tables use FORCE RLS, not merely ENABLE.
 - Tenant RLS predicates use transaction-local app.tenant_id.
@@ -85,7 +86,7 @@ Required tests: each role × each route; cross-tenant farm/plot/cycle/observatio
 
 ### RLS-001 — Runtime role bypass and complete table inventory
 Status: PARTIALLY VERIFIED — the new catalog smoke test passes in Database checks and Local staging rehearsal for the 16 declared tenant-owned tables, app_users, runtime role bypass attributes, inherited bypass roles, and runtime relation ownership.
-Remaining queries: effective table/column/sequence/schema privileges across all relations, ALTER DEFAULT PRIVILEGES, ownership of all functions/views/sequences, adversarial evaluation of policy expressions (not just catalog text matching), and live target-database ACL verification before any deployment.
+Remaining queries: complete schema ACL and ALTER DEFAULT PRIVILEGES review, ownership of all views/sequences, adversarial evaluation of policy expressions (not just catalog text matching), and live target-database ACL verification before any deployment. Effective table/column privileges and application sequence privileges now have disposable-CI catalog assertions.
 
 ### RLS-002 — Platform/global tables privilege boundary
 Status: OPEN.
@@ -101,7 +102,7 @@ Runtime sequence privileges are also allowlisted to the audit log, sync change f
 
 ### RLS-003 — SECURITY DEFINER and trigger function review
 Status: PARTIALLY MITIGATED — migration 0018 pins the six trigger/identity functions to `pg_catalog, tsrfarm, pg_temp`; runtime smoke tests verify exact proconfig for all six and least-privilege ownership/SECURITY DEFINER mode for both identity-lock functions.
-Remaining tests: enumerate every function (not only the six audited functions), effective EXECUTE grants including PUBLIC, trigger execution privileges, dynamic SQL, and least-privilege owners for any other privileged functions.
+Remaining tests: enumerate every function (not only the six audited functions), review effective EXECUTE grants including PUBLIC for non-definer functions, trigger execution semantics, dynamic SQL, and ownership of all views/sequences. The latest branch commit adds fail-closed ownership assertions for the six audited functions (runtime principals may not own functions; only the two identity lock functions may be SECURITY DEFINER under `app_identity_lock`) and verifies the CI login inherits the required EXECUTE grants. CI for that newest commit is pending.
 
 ### API-001 — Error and cache behavior
 Status: OPEN.
