@@ -73,6 +73,16 @@ BEGIN
                  AND position('app.auth_issuer' IN concat_ws(' ', p.qual, p.with_check)) > 0
                  AND position('app.auth_subject' IN concat_ws(' ', p.qual, p.with_check)) > 0
                )
+               -- Tenant authorization locks the active tenant before membership
+               -- selection; only the non-login identity-lock role may use this
+               -- issuer/subject-scoped pre-tenant policy.
+               AND NOT (
+                 p.tablename = 'tenants'
+                 AND p.policyname = 'tenants_identity_lock'
+                 AND p.roles @> ARRAY['app_identity_lock']::name[]
+                 AND position('app.auth_issuer' IN concat_ws(' ', p.qual, p.with_check)) > 0
+                 AND position('app.auth_subject' IN concat_ws(' ', p.qual, p.with_check)) > 0
+               )
            )
       INTO permissive_policy_count, unscoped_permissive_count
     FROM pg_policies p
