@@ -190,7 +190,7 @@ test("cultivation lifecycle enforces crop ownership, transitions, observations a
     ] as const;
     for (const roleCase of cycleWriteCases) {
       const before = await tenantQuery(
-        "SELECT (SELECT count(*)::int FROM planting_cycle_events WHERE tenant_id=$1 AND planting_cycle_id=$2) AS events, (SELECT count(*)::int FROM audit_logs WHERE tenant_id=$1 AND resource_type='planting_cycle' AND resource_id=$2) AS audits",
+        "SELECT (SELECT count(*)::int FROM planting_cycle_events WHERE tenant_id=$1 AND planting_cycle_id=$2) AS events, (SELECT count(*)::int FROM audit_logs WHERE tenant_id=$1 AND resource_type='planting_cycle' AND resource_id=$2::text) AS audits",
         [tenantId, cycleId]
       );
       const response = await app.inject({
@@ -203,7 +203,7 @@ test("cultivation lifecycle enforces crop ownership, transitions, observations a
         `${roleCase.role} cycle:write authorization mismatch`);
       if (!roleCase.allowed) {
         const after = await tenantQuery(
-          "SELECT (SELECT count(*)::int FROM planting_cycle_events WHERE tenant_id=$1 AND planting_cycle_id=$2) AS events, (SELECT count(*)::int FROM audit_logs WHERE tenant_id=$1 AND resource_type='planting_cycle' AND resource_id=$2) AS audits",
+          "SELECT (SELECT count(*)::int FROM planting_cycle_events WHERE tenant_id=$1 AND planting_cycle_id=$2) AS events, (SELECT count(*)::int FROM audit_logs WHERE tenant_id=$1 AND resource_type='planting_cycle' AND resource_id=$2::text) AS audits",
           [tenantId, cycleId]
         );
         assert.deepEqual(after.rows[0], before.rows[0],
