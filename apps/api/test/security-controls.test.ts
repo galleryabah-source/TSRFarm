@@ -117,10 +117,13 @@ test("unhandled API failures return a fixed public error without leaking interna
       url: "/test/internal-failure",
       headers: {
         authorization: "Bearer eyJhbGciOiJIUzI1NiJ9.internal-secret",
-        "x-device-credential": "device-verifier-sha256:deadbeef"
+        "x-device-credential": "device-verifier-sha256:deadbeef",
+        "x-request-id": "attacker-controlled-request-id"
       }
     });
     const body = response.body;
+    assert.equal(typeof response.headers["x-request-id"], "string");
+    assert.notEqual(response.headers["x-request-id"], "attacker-controlled-request-id");
     assert.equal(response.statusCode, 500);
     assert.deepEqual(response.json(), {
       error: { code: "INTERNAL_ERROR", message: "Terjadi kesalahan pada layanan." }
