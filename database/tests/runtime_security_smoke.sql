@@ -198,30 +198,53 @@ BEGIN
     END IF;
   END LOOP;
 
-  IF NOT has_sequence_privilege(current_user, 'tsrfarm.audit_logs_id_seq', 'USAGE')
-     OR NOT has_sequence_privilege(current_user, 'tsrfarm.sync_changes_change_cursor_seq', 'USAGE')
-     OR NOT has_sequence_privilege(current_user, 'tsrfarm.sync_bootstrap_items_item_cursor_seq', 'USAGE') THEN
-    RAISE EXCEPTION 'Runtime append-only paths are missing their required sequence privileges';
+  IF EXISTS (
+    SELECT allowed_table.relname
+    FROM pg_class allowed_table
+    JOIN pg_namespace table_ns ON table_ns.oid = allowed_table.relnamespace
+    WHERE table_ns.nspname = 'tsrfarm'
+      AND allowed_table.relname IN ('audit_logs', 'sync_changes', 'sync_bootstrap_items')
+      AND EXISTS (
+        SELECT 1
+        FROM pg_class sequence_class
+        JOIN pg_depend dependency
+          ON dependency.classid = 'pg_class'::regclass
+         AND dependency.objid = sequence_class.oid
+         AND dependency.refclassid = 'pg_class'::regclass
+         AND dependency.refobjid = allowed_table.oid
+         AND dependency.deptype IN ('a', 'i')
+        WHERE sequence_class.relkind = 'S'
+          AND NOT has_sequence_privilege(current_user, sequence_class.oid, 'USAGE')
+      )
+  ) THEN
+    RAISE EXCEPTION 'Runtime is missing USAGE on an append-only table sequence';
   END IF;
 
   IF EXISTS (
     SELECT 1
-    FROM pg_class c
-    JOIN pg_namespace n ON n.oid = c.relnamespace
-    WHERE n.nspname = 'tsrfarm'
-      AND c.relkind = 'S'
-      AND c.relname NOT IN (
-        'audit_logs_id_seq',
-        'sync_changes_change_cursor_seq',
-        'sync_bootstrap_items_item_cursor_seq'
-      )
+    FROM pg_class sequence_class
+    JOIN pg_namespace sequence_ns ON sequence_ns.oid = sequence_class.relnamespace
+    WHERE sequence_ns.nspname = 'tsrfarm'
+      AND sequence_class.relkind = 'S'
       AND (
-        has_sequence_privilege(current_user, c.oid, 'USAGE')
-        OR has_sequence_privilege(current_user, c.oid, 'SELECT')
-        OR has_sequence_privilege(current_user, c.oid, 'UPDATE')
+        has_sequence_privilege(current_user, sequence_class.oid, 'USAGE')
+        OR has_sequence_privilege(current_user, sequence_class.oid, 'SELECT')
+        OR has_sequence_privilege(current_user, sequence_class.oid, 'UPDATE')
+      )
+      AND NOT EXISTS (
+        SELECT 1
+        FROM pg_depend dependency
+        JOIN pg_class owning_table ON owning_table.oid = dependency.refobjid
+        JOIN pg_namespace table_ns ON table_ns.oid = owning_table.relnamespace
+        WHERE dependency.classid = 'pg_class'::regclass
+          AND dependency.objid = sequence_class.oid
+          AND dependency.refclassid = 'pg_class'::regclass
+          AND dependency.deptype IN ('a', 'i')
+          AND table_ns.nspname = 'tsrfarm'
+          AND owning_table.relname IN ('audit_logs', 'sync_changes', 'sync_bootstrap_items')
       )
   ) THEN
-    RAISE EXCEPTION 'Runtime has access to an unapproved application sequence';
+    RAISE EXCEPTION 'Runtime has access to a sequence outside the append-only allowlist';
   END IF;
 
   IF NOT has_table_privilege(current_user, 'tsrfarm.published_crop_encyclopedia', 'SELECT') THEN
