@@ -50,16 +50,11 @@ SELECT * FROM tsrfarm.enqueue_cime_maintenance_job(
 
 RESET ROLE;
 
-SELECT (
+SELECT 1 / CASE WHEN (
   :'first_created'::boolean = true
   AND :'replay_created'::boolean = false
   AND :'first_job_id'::uuid = :'replay_job_id'::uuid
-) AS idempotent_enqueue_ok \gset
-\if :idempotent_enqueue_ok
-\else
-  \echo 'Scheduler idempotent enqueue assertion failed'
-  \quit 1
-\endif
+) THEN 1 ELSE 0 END AS idempotent_enqueue_assertion;
 
 SET ROLE app_cime_scheduler;
 DO $conflicting_key$
