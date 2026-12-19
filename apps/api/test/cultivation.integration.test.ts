@@ -163,6 +163,32 @@ test("cultivation lifecycle enforces crop ownership, transitions, observations a
     assert.equal(viewerCycleList.statusCode, 200);
     assert.ok(viewerCycleList.json().data.some((cycle: { id: string }) => cycle.id === cycleId));
 
+    // cycle:read and observation:read are intentionally available to all six
+    // tenant roles. Exercise every read endpoint with isolated rate-limit state.
+    const readMatrixApp = buildApp(pool);
+    try {
+      for (const [role, roleToken] of Object.entries(roleTokens)) {
+        const roleHeaders = { authorization: `Bearer ${roleToken}` };
+        const cycleCollection = await readMatrixApp.inject({
+          method: "GET",
+          url: `/api/v1/tenants/${tenantId}/plots/${plotId}/planting-cycles`,
+          headers: roleHeaders
+        });
+        assert.equal(cycleCollection.statusCode, 200, `${role} cycle:read collection`);
+
+        for (const suffix of ["observations", "field-guide", "events"] as const) {
+          const response = await readMatrixApp.inject({
+            method: "GET",
+            url: `/api/v1/tenants/${tenantId}/planting-cycles/${cycleId}/${suffix}`,
+            headers: roleHeaders
+          });
+          assert.equal(response.statusCode, 200, `${role} cycle:read ${suffix}`);
+        }
+      }
+    } finally {
+      await readMatrixApp.close();
+    }
+
     const viewerCannotChangeCycleStatus = await app.inject({
       method: "POST",
       url: `/api/v1/tenants/${tenantId}/planting-cycles/${cycleId}/status`,
