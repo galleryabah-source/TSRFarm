@@ -419,3 +419,22 @@ Exact-head validation:
 - Disposable PostgreSQL rehearsal: PASS (run 50488782606).
 
 This is disposable-environment evidence only. It is not a live target-database certification and does not authorize merge, production migration or deployment.
+
+## Device enrollment reissue positive-path validation — exact-head
+
+Commit: `60d769f9260b098b98543aa0c65a96beb68e0515`.
+
+The device integration test now exercises the complete Admin reissue success path after a pending enrollment challenge expires:
+- The test retains the restricted `DATABASE_URL_RUNTIME` pool for all application requests.
+- A separate disposable-database owner connection is used only to prepare the deterministic expiry fixture; it is not passed to the API application.
+- The fixture moves both `created_at` and `expires_at` into a constraint-valid expired interval, preserving `expires_at > created_at`.
+- The API reissue route must return a new enrollment code, the old code must fail activation, the new code must activate, and exactly one `sync_device.enrollment_reissued` audit event must exist.
+
+An earlier fixture attempt was rejected by the runtime privilege boundary, then a second attempt violated the table's `expires_at > created_at` check. Both findings were fixed in the test fixture without weakening runtime grants or database constraints.
+
+Exact-head CI for `60d769f9260b098b98543aa0c65a96beb68e0515`:
+- Database migration/RLS checks (run 50491633141): PASS.
+- API build/unit, PostgreSQL integration and browser sync E2E (run 50491633098): PASS.
+- Disposable PostgreSQL staging rehearsal (run 50491633104): PASS.
+
+This closes the positive Admin enrollment-reissue test gap for the current implementation. It does not close the full route × role × method × object matrix, nor certify any live target database. PR #29 remains Draft/Open; no merge, production migration or deployment was performed.
