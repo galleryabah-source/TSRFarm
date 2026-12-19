@@ -166,7 +166,7 @@ Implemented in migration 0012:
 
 Still pending:
 - configurable quota admission and approved limits (preflight estimation and actual-vs-estimated accounting are now implemented);
-- invalidation endpoint semantics and authorization; completion endpoint is implemented on the Phase 6.1.19A draft branch but awaits CI acceptance;
+- cleanup worker and least-privilege role design; Phase 6.1.19A completion and Phase 6.1.19B invalidation are implemented on separate draft branches and await CI acceptance;
 - cleanup worker and its least-privilege role;
 - measured query plans and capacity validation.
 
@@ -240,4 +240,19 @@ Do not label these staging targets as production SLOs until measured.
 | Expired session response | 404 or 410 | Choose one API contract |
 | Snapshot isolation / cursor contract | Repeatable snapshot + no skipped change cursor | Mandatory correctness gate |
 
-**Disposition:** schema preparation is implemented on the feature branch in migration `0012`; PostgreSQL-side preflight estimation and actual-vs-estimated accounting are implemented in `apps/api/src/routes/bootstrap.ts`, with an API integration assertion for stored counts/bytes. These changes are not applied to production. No owner-approved numeric quota is enforced, the completion endpoint and client retry flow are implemented on draft PR #25 and await CI acceptance; invalidation remains unimplemented, and no cleanup worker/role exists. Proceed with policy enforcement only after capacity limits and lifecycle policy are approved and validated against staging data.
+**Disposition:** schema preparation is implemented on the feature branch in migration `0012`; PostgreSQL-side preflight estimation and actual-vs-estimated accounting are implemented in `apps/api/src/routes/bootstrap.ts`, with an API integration assertion for stored counts/bytes. These changes are not applied to production. No owner-approved numeric quota is enforced, the completion endpoint and client retry flow are implemented on draft PR #25; administrative invalidation is implemented on draft PR #26. Both await CI acceptance. No cleanup worker/role exists. Proceed with policy enforcement only after capacity limits and lifecycle policy are approved and validated against staging data.
+
+
+## Phase 6.1.19B — Administrative invalidation draft
+
+The separate branch `feature/phase-6-1-19b-bootstrap-invalidation` adds `POST /api/v1/tenants/:tenantId/sync/bootstrap/:sessionId/invalidate`.
+
+- Requires tenant `device:manage` permission and an explicit owner/admin role check.
+- Requires a 3–500 character reason; leading/trailing whitespace is trimmed and control characters are rejected.
+- Locks the tenant-scoped session row with `FOR UPDATE` before checking terminal state.
+- A completed session returns `409 BOOTSTRAP_SESSION_ALREADY_COMPLETED`; a missing/cross-tenant session returns 404.
+- First invalidation sets `invalidated_at` and writes one `sync_bootstrap.invalidated` audit event in the same transaction, including the normalized reason.
+- Repeated invalidation is idempotent and does not create duplicate audit events.
+- The existing page endpoint rejects invalidated sessions; snapshot rows are retained for the future cleanup worker.
+
+API integration coverage includes viewer denial, successful invalidation, repeated request idempotency, page denial, and exactly one audit event. CI acceptance is pending. No schema migration, production DB change, or deletion is part of this phase.
