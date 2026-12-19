@@ -531,6 +531,12 @@ test("shared sync device enrollment, assignment, credential rotation and revocat
     });
     assert.equal(restoreDeviceOwner.statusCode, 200);
 
+    // The extra credential-binding probes consume the write-rate budget.
+    // Rebuild only the test app between independent matrices; production
+    // rate-limit policy remains unchanged.
+    await app.close();
+    app = buildApp(pool);
+
     // Exercise every device-management mutation against every non-admin tenant role.
     // Each denied request must leave device, enrollment, credential and audit state unchanged.
     const pendingForRoleMatrix = await app.inject({
