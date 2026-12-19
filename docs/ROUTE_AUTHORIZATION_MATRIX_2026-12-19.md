@@ -10,7 +10,7 @@ This matrix is derived from route registration in `apps/api/src/app.ts` and rout
 
 - Tenant routes use `withTenantContext`: verified OIDC token → active local user → locked active tenant membership → role permission → transaction-local tenant context → route work → commit.
 - Tenant-scoped database work and its audit writes execute on the same checked-out connection and transaction.
-- Device-gated sync/bootstrap routes additionally call `authenticateSyncDevice`; device identity is resolved from the credential header, not trusted from a JSON `deviceId`.
+- Device-gated sync/bootstrap routes additionally call `authenticateSyncDevice`; device identity is resolved from the credential header, not trusted from a JSON `deviceId`. The bootstrap `invalidate` route is intentionally excluded: it is an administrative recovery control requiring an active owner/admin identity and `device:manage`, but not a device credential, so an administrator can invalidate a session when its device is unavailable, compromised or revoked.
 - Device administration routes require `device:manage` and the additional `adminOnly(actor.role)` guard (owner/admin only).
 - Public crop encyclopedia routes read only the published view and do not use tenant identity.
 - `GET /api/v1/identity/me` verifies OIDC identity and discovers active memberships in its own pre-tenant transaction.
@@ -48,7 +48,7 @@ This matrix is derived from route registration in `apps/api/src/app.ts` and rout
 | GET | `/api/v1/tenants/:tenantId/sync/changes` | OIDC + active membership + device credential | `sync:pull` | Verified device + tenant-scoped cursor/change feed |
 | POST | `/api/v1/tenants/:tenantId/sync/bootstrap` | OIDC + active membership + device credential | `sync:pull` | Snapshot rows tenant-scoped; session bound to verified device |
 | POST | `/api/v1/tenants/:tenantId/sync/bootstrap/:sessionId/complete` | OIDC + active membership + device credential | `sync:pull` | Session + tenant + verified creating device |
-| POST | `/api/v1/tenants/:tenantId/sync/bootstrap/:sessionId/invalidate` | OIDC + active membership + device credential | `device:manage` | Session + tenant + verified device; elevated permission |
+| POST | `/api/v1/tenants/:tenantId/sync/bootstrap/:sessionId/invalidate` | OIDC + active membership | `device:manage` + owner/admin | Session + actor tenant; administrative recovery action, independent of device credential |
 | GET | `/api/v1/tenants/:tenantId/sync/bootstrap/:sessionId/items` | OIDC + active membership + device credential | `sync:pull` | Session + tenant + verified creating device |
 
 **Count:** 31 routes: 2 public published-catalog reads, 1 identity discovery route, and 28 tenant routes. Recount from route registration whenever the API composition changes.
@@ -115,6 +115,7 @@ Additional coverage added in this review:
 - `PATCH /api/v1/tenants/:tenantId/sync/devices/:deviceId/assignment`: valid same-tenant assignment, cross-tenant membership rejection, viewer denial, unchanged assignment after denial, no audit side effect on denied writes, and unknown-device handling.
 - `GET /api/v1/tenants/:tenantId/plots/:plotId/planting-cycles`: owner and viewer read access; viewer cannot mutate cycle status.
 - Route-registration drift remains guarded by `apps/api/test/route-inventory.test.ts`.
+- Device assignment mismatch now has an explicit negative sync test: a valid device credential presented by a different active tenant member receives 403 `DEVICE_ASSIGNMENT_MISMATCH`, `Cache-Control: no-store`, and leaves both device `last_seen_at` and credential `last_used_at` unchanged.
 
 Latest functional verification: commit `4bc9146182b5310e689182973587869328bf546f` passed [API checks](https://github.com/galleryabah-source/TSRFarm/actions/runs/50457619280), [Database checks](https://github.com/galleryabah-source/TSRFarm/actions/runs/50457619395) and [disposable staging rehearsal](https://github.com/galleryabah-source/TSRFarm/actions/runs/50457619281).
 
