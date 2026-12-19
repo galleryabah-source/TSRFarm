@@ -207,3 +207,19 @@ Route presence is not equivalent to exhaustive authorization closure. Still requ
 3. For every denied write, verify no domain mutation, audit event, outbox event, receipt, credential or snapshot side effect.
 4. Device-gated routes need a uniform negative matrix for wrong tenant, wrong device, revoked/rotated credential and membership mismatch.
 5. Farm-level assignment remains a product-owner decision; current access is tenant-wide and must not be misrepresented as farm-scoped authorization.
+
+### Cultivation route six-role authorization verification — exact-head validation
+
+The cultivation integration suite exercises the full six-role matrix for the following route permissions:
+- cycle:write: planting-cycle creation, stage transition and status transition. owner, admin, farm_manager and agronomist are allowed; field_worker and viewer are denied.
+- observation:write: owner, admin, farm_manager, agronomist and field_worker are allowed; viewer is denied.
+- cycle:read and observation:read: all six roles are allowed on the cycle collection, observations, field guide and events routes.
+
+Denied cycle writes are checked for unchanged lifecycle-event and audit counts. Denied observation writes are checked for unchanged observation and audit counts. Allowed status transitions assert exactly one lifecycle event and one audit event. This adds route-specific role evidence; foreign-object, device-credential and all remaining write-side-effect cases remain independently required.
+
+Exact-head CI for 0f3f150892e2b428e80a8cc0fb36c3299627c9f7:
+- [API checks](https://github.com/galleryabah-source/TSRFarm/actions/runs/50488782617): build/unit, PostgreSQL integration and browser sync E2E PASS.
+- [Database checks](https://github.com/galleryabah-source/TSRFarm/actions/runs/50488782630): migration, forced-RLS, catalog and runtime privilege checks PASS.
+- [Disposable PostgreSQL rehearsal](https://github.com/galleryabah-source/TSRFarm/actions/runs/50488782606): PASS.
+
+These results are limited to CI and disposable PostgreSQL. They do not certify the production database or close the entire route × role × method × object matrix.
