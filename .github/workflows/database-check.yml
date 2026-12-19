@@ -2,7 +2,7 @@ name: Database checks
 
 on:
   push:
-    branches: [main, "feature/**"]
+    branches: [main, "feature/**", "cime/**"]
   pull_request:
     branches: [main, "feature/**"]
 
