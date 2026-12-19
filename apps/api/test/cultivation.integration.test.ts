@@ -214,6 +214,46 @@ test("cultivation lifecycle enforces crop ownership, transitions, observations a
       { role: "field_worker", allowed: false },
       { role: "viewer", allowed: false }
     ] as const;
+
+    // Cycle creation is also a cycle:write operation. Use a fresh app to
+    // isolate this six-role matrix from the shared rate-limit budget.
+    const cycleCreateMatrixApp = buildApp(pool);
+    try {
+      for (const roleCase of cycleWriteCases) {
+        const before = await tenantQuery(
+          "SELECT (SELECT count(*)::int FROM planting_cycles WHERE tenant_id=$1 AND plot_id=$2) AS cycles, (SELECT count(*)::int FROM audit_logs WHERE tenant_id=$1 AND resource_type='planting_cycle') AS audits",
+          [tenantId, plotId]
+        );
+        const response = await cycleCreateMatrixApp.inject({
+          method: "POST",
+          url: `/api/v1/tenants/${tenantId}/plots/${plotId}/planting-cycles`,
+          headers: { authorization: `Bearer ${roleTokens[roleCase.role]}` },
+          payload: {
+            cropId,
+            name: `CI create authorization matrix ${roleCase.role}`,
+            plantedOn: "2026-12-19"
+          }
+        });
+        assert.equal(response.statusCode, roleCase.allowed ? 201 : 403,
+          `${roleCase.role} planting-cycle create authorization mismatch`);
+        const after = await tenantQuery(
+          "SELECT (SELECT count(*)::int FROM planting_cycles WHERE tenant_id=$1 AND plot_id=$2) AS cycles, (SELECT count(*)::int FROM audit_logs WHERE tenant_id=$1 AND resource_type='planting_cycle') AS audits",
+          [tenantId, plotId]
+        );
+        if (roleCase.allowed) {
+          assert.equal(response.json().data.name, `CI create authorization matrix ${roleCase.role}`);
+          assert.equal(after.rows[0].cycles, before.rows[0].cycles + 1,
+            `${roleCase.role} cycle create must persist exactly one cycle`);
+          assert.equal(after.rows[0].audits, before.rows[0].audits + 1,
+            `${roleCase.role} cycle create must persist exactly one audit event`);
+        } else {
+          assert.deepEqual(after.rows[0], before.rows[0],
+            `${roleCase.role} denied cycle create must not mutate cycle or audit state`);
+        }
+      }
+    } finally {
+      await cycleCreateMatrixApp.close();
+    }
     for (const roleCase of cycleWriteCases) {
       const before = await tenantQuery(
         "SELECT (SELECT count(*)::int FROM planting_cycle_events WHERE tenant_id=$1 AND planting_cycle_id=$2) AS events, (SELECT count(*)::int FROM audit_logs WHERE tenant_id=$1 AND resource_type='planting_cycle' AND resource_id=$2::text) AS audits",
