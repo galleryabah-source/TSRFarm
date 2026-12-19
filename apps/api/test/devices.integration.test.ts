@@ -284,6 +284,14 @@ test("shared sync device enrollment, assignment, credential rotation and revocat
     assert.equal(whitespaceOnlyInvalidation.statusCode, 400);
     assert.equal(whitespaceOnlyInvalidation.json().error.code, "INVALID_BOOTSTRAP_INVALIDATION_REASON");
 
+    const tooShortInvalidation = await app.inject({
+      method: "POST",
+      url: `/api/v1/tenants/${tenantId}/sync/bootstrap/${invalidationSessionId}/invalidate`,
+      headers: { authorization: `Bearer ${assignedOwner}` },
+      payload: { reason: "ab" }
+    });
+    assert.equal(tooShortInvalidation.statusCode, 400);
+
     const controlCharacterInvalidation = await app.inject({
       method: "POST",
       url: `/api/v1/tenants/${tenantId}/sync/bootstrap/${invalidationSessionId}/invalidate`,
