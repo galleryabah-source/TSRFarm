@@ -14,7 +14,7 @@ INSERT INTO tsrfarm.maintenance_jobs(
   '00000000-0000-4000-8000-000000000062',
   'database_integrity', '{"probe":"permanent-failure"}', 'queued',
   'automatic', 'ci-cime-monitor-permanent-failure',
-  'cime-policy-v1', 4, now() - interval '1 minute', now() - interval '1 minute'
+  'cime-policy-v1', 4, now() + interval '1 day', now() + interval '1 day'
 );
 
 SET ROLE app_cime_monitor;
@@ -57,6 +57,11 @@ SELECT 1 / CASE WHEN (
   AND :'retry_second_started'::boolean
   AND :'retry_second_status' = 'dead_letter'
 ) THEN 1 ELSE 0 END AS retry_exhaustion_assertion;
+
+UPDATE tsrfarm.maintenance_jobs
+   SET scheduled_at = now() - interval '1 second',
+       available_at = now() - interval '1 second'
+ WHERE id = '00000000-0000-4000-8000-000000000062';
 
 SET ROLE app_cime_monitor;
 SELECT * FROM tsrfarm.claim_monitor_maintenance_job('ci-permanent-worker', 60) \gset permanent_
