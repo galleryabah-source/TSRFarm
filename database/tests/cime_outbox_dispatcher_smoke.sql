@@ -14,7 +14,9 @@ BEGIN
      OR NOT has_function_privilege('app_cime_outbox_dispatcher',
        'tsrfarm.ack_cime_outbox_event(uuid,text,uuid)', 'EXECUTE')
      OR NOT has_function_privilege('app_cime_outbox_dispatcher',
-       'tsrfarm.fail_cime_outbox_event(uuid,text,uuid,text,text,boolean)', 'EXECUTE') THEN
+       'tsrfarm.fail_cime_outbox_event(uuid,text,uuid,text,text,boolean)', 'EXECUTE')
+     OR NOT has_function_privilege('app_cime_outbox_dispatcher',
+       'tsrfarm.heartbeat_cime_outbox_event(uuid,text,uuid,integer)', 'EXECUTE') THEN
     RAISE EXCEPTION 'Outbox dispatcher is missing a narrow function capability';
   END IF;
   IF EXISTS (
