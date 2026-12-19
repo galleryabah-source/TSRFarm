@@ -209,9 +209,10 @@ test("shared sync device enrollment, assignment, credential rotation and revocat
 
     // A valid device UUID from another tenant must not become an object-level
     // authorization bypass when the caller substitutes its own tenant ID.
+    const crossTenantDeviceApp = buildApp(pool);
     const betaTenantId = "20000000-0000-4000-8000-000000000002";
     const betaOwner = await tokenFor("ci|beta-owner");
-    const betaDeviceCreated = await app.inject({
+    const betaDeviceCreated = await crossTenantDeviceApp.inject({
       method: "POST",
       url: `/api/v1/tenants/${betaTenantId}/sync/devices`,
       headers: { authorization: `Bearer ${betaOwner}` },
@@ -225,7 +226,7 @@ test("shared sync device enrollment, assignment, credential rotation and revocat
     assert.equal(betaDeviceCreated.statusCode, 201);
     const betaDeviceId = betaDeviceCreated.json().data.deviceId as string;
 
-    const alphaDeviceList = await app.inject({
+    const alphaDeviceList = await crossTenantDeviceApp.inject({
       method: "GET",
       url: `/api/v1/tenants/${tenantId}/sync/devices`,
       headers: { authorization: `Bearer ${assignedOwner}` }
@@ -271,7 +272,7 @@ test("shared sync device enrollment, assignment, credential rotation and revocat
       }
     ] as const;
     for (const probe of crossTenantDeviceProbes) {
-      const response = await app.inject({
+      const response = await crossTenantDeviceApp.inject({
         method: probe.method,
         url: `/api/v1/tenants/${tenantId}/sync/devices/${betaDeviceId}/${probe.suffix}`,
         headers: { authorization: `Bearer ${assignedOwner}` },
@@ -282,7 +283,7 @@ test("shared sync device enrollment, assignment, credential rotation and revocat
       assert.equal(response.headers["cache-control"], "no-store");
     }
 
-    const betaDeviceAfterProbes = await app.inject({
+    const betaDeviceAfterProbes = await crossTenantDeviceApp.inject({
       method: "GET",
       url: `/api/v1/tenants/${betaTenantId}/sync/devices`,
       headers: { authorization: `Bearer ${betaOwner}` }
@@ -291,6 +292,8 @@ test("shared sync device enrollment, assignment, credential rotation and revocat
     const unchangedBetaDevice = betaDeviceAfterProbes.json().data.find((device: { id: string }) => device.id === betaDeviceId);
     assert.equal(unchangedBetaDevice?.status, "pending");
     assert.equal(unchangedBetaDevice?.assignedMembershipId, "20000000-0000-4000-8000-000000000222");
+
+    await crossTenantDeviceApp.close();
 
     const created = await app.inject({
       method: "POST", url: `/api/v1/tenants/${tenantId}/sync/devices`,
