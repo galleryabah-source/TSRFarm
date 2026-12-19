@@ -472,6 +472,39 @@ test("shared sync device enrollment, assignment, credential rotation and revocat
     assert.equal(prematureReissue.statusCode, 409);
     assert.equal(prematureReissue.json().error.code, "ENROLLMENT_CODE_STILL_VALID");
 
+    // Expire the pending challenge deterministically instead of waiting ten minutes.
+    // The test exercises the real Admin reissue endpoint and verifies old-code
+    // invalidation plus the single-use audit event.
+    const expireEnrollment = await tenantQuery(
+      "UPDATE sync_device_enrollment_challenges SET expires_at=now()-interval '1 second' WHERE tenant_id=$1 AND device_id=$2 AND consumed_at IS NULL RETURNING id",
+      [tenantId, deviceId]
+    );
+    assert.equal(expireEnrollment.rowCount, 1);
+
+    const adminReissue = await app.inject({
+      method: "POST",
+      url: `/api/v1/tenants/${tenantId}/sync/devices/${deviceId}/enrollment/reissue`,
+      headers: { authorization: `Bearer ${admin}` }
+    });
+    assert.equal(adminReissue.statusCode, 200);
+    const reissuedEnrollmentCode = adminReissue.json().data.enrollmentCode as string;
+    assert.match(reissuedEnrollmentCode, /^[A-Za-z0-9_-]{43}$/);
+    assert.notEqual(reissuedEnrollmentCode, enrollmentCode);
+    const enrollmentReissueAudit = await tenantQuery(
+      "SELECT count(*)::int AS count FROM audit_logs WHERE tenant_id=$1 AND resource_type='sync_device' AND resource_id=$2 AND action='sync_device.enrollment_reissued'",
+      [tenantId, deviceId]
+    );
+    assert.equal(enrollmentReissueAudit.rows[0]?.count, 1);
+
+    const oldEnrollmentActivation = await app.inject({
+      method: "POST",
+      url: `/api/v1/tenants/${tenantId}/sync/devices/${deviceId}/activate`,
+      headers: { authorization: `Bearer ${admin}` },
+      payload: { enrollmentCode }
+    });
+    assert.equal(oldEnrollmentActivation.statusCode, 400);
+    assert.equal(oldEnrollmentActivation.json().error.code, "INVALID_ENROLLMENT_CODE");
+
     const badActivation = await app.inject({
       method: "POST", url: `/api/v1/tenants/${tenantId}/sync/devices/${deviceId}/activate`,
       headers: { authorization: `Bearer ${assignedOwner}` },
@@ -482,7 +515,7 @@ test("shared sync device enrollment, assignment, credential rotation and revocat
     const activated = await app.inject({
       method: "POST", url: `/api/v1/tenants/${tenantId}/sync/devices/${deviceId}/activate`,
       headers: { authorization: `Bearer ${admin}` },
-      payload: { enrollmentCode }
+      payload: { enrollmentCode: reissuedEnrollmentCode }
     });
     assert.equal(activated.statusCode, 200);
     const credential = activated.json().data.credential as string;
