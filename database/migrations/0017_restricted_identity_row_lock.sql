@@ -36,6 +36,50 @@ CREATE POLICY app_users_identity_lock
     AND auth_subject = NULLIF(current_setting('app.auth_subject', true), '')
   );
 
+-- Membership is resolved before app.tenant_id exists. Give only the isolated
+-- function owner a row-lock policy limited to the authenticated user's active
+-- membership; app_runtime retains its tenant-context-bound UPDATE policy.
+GRANT SELECT ON TABLE tsrfarm.tenants, tsrfarm.tenant_memberships TO app_identity_lock;
+GRANT UPDATE (id) ON TABLE tsrfarm.tenant_memberships TO app_identity_lock;
+
+DROP POLICY IF EXISTS memberships_identity_lock ON tsrfarm.tenant_memberships;
+CREATE POLICY memberships_identity_lock
+  ON tsrfarm.tenant_memberships
+  FOR UPDATE
+  TO app_identity_lock
+  USING (
+    status = 'active'
+    AND user_id IN (SELECT id FROM tsrfarm.app_users)
+  )
+  WITH CHECK (
+    status = 'active'
+    AND user_id IN (SELECT id FROM tsrfarm.app_users)
+  );
+
+CREATE OR REPLACE FUNCTION tsrfarm.lock_active_tenant_membership(
+  p_tenant_id uuid,
+  p_user_id uuid
+)
+RETURNS TABLE(id uuid, role text)
+LANGUAGE sql
+SECURITY DEFINER
+SET search_path = pg_catalog, tsrfarm
+AS $function$
+  SELECT tm.id, tm.role
+  FROM tsrfarm.tenant_memberships AS tm
+  JOIN tsrfarm.tenants AS t ON t.id = tm.tenant_id
+  WHERE tm.tenant_id = $1
+    AND tm.user_id = $2
+    AND tm.status = 'active'
+    AND t.status = 'active'
+  LIMIT 1
+  FOR SHARE OF tm
+$function$;
+
+ALTER FUNCTION tsrfarm.lock_active_tenant_membership(uuid, uuid) OWNER TO app_identity_lock;
+REVOKE ALL ON FUNCTION tsrfarm.lock_active_tenant_membership(uuid, uuid) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION tsrfarm.lock_active_tenant_membership(uuid, uuid) TO app_runtime;
+
 CREATE OR REPLACE FUNCTION tsrfarm.lock_active_app_user(p_issuer text, p_subject text)
 RETURNS uuid
 LANGUAGE sql
