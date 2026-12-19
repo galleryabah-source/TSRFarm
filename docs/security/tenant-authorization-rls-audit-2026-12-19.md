@@ -350,3 +350,36 @@ Added design-only ADR `docs/adr/0003-cime-durable-execution-and-outbox-security.
 - Disposable PostgreSQL concurrency, rollback, crash-window, capability and tenant-isolation acceptance tests.
 
 This is architecture documentation only. No migration, worker, service credential, production access or deployment was added. CIME worker execution and outbox remain open implementation gates; the existing platform maintenance tables remain inaccessible to the ordinary API runtime as asserted by the runtime security smoke test.
+
+
+## Database semantic boundary review — 2026-12-19
+
+Read-only review of migrations 0002–0006 and 0018–0022, plus the disposable-database security smoke definitions. No database was connected to or modified during this review.
+
+### Published encyclopedia view lineage
+
+- The canonical read model is `tsrfarm.published_crop_encyclopedia`, created in migration 0005 and extended in migration 0006.
+- Its dependency path includes `crops`, `crop_profiles`, `crop_profile_sources` and `knowledge_sources`; the source-citation projection uses a correlated aggregate and filters to verified profile sources and active knowledge sources.
+- Migration 0022 sets `security_barrier = true`, keeps owner-evaluated view semantics (`security_invoker = false`), transfers ownership to `app_encyclopedia_reader`, and grants that dedicated NOLOGIN/NOINHERIT/NOBYPASSRLS role SELECT only on the four reviewed source relations.
+- The ordinary `app_runtime` principal receives SELECT on the published view, not direct SELECT on the curation/source relations. The runtime security smoke checks this split and the reader role's ownership, attributes, membership and relation allowlist.
+- The migration inventory contains no materialized-view creation or refresh path. This is a source review finding, not a live catalog assertion.
+
+### Trigger and routine boundary
+
+- Migration 0003/0004 define the knowledge publication guard; migration 0005 defines the crop-profile search-document trigger; migration 0009 defines the offline-sync change-feed triggers.
+- Migration 0018 pins the reviewed trigger and identity-lock functions to `pg_catalog, tsrfarm, pg_temp`.
+- Migration 0019 revokes PUBLIC EXECUTE from the four trigger helper functions. Runtime execution is limited to the two issuer/subject-bound identity-lock functions owned by the dedicated non-login identity-lock role.
+- The runtime smoke enumerates SECURITY DEFINER routines in `tsrfarm`, requires the exact reviewed count of two, checks their owners/configuration and denies PUBLIC or unexpected-role EXECUTE. It also guards the reviewed application function inventory so a newly introduced routine cannot silently bypass review.
+- The reviewed trigger functions are not SECURITY DEFINER. Their trigger execution therefore does not grant the caller a general-purpose elevated SQL capability.
+
+### Remaining semantic gates
+
+1. Keep the exact routine inventory and ACL assertions synchronized with every future migration; any new function, trigger or SECURITY DEFINER routine requires an explicit owner, pinned search path, PUBLIC revoke and narrowly scoped grants.
+2. Add dependency assertions against `pg_rewrite`/`pg_depend` for the published view, so the CI check verifies its complete source lineage and rejects unexpected dependencies rather than relying only on the migration text and reader ACL allowlist.
+3. Add catalog checks for all view/materialized-view objects and their owners/options, including an explicit assertion that no unreviewed materialized view or refresh-capable routine exists.
+4. Preserve disposable-PostgreSQL tests for publication-trigger insert/update paths and source-citation filtering; do not treat the source review as a substitute for executable database behavior tests.
+5. Complete target-environment ACL certification only through a separately approved release gate. No live target database was accessed in this review.
+
+### CIME control-plane consequence
+
+Migration 0002 already owns the platform-level `maintenance_jobs`, `maintenance_findings`, `maintenance_approvals` and `maintenance_audit_events` model. The reviewed runtime security smoke explicitly denies the ordinary API runtime access to these tables. The existing job registry still lacks lease owner/fencing, heartbeat, explicit retry availability, structured failure and cancellation fields; no dedicated transactional outbox exists in migrations 0001–0022. ADR 0003 remains design-only. Do not add a duplicate queue or reuse offline-sync records.
