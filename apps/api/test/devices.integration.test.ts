@@ -496,6 +496,41 @@ test("shared sync device enrollment, assignment, credential rotation and revocat
     assert.ok(activationAudit.rows[0].metadata.includes("credentialId"));
     assert.equal(activationAudit.rows[0].metadata.includes(credentialSecret), false);
 
+    // A valid credential is still bound to the device's assigned membership.
+    // A different active tenant member must not sync through that credential,
+    // and the rejected attempt must not update device/credential last-used state.
+    const assignDeviceToViewer = await app.inject({
+      method: "PATCH",
+      url: `/api/v1/tenants/${tenantId}/sync/devices/${deviceId}/assignment`,
+      headers: { authorization: `Bearer ${assignedOwner}` },
+      payload: { assignedMembershipId: "10000000-0000-4000-8000-000000000112" }
+    });
+    assert.equal(assignDeviceToViewer.statusCode, 200);
+    const assignmentMismatchBefore = await tenantQuery(
+      "SELECT d.last_seen_at, c.last_used_at FROM sync_devices d JOIN sync_device_credentials c ON c.tenant_id=d.tenant_id AND c.device_id=d.id WHERE d.tenant_id=$1 AND d.id=$2 AND c.status='active'",
+      [tenantId, deviceId]
+    );
+    const wrongMemberSync = await sync(
+      assignedOwner, credential, "70000000-0000-4000-8000-000000000099",
+      "must not sync under a device assigned to another member"
+    );
+    assert.equal(wrongMemberSync.statusCode, 403);
+    assert.equal(wrongMemberSync.json().error.code, "DEVICE_ASSIGNMENT_MISMATCH");
+    assert.equal(wrongMemberSync.headers["cache-control"], "no-store");
+    const assignmentMismatchAfter = await tenantQuery(
+      "SELECT d.last_seen_at, c.last_used_at FROM sync_devices d JOIN sync_device_credentials c ON c.tenant_id=d.tenant_id AND c.device_id=d.id WHERE d.tenant_id=$1 AND d.id=$2 AND c.status='active'",
+      [tenantId, deviceId]
+    );
+    assert.deepEqual(assignmentMismatchAfter.rows[0], assignmentMismatchBefore.rows[0],
+      "assignment-mismatched sync must not update device or credential activity timestamps");
+    const restoreDeviceOwner = await app.inject({
+      method: "PATCH",
+      url: `/api/v1/tenants/${tenantId}/sync/devices/${deviceId}/assignment`,
+      headers: { authorization: `Bearer ${assignedOwner}` },
+      payload: { assignedMembershipId: "10000000-0000-4000-8000-000000000111" }
+    });
+    assert.equal(restoreDeviceOwner.statusCode, 200);
+
     // Exercise every device-management mutation against every non-admin tenant role.
     // Each denied request must leave device, enrollment, credential and audit state unchanged.
     const pendingForRoleMatrix = await app.inject({
