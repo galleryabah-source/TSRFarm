@@ -123,6 +123,90 @@ test("shared sync device enrollment, assignment, credential rotation and revocat
     assert.deepEqual(afterDeviceRoleMatrix.rows[0], beforeDeviceRoleMatrix.rows[0],
       "denied device management requests must not create devices or audit success records");
 
+    // Sync and bootstrap endpoints must apply tenant-role authorization before
+    // checking device credentials. Authorized roles without a credential reach
+    // the device-auth boundary (401); roles without the permission fail earlier
+    // (403). These requests must not create sync receipts or bootstrap state.
+    const syncRoleCases = [
+      { role: "owner", token: assignedOwner, canPush: true, canPull: true, canInvalidate: true },
+      { role: "admin", token: admin, canPush: true, canPull: true, canInvalidate: true },
+      { role: "farm_manager", token: farmManager, canPush: true, canPull: true, canInvalidate: false },
+      { role: "agronomist", token: agronomist, canPush: true, canPull: true, canInvalidate: false },
+      { role: "field_worker", token: fieldWorker, canPush: true, canPull: true, canInvalidate: false },
+      { role: "viewer", token: viewer, canPush: false, canPull: true, canInvalidate: false }
+    ] as const;
+    const beforeSyncRoleMatrix = await tenantQuery(
+      "SELECT (SELECT count(*)::int FROM sync_operations WHERE tenant_id=$1) AS operations, (SELECT count(*)::int FROM sync_bootstrap_sessions WHERE tenant_id=$1) AS sessions, (SELECT count(*)::int FROM sync_bootstrap_items WHERE tenant_id=$1) AS items, (SELECT count(*)::int FROM audit_logs WHERE tenant_id=$1) AS audits",
+      [tenantId]
+    );
+    for (const roleCase of syncRoleCases) {
+      const headers = { authorization: `Bearer ${roleCase.token}` };
+      const push = await app.inject({
+        method: "POST", url: `/api/v1/tenants/${tenantId}/sync/batches`,
+        headers,
+        payload: { operations: [{
+          operationId: "70000000-0000-4000-8000-000000000001",
+          type: "observation.create",
+          payload: {
+            cycleId: "40000000-0000-4000-8000-000000000001",
+            observedAt: "2026-12-18T10:00:00.000Z"
+          }
+        }] }
+      });
+      assert.equal(push.statusCode, roleCase.canPush ? 401 : 403,
+        `${roleCase.role} sync push must stop at the expected authorization boundary`);
+      assert.equal(push.headers["cache-control"], "no-store");
+
+      const pull = await app.inject({
+        method: "GET", url: `/api/v1/tenants/${tenantId}/sync/changes`, headers
+      });
+      assert.equal(pull.statusCode, roleCase.canPull ? 401 : 403,
+        `${roleCase.role} sync pull must stop at the expected device-auth boundary`);
+      assert.equal(pull.headers["cache-control"], "no-store");
+
+      const bootstrap = await app.inject({
+        method: "POST", url: `/api/v1/tenants/${tenantId}/sync/bootstrap`, headers
+      });
+      assert.equal(bootstrap.statusCode, roleCase.canPull ? 401 : 403,
+        `${roleCase.role} bootstrap creation authorization mismatch`);
+      assert.equal(bootstrap.headers["cache-control"], "no-store");
+
+      const complete = await app.inject({
+        method: "POST",
+        url: `/api/v1/tenants/${tenantId}/sync/bootstrap/70000000-0000-4000-8000-000000000002/complete`,
+        headers,
+        payload: { appliedItemCount: 0, lastItemCursor: "0" }
+      });
+      assert.equal(complete.statusCode, roleCase.canPull ? 401 : 403,
+        `${roleCase.role} bootstrap completion authorization mismatch`);
+      assert.equal(complete.headers["cache-control"], "no-store");
+
+      const items = await app.inject({
+        method: "GET",
+        url: `/api/v1/tenants/${tenantId}/sync/bootstrap/70000000-0000-4000-8000-000000000002/items`,
+        headers
+      });
+      assert.equal(items.statusCode, roleCase.canPull ? 401 : 403,
+        `${roleCase.role} bootstrap item read authorization mismatch`);
+      assert.equal(items.headers["cache-control"], "no-store");
+
+      const invalidate = await app.inject({
+        method: "POST",
+        url: `/api/v1/tenants/${tenantId}/sync/bootstrap/70000000-0000-4000-8000-000000000002/invalidate`,
+        headers,
+        payload: { reason: "CI role authorization matrix" }
+      });
+      assert.equal(invalidate.statusCode, roleCase.canInvalidate ? 404 : 403,
+        `${roleCase.role} bootstrap invalidation must be owner/admin only`);
+      assert.equal(invalidate.headers["cache-control"], "no-store");
+    }
+    const afterSyncRoleMatrix = await tenantQuery(
+      "SELECT (SELECT count(*)::int FROM sync_operations WHERE tenant_id=$1) AS operations, (SELECT count(*)::int FROM sync_bootstrap_sessions WHERE tenant_id=$1) AS sessions, (SELECT count(*)::int FROM sync_bootstrap_items WHERE tenant_id=$1) AS items, (SELECT count(*)::int FROM audit_logs WHERE tenant_id=$1) AS audits",
+      [tenantId]
+    );
+    assert.deepEqual(afterSyncRoleMatrix.rows[0], beforeSyncRoleMatrix.rows[0],
+      "unauthenticated-device and denied-role requests must not mutate sync/bootstrap/audit state");
+
     const created = await app.inject({
       method: "POST", url: `/api/v1/tenants/${tenantId}/sync/devices`,
       headers: { authorization: `Bearer ${assignedOwner}` },
