@@ -85,7 +85,7 @@ test("restricted runtime identity lock serializes account deactivation without d
   const subject = "ci|alpha-owner";
   const issuer = "https://issuer-one.example.test";
   const applicationName = `tsrfarm-identity-mutator-${randomUUID()}`;
-  const adminPool = new Pool({ connectionString: databaseUrl, max: 2 });
+  const adminPool = new Pool({ connectionString: databaseUrl, max: 3 });
   const runtimePool = new Pool({ connectionString: process.env.DATABASE_URL_RUNTIME, max: 1 });
   const request = await runtimePool.connect();
   const mutator = await adminPool.connect();
