@@ -577,6 +577,12 @@ test("shared sync device enrollment, assignment, credential rotation and revocat
     assert.deepEqual(afterAllDeviceMutationDenials.rows[0], beforeAllDeviceMutationDenials.rows[0],
       "all device-management mutations must deny every non-admin role without changing device, challenge, credential or audit state");
 
+    // The expanded authorization matrix intentionally exceeds the process-local
+    // write limiter burst. Rebuild the test app before later independent scenarios;
+    // do not weaken or bypass the production limiter.
+    await app.close();
+    app = buildApp(pool);
+
     const changesWithoutDevice = await app.inject({
       method: "GET", url: `/api/v1/tenants/${tenantId}/sync/changes?after=0&limit=10`,
       headers: { authorization: `Bearer ${assignedOwner}` }
