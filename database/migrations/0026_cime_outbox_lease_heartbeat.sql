@@ -3,16 +3,6 @@
 -- Extend active outbox delivery leases without weakening fencing.
 BEGIN;
 
-ALTER TABLE tsrfarm.maintenance_outbox_events
-  ADD COLUMN lease_heartbeat_at timestamptz;
-
-ALTER TABLE tsrfarm.maintenance_outbox_events
-  ADD CONSTRAINT maintenance_outbox_lease_heartbeat_consistent
-  CHECK (
-    (status = 'leased' AND lease_heartbeat_at IS NOT NULL)
-    OR (status <> 'leased' AND lease_heartbeat_at IS NULL)
-  );
-
 CREATE OR REPLACE FUNCTION tsrfarm.heartbeat_cime_outbox_event(
   p_event_id uuid,
   p_worker_id text,
@@ -32,8 +22,7 @@ BEGIN
   END IF;
 
   UPDATE tsrfarm.maintenance_outbox_events e
-     SET lease_heartbeat_at = clock_timestamp(),
-         lease_until = clock_timestamp() + make_interval(secs => p_lease_seconds),
+     SET lease_until = clock_timestamp() + make_interval(secs => p_lease_seconds),
          updated_at = clock_timestamp()
    WHERE e.id = p_event_id
      AND e.status = 'leased'
@@ -54,8 +43,5 @@ REVOKE ALL ON FUNCTION tsrfarm.heartbeat_cime_outbox_event(uuid, text, uuid, int
 GRANT EXECUTE ON FUNCTION tsrfarm.heartbeat_cime_outbox_event(uuid, text, uuid, integer)
   TO app_cime_outbox_dispatcher;
 
-UPDATE tsrfarm.maintenance_outbox_events
-   SET lease_heartbeat_at = updated_at
- WHERE status = 'leased' AND lease_heartbeat_at IS NULL;
 
 COMMIT;
