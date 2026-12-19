@@ -37,7 +37,7 @@ INSERT INTO tsrfarm.maintenance_outbox_events(
 CREATE OR REPLACE FUNCTION tsrfarm.cime_outbox_test_delay_claim()
 RETURNS trigger
 LANGUAGE plpgsql
-AS $function$
+AS \\$function\\$
 BEGIN
   IF OLD.status = 'queued' AND NEW.status = 'leased' THEN
     PERFORM pg_sleep(3);
