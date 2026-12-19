@@ -153,6 +153,29 @@ Exact-head verification for commit `2c0d1d9306b9cc9e734fa4b74949f7004c9cc916` co
 
 These CI results are disposable test-environment evidence, not production database certification.
 
+### Planting-cycle creation six-role authorization matrix — 2026-12-19
+
+The cultivation integration suite now exercises `POST /api/v1/tenants/:tenantId/plots/:plotId/planting-cycles` for all six tenant roles:
+
+| Role | Expected result | Side-effect assertion |
+|---|---:|---|
+| owner | 201 | Exactly one cycle and one audit event created |
+| admin | 201 | Exactly one cycle and one audit event created |
+| farm_manager | 201 | Exactly one cycle and one audit event created |
+| agronomist | 201 | Exactly one cycle and one audit event created |
+| field_worker | 403 | Cycle and audit counts unchanged |
+| viewer | 403 | Cycle and audit counts unchanged |
+
+The matrix uses a separate Fastify instance to isolate rate-limit state. It verifies both authorization outcome and persistence/audit effects. This covers the cycle-creation route only; stage, status, observation and other route matrices remain separate evidence.
+
+Exact-head CI for commit `7b9ac9ab69935849b09f77d54370210c85a1ef6e` completed successfully:
+
+- [API checks](https://github.com/galleryabah-source/TSRFarm/actions/runs/50487050724): API build/unit, browser sync E2E and PostgreSQL API integration passed.
+- [Database checks](https://github.com/galleryabah-source/TSRFarm/actions/runs/50487050778): PostgreSQL migration/RLS passed.
+- [Disposable PostgreSQL rehearsal](https://github.com/galleryabah-source/TSRFarm/actions/runs/50487050708): passed.
+
+These results are CI/disposable-environment evidence and do not certify the production database.
+
 ### Remaining closure work
 
 Route presence is not equivalent to exhaustive authorization closure. Still required:
