@@ -27,10 +27,10 @@ SET search_path = pg_catalog, tsrfarm
 AS $function$
   SELECT u.id
   FROM tsrfarm.app_users AS u
-  WHERE p_issuer = NULLIF(current_setting('app.auth_issuer', true), '')
-    AND p_subject = NULLIF(current_setting('app.auth_subject', true), '')
-    AND u.auth_issuer = p_issuer
-    AND u.auth_subject = p_subject
+  -- RLS enforces the verified issuer/subject transaction context. Positional
+  -- arguments avoid SQL-language parameter-name resolution ambiguity.
+  WHERE u.auth_issuer = $1
+    AND u.auth_subject = $2
     AND u.status = 'active'
   LIMIT 1
   FOR SHARE OF u
