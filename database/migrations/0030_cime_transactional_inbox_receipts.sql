@@ -44,8 +44,8 @@ ALTER ROLE app_cime_inbox_consumer
 GRANT USAGE, CREATE ON SCHEMA tsrfarm TO app_cime_inbox_executor;
 GRANT USAGE ON SCHEMA tsrfarm TO app_cime_inbox_consumer;
 GRANT SELECT ON TABLE tsrfarm.maintenance_outbox_events TO app_cime_inbox_executor;
-GRANT INSERT ON TABLE tsrfarm.maintenance_inbox_receipts,
-  tsrfarm.maintenance_audit_events TO app_cime_inbox_executor;
+GRANT SELECT, INSERT ON TABLE tsrfarm.maintenance_inbox_receipts TO app_cime_inbox_executor;
+GRANT INSERT ON TABLE tsrfarm.maintenance_audit_events TO app_cime_inbox_executor;
 
 CREATE OR REPLACE FUNCTION tsrfarm.consume_cime_inbox_event(
   p_consumer_name text,
