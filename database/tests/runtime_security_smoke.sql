@@ -160,4 +160,49 @@ BEGIN
 END;
 $runtime_identity$;
 
-\echo 'Restricted runtime login security checks passed.'
+\echo '
+DO $platform_privileges$
+DECLARE
+  table_name text;
+BEGIN
+  -- Runtime may consume the curated global catalog, but must not change it.
+  FOREACH table_name IN ARRAY ARRAY[
+    'crops', 'crop_varieties', 'growth_stages', 'crop_metrics'
+  ] LOOP
+    IF NOT has_table_privilege(current_user, format('tsrfarm.%I', table_name), 'SELECT')
+       OR has_table_privilege(current_user, format('tsrfarm.%I', table_name), 'INSERT')
+       OR has_table_privilege(current_user, format('tsrfarm.%I', table_name), 'UPDATE')
+       OR has_table_privilege(current_user, format('tsrfarm.%I', table_name), 'DELETE')
+       OR has_table_privilege(current_user, format('tsrfarm.%I', table_name), 'TRUNCATE') THEN
+      RAISE EXCEPTION 'Runtime catalog privileges must be read-only: %', table_name;
+    END IF;
+  END LOOP;
+
+  -- Knowledge curation, source ingestion, editorial reviews, and maintenance
+  -- approvals are platform workflows; ordinary tenant API runtime gets no
+  -- direct table access to their backing records.
+  FOREACH table_name IN ARRAY ARRAY[
+    'crop_profiles', 'crop_profile_sources',
+    'knowledge_sources', 'knowledge_documents', 'knowledge_document_versions',
+    'knowledge_topics', 'knowledge_claims', 'knowledge_claim_sources',
+    'knowledge_revisions', 'knowledge_revision_claims', 'knowledge_reviews',
+    'knowledge_ingestion_runs', 'knowledge_chunks',
+    'maintenance_jobs', 'maintenance_findings', 'maintenance_approvals',
+    'maintenance_audit_events'
+  ] LOOP
+    IF has_table_privilege(current_user, format('tsrfarm.%I', table_name), 'SELECT')
+       OR has_table_privilege(current_user, format('tsrfarm.%I', table_name), 'INSERT')
+       OR has_table_privilege(current_user, format('tsrfarm.%I', table_name), 'UPDATE')
+       OR has_table_privilege(current_user, format('tsrfarm.%I', table_name), 'DELETE')
+       OR has_table_privilege(current_user, format('tsrfarm.%I', table_name), 'TRUNCATE') THEN
+      RAISE EXCEPTION 'Runtime must not access platform workflow table directly: %', table_name;
+    END IF;
+  END LOOP;
+
+  IF NOT has_table_privilege(current_user, 'tsrfarm.published_crop_encyclopedia', 'SELECT') THEN
+    RAISE EXCEPTION 'Runtime must retain read access to the published crop encyclopedia view';
+  END IF;
+END;
+$platform_privileges$;
+
+Restricted runtime login security checks passed.'
