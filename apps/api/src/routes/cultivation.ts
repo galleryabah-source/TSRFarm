@@ -139,7 +139,10 @@ export async function registerCultivationRoutes(app: FastifyInstance, pool: Pool
       if(metrics.length){
         const ids=metrics.map(m=>m.cropMetricId);
         if(new Set(ids).size!==ids.length) return {statusCode:400,body:{error:{code:"DUPLICATE_METRIC","message":"Metrik yang sama tidak boleh dikirim dua kali."}}};
-        const valid=await client.query("SELECT id,value_type FROM crop_metrics WHERE crop_id=$1 AND is_active=true AND id=ANY($2::uuid[]) FOR SHARE",[cycle.crop_id,ids]);
+        // The crop catalog is platform-managed and runtime-read-only. Keep this as a plain
+        // SELECT: SELECT FOR SHARE requires UPDATE privilege in PostgreSQL, which would
+        // violate the catalog's read-only runtime grant.
+        const valid=await client.query("SELECT id,value_type FROM crop_metrics WHERE crop_id=$1 AND is_active=true AND id=ANY($2::uuid[])",[cycle.crop_id,ids]);
         if(valid.rows.length!==ids.length) return {statusCode:400,body:{error:{code:"INVALID_CROP_METRIC",message:"Metrik tidak aktif atau bukan milik tanaman pada siklus ini."}}};
         const typeById=new Map(valid.rows.map(row=>[row.id,row.value_type]));
         if(metrics.some(metric => {
