@@ -132,7 +132,6 @@ BEGIN
                               'lease_generation', c.lease_generation)
       FROM claimed c
       JOIN tsrfarm.maintenance_jobs j ON j.id = c.id
-    RETURNING id
   )
   SELECT c.id, c.job_type, c.scope, c.attempt, c.max_attempts,
          c.lease_generation, c.lease_token, c.lease_until, c.correlation_id
