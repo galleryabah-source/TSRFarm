@@ -19,6 +19,7 @@ Migration `0020_serialize_tenant_lifecycle_authorization.sql` implements the fol
 4. `app_identity_lock` receives only column-level `UPDATE(id)` on `tenants`, which is required for PostgreSQL row-locking SELECT. It receives no UPDATE privilege on `status` or other tenant attributes.
 5. `app_runtime` loses its table-level UPDATE privilege on `tenants`; tenant lifecycle mutation remains outside ordinary application traffic.
 6. The identity-lock function remains SECURITY DEFINER, owned by `app_identity_lock`, with pinned trusted search path and explicit EXECUTE grant only to `app_runtime`.
+7. Sync change-feed triggers no longer upgrade the tenant row lock. Migration `0021_use_transaction_advisory_locks_for_sync_order.sql` uses a transaction-level advisory lock keyed by the tenant UUID hash to serialize per-tenant cursor writes. Hash collisions can only cause harmless additional serialization. This prevents a read-share authorization lock from deadlocking with a trigger trying to upgrade the same row to `FOR UPDATE`.
 
 ## Concurrency and privilege tests added
 
@@ -36,11 +37,12 @@ Migration `0020_serialize_tenant_lifecycle_authorization.sql` implements the fol
 - Membership suspension or role downgrade: the membership row update waits behind the request's membership SHARE lock.
 - Tenant suspension: the tenant row update waits behind the request's tenant SHARE lock.
 - Any future administrative workflow that needs multiple of these rows must follow the same order: app user → tenant → membership. A workflow must not lock membership and then tenant, which would invert the request order and risk deadlock.
+- Sync feed serialization is a separate transaction advisory lock acquired by change-feed triggers after domain DML. It does not acquire a second row lock on `tenants`, so concurrent tenant requests can retain compatible authorization SHARE locks while same-tenant sync cursor writes serialize.
 - Current route inventory contains no tenant-status mutation route. The migration does not create one; a future administrative lifecycle workflow must use a separately authorized principal and explicit audit semantics.
 
 ## CI wiring
 
-Migration 0020 is included in API PostgreSQL integration setup, database migration checks and disposable local staging rehearsal. The new code must not be marked accepted until all three workflows pass on the same functional commit.
+Migrations 0020 and 0021 are included in API PostgreSQL integration setup, database migration checks and disposable local staging rehearsal. API integration coverage also verifies same-tenant advisory-lock serialization and cursor ordering. The new code must not be marked accepted until all three workflows pass on the same functional commit.
 
 ## Release disposition
 
