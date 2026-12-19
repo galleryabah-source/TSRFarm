@@ -114,7 +114,7 @@ BEGIN
     SELECT * INTO v_job
       FROM tsrfarm.maintenance_jobs
      WHERE idempotency_key = p_idempotency_key
-     FOR SHARE;
+;
 
     IF NOT FOUND THEN
       RAISE EXCEPTION 'Idempotent CIME enqueue conflict could not be resolved'
