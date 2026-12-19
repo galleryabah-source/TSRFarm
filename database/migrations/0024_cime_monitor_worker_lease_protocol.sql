@@ -216,7 +216,7 @@ DECLARE
   v_row tsrfarm.maintenance_jobs%ROWTYPE;
 BEGIN
   IF p_result IS NULL OR jsonb_typeof(p_result) <> 'object'
-     OR pg_column_size(p_result) > 65536 THEN
+     OR pg_column_size(p_result) > 60000 THEN
     RAISE EXCEPTION 'Invalid or oversized job result' USING ERRCODE = '22023';
   END IF;
 
