@@ -83,6 +83,7 @@ jobs:
           psql -v ON_ERROR_STOP=1 -f database/migrations/0026_cime_outbox_lease_heartbeat.sql
           psql -v ON_ERROR_STOP=1 -f database/migrations/0027_cime_idempotent_job_enqueue.sql
           psql -v ON_ERROR_STOP=1 -f database/migrations/0028_cime_cooperative_cancellation_protocol.sql
+          psql -v ON_ERROR_STOP=1 -f database/migrations/0029_cime_single_use_approval_consumption.sql
 
       - name: Run cultivation lifecycle schema checks
         run: psql -v ON_ERROR_STOP=1 -f database/tests/cultivation_lifecycle_smoke.sql
@@ -127,6 +128,9 @@ jobs:
 
       - name: Run CIME cooperative cancellation protocol checks
         run: psql -v ON_ERROR_STOP=1 -f database/tests/cime_cancellation_protocol_smoke.sql
+
+      - name: Run CIME single-use approval consumption checks
+        run: psql -v ON_ERROR_STOP=1 -f database/tests/cime_approval_consumption_smoke.sql
 
       - name: Run CIME concurrent monitor claim checks
         run: bash database/tests/cime_monitor_concurrency_smoke.sh
