@@ -205,7 +205,7 @@ test("tenant farm and plot API enforces membership, role permissions and RLS wit
       payload: { reason: "Cross tenant access probe" }
     });
     assert.equal(alphaRevokesBetaDevice.statusCode, 404);
-    assert.equal(alphaRevokesBetaDevice.json().error.code, "RESOURCE_NOT_FOUND");
+    assert.equal(alphaRevokesBetaDevice.json().error.code, "DEVICE_NOT_FOUND");
 
     // The Beta observation identifier must also be inaccessible through Alpha's
     // tenant context, even when its parent cycle identifier is known.
