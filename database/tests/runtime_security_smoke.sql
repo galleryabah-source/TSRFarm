@@ -715,3 +715,32 @@ END;
 $function_security$;
 
 \echo 'Restricted runtime login security checks passed.'
+
+
+-- Tenant lifecycle writes are intentionally outside the application runtime.
+-- app_identity_lock has only UPDATE(id), which PostgreSQL requires for the
+-- FOR SHARE lock; it cannot mutate tenant status or other tenant attributes.
+DO $tenant_lifecycle_acl$
+BEGIN
+  IF has_table_privilege('app_runtime_ci', 'tsrfarm.tenants', 'UPDATE') THEN
+    RAISE EXCEPTION 'Runtime login must not have table-level UPDATE on tenants';
+  END IF;
+
+  IF EXISTS (
+    SELECT 1
+    FROM pg_attribute a
+    WHERE a.attrelid = 'tsrfarm.tenants'::regclass
+      AND a.attnum > 0
+      AND NOT a.attisdropped
+      AND has_column_privilege('app_runtime_ci', a.attrelid, a.attnum, 'UPDATE')
+  ) THEN
+    RAISE EXCEPTION 'Runtime login must not have column-level UPDATE on tenants';
+  END IF;
+
+  IF has_table_privilege('app_identity_lock', 'tsrfarm.tenants', 'UPDATE')
+     OR NOT has_column_privilege('app_identity_lock', 'tsrfarm.tenants', 'id', 'UPDATE')
+     OR has_column_privilege('app_identity_lock', 'tsrfarm.tenants', 'status', 'UPDATE') THEN
+    RAISE EXCEPTION 'Identity-lock role must have only the tenant id UPDATE column privilege';
+  END IF;
+END;
+$tenant_lifecycle_acl$;
