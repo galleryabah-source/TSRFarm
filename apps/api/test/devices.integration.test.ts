@@ -39,7 +39,7 @@ test("shared sync device enrollment, assignment, credential rotation and revocat
   const assignedOwner = await tokenFor("ci|alpha-owner");
   const otherOwner = await tokenFor("ci|shared-subject");
   const viewer = await tokenFor("ci|alpha-viewer");
-  const pool = new Pool({ connectionString: databaseUrl, max: 4 });
+  const pool = new Pool({ connectionString: databaseUrl, max: 4, application_name: "tsrfarm-device-integration" });
   const app = buildApp(pool);
 
   const sync = async (token: string, credential: string, operationId: string, summary?: string, cycleId = "40000000-0000-4000-8000-000000000001") => app.inject({
@@ -342,18 +342,25 @@ test("shared sync device enrollment, assignment, credential rotation and revocat
         "SELECT id FROM sync_bootstrap_sessions WHERE tenant_id=$1 AND id=$2 FOR SHARE",
         [tenantId, pageLockSessionId]
       );
-      let invalidationSettled = false;
       const blockedInvalidation = app.inject({
         method: "POST",
         url: `/api/v1/tenants/${tenantId}/sync/bootstrap/${pageLockSessionId}/invalidate`,
         headers: { authorization: `Bearer ${assignedOwner}` },
         payload: { reason: "Wait for active bootstrap page reader" }
-      }).then(response => {
-        invalidationSettled = true;
-        return response;
       });
-      await new Promise(resolve => setTimeout(resolve, 75));
-      assert.equal(invalidationSettled, false, "invalidation must wait while the page-read FOR SHARE lock is held");
+      let lockWaitObserved = false;
+      for (let attempt = 0; attempt < 50; attempt += 1) {
+        const waiting = await pool.query(
+          "SELECT EXISTS (SELECT 1 FROM pg_stat_activity WHERE application_name=$1 AND wait_event_type='Lock' AND query ILIKE '%sync_bootstrap_sessions%') AS blocked",
+          ["tsrfarm-device-integration"]
+        );
+        if (waiting.rows[0]?.blocked === true) {
+          lockWaitObserved = true;
+          break;
+        }
+        await new Promise(resolve => setTimeout(resolve, 20));
+      }
+      assert.equal(lockWaitObserved, true, "invalidation query must be observed waiting on the page-read row lock");
       await pageReadLock.query("COMMIT");
       const afterPageRead = await blockedInvalidation;
       assert.equal(afterPageRead.statusCode, 200);
