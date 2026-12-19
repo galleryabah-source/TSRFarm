@@ -101,3 +101,5 @@ This section supersedes older branch/PR/CI references above where they conflict.
 5. Keep all work isolated in PR #29 and require owner approval for any merge, production schema change or deployment.
 
 - Exact API route inventory is now captured in `docs/ROUTE_AUTHORIZATION_MATRIX_2026-12-19.md`: 31 registered routes (28 tenant routes, one identity-discovery route and two public published-catalog reads), including permission and device-credential gates. This is source inventory only; route × role × object integration closure remains open.
+
+- Added a PostgreSQL integration race test in `apps/api/test/tenant.integration.test.ts` for active membership authorization versus a concurrent role downgrade. The test holds the same `FOR SHARE` membership lock used by the request path, verifies a concurrent downgrade waits, then verifies the next API request observes the downgraded viewer role. The fixture role is restored to owner in cleanup. CI is pending for commit `ecb04856b978e9f79899809af991293c51177308`; this test is not considered passed until the workflow results are green.
