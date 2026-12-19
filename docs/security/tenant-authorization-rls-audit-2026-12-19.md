@@ -315,3 +315,20 @@ Exact-head checks on `26bf4eb5878629e94b29f057f3f0edc10f465f08`:
 The previous functional commit `4a8cd754722041b23caf0be47067dc04a78c4fe8` had failed because the new Alpha farm fixture increased Alpha's farm count from one to two while an existing concurrent-tenant assertion still expected one. This was a test expectation defect; no application authorization behavior or production rate-limit policy was changed. The corrected exact-head run above supersedes that failed run.
 
 No live target database was accessed or certified. PR #29 remains Draft/Open; no merge or deployment was performed.
+
+
+## Plot archive authorization matrix — exact-head validation
+
+Functional head: `027963b4d15b3e4f059b2eaaa11991b4792f08fd`.
+
+The tenant integration suite now exercises the `plot:archive` permission independently from `plot:write` for all six tenant roles. Each role attempts to archive a separately seeded plot:
+
+- `owner`, `admin`, and `farm_manager`: archive succeeds and the plot becomes archived.
+- `agronomist`, `field_worker`, and `viewer`: request returns `403`; the plot remains active and no archive audit event is appended.
+
+Exact-head workflow results:
+- API checks (run 50474934845): API build/unit, PostgreSQL integration and browser sync E2E PASS.
+- Database checks (run 50474934822): migration, forced-RLS, runtime ownership and ACL checks PASS.
+- Disposable PostgreSQL staging rehearsal (run 50474934815): PASS.
+
+This closes the role-matrix test gap for plot archive only. The broader route × role × method × object matrix, semantic review of view/trigger/RLS behavior, CIME worker/outbox design, and live target-database ACL certification remain open. These results are CI/disposable PostgreSQL evidence only, not production certification. PR #29 remains Draft/Open; no merge, production migration or deployment was performed.
