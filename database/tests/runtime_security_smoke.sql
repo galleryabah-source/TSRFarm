@@ -670,7 +670,8 @@ BEGIN
         'fail_monitor_maintenance_job',
         'claim_cime_outbox_event',
         'ack_cime_outbox_event',
-        'fail_cime_outbox_event'
+        'fail_cime_outbox_event',
+        'heartbeat_cime_outbox_event'
       )
   LOOP
     audited_count := audited_count + 1;
@@ -713,7 +714,8 @@ BEGIN
     END IF;
 
     IF function_record.proname IN (
-         'claim_cime_outbox_event', 'ack_cime_outbox_event', 'fail_cime_outbox_event'
+         'claim_cime_outbox_event', 'ack_cime_outbox_event', 'fail_cime_outbox_event',
+         'heartbeat_cime_outbox_event'
        )
        AND (NOT function_record.prosecdef
          OR function_record.owner_name <> 'app_cime_outbox_executor') THEN
@@ -731,7 +733,8 @@ BEGIN
          'fail_monitor_maintenance_job',
          'claim_cime_outbox_event',
          'ack_cime_outbox_event',
-         'fail_cime_outbox_event'
+         'fail_cime_outbox_event',
+         'heartbeat_cime_outbox_event'
        )
        AND function_record.prosecdef THEN
       RAISE EXCEPTION 'Trigger helper must not be SECURITY DEFINER: %',
@@ -739,8 +742,8 @@ BEGIN
     END IF;
   END LOOP;
 
-  IF audited_count <> 14 THEN
-    RAISE EXCEPTION 'Expected fourteen audited trigger/identity/CIME functions, found %', audited_count;
+  IF audited_count <> 15 THEN
+    RAISE EXCEPTION 'Expected fifteen audited trigger/identity/CIME functions, found %', audited_count;
   END IF;
 
   -- Enumerate every SECURITY DEFINER function in the application schema.
@@ -782,6 +785,9 @@ BEGIN
         OR
         (p.proname = 'fail_cime_outbox_event'
           AND p.oid = 'tsrfarm.fail_cime_outbox_event(uuid,text,uuid,text,text,boolean)'::regprocedure)
+        OR
+        (p.proname = 'heartbeat_cime_outbox_event'
+          AND p.oid = 'tsrfarm.heartbeat_cime_outbox_event(uuid,text,uuid,integer)'::regprocedure)
       )
   ) THEN
     RAISE EXCEPTION 'Unexpected SECURITY DEFINER function exists in tsrfarm';
@@ -791,8 +797,8 @@ BEGIN
     SELECT count(*) FROM pg_proc p
     JOIN pg_namespace n ON n.oid = p.pronamespace
     WHERE n.nspname = 'tsrfarm' AND p.prosecdef
-  ) <> 10 THEN
-    RAISE EXCEPTION 'Expected exactly ten SECURITY DEFINER functions in tsrfarm';
+  ) <> 11 THEN
+    RAISE EXCEPTION 'Expected exactly eleven SECURITY DEFINER functions in tsrfarm';
   END IF;
 
   -- SECURITY DEFINER entry points must not be callable by PUBLIC. Only the
@@ -928,7 +934,8 @@ BEGIN
     WHERE p.oid IN (
       'tsrfarm.claim_cime_outbox_event(text,integer)'::regprocedure,
       'tsrfarm.ack_cime_outbox_event(uuid,text,uuid)'::regprocedure,
-      'tsrfarm.fail_cime_outbox_event(uuid,text,uuid,text,text,boolean)'::regprocedure
+      'tsrfarm.fail_cime_outbox_event(uuid,text,uuid,text,text,boolean)'::regprocedure,
+      'tsrfarm.heartbeat_cime_outbox_event(uuid,text,uuid,integer)'::regprocedure
     )
       AND (
         has_function_privilege('app_runtime', p.oid, 'EXECUTE')
