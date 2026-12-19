@@ -55,6 +55,9 @@ const server = createServer(async (request, response) => {
         }
       });
     }
+    if (request.method === "POST" && /^bootstrap\/[^/]+\/complete$/.test(route)) {
+      return json(response, 200, { data: { status: "complete" } });
+    }
     if (request.method === "GET" && route.startsWith("bootstrap/") && route.endsWith("/items")) {
       return json(response, 200, {
         data: [],

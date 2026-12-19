@@ -35,7 +35,8 @@ function dependencies(overrides = {}) {
           itemCount: 0,
           expiresAt: "2026-12-11T00:00:00.000Z"
         }
-      })
+      }),
+      completeSession: async () => {}
     },
     bootstrapStore: {
       getState: async () => state.value,
@@ -178,7 +179,9 @@ test("stop invalidates an in-progress run at the next lease checkpoint", async (
         itemCount: 0,
         expiresAt: "2026-12-11T00:00:00.000Z",
         pageSize: 200
-      }); })
+      }); }),
+      fetchPage: async () => { throw new Error("must not reach page fetch after stop"); },
+      completeSession: async () => {}
     }
   });
   const controller = new BrowserSyncController({
@@ -211,7 +214,8 @@ test("reports lease contention without starting bootstrap", async () => {
     leaseStorage,
     bootstrapTransport: {
       createSession: async () => { bootstrapCalls++; throw new Error("must not run"); },
-      fetchPage: async () => { throw new Error("must not run"); }
+      fetchPage: async () => { throw new Error("must not run"); },
+      completeSession: async () => {}
     }
   });
   const controller = new BrowserSyncController({
