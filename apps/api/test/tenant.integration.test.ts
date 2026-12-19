@@ -190,10 +190,21 @@ test("tenant farm and plot API enforces membership, role permissions and RLS wit
       if (suspensionWriterOpen) await suspensionWriter.query("ROLLBACK").catch(() => undefined);
       suspensionLockClient.release();
       suspensionWriter.release();
-      await concurrentPool.query(
-        "UPDATE tenant_memberships SET status='active' WHERE tenant_id=$1 AND id=$2",
-        [alphaTenant, alphaMembershipId]
-      ).catch(() => undefined);
+      const membershipRestore = await concurrentPool.connect();
+      try {
+        await membershipRestore.query("BEGIN");
+        await membershipRestore.query("SELECT set_config('app.tenant_id',$1,true)", [alphaTenant]);
+        await membershipRestore.query(
+          "UPDATE tenant_memberships SET status='active' WHERE tenant_id=$1 AND id=$2",
+          [alphaTenant, alphaMembershipId]
+        );
+        await membershipRestore.query("COMMIT");
+      } catch (error) {
+        await membershipRestore.query("ROLLBACK").catch(() => undefined);
+        throw error;
+      } finally {
+        membershipRestore.release();
+      }
     }
 
     // A valid Alpha member must not access Beta resources by guessing their IDs
