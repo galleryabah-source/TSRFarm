@@ -249,7 +249,7 @@ BEGIN
     'knowledge_revisions', 'knowledge_revision_claims', 'knowledge_reviews',
     'knowledge_ingestion_runs', 'knowledge_chunks',
     'maintenance_jobs', 'maintenance_findings', 'maintenance_approvals',
-    'maintenance_audit_events'
+    'maintenance_audit_events', 'maintenance_outbox_events'
   ] LOOP
     IF has_table_privilege(current_user, format('tsrfarm.%I', table_name), 'SELECT')
        OR has_table_privilege(current_user, format('tsrfarm.%I', table_name), 'INSERT')
