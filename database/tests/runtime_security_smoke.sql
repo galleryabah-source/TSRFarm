@@ -42,6 +42,15 @@ BEGIN
     RAISE EXCEPTION 'Runtime login must not create objects in public';
   END IF;
 
+  IF EXISTS (
+    SELECT 1
+    FROM pg_namespace n
+    JOIN pg_roles owner_role ON owner_role.oid = n.nspowner
+    WHERE owner_role.rolname IN ('app_runtime', 'app_runtime_ci')
+  ) THEN
+    RAISE EXCEPTION 'Runtime login/role must not own any schema';
+  END IF;
+
   -- Runtime is an application principal, never a schema owner or DDL principal.
   IF EXISTS (
     SELECT 1 FROM pg_namespace n
@@ -525,6 +534,59 @@ BEGIN
        'app_runtime_ci', 'tsrfarm.lock_active_app_user(text,text)', 'EXECUTE'
      ) THEN
     RAISE EXCEPTION 'Restricted runtime role and CI login must inherit required identity lock EXECUTE';
+  END IF;
+
+  -- The schema contains exactly six reviewed application functions. PostgreSQL
+  -- grants EXECUTE to PUBLIC by default; migration 0019 revokes that default
+  -- for current and future functions. Runtime may execute only the two
+  -- explicitly approved identity-lock entry points.
+  IF (
+    SELECT count(*)
+    FROM pg_proc p
+    JOIN pg_namespace n ON n.oid = p.pronamespace
+    WHERE n.nspname = 'tsrfarm'
+  ) <> 6 THEN
+    RAISE EXCEPTION 'Unexpected application function inventory; review every new tsrfarm function';
+  END IF;
+
+  IF EXISTS (
+    SELECT 1
+    FROM pg_proc p
+    JOIN pg_namespace n ON n.oid = p.pronamespace
+    CROSS JOIN LATERAL aclexplode(
+      COALESCE(p.proacl, acldefault('f', p.proowner))
+    ) acl
+    WHERE n.nspname = 'tsrfarm'
+      AND acl.grantee = 0
+      AND acl.privilege_type = 'EXECUTE'
+  ) THEN
+    RAISE EXCEPTION 'PUBLIC must not have EXECUTE on any tsrfarm application function';
+  END IF;
+
+  IF EXISTS (
+    SELECT 1
+    FROM pg_proc p
+    JOIN pg_namespace n ON n.oid = p.pronamespace
+    WHERE n.nspname = 'tsrfarm'
+      AND (
+        (
+          p.oid IN (
+            'tsrfarm.lock_active_tenant_membership(uuid,uuid)'::regprocedure,
+            'tsrfarm.lock_active_app_user(text,text)'::regprocedure
+          )
+          AND NOT has_function_privilege('app_runtime_ci', p.oid, 'EXECUTE')
+        )
+        OR
+        (
+          p.oid NOT IN (
+            'tsrfarm.lock_active_tenant_membership(uuid,uuid)'::regprocedure,
+            'tsrfarm.lock_active_app_user(text,text)'::regprocedure
+          )
+          AND has_function_privilege('app_runtime_ci', p.oid, 'EXECUTE')
+        )
+      )
+  ) THEN
+    RAISE EXCEPTION 'Runtime login effective EXECUTE privileges do not match the exact function allowlist';
   END IF;
 END;
 $function_security$;
