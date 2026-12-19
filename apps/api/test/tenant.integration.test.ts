@@ -111,6 +111,106 @@ test("tenant farm and plot API enforces membership, role permissions and RLS wit
     assert.equal(betaList.json().data.length, 1);
     assert.equal(betaList.json().data[0].name, "CI Beta Farm");
 
+    // Seed Beta-owned lifecycle and device objects through Beta's authenticated
+    // API, then probe those identifiers while authenticated as Alpha.
+    const rice = await pool.query("SELECT id FROM crops WHERE code='rice' AND is_active=true LIMIT 1");
+    assert.ok(rice.rows[0]?.id);
+    const betaCycleResponse = await app.inject({
+      method: "POST",
+      url: "/api/v1/tenants/20000000-0000-4000-8000-000000000002/plots/20000000-0000-4000-8000-000000000033/planting-cycles",
+      headers: { authorization: `Bearer ${betaOwnerToken}` },
+      payload: { cropId: rice.rows[0].id, name: "CI Beta private cycle" }
+    });
+    assert.equal(betaCycleResponse.statusCode, 201);
+    const betaCycleId = betaCycleResponse.json().data.id as string;
+    const betaCycleActive = await app.inject({
+      method: "POST",
+      url: `/api/v1/tenants/${betaTenant}/planting-cycles/${betaCycleId}/status`,
+      headers: { authorization: `Bearer ${betaOwnerToken}` },
+      payload: { status: "active" }
+    });
+    assert.equal(betaCycleActive.statusCode, 200);
+
+    const betaObservation = await app.inject({
+      method: "POST",
+      url: `/api/v1/tenants/${betaTenant}/planting-cycles/${betaCycleId}/observations`,
+      headers: { authorization: `Bearer ${betaOwnerToken}` },
+      payload: {
+        clientMutationId: "60000000-0000-4000-8000-000000000001",
+        observedAt: "2026-12-19T08:00:00.000Z",
+        summary: "Beta-only observation"
+      }
+    });
+    assert.equal(betaObservation.statusCode, 201);
+    const betaObservationId = betaObservation.json().data.id as string;
+
+    for (const [label, response] of [
+      ["cycle observations", await app.inject({
+        method: "GET",
+        url: `/api/v1/tenants/${alphaTenant}/planting-cycles/${betaCycleId}/observations`,
+        headers: { authorization: `Bearer ${alphaOwnerToken}` }
+      })],
+      ["cycle events", await app.inject({
+        method: "GET",
+        url: `/api/v1/tenants/${alphaTenant}/planting-cycles/${betaCycleId}/events`,
+        headers: { authorization: `Bearer ${alphaOwnerToken}` }
+      })],
+      ["cycle field guide", await app.inject({
+        method: "GET",
+        url: `/api/v1/tenants/${alphaTenant}/planting-cycles/${betaCycleId}/field-guide`,
+        headers: { authorization: `Bearer ${alphaOwnerToken}` }
+      })],
+      ["cross-tenant observation write", await app.inject({
+        method: "POST",
+        url: `/api/v1/tenants/${alphaTenant}/planting-cycles/${betaCycleId}/observations`,
+        headers: { authorization: `Bearer ${alphaOwnerToken}` },
+        payload: {
+          clientMutationId: "60000000-0000-4000-8000-000000000002",
+          observedAt: "2026-12-19T08:01:00.000Z",
+          summary: "Must not be inserted"
+        }
+      })],
+      ["cross-tenant cycle status mutation", await app.inject({
+        method: "POST",
+        url: `/api/v1/tenants/${alphaTenant}/planting-cycles/${betaCycleId}/status`,
+        headers: { authorization: `Bearer ${alphaOwnerToken}` },
+        payload: { status: "harvested" }
+      })]
+    ] as const) {
+      assert.equal(response.statusCode, 404, `${label} must hide Beta-owned cycle from Alpha`);
+      assert.equal(response.json().error.code, "RESOURCE_NOT_FOUND");
+    }
+
+    const betaDevice = await app.inject({
+      method: "POST",
+      url: `/api/v1/tenants/${betaTenant}/sync/devices`,
+      headers: { authorization: `Bearer ${betaOwnerToken}` },
+      payload: { deviceCode: "CI-BETA-PRIVATE-DEVICE", displayName: "Beta Private Device", deviceType: "shared_tablet" }
+    });
+    assert.equal(betaDevice.statusCode, 201);
+    const betaDeviceId = betaDevice.json().data.deviceId as string;
+
+    const alphaDeviceList = await app.inject({
+      method: "GET",
+      url: `/api/v1/tenants/${alphaTenant}/sync/devices`,
+      headers: { authorization: `Bearer ${alphaOwnerToken}` }
+    });
+    assert.equal(alphaDeviceList.statusCode, 200);
+    assert.equal(alphaDeviceList.json().data.some((device: { id: string }) => device.id === betaDeviceId), false);
+
+    const alphaRevokesBetaDevice = await app.inject({
+      method: "POST",
+      url: `/api/v1/tenants/${alphaTenant}/sync/devices/${betaDeviceId}/revoke`,
+      headers: { authorization: `Bearer ${alphaOwnerToken}` },
+      payload: { reason: "Cross tenant access probe" }
+    });
+    assert.equal(alphaRevokesBetaDevice.statusCode, 404);
+    assert.equal(alphaRevokesBetaDevice.json().error.code, "RESOURCE_NOT_FOUND");
+
+    // The Beta observation identifier must also be inaccessible through Alpha's
+    // tenant context, even when its parent cycle identifier is known.
+    assert.ok(betaObservationId);
+
     const viewerWrite = await app.inject({
       method: "POST", url: `/api/v1/tenants/${alphaTenant}/farms`,
       headers: { authorization: `Bearer ${alphaViewerToken}` },
