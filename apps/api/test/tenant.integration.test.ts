@@ -191,6 +191,61 @@ test("tenant farm and plot API enforces membership, role permissions and RLS wit
     );
     assert.equal(fixturePlot.rows[0]?.farm_id, alphaFarmId);
 
+    // A valid plot UUID must not be writable through a different same-tenant
+    // farm path. This checks nested parent ownership, not only tenant ownership.
+    const wrongParentFarm = await app.inject({
+      method: "POST",
+      url: `/api/v1/tenants/${alphaTenant}/farms`,
+      headers: { authorization: `Bearer ${alphaOwnerToken}` },
+      payload: { name: "CI Alpha Wrong Parent Farm" }
+    });
+    assert.equal(wrongParentFarm.statusCode, 201);
+    const wrongParentFarmId = wrongParentFarm.json().data.id as string;
+    assert.notEqual(wrongParentFarmId, alphaFarmId);
+
+    const beforeWrongParentProbes = await adminPool.query(
+      `SELECT
+         (SELECT farm_id::text || ':' || name || ':' || status FROM tsrfarm.plots WHERE tenant_id=$1 AND id=$2) AS plot_state,
+         (SELECT count(*)::int FROM tsrfarm.audit_logs WHERE tenant_id=$1 AND resource_type='plot' AND resource_id=$2::text) AS plot_audits`,
+      [alphaTenant, alphaFixturePlotId]
+    );
+
+    const wrongParentPlotList = await app.inject({
+      method: "GET",
+      url: `/api/v1/tenants/${alphaTenant}/farms/${wrongParentFarmId}/plots`,
+      headers: { authorization: `Bearer ${alphaOwnerToken}` }
+    });
+    assert.equal(wrongParentPlotList.statusCode, 200);
+    assert.equal(wrongParentPlotList.json().data.some((plot: { id: string }) => plot.id === alphaFixturePlotId), false,
+      "a plot must not appear under a different same-tenant farm");
+
+    const wrongParentPlotPatch = await app.inject({
+      method: "PATCH",
+      url: `/api/v1/tenants/${alphaTenant}/farms/${wrongParentFarmId}/plots/${alphaFixturePlotId}`,
+      headers: { authorization: `Bearer ${alphaOwnerToken}` },
+      payload: { name: "Must Not Reparent Through URL" }
+    });
+    assert.equal(wrongParentPlotPatch.statusCode, 404);
+    assert.equal(wrongParentPlotPatch.json().error.code, "RESOURCE_NOT_FOUND");
+
+    const wrongParentPlotArchive = await app.inject({
+      method: "POST",
+      url: `/api/v1/tenants/${alphaTenant}/farms/${wrongParentFarmId}/plots/${alphaFixturePlotId}/archive`,
+      headers: { authorization: `Bearer ${alphaOwnerToken}` }
+    });
+    assert.equal(wrongParentPlotArchive.statusCode, 404);
+    assert.equal(wrongParentPlotArchive.json().error.code, "RESOURCE_NOT_FOUND");
+
+    const afterWrongParentProbes = await adminPool.query(
+      `SELECT
+         (SELECT farm_id::text || ':' || name || ':' || status FROM tsrfarm.plots WHERE tenant_id=$1 AND id=$2) AS plot_state,
+         (SELECT count(*)::int FROM tsrfarm.audit_logs WHERE tenant_id=$1 AND resource_type='plot' AND resource_id=$2::text) AS plot_audits`,
+      [alphaTenant, alphaFixturePlotId]
+    );
+    assert.deepEqual(afterWrongParentProbes.rows[0], beforeWrongParentProbes.rows[0],
+      "wrong-parent farm/plot probes must not mutate the child or append plot audit events");
+
+
     // Membership row locks serialize authorization against concurrent role
     // downgrade. An already-authorized transaction finishes first; the
     // downgrade then commits, and the next request observes the new role.
