@@ -22,11 +22,33 @@ GRANT SELECT ON crops, crop_varieties, growth_stages, crop_metrics TO app_runtim
 -- Grant sequence access only for append-only runtime paths. Do not expose
 -- identity sequences belonging to platform knowledge/maintenance workflows.
 REVOKE ALL PRIVILEGES ON ALL SEQUENCES IN SCHEMA tsrfarm FROM app_runtime;
-GRANT USAGE, SELECT ON SEQUENCE
-  audit_logs_id_seq,
-  sync_changes_change_cursor_seq,
-  sync_bootstrap_items_item_cursor_seq
-TO app_runtime;
+DO $runtime_sequences$
+DECLARE
+  sequence_record record;
+BEGIN
+  -- Resolve sequence names from PostgreSQL ownership metadata rather than
+  -- assuming names derived from column naming conventions.
+  FOR sequence_record IN
+    SELECT sequence_ns.nspname AS schema_name, sequence_class.relname AS sequence_name
+    FROM pg_class sequence_class
+    JOIN pg_namespace sequence_ns ON sequence_ns.oid = sequence_class.relnamespace
+    JOIN pg_depend dependency
+      ON dependency.classid = 'pg_class'::regclass
+     AND dependency.objid = sequence_class.oid
+     AND dependency.refclassid = 'pg_class'::regclass
+     AND dependency.deptype IN ('a', 'i')
+    JOIN pg_class owning_table ON owning_table.oid = dependency.refobjid
+    JOIN pg_namespace table_ns ON table_ns.oid = owning_table.relnamespace
+    WHERE sequence_class.relkind = 'S'
+      AND sequence_ns.nspname = 'tsrfarm'
+      AND table_ns.nspname = 'tsrfarm'
+      AND owning_table.relname IN ('audit_logs', 'sync_changes', 'sync_bootstrap_items')
+  LOOP
+    EXECUTE format('GRANT USAGE, SELECT ON SEQUENCE %I.%I TO app_runtime',
+      sequence_record.schema_name, sequence_record.sequence_name);
+  END LOOP;
+END
+$runtime_sequences$;
 
 GRANT SELECT ON published_crop_encyclopedia TO app_runtime;
 
