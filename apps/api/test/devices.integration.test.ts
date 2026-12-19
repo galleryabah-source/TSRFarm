@@ -351,7 +351,7 @@ test("shared sync device enrollment, assignment, credential rotation and revocat
       let lockWaitObserved = false;
       for (let attempt = 0; attempt < 50; attempt += 1) {
         const waiting = await pool.query(
-          "SELECT EXISTS (SELECT 1 FROM pg_stat_activity WHERE application_name=$1 AND wait_event_type='Lock' AND query ILIKE '%sync_bootstrap_sessions%') AS blocked",
+          "SELECT EXISTS (SELECT 1 FROM pg_stat_activity WHERE pid<>pg_backend_pid() AND application_name=$1 AND wait_event_type='Lock' AND query ILIKE 'SELECT id,completed_at,invalidated_at FROM sync_bootstrap_sessions%') AS blocked",
           ["tsrfarm-device-integration"]
         );
         if (waiting.rows[0]?.blocked === true) {
