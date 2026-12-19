@@ -221,6 +221,7 @@ BEGIN
     ON dependency_schema.oid = dependency_relation.relnamespace
   WHERE rewrite_rule.ev_class = view_oid
     AND dependency_schema.nspname = 'tsrfarm'
+    AND dependency.refobjid <> view_oid
     AND dependency_relation.relkind IN ('r', 'p', 'v', 'm', 'f');
 
   IF actual_dependencies IS DISTINCT FROM expected_dependencies THEN
