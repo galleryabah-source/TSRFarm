@@ -87,8 +87,12 @@ Status: OPEN.
 Required tests: inspect effective app_runtime privileges on knowledge_*, maintenance_*, crops, crop_profiles, crop_profile_sources, and published_crop_encyclopedia; verify app_runtime cannot mutate curated knowledge or maintenance approvals unless a narrowly authorized workflow explicitly requires it.
 
 ### AUTH-001 — Identity discovery path parity
-Status: OPEN — /api/v1/identity/me verifies OIDC and uses issuer+subject RLS, but it implements its own transaction rather than withTenantContext (appropriate because no tenant is selected yet).
-Required tests: no-store headers, active user filtering, active tenant/membership filtering, issuer/subject collision, and concurrent membership/user deactivation. Do not blindly wrap this route in tenant middleware.
+Status: PARTIALLY MITIGATED — `/api/v1/identity/me` now emits `Cache-Control: no-store` and `Pragma: no-cache`, with a unit assertion. The route correctly retains its own transaction because no tenant has been selected yet.
+Remaining tests: active user filtering, active tenant/membership filtering, issuer/subject collision, and concurrent membership/user deactivation. Do not blindly wrap this route in tenant middleware.
+
+### PRIV-001 — CI runtime fixture over-granted global catalog writes
+Status: FIXED IN THIS BRANCH — `database/tests/prepare_runtime_role.sql` now grants SELECT-only access to `crops`, `crop_varieties`, `growth_stages`, and `crop_metrics`; write privileges are no longer granted to the runtime role. `runtime_security_smoke.sql` now asserts that these catalog tables are read-only and that crop-profile, knowledge, and maintenance workflow backing tables are inaccessible to the ordinary runtime login while the published encyclopedia view remains readable.
+Remaining verification: GitHub Database checks must pass. This is CI role provisioning evidence; production runtime ACLs still require verification against the actual target database before staging/production approval.
 
 ### RLS-003 — SECURITY DEFINER and trigger function review
 Status: OPEN.
