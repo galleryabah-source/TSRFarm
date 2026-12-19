@@ -169,3 +169,6 @@ jobs:
               RAISE EXCEPTION 'Supabase Data API roles must not access private schema';
             END IF;
           END \$\$;"
+
+      - name: Run CIME concurrent outbox claim checks
+        run: bash database/tests/cime_outbox_concurrency_smoke.sh
