@@ -287,6 +287,102 @@ test("tenant farm and plot API enforces membership, role permissions and RLS wit
       );
     }
 
+    // Sync feed writes for one tenant must serialize without taking an
+    // UPDATE lock on the tenants row. This preserves cursor/commit order while
+    // tenant authorization retains a compatible FOR SHARE lock.
+    const syncCrop = await pool.query<{ id: string }>(
+      "SELECT id FROM crops WHERE code='rice' AND is_active=true LIMIT 1"
+    );
+    assert.ok(syncCrop.rows[0]?.id);
+    const syncFirstWriter = await concurrentPool.connect();
+    const syncSecondWriter = await concurrentPool.connect();
+    let syncFirstOpen = false;
+    let syncSecondOpen = false;
+    const syncEntityIds: string[] = [];
+    try {
+      await syncFirstWriter.query("BEGIN");
+      syncFirstOpen = true;
+      await syncFirstWriter.query("SELECT set_config('app.tenant_id',$1,true)", [alphaTenant]);
+      const firstChange = await syncFirstWriter.query<{ id: string }>(
+        `INSERT INTO planting_cycles (tenant_id, plot_id, crop_id, name)
+         VALUES ($1,$2,$3,'CI sync lock first writer') RETURNING id`,
+        [alphaTenant, "10000000-0000-4000-8000-000000000033", syncCrop.rows[0].id]
+      );
+      const firstSyncId = firstChange.rows[0]?.id;
+      assert.ok(firstSyncId);
+      syncEntityIds.push(firstSyncId);
+
+      await syncSecondWriter.query("BEGIN");
+      syncSecondOpen = true;
+      await syncSecondWriter.query("SELECT set_config('app.tenant_id',$1,true)", [alphaTenant]);
+      const secondPidResult = await syncSecondWriter.query<{ pid: number }>(
+        "SELECT pg_backend_pid() AS pid"
+      );
+      const secondPid = secondPidResult.rows[0]?.pid;
+      assert.ok(secondPid);
+      const secondInsert = syncSecondWriter.query<{ id: string }>(
+        `INSERT INTO planting_cycles (tenant_id, plot_id, crop_id, name)
+         VALUES ($1,$2,$3,'CI sync lock second writer') RETURNING id`,
+        [alphaTenant, "10000000-0000-4000-8000-000000000033", syncCrop.rows[0].id]
+      );
+
+      let syncWriterBlocked = false;
+      for (let attempt = 0; attempt < 100; attempt += 1) {
+        const waitState = await concurrentPool.query<{ blocked: boolean }>(
+          "SELECT cardinality(pg_blocking_pids($1)) > 0 AS blocked", [secondPid]
+        );
+        if (waitState.rows[0]?.blocked === true) {
+          syncWriterBlocked = true;
+          break;
+        }
+        await new Promise(resolve => setTimeout(resolve, 20));
+      }
+      assert.equal(
+        syncWriterBlocked,
+        true,
+        "same-tenant sync trigger writes must serialize on the transaction advisory lock"
+      );
+
+      await syncFirstWriter.query("COMMIT");
+      syncFirstOpen = false;
+      const secondChange = await secondInsert;
+      const secondSyncId = secondChange.rows[0]?.id;
+      assert.ok(secondSyncId);
+      syncEntityIds.push(secondSyncId);
+      await syncSecondWriter.query("COMMIT");
+      syncSecondOpen = false;
+
+      const orderedChanges = await adminPool.query<{ entity_id: string; change_cursor: string }>(
+        `SELECT entity_id, change_cursor
+         FROM sync_changes
+         WHERE tenant_id=$1 AND entity_id=ANY($2::uuid[])
+         ORDER BY change_cursor ASC`,
+        [alphaTenant, syncEntityIds]
+      );
+      assert.equal(orderedChanges.rows.length, 2);
+      assert.equal(orderedChanges.rows[0].entity_id, firstSyncId);
+      assert.equal(orderedChanges.rows[1].entity_id, secondSyncId);
+      assert.ok(
+        BigInt(orderedChanges.rows[0].change_cursor) < BigInt(orderedChanges.rows[1].change_cursor),
+        "sync cursor order must follow serialized transaction commit order"
+      );
+    } finally {
+      if (syncFirstOpen) await syncFirstWriter.query("ROLLBACK").catch(() => undefined);
+      if (syncSecondOpen) await syncSecondWriter.query("ROLLBACK").catch(() => undefined);
+      syncFirstWriter.release();
+      syncSecondWriter.release();
+      if (syncEntityIds.length > 0) {
+        await adminPool.query(
+          "DELETE FROM sync_changes WHERE tenant_id=$1 AND entity_id=ANY($2::uuid[])",
+          [alphaTenant, syncEntityIds]
+        );
+        await adminPool.query(
+          "DELETE FROM planting_cycles WHERE tenant_id=$1 AND id=ANY($2::uuid[])",
+          [alphaTenant, syncEntityIds]
+        );
+      }
+    }
+
     // A valid Alpha member must not access Beta resources by guessing their IDs
     // while keeping the URL tenant set to Alpha (IDOR / object-level authorization).
     const betaFarmReadAsAlpha = await app.inject({
