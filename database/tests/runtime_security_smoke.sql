@@ -349,6 +349,51 @@ END;
 $schema_acl_inventory$;
 
 
+DO $object_ownership_inventory$
+BEGIN
+  -- Runtime identities are principals, never owners. Check the full database
+  -- catalog rather than only the application schema: ownership conveys DDL
+  -- and lifecycle powers that ordinary GRANT/REVOKE checks do not capture.
+  IF EXISTS (
+    SELECT 1
+    FROM pg_class c
+    JOIN pg_roles owner_role ON owner_role.oid = c.relowner
+    WHERE owner_role.rolname IN ('app_runtime', 'app_runtime_ci')
+      AND c.relkind IN ('r', 'p', 'v', 'm', 'S', 'f', 'i', 'I')
+  ) THEN
+    RAISE EXCEPTION 'A runtime principal owns a relation, sequence, foreign table or index in the database';
+  END IF;
+
+  IF EXISTS (
+    SELECT 1
+    FROM pg_proc p
+    JOIN pg_roles owner_role ON owner_role.oid = p.proowner
+    WHERE owner_role.rolname IN ('app_runtime', 'app_runtime_ci')
+  ) THEN
+    RAISE EXCEPTION 'A runtime principal owns a routine in the database';
+  END IF;
+
+  IF EXISTS (
+    SELECT 1
+    FROM pg_type t
+    JOIN pg_roles owner_role ON owner_role.oid = t.typowner
+    WHERE owner_role.rolname IN ('app_runtime', 'app_runtime_ci')
+  ) THEN
+    RAISE EXCEPTION 'A runtime principal owns a type in the database';
+  END IF;
+
+  IF EXISTS (
+    SELECT 1
+    FROM pg_database d
+    JOIN pg_roles owner_role ON owner_role.oid = d.datdba
+    WHERE owner_role.rolname IN ('app_runtime', 'app_runtime_ci')
+  ) THEN
+    RAISE EXCEPTION 'A runtime principal owns a database';
+  END IF;
+END;
+$object_ownership_inventory$;
+
+
 DO $effective_acl_inventory$
 DECLARE
   relation_record record;
