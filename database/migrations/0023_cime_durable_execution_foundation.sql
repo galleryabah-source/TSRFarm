@@ -21,6 +21,18 @@ ALTER TABLE maintenance_jobs
   ADD COLUMN cancel_requested_at timestamptz,
   ADD COLUMN replay_of_job_id uuid REFERENCES maintenance_jobs(id) ON DELETE RESTRICT;
 
+DO $cime_migration_preflight$
+BEGIN
+  IF EXISTS (
+    SELECT 1 FROM maintenance_jobs
+    WHERE status IN ('leased', 'running')
+  ) THEN
+    RAISE EXCEPTION
+      'CIME migration requires explicit recovery of pre-existing leased/running jobs';
+  END IF;
+END;
+$cime_migration_preflight$;
+
 ALTER TABLE maintenance_jobs
   ADD CONSTRAINT maintenance_jobs_lease_generation_nonnegative
     CHECK (lease_generation >= 0),
@@ -65,7 +77,7 @@ CREATE INDEX idx_maintenance_jobs_replay_lineage
 CREATE TABLE maintenance_outbox_events (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   event_type text NOT NULL
-    CHECK (event_type ~ '^[a-z][a-z0-9]*(\\.[a-z][a-z0-9_]*){1,7}$'),
+    CHECK (event_type ~ '^[a-z][a-z0-9]*(\.[a-z][a-z0-9_]*){1,7}$'),
   schema_version integer NOT NULL DEFAULT 1 CHECK (schema_version BETWEEN 1 AND 1000),
   aggregate_type text NOT NULL
     CHECK (aggregate_type IN ('maintenance_job', 'maintenance_finding', 'maintenance_approval')),
