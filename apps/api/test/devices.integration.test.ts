@@ -6,9 +6,10 @@ import { exportJWK, generateKeyPair, SignJWT } from "jose";
 import { buildApp } from "../src/app.js";
 
 const databaseUrl = process.env.DATABASE_URL_RUNTIME;
+const adminDatabaseUrl = process.env.DATABASE_URL;
 
 test("shared sync device enrollment, assignment, credential rotation and revocation", {
-  skip: !databaseUrl
+  skip: !databaseUrl || !adminDatabaseUrl
 }, async () => {
   const { publicKey, privateKey } = await generateKeyPair("ES256");
   const jwk = await exportJWK(publicKey);
@@ -44,6 +45,9 @@ test("shared sync device enrollment, assignment, credential rotation and revocat
   const otherOwner = await tokenFor("ci|shared-subject");
   const viewer = await tokenFor("ci|alpha-viewer");
   const pool = new Pool({ connectionString: databaseUrl, max: 4, application_name: "tsrfarm-device-integration" });
+  // Use the disposable database owner connection only for deterministic test-fixture setup.
+  // The application itself continues to use the restricted runtime pool above.
+  const fixturePool = new Pool({ connectionString: adminDatabaseUrl, max: 1, application_name: "tsrfarm-device-fixture" });
   let app = buildApp(pool);
   const tenantQuery = async (sql: string, values: unknown[] = []) => {
     const client = await pool.connect();
@@ -475,11 +479,22 @@ test("shared sync device enrollment, assignment, credential rotation and revocat
     // Expire the pending challenge deterministically instead of waiting ten minutes.
     // The test exercises the real Admin reissue endpoint and verifies old-code
     // invalidation plus the single-use audit event.
-    const expireEnrollment = await tenantQuery(
-      "UPDATE sync_device_enrollment_challenges SET expires_at=now()-interval '1 second' WHERE tenant_id=$1 AND device_id=$2 AND consumed_at IS NULL RETURNING id",
-      [tenantId, deviceId]
-    );
-    assert.equal(expireEnrollment.rowCount, 1);
+    const fixtureClient = await fixturePool.connect();
+    let expiredChallengeCount = 0;
+    try {
+      await fixtureClient.query("BEGIN");
+      await fixtureClient.query("SELECT set_config('app.tenant_id',$1,true)", [tenantId]);
+      const expireEnrollment = await fixtureClient.query(
+        "UPDATE sync_device_enrollment_challenges SET expires_at=now()-interval '1 second' WHERE tenant_id=$1 AND device_id=$2 AND consumed_at IS NULL RETURNING id",
+        [tenantId, deviceId]
+      );
+      expiredChallengeCount = expireEnrollment.rowCount ?? 0;
+      await fixtureClient.query("COMMIT");
+    } finally {
+      await fixtureClient.query("ROLLBACK").catch(() => undefined);
+      fixtureClient.release();
+    }
+    assert.equal(expiredChallengeCount, 1);
 
     const adminReissue = await app.inject({
       method: "POST",
@@ -1123,6 +1138,7 @@ test("shared sync device enrollment, assignment, credential rotation and revocat
   } finally {
     await app.close();
     await pool.end();
+    await fixturePool.end();
     if (previous.issuer === undefined) delete process.env.AUTH_ISSUER;
     else process.env.AUTH_ISSUER = previous.issuer;
     if (previous.audience === undefined) delete process.env.AUTH_AUDIENCE;
