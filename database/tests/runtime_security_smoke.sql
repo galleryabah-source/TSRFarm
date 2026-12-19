@@ -947,8 +947,7 @@ BEGIN
       'tsrfarm.claim_cime_outbox_event(text,integer)'::regprocedure,
       'tsrfarm.ack_cime_outbox_event(uuid,text,uuid)'::regprocedure,
       'tsrfarm.fail_cime_outbox_event(uuid,text,uuid,text,text,boolean)'::regprocedure,
-      'tsrfarm.heartbeat_cime_outbox_event(uuid,text,uuid,integer)'::regprocedure,
-      'tsrfarm.enqueue_cime_maintenance_job(text,jsonb,text,text,text,text,timestamptz,integer,text)'::regprocedure
+      'tsrfarm.heartbeat_cime_outbox_event(uuid,text,uuid,integer)'::regprocedure
     )
       AND (
         has_function_privilege('app_runtime', p.oid, 'EXECUTE')
