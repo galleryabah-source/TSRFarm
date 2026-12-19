@@ -75,23 +75,14 @@ SELECT tsrfarm.heartbeat_cime_outbox_event(
 ) AS heartbeat_ok \gset
 RESET ROLE;
 
-SELECT (:'heartbeat_ok'::boolean) AS heartbeat_assertion \gset
-\if :heartbeat_assertion
-\else
-  \echo 'Outbox lease heartbeat assertion failed'
-  \quit 1
-\endif
+SELECT 1 / CASE WHEN :'heartbeat_ok'::boolean THEN 1 ELSE 0 END
+  AS heartbeat_assertion;
 
-SELECT EXISTS (
+SELECT 1 / CASE WHEN EXISTS (
   SELECT 1 FROM tsrfarm.maintenance_outbox_events
   WHERE id = :'ack_event_id'::uuid
     AND lease_until > :'ack_lease_until'::timestamptz
-) AS heartbeat_extended \gset
-\if :heartbeat_extended
-\else
-  \echo 'Outbox heartbeat did not extend the lease'
-  \quit 1
-\endif
+) THEN 1 ELSE 0 END AS heartbeat_extension_assertion;
 
 SET ROLE app_cime_outbox_dispatcher;
 SELECT tsrfarm.ack_cime_outbox_event(
