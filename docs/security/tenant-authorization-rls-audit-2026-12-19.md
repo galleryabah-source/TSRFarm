@@ -265,3 +265,16 @@ All CI jobs passed on this exact head:
 The cultivation integration role matrix now covers all six tenant roles for `cycle:write` and `observation:write`. Denied writes assert unchanged domain and audit side-effect counts under transaction-local tenant context. The four successful role-matrix stage writes each append a lifecycle event; the subsequent event-count assertion explicitly accounts for those four valid events. The audit test query compares text `audit_logs.resource_id` against an explicitly text-cast cycle ID.
 
 This evidence is limited to CI and disposable staging on the exact head above. It is not a production database certification and does not close the remaining route × role × method × object matrix, semantic RLS/view/trigger review, or target-environment ACL gate.
+
+## Cross-crop metric isolation validation — 2026-12-19
+
+Functional head: `05a29b75671d3721a7d300484227e5a17770b069`.
+
+The cultivation fixture now seeds a maize metric distinct from the rice metric used by the active test cycle. Integration coverage verifies both online observation creation and offline sync batch ingestion reject that foreign crop metric with `INVALID_CROP_METRIC`. For both paths, tenant-scoped before/after assertions prove there is no partial observation, observation-metric row, or observation audit record. Offline sync may persist the rejected operation receipt for idempotent replay; the domain observation transaction remains rolled back to its operation savepoint.
+
+Exact-head CI results:
+- API checks (run 50468675094): API build/unit PASS; PostgreSQL integration PASS; browser sync E2E PASS.
+- Database checks (run 50468675122): migrations, forced-RLS and runtime privilege checks PASS.
+- Local staging rehearsal (run 50468675169): disposable PostgreSQL rehearsal PASS.
+
+This closes only the cross-crop metric ownership test gap for the online and offline write paths. It does not close the broader route × role × method × object matrix or production target ACL certification.
