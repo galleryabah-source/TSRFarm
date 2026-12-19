@@ -373,7 +373,8 @@ test("cultivation lifecycle enforces crop ownership, transitions, observations a
       method: "GET", url: `/api/v1/tenants/${tenantId}/planting-cycles/${cycleId}/events`, headers
     });
     assert.equal(events.statusCode, 200);
-    assert.equal(events.json().data.length, 3);
+    // Four successful cycle:write role-matrix calls each append a lifecycle event.
+    assert.equal(events.json().data.length, 7);
 
     const harvest = await app.inject({
       method: "POST", url: `/api/v1/tenants/${tenantId}/planting-cycles/${cycleId}/status`, headers,
