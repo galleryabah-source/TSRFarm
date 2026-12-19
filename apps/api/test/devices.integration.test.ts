@@ -91,7 +91,7 @@ test("shared sync device enrollment, assignment, credential rotation and revocat
       { role: "field_worker", token: fieldWorker, allowed: false },
       { role: "viewer", token: viewer, allowed: false }
     ] as const;
-    const beforeDeviceRoleMatrix = await tenantQuery<{ devices: number; audits: number }>(
+    const beforeDeviceRoleMatrix = await tenantQuery(
       "SELECT (SELECT count(*)::int FROM sync_devices WHERE tenant_id=$1) AS devices, (SELECT count(*)::int FROM audit_logs WHERE tenant_id=$1) AS audits",
       [tenantId]
     );
@@ -116,7 +116,7 @@ test("shared sync device enrollment, assignment, credential rotation and revocat
           `${roleCase.role} must not create managed devices`);
       }
     }
-    const afterDeviceRoleMatrix = await tenantQuery<{ devices: number; audits: number }>(
+    const afterDeviceRoleMatrix = await tenantQuery(
       "SELECT (SELECT count(*)::int FROM sync_devices WHERE tenant_id=$1) AS devices, (SELECT count(*)::int FROM audit_logs WHERE tenant_id=$1) AS audits",
       [tenantId]
     );
