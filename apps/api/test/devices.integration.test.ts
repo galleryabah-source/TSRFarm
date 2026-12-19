@@ -275,6 +275,24 @@ test("shared sync device enrollment, assignment, credential rotation and revocat
     });
     assert.equal(viewerInvalidation.statusCode, 403);
 
+    const whitespaceOnlyInvalidation = await app.inject({
+      method: "POST",
+      url: `/api/v1/tenants/${tenantId}/sync/bootstrap/${invalidationSessionId}/invalidate`,
+      headers: { authorization: `Bearer ${assignedOwner}` },
+      payload: { reason: "   " }
+    });
+    assert.equal(whitespaceOnlyInvalidation.statusCode, 400);
+    assert.equal(whitespaceOnlyInvalidation.json().error.code, "INVALID_BOOTSTRAP_INVALIDATION_REASON");
+
+    const controlCharacterInvalidation = await app.inject({
+      method: "POST",
+      url: `/api/v1/tenants/${tenantId}/sync/bootstrap/${invalidationSessionId}/invalidate`,
+      headers: { authorization: `Bearer ${assignedOwner}` },
+      payload: { reason: "invalid\nreason" }
+    });
+    assert.equal(controlCharacterInvalidation.statusCode, 400);
+    assert.equal(controlCharacterInvalidation.json().error.code, "INVALID_BOOTSTRAP_INVALIDATION_REASON");
+
     const invalidatedBootstrap = await app.inject({
       method: "POST",
       url: `/api/v1/tenants/${tenantId}/sync/bootstrap/${invalidationSessionId}/invalidate`,
