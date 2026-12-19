@@ -33,11 +33,13 @@ INSERT INTO tsrfarm.maintenance_outbox_events(
   'ci-outbox-concurrent-claim-probe', '{"probe":"concurrent-claim"}',
   now() - interval '1 minute'
 );
+SQL
 
+psql -X -v ON_ERROR_STOP=1 <<'SQL'
 CREATE OR REPLACE FUNCTION tsrfarm.cime_outbox_test_delay_claim()
 RETURNS trigger
 LANGUAGE plpgsql
-AS \\$function\\$
+AS $function$
 BEGIN
   IF OLD.status = 'queued' AND NEW.status = 'leased' THEN
     PERFORM pg_sleep(3);
@@ -54,7 +56,6 @@ BEFORE UPDATE ON tsrfarm.maintenance_outbox_events
 FOR EACH ROW
 EXECUTE FUNCTION tsrfarm.cime_outbox_test_delay_claim();
 SQL
-
 PGAPPNAME="$app_name" psql -X -v ON_ERROR_STOP=1 \
   -c "SET ROLE app_cime_outbox_dispatcher; SELECT * FROM tsrfarm.claim_cime_outbox_event('race-worker-a', 60);" \
   >"$lock_log" 2>&1 &
