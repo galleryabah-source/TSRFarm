@@ -3,7 +3,7 @@
 **Date:** 2026-12-19  
 **Review branch:** `security/tenant-authorization-rls-audit`  
 **Scope:** Authorization consistency when a tenant is suspended while an authenticated tenant request is already in flight.  
-**Status:** IMPLEMENTED ON ISOLATED BRANCH — CI AND STAGING VERIFICATION PENDING.
+**Status:** VERIFIED IN ISOLATED CI AND DISPOSABLE STAGING on functional commit `7e4f65bf8ce383f539e86211a0b5f1b43d8e7b4c`.
 
 ## Finding confirmed
 
