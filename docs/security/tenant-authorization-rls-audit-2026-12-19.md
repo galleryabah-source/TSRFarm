@@ -332,3 +332,21 @@ Exact-head workflow results:
 - Disposable PostgreSQL staging rehearsal (run 50474934815): PASS.
 
 This closes the role-matrix test gap for plot archive only. The broader route × role × method × object matrix, semantic review of view/trigger/RLS behavior, CIME worker/outbox design, and live target-database ACL certification remain open. These results are CI/disposable PostgreSQL evidence only, not production certification. PR #29 remains Draft/Open; no merge, production migration or deployment was performed.
+
+
+## CIME control-plane inventory and worker execution gate — 2026-12-19
+
+The schema review corrected an earlier planning assumption: migration `0002_agricultural_knowledge_foundation.sql` already creates platform-managed `maintenance_jobs`, `maintenance_findings`, `maintenance_approvals` and `maintenance_audit_events`. The existing `maintenance_jobs` record includes a durable queue status, globally unique idempotency key, policy version, attempt/max-attempt count, scheduled time, lease expiry, start/completion timestamps and result metadata. Do not create a second generic job queue and do not reuse `sync_operations` or `sync_changes`, which remain offline-sync domain records.
+
+The current job schema is not yet a complete multi-worker execution protocol. In particular, the reviewed definition has no explicit lease owner/fencing generation, heartbeat timestamp, retry-availability timestamp, structured last failure, or cooperative cancellation marker. A lease expiry without a fencing token cannot prevent a stale worker from writing after a job is reclaimed. No separate transactional outbox table was found in migrations 0001–0022.
+
+Added design-only ADR `docs/adr/0003-cime-durable-execution-and-outbox-security.md` defining:
+- Atomic claim and per-worker job-type allowlists.
+- Lease owner, fencing token/generation, heartbeat and stale-worker rejection.
+- Bounded retry, explicit availability time, permanent-failure classification and dead-letter/replay lineage.
+- Dedicated least-privilege worker identities and narrowly scoped PostgreSQL claim/heartbeat/complete operations.
+- A separate transactional outbox for durable external delivery, with at-least-once dispatch and idempotent consumers.
+- Human approval re-checks for production changes and knowledge publication.
+- Disposable PostgreSQL concurrency, rollback, crash-window, capability and tenant-isolation acceptance tests.
+
+This is architecture documentation only. No migration, worker, service credential, production access or deployment was added. CIME worker execution and outbox remain open implementation gates; the existing platform maintenance tables remain inaccessible to the ordinary API runtime as asserted by the runtime security smoke test.
