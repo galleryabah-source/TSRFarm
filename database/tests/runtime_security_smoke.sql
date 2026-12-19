@@ -253,4 +253,4 @@ BEGIN
 END;
 $platform_privileges$;
 
-\\echo 'Restricted runtime login security checks passed.'
+\echo 'Restricted runtime login security checks passed.'
