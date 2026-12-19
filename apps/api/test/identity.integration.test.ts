@@ -39,8 +39,8 @@ test("identity discovery exposes only active memberships and active tenants", {
     .setProtectedHeader({ alg: "ES256", kid: "tsrfarm-identity-ci" })
     .setIssuer(issuer).setAudience("tsrfarm-api")
     .setSubject(subject).setIssuedAt().setExpirationTime("5m").sign(privateKey);
-  const runtimePool = new Pool({ connectionString: runtimeUrl, max: 1 });
-  const adminPool = new Pool({ connectionString: adminUrl, max: 1 });
+  const runtimePool = new Pool({ connectionString: runtimeUrl, max: 2, application_name: "tsrfarm-identity-runtime-integration" });
+  const adminPool = new Pool({ connectionString: adminUrl, max: 2, application_name: "tsrfarm-identity-admin-integration" });
   const app = buildApp(runtimePool);
 
   try {
@@ -84,10 +84,54 @@ test("identity discovery exposes only active memberships and active tenants", {
       "UPDATE tsrfarm.tenants SET status='active' WHERE id=$1",
       [tenantId]
     );
-    await adminPool.query(
-      "UPDATE tsrfarm.app_users SET status='disabled' WHERE id=$1",
-      [userId]
-    );
+    // Account deactivation must serialize behind an identity transaction that
+    // already acquired the restricted app-user FOR SHARE lock.
+    const identityLockClient = await runtimePool.connect();
+    const deactivationClient = await adminPool.connect();
+    let identityLockOpen = false;
+    try {
+      await identityLockClient.query("BEGIN");
+      identityLockOpen = true;
+      await identityLockClient.query("SELECT set_config('app.auth_issuer',$1,true)", [issuer]);
+      await identityLockClient.query("SELECT set_config('app.auth_subject',$1,true)", [subject]);
+      const lockedIdentity = await identityLockClient.query<{ id: string }>(
+        "SELECT tsrfarm.lock_active_app_user($1,$2) AS id", [issuer, subject]
+      );
+      assert.equal(lockedIdentity.rows[0]?.id, userId);
+
+      await deactivationClient.query("BEGIN");
+      const backend = await deactivationClient.query<{ pid: number }>("SELECT pg_backend_pid() AS pid");
+      const deactivationPid = backend.rows[0]?.pid;
+      assert.ok(deactivationPid);
+      const deactivation = deactivationClient.query(
+        "UPDATE tsrfarm.app_users SET status='disabled' WHERE id=$1 RETURNING id", [userId]
+      );
+
+      let blocked = false;
+      for (let attempt = 0; attempt < 100; attempt += 1) {
+        const waitState = await adminPool.query<{ blocked: boolean }>(
+          "SELECT cardinality(pg_blocking_pids($1)) > 0 AS blocked", [deactivationPid]
+        );
+        if (waitState.rows[0]?.blocked === true) {
+          blocked = true;
+          break;
+        }
+        await new Promise(resolve => setTimeout(resolve, 20));
+      }
+      assert.equal(blocked, true, "account deactivation must wait for the active identity lock");
+
+      await identityLockClient.query("COMMIT");
+      identityLockOpen = false;
+      const deactivated = await deactivation;
+      assert.equal(deactivated.rowCount, 1);
+      await deactivationClient.query("COMMIT");
+    } finally {
+      if (identityLockOpen) await identityLockClient.query("ROLLBACK").catch(() => undefined);
+      await deactivationClient.query("ROLLBACK").catch(() => undefined);
+      identityLockClient.release();
+      deactivationClient.release();
+    }
+
     const suspendedUser = await app.inject({
       method: "GET", url: "/api/v1/identity/me",
       headers: { authorization: `Bearer ${token}` }
