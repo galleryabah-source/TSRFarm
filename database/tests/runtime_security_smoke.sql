@@ -416,6 +416,14 @@ BEGIN
         function_record.function_signature, function_record.proconfig;
     END IF;
 
+    -- The runtime login is never allowed to own executable code. Ownership
+    -- implies control over function definition and can bypass ordinary ACL
+    -- boundaries during future migrations or accidental ownership changes.
+    IF function_record.owner_name IN ('app_runtime', 'app_runtime_ci') THEN
+      RAISE EXCEPTION 'Runtime principal owns an application function: %',
+        function_record.function_signature;
+    END IF;
+
     IF function_record.proname IN (
          'lock_active_tenant_membership',
          'lock_active_app_user'
@@ -423,6 +431,15 @@ BEGIN
        AND (NOT function_record.prosecdef
          OR function_record.owner_name <> 'app_identity_lock') THEN
       RAISE EXCEPTION 'Identity SECURITY DEFINER function has unsafe mode or owner: %',
+        function_record.function_signature;
+    END IF;
+
+    IF function_record.proname NOT IN (
+         'lock_active_tenant_membership',
+         'lock_active_app_user'
+       )
+       AND function_record.prosecdef THEN
+      RAISE EXCEPTION 'Trigger helper must not be SECURITY DEFINER: %',
         function_record.function_signature;
     END IF;
   END LOOP;
@@ -500,8 +517,14 @@ BEGIN
      )
      OR NOT has_function_privilege(
        'app_runtime', 'tsrfarm.lock_active_app_user(text,text)', 'EXECUTE'
+     )
+     OR NOT has_function_privilege(
+       'app_runtime_ci', 'tsrfarm.lock_active_tenant_membership(uuid,uuid)', 'EXECUTE'
+     )
+     OR NOT has_function_privilege(
+       'app_runtime_ci', 'tsrfarm.lock_active_app_user(text,text)', 'EXECUTE'
      ) THEN
-    RAISE EXCEPTION 'Restricted runtime role is missing required identity lock EXECUTE';
+    RAISE EXCEPTION 'Restricted runtime role and CI login must inherit required identity lock EXECUTE';
   END IF;
 END;
 $function_security$;
