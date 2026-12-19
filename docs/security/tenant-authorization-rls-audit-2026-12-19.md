@@ -403,3 +403,19 @@ Exact-head checks for `08d8dba2f0222d75857c0e3203757b94e9422285`:
 - Disposable PostgreSQL staging rehearsal (run 50482850549): PASS.
 
 This closes the automated dependency/options/materialized-view drift guard for the current published view. It does not certify a live target database or close the broader route × role × object matrix. PR #29 remains Draft/Open; no merge, production migration or deployment was performed.
+
+## View inventory fail-closed guard — exact-head validation
+
+Commit 0f3f150892e2b428e80a8cc0fb36c3299627c9f7 extends database/tests/tenant_rls_catalog_smoke.sql with a schema-wide view inventory assertion:
+- Exactly one ordinary view is currently approved in tsrfarm.
+- The only permitted view is published_crop_encyclopedia.
+- Its owner must remain app_encyclopedia_reader.
+- Its security_barrier=true and security_invoker=false options must remain explicit.
+- Any additional view fails the database security smoke test until its owner, security semantics, dependencies and runtime access are reviewed and the allowlist is deliberately updated.
+
+Exact-head validation:
+- Database migration/RLS/catalog/runtime checks: PASS (run 50488782630).
+- API build/unit, PostgreSQL integration and browser sync E2E: PASS (run 50488782617).
+- Disposable PostgreSQL rehearsal: PASS (run 50488782606).
+
+This is disposable-environment evidence only. It is not a live target-database certification and does not authorize merge, production migration or deployment.
