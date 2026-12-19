@@ -107,6 +107,13 @@ test("tenant farm and plot API enforces membership, role permissions and RLS wit
       });
       assert.equal(plotRead.statusCode, 200, `${roleCase.role} must retain plot:read`);
 
+      const beforeDeniedFarmWrite = roleCase.farmWrite ? null : await adminPool.query<{ name: string; updated_at: Date; audits: number }>(
+        `SELECT f.name, f.updated_at,
+           (SELECT count(*)::int FROM tsrfarm.audit_logs
+            WHERE tenant_id=$1 AND resource_type='farm' AND resource_id=$2::text AND action='farm.updated') AS audits
+         FROM tsrfarm.farms f WHERE f.tenant_id=$1 AND f.id=$2`,
+        [alphaTenant, alphaFarmId]
+      );
       const farmWrite = await app.inject({
         method: "PATCH", url: `/api/v1/tenants/${alphaTenant}/farms/${alphaFarmId}`,
         headers: { authorization: `Bearer ${roleCase.token}` },
@@ -114,6 +121,21 @@ test("tenant farm and plot API enforces membership, role permissions and RLS wit
       });
       assert.equal(farmWrite.statusCode, roleCase.farmWrite ? 200 : 403,
         `${roleCase.role} farm:write authorization mismatch`);
+      assert.equal(farmWrite.headers["cache-control"], "no-store",
+        `${roleCase.role} farm mutation response must not be cached`);
+      assert.equal(farmWrite.headers.pragma, "no-cache",
+        `${roleCase.role} farm mutation response must carry legacy no-cache header`);
+      if (!roleCase.farmWrite) {
+        const afterDeniedFarmWrite = await adminPool.query<{ name: string; updated_at: Date; audits: number }>(
+          `SELECT f.name, f.updated_at,
+             (SELECT count(*)::int FROM tsrfarm.audit_logs
+              WHERE tenant_id=$1 AND resource_type='farm' AND resource_id=$2::text AND action='farm.updated') AS audits
+           FROM tsrfarm.farms f WHERE f.tenant_id=$1 AND f.id=$2`,
+          [alphaTenant, alphaFarmId]
+        );
+        assert.deepEqual(afterDeniedFarmWrite.rows[0], beforeDeniedFarmWrite?.rows[0],
+          `${roleCase.role} denied farm write must preserve farm state and audit log`);
+      }
 
       const beforeDeniedPlotWrite = roleCase.plotWrite ? null : await adminPool.query<{ plots: number; audits: number }>(
         "SELECT (SELECT count(*)::int FROM tsrfarm.plots WHERE tenant_id=$1) AS plots, (SELECT count(*)::int FROM tsrfarm.audit_logs WHERE tenant_id=$1) AS audits",
