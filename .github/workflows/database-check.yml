@@ -2,7 +2,7 @@ name: Database checks
 
 on:
   push:
-    branches: [main, "feature/**"]
+    branches: [main, "feature/**", "cime/**"]
   pull_request:
     branches: [main, "feature/**"]
 
@@ -77,6 +77,14 @@ jobs:
           psql -v ON_ERROR_STOP=1 -f database/migrations/0020_serialize_tenant_lifecycle_authorization.sql
           psql -v ON_ERROR_STOP=1 -f database/migrations/0021_use_transaction_advisory_locks_for_sync_order.sql
           psql -v ON_ERROR_STOP=1 -f database/migrations/0022_isolate_published_encyclopedia_view_owner.sql
+          psql -v ON_ERROR_STOP=1 -f database/migrations/0023_cime_durable_execution_foundation.sql
+          psql -v ON_ERROR_STOP=1 -f database/migrations/0024_cime_monitor_worker_lease_protocol.sql
+          psql -v ON_ERROR_STOP=1 -f database/migrations/0025_cime_transactional_outbox_dispatcher.sql
+          psql -v ON_ERROR_STOP=1 -f database/migrations/0026_cime_outbox_lease_heartbeat.sql
+          psql -v ON_ERROR_STOP=1 -f database/migrations/0027_cime_idempotent_job_enqueue.sql
+          psql -v ON_ERROR_STOP=1 -f database/migrations/0028_cime_cooperative_cancellation_protocol.sql
+          psql -v ON_ERROR_STOP=1 -f database/migrations/0029_cime_single_use_approval_consumption.sql
+          psql -v ON_ERROR_STOP=1 -f database/migrations/0030_cime_transactional_inbox_receipts.sql
 
       - name: Run cultivation lifecycle schema checks
         run: psql -v ON_ERROR_STOP=1 -f database/tests/cultivation_lifecycle_smoke.sql
@@ -109,6 +117,33 @@ jobs:
       # Includes both UPDATE and direct INSERT publication-guard rejection tests.
       - name: Run knowledge and maintenance schema checks
         run: psql -v ON_ERROR_STOP=1 -f database/tests/knowledge_maintenance_schema_smoke.sql
+
+      - name: Run CIME durable execution schema checks
+        run: psql -v ON_ERROR_STOP=1 -f database/tests/cime_durable_execution_smoke.sql
+
+      - name: Run CIME monitor worker lease and fencing checks
+        run: psql -v ON_ERROR_STOP=1 -f database/tests/cime_monitor_worker_lease_smoke.sql
+
+      - name: Run CIME monitor retry and failure matrix
+        run: psql -v ON_ERROR_STOP=1 -f database/tests/cime_monitor_retry_failure_smoke.sql
+
+      - name: Run CIME cooperative cancellation protocol checks
+        run: psql -v ON_ERROR_STOP=1 -f database/tests/cime_cancellation_protocol_smoke.sql
+
+      - name: Run CIME single-use approval consumption checks
+        run: psql -v ON_ERROR_STOP=1 -f database/tests/cime_approval_consumption_smoke.sql
+
+      - name: Run CIME transactional inbox atomicity checks
+        run: psql -v ON_ERROR_STOP=1 -f database/tests/cime_inbox_atomicity_smoke.sql
+
+      - name: Run CIME concurrent monitor claim checks
+        run: bash database/tests/cime_monitor_concurrency_smoke.sh
+
+      - name: Run CIME transactional outbox dispatcher checks
+        run: psql -v ON_ERROR_STOP=1 -f database/tests/cime_outbox_dispatcher_smoke.sql
+
+      - name: Run CIME scheduler enqueue checks
+        run: psql -v ON_ERROR_STOP=1 -f database/tests/cime_scheduler_enqueue_smoke.sql
 
       - name: Load offline crop encyclopedia starter data
         run: psql -v ON_ERROR_STOP=1 -f database/seeds/0001_indonesia_horticulture_starter.sql
@@ -157,3 +192,6 @@ jobs:
               RAISE EXCEPTION 'Supabase Data API roles must not access private schema';
             END IF;
           END \$\$;"
+
+      - name: Run CIME concurrent outbox claim checks
+        run: bash database/tests/cime_outbox_concurrency_smoke.sh
