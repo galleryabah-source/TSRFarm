@@ -24,6 +24,38 @@ BEGIN
     RAISE EXCEPTION 'Runtime login has unexpected role attributes';
   END IF;
 
+  -- app_runtime is a non-login privilege bundle. The CI login may inherit
+  -- exactly this role and no additional role memberships.
+  IF NOT EXISTS (
+    SELECT 1
+    FROM pg_roles r
+    WHERE r.rolname = 'app_runtime'
+      AND NOT r.rolcanlogin
+      AND NOT r.rolinherit
+      AND NOT r.rolsuper
+      AND NOT r.rolbypassrls
+      AND NOT r.rolcreatedb
+      AND NOT r.rolcreaterole
+      AND NOT r.rolreplication
+  ) THEN
+    RAISE EXCEPTION 'app_runtime must remain a non-login, non-inheriting, unprivileged role';
+  END IF;
+
+  IF NOT pg_has_role('app_runtime_ci', 'app_runtime', 'USAGE')
+     OR EXISTS (
+       SELECT 1
+       FROM pg_auth_members m
+       WHERE m.member = (SELECT oid FROM pg_roles WHERE rolname = 'app_runtime_ci')
+         AND m.roleid <> (SELECT oid FROM pg_roles WHERE rolname = 'app_runtime')
+     )
+     OR EXISTS (
+       SELECT 1
+       FROM pg_auth_members m
+       WHERE m.member = (SELECT oid FROM pg_roles WHERE rolname = 'app_runtime')
+     ) THEN
+    RAISE EXCEPTION 'app_runtime_ci must inherit only the isolated app_runtime role';
+  END IF;
+
   IF NOT has_schema_privilege(current_user, 'tsrfarm', 'USAGE')
      OR has_schema_privilege(current_user, 'tsrfarm', 'CREATE') THEN
     RAISE EXCEPTION 'Runtime schema privileges are not least-privilege';
