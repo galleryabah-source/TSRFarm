@@ -69,3 +69,7 @@ E1+E2 currently provide 26 candidate profiles across horticulture, cereals, legu
 - `app_runtime` no longer has table-level UPDATE on `tenants`. Tenant lifecycle changes must be performed by a separate, explicitly controlled administrative workflow; no public tenant-suspension API is implied by this migration.
 - PostgreSQL API integration tests exercise suspension waiting behind an active authorization lock and denial of requests after suspension commits. Runtime ACL smoke tests assert that neither runtime login nor identity-lock role can update tenant status.
 - This migration is a feature-branch change only until the complete CI suite passes and owner review is complete.
+
+
+- `0021_use_transaction_advisory_locks_for_sync_order.sql` replaces trigger-side tenant-row `FOR UPDATE` locks with a transaction-scoped advisory lock derived from the tenant UUID. This preserves per-tenant change-feed cursor serialization without forcing an authorization transaction that already holds `FOR SHARE` to upgrade the same tenant row lock. Hash collisions can only cause harmless extra serialization; RLS and tenant identifiers still scope all records.
+- API integration coverage verifies that a second same-tenant sync writer waits for the first transaction's advisory lock and receives a later change cursor after the first transaction commits.
