@@ -263,6 +263,7 @@ BEGIN
   -- search_path. Pin trigger and SECURITY DEFINER functions to trusted schemas.
   FOR function_record IN
     SELECT p.oid::regprocedure AS function_signature,
+           p.proname,
            p.proconfig,
            p.prosecdef,
            pg_get_userbyid(p.proowner) AS owner_name
@@ -286,9 +287,9 @@ BEGIN
         function_record.function_signature, function_record.proconfig;
     END IF;
 
-    IF function_record.function_signature::text IN (
-         'lock_active_tenant_membership(uuid,uuid)',
-         'lock_active_app_user(text,text)'
+    IF function_record.proname IN (
+         'lock_active_tenant_membership',
+         'lock_active_app_user'
        )
        AND (NOT function_record.prosecdef
          OR function_record.owner_name <> 'app_identity_lock') THEN
