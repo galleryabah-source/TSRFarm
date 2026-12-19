@@ -232,6 +232,7 @@ test("tenant farm and plot API enforces membership, role permissions and RLS wit
         [alphaTenant, tenantLockUser.rows[0].id]
       );
       assert.equal(lockedTenantMembership.rows[0]?.role, "owner");
+      assert.equal(lockedTenantMembership.rows[0]?.id, alphaMembershipId);
 
       await tenantLifecycleWriter.query("BEGIN");
       tenantLifecycleOpen = true;
