@@ -46,6 +46,8 @@ LANGUAGE plpgsql
 SECURITY DEFINER
 SET search_path = pg_catalog, tsrfarm, pg_temp
 AS $function$
+DECLARE
+  v_cancelled_count integer;
 BEGIN
   IF p_worker_id IS NULL OR length(trim(p_worker_id)) NOT BETWEEN 1 AND 160
      OR p_lease_seconds IS NULL OR p_lease_seconds NOT BETWEEN 15 AND 900 THEN
