@@ -79,3 +79,23 @@ No dedicated TSRFARM production database has been confirmed. Do not deploy again
 - Automated tests now cover device enrollment, invalid and unexpired challenge behavior, assigned-membership mismatch, credential verification, replay/conflict semantics, rotation, revocation, and device-gated bootstrap/change-feed access. Database smoke tests cover tenant-composite FKs, RLS and column-scoped runtime privileges. Browser sync tests verify that device credentials accompany bootstrap, change-feed and batch requests. The final API, database and disposable staging workflows for the latest branch head must pass before acceptance. Phase 6.1.17 platform audit schema remains a proposal pending owner approval.
 
 **Review boundary:** branch is based on the existing Phase 6.1.15–6.1.18 planning branch. PR #24 remains Draft. Commit `ab61e7f` passed API checks, database checks and local staging rehearsal; subsequent authorization test changes must pass the same gates before acceptance. No merge to `main`, no live DB mutation and no deployment are authorized.
+
+## Current review snapshot — 2026-12-19
+
+This section supersedes older branch/PR/CI references above where they conflict. Earlier entries are retained as historical implementation notes.
+
+- Active security review: PR [#29](https://github.com/galleryabah-source/TSRFarm/pull/29), branch `security/tenant-authorization-rls-audit`, base `feature/phase-6-1-19b-bootstrap-invalidation`.
+- PR #29 is Draft/Open and unmerged. No merge to `main`, production deployment, or production database mutation is authorized.
+- Latest functional security-test commit `fd9832dcb5969c84ca63b29b42581358b1b47982` passed Database checks, API checks (including PostgreSQL integration and browser sync E2E), and disposable local staging rehearsal. Documentation-only head `34ce8f76057e4c5725b8ac3d57a283d78d73dbda` did not trigger workflows because of path filters; do not treat the functional commit's CI as a fresh run for the documentation-only head.
+- Tenant authorization/RLS work includes a 16-table forced-RLS inventory, issuer/subject-scoped identity lookup, restricted identity-lock role/functions, pinned function search paths, restricted function execution, runtime schema/sequence/relation privilege assertions, cross-tenant object access denial, sequential pool-context reset and 24 concurrent requests over a four-connection pool.
+- The architecture-wide integrity contract is now defined in `docs/ARCHITECTURE_INTEGRITY_CONTRACT.md`. It distinguishes canonical records from derived projections and external adapters, and sets cross-engine invariants for tenant authorization, atomic mutation, durable outbox delivery, idempotency, provenance, failure isolation and rebuildability.
+- Remaining security work includes complete route × role × method × object authorization integration coverage, membership/user revocation race semantics, full object ownership inventory, worker/background execution boundaries, and target-environment ACL verification. The current CI evidence is not a production security certification.
+- Cross-engine implementation remains staged: Web/Android clients, AI, weather, IoT actuation, analytics projections and production worker topology are not to be represented as complete until their own implementation and acceptance tests exist.
+
+### Next engineering gates
+
+1. Complete route/object authorization matrix and negative tests across all currently registered API routes.
+2. Verify membership/user suspension and role downgrade behavior under concurrent in-flight requests; explicitly define whether an operation already authorized may commit or must be cancelled.
+3. Extend catalog ownership/privilege checks to all relevant object classes and namespaces without broadening runtime grants.
+4. Define and test transactional outbox/consumer contracts before adding new cross-engine side effects.
+5. Keep all work isolated in PR #29 and require owner approval for any merge, production schema change or deployment.
