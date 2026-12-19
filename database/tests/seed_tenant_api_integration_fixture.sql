@@ -12,7 +12,7 @@ INSERT INTO app_users (id, auth_issuer, auth_subject, email, display_name) VALUE
  ('10000000-0000-4000-8000-000000000103', 'https://issuer-one.example.test', 'ci|alpha-admin', 'alpha-admin@example.test', 'Alpha Admin'),
  ('10000000-0000-4000-8000-000000000104', 'https://issuer-one.example.test', 'ci|alpha-farm-manager', 'alpha-farm-manager@example.test', 'Alpha Farm Manager'),
  ('10000000-0000-4000-8000-000000000105', 'https://issuer-one.example.test', 'ci|alpha-agronomist', 'alpha-agronomist@example.test', 'Alpha Agronomist'),
- ('10000000-0000-4000-8000/000000000106', 'https://issuer-one.example.test', 'ci|alpha-field-worker', 'alpha-field-worker@example.test', 'Alpha Field Worker');
+ ('10000000-0000-4000-8000-000000000106', 'https://issuer-one.example.test', 'ci|alpha-field-worker', 'alpha-field-worker@example.test', 'Alpha Field Worker');
 
 -- Same subject under two distinct issuers must remain two distinct principals.
 INSERT INTO app_users (id, auth_issuer, auth_subject, email, display_name) VALUES
