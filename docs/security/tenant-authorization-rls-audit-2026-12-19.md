@@ -122,3 +122,21 @@ Required tests: no-store on all authenticated identity/tenant responses; no sens
 ## Explicit non-actions
 
 No changes to main, no merge of PR #26, no production database migration, and no deployment.
+
+
+## 2026-12-19 — Function EXECUTE ACL and schema ownership follow-up
+
+A review of PostgreSQL's default function ACL found that newly created functions receive EXECUTE for PUBLIC unless the grant is explicitly revoked. The two identity-lock SECURITY DEFINER functions already revoke PUBLIC and grant EXECUTE to the restricted runtime role; four trigger helper functions did not have an explicit PUBLIC revoke. Trigger invocation is not a reason to expose direct function EXECUTE to every database principal.
+
+Remediation added in migration `0019_restrict_function_execute.sql`:
+- Revoke all privileges from PUBLIC on the four trigger helper functions.
+- Preserve the explicit runtime EXECUTE allowlist for only `lock_active_tenant_membership(uuid,uuid)` and `lock_active_app_user(text,text)`.
+- Do not change global default privileges: the PostgreSQL default function ACL is global, and a per-schema REVOKE cannot safely remove a global default grant. A global change could affect other applications sharing the database. New functions must therefore carry explicit ACL statements and pass the fail-closed catalog smoke test.
+
+The runtime smoke test now checks:
+- Exactly six reviewed application functions exist in schema `tsrfarm`; adding a function requires a security review and test update.
+- PUBLIC has no effective ACL entry granting EXECUTE on any application function.
+- The actual `app_runtime_ci` login can EXECUTE only the two approved identity-lock functions.
+- Runtime principals do not own any PostgreSQL schema.
+
+The database CI workflow and disposable local staging rehearsal both apply migration 0019 before running the runtime security smoke test. No remote database was modified. Validation of this addition is pending CI on the updated branch head.
