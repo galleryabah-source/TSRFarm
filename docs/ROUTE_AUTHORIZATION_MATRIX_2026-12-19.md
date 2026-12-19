@@ -118,6 +118,17 @@ Additional coverage added in this review:
 
 Latest functional verification: commit `4bc9146182b5310e689182973587869328bf546f` passed [API checks](https://github.com/galleryabah-source/TSRFarm/actions/runs/50457619280), [Database checks](https://github.com/galleryabah-source/TSRFarm/actions/runs/50457619395) and [disposable staging rehearsal](https://github.com/galleryabah-source/TSRFarm/actions/runs/50457619281).
 
+### Six-role route verification — 2026-12-19
+
+The PostgreSQL integration fixture now contains all six tenant roles. The tenant integration test invokes the actual farm and plot routes with each role and verifies:
+- All six roles can read the farm collection and a farm's plot collection.
+- Farm mutation is accepted only for owner, admin and farm_manager.
+- Plot creation is accepted only for owner, admin, farm_manager and agronomist.
+- field_worker and viewer receive authorization denial for plot creation.
+- Every denied plot creation is checked against before/after tenant plot and audit counts; both must remain unchanged.
+
+This executable matrix passed on commit `779953186f1b8dc8902935205354cfbc771e52f1`: API build/unit tests, PostgreSQL integration, browser sync E2E, Database checks and disposable Local Staging Rehearsal all succeeded.
+
 ### Remaining closure work
 
 Route presence is not equivalent to exhaustive authorization closure. Still required:
