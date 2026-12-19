@@ -299,7 +299,7 @@ test("shared sync device enrollment, assignment, credential rotation and revocat
 
     // Cross-tenant device probes must not create credentials/challenges or
     // append lifecycle audit events, even when the attacker knows the device UUID.
-    const betaDeviceSideEffects = await adminPool.query(
+    const betaDeviceSideEffects = await fixturePool.query(
       `SELECT
          (SELECT count(*)::int FROM sync_device_enrollment_challenges
           WHERE tenant_id=$1 AND device_id=$2 AND consumed_at IS NULL) AS open_challenges,
