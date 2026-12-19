@@ -39,7 +39,7 @@ test("shared sync device enrollment, assignment, credential rotation and revocat
   const assignedOwner = await tokenFor("ci|alpha-owner");
   const otherOwner = await tokenFor("ci|shared-subject");
   const viewer = await tokenFor("ci|alpha-viewer");
-  const pool = new Pool({ connectionString: databaseUrl, max: 1 });
+  const pool = new Pool({ connectionString: databaseUrl, max: 4 });
   const app = buildApp(pool);
 
   const sync = async (token: string, credential: string, operationId: string, summary?: string, cycleId = "40000000-0000-4000-8000-000000000001") => app.inject({
@@ -325,6 +325,86 @@ test("shared sync device enrollment, assignment, credential rotation and revocat
     );
     assert.equal(invalidationAudit.rows[0]?.count, 1);
     assert.equal(invalidationAudit.rows[0]?.reason, "Security review requested invalidation");
+
+    // A page-read transaction holding FOR SHARE must serialize with invalidation's FOR UPDATE.
+    const pageLockSessionResponse = await app.inject({
+      method: "POST",
+      url: `/api/v1/tenants/${tenantId}/sync/bootstrap`,
+      headers: { authorization: `Bearer ${assignedOwner}`, "x-device-credential": credential }
+    });
+    assert.equal(pageLockSessionResponse.statusCode, 201);
+    const pageLockSessionId = pageLockSessionResponse.json().data.sessionId as string;
+    const pageReadLock = await pool.connect();
+    try {
+      await pageReadLock.query("BEGIN");
+      await pageReadLock.query("SELECT set_config('app.tenant_id',$1,true)", [tenantId]);
+      await pageReadLock.query(
+        "SELECT id FROM sync_bootstrap_sessions WHERE tenant_id=$1 AND id=$2 FOR SHARE",
+        [tenantId, pageLockSessionId]
+      );
+      let invalidationSettled = false;
+      const blockedInvalidation = app.inject({
+        method: "POST",
+        url: `/api/v1/tenants/${tenantId}/sync/bootstrap/${pageLockSessionId}/invalidate`,
+        headers: { authorization: `Bearer ${assignedOwner}` },
+        payload: { reason: "Wait for active bootstrap page reader" }
+      }).then(response => {
+        invalidationSettled = true;
+        return response;
+      });
+      await new Promise(resolve => setTimeout(resolve, 75));
+      assert.equal(invalidationSettled, false, "invalidation must wait while the page-read FOR SHARE lock is held");
+      await pageReadLock.query("COMMIT");
+      const afterPageRead = await blockedInvalidation;
+      assert.equal(afterPageRead.statusCode, 200);
+      assert.equal(afterPageRead.json().data.status, "invalidated");
+    } finally {
+      await pageReadLock.query("ROLLBACK").catch(() => undefined);
+      pageReadLock.release();
+    }
+
+    // Completion and invalidation race for the same terminal state; exactly one may win.
+    const terminalRaceSessionResponse = await app.inject({
+      method: "POST",
+      url: `/api/v1/tenants/${tenantId}/sync/bootstrap`,
+      headers: { authorization: `Bearer ${assignedOwner}`, "x-device-credential": credential }
+    });
+    assert.equal(terminalRaceSessionResponse.statusCode, 201);
+    const terminalRaceSessionId = terminalRaceSessionResponse.json().data.sessionId as string;
+    const terminalRaceCursor = await pool.query(
+      "SELECT COALESCE(max(item_cursor),0)::text AS cursor FROM sync_bootstrap_items WHERE tenant_id=$1 AND session_id=$2",
+      [tenantId, terminalRaceSessionId]
+    );
+    const terminalRaceCount = terminalRaceSessionResponse.json().data.itemCount as number;
+    const [raceCompletion, raceInvalidation] = await Promise.all([
+      app.inject({
+        method: "POST",
+        url: `/api/v1/tenants/${tenantId}/sync/bootstrap/${terminalRaceSessionId}/complete`,
+        headers: { authorization: `Bearer ${assignedOwner}`, "x-device-credential": credential },
+        payload: { appliedItemCount: terminalRaceCount, lastItemCursor: terminalRaceCursor.rows[0]?.cursor ?? "0" }
+      }),
+      app.inject({
+        method: "POST",
+        url: `/api/v1/tenants/${tenantId}/sync/bootstrap/${terminalRaceSessionId}/invalidate`,
+        headers: { authorization: `Bearer ${assignedOwner}` },
+        payload: { reason: "Concurrent administrative invalidation" }
+      })
+    ]);
+    const raceSucceeded = [raceCompletion.statusCode, raceInvalidation.statusCode].filter(status => status === 200);
+    const raceConflicted = [raceCompletion.statusCode, raceInvalidation.statusCode].filter(status => status === 409);
+    assert.equal(raceSucceeded.length, 1, "exactly one terminal transition must succeed");
+    assert.equal(raceConflicted.length, 1, "the losing terminal transition must conflict");
+    const terminalState = await pool.query(
+      "SELECT completed_at IS NOT NULL AS completed, invalidated_at IS NOT NULL AS invalidated FROM sync_bootstrap_sessions WHERE tenant_id=$1 AND id=$2",
+      [tenantId, terminalRaceSessionId]
+    );
+    assert.notEqual(terminalState.rows[0]?.completed, terminalState.rows[0]?.invalidated, "exactly one terminal timestamp must be set");
+    const terminalAudit = await pool.query(
+      "SELECT action,count(*)::int AS count FROM audit_logs WHERE tenant_id=$1 AND resource_type='sync_bootstrap_session' AND resource_id=$2 AND action IN ('sync_bootstrap.completed','sync_bootstrap.invalidated') GROUP BY action",
+      [tenantId, terminalRaceSessionId]
+    );
+    assert.equal(terminalAudit.rows.reduce((sum,row) => sum + row.count, 0), 1, "only the winning terminal transition may emit an audit event");
+    assert.equal(terminalAudit.rows[0]?.action, terminalState.rows[0]?.completed ? "sync_bootstrap.completed" : "sync_bootstrap.invalidated");
 
     const replayId = "50000000-0000-4000-8000-000000000001";
     const first = await sync(assignedOwner, credential, replayId);
