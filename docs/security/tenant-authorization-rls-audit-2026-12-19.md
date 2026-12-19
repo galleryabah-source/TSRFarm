@@ -7,7 +7,7 @@ Source branch: feature/phase-6-1-19b-bootstrap-invalidation
 
 ## Scope and safety boundary
 
-This is a source-level audit of API route registration, tenant authorization middleware, and migrations 0001–0019. No production deployment, production migration, or database mutation was performed. Main was not modified. Findings marked OPEN require executable PostgreSQL integration tests and/or privilege catalog inspection before closure.
+This is a source-level audit of API route registration, tenant authorization middleware, and migrations 0001–0021. No production deployment, production migration, or database mutation was performed. Main was not modified. Findings marked OPEN require executable PostgreSQL integration tests and/or privilege catalog inspection before closure.
 
 ## Route inventory
 
@@ -182,3 +182,24 @@ Validation on commit `fd9832dcb5969c84ca63b29b42581358b1b47982`:
 - Local staging rehearsal: PASS.
 
 This is disposable CI evidence only. The test does not touch production data. The PR remains Draft/Open and no deployment or merge has been performed.
+
+## 2026-12-19 — Latest bootstrap race and API failure-boundary verification
+
+Validation on functional commit `52f948fba6d8256777a96d17f212e9a863db71a3` completed successfully on the same PR head:
+
+- API build and unit tests: PASS.
+- API PostgreSQL integration: PASS.
+- Browser sync E2E: PASS.
+- Database migration/RLS/runtime ACL checks: PASS.
+- Disposable PostgreSQL staging rehearsal: PASS.
+
+The bootstrap terminal race regression exposed two test-harness interactions with the production process-local write limiter. The race test now uses a fresh Fastify instance so the completion and invalidation requests reach their handlers; the remaining device lifecycle assertions also use a fresh instance after the high-volume role matrix. The production rate-limit policy was not weakened or bypassed. The assertions remain strict: exactly one terminal transition succeeds, the losing transition conflicts, exactly one terminal timestamp is set, and exactly one terminal audit event is written.
+
+The corresponding workflow runs are:
+- API checks: https://github.com/galleryabah-source/TSRFarm/actions/runs/50465825486
+- Database checks: https://github.com/galleryabah-source/TSRFarm/actions/runs/50465825480
+- Disposable staging rehearsal: https://github.com/galleryabah-source/TSRFarm/actions/runs/50465825786
+
+A further unit regression test was added in commit `7f32617082c7bb34feb6ae2dfe4935ca133df0e4` to prove the global Fastify error boundary returns a fixed public error and does not echo SQL text, bearer-token material, or device-verifier-like values. CI validation for that new test is pending and must be evaluated against its exact commit before this additional API-001 coverage is considered verified.
+
+This evidence is isolated CI/staging evidence only. It does not certify the live target database or authorize merge, production migration, or deployment.
