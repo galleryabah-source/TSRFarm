@@ -288,6 +288,38 @@ test("cultivation lifecycle enforces crop ownership, transitions, observations a
     assert.equal(conflicting.statusCode, 409);
     assert.equal(conflicting.json().error.code, "IDEMPOTENCY_KEY_REUSED");
 
+    // A metric belonging to maize must not be attached to a rice cycle.
+    // Rejection must leave no observation, metric row or observation audit event.
+    const onlineCrossCropBefore = await tenantQuery(
+      `SELECT
+        (SELECT count(*)::int FROM observations WHERE tenant_id=$1 AND planting_cycle_id=$2) AS observations,
+        (SELECT count(*)::int FROM observation_metrics om JOIN observations o ON o.id=om.observation_id AND o.tenant_id=om.tenant_id WHERE o.tenant_id=$1 AND o.planting_cycle_id=$2) AS metrics,
+        (SELECT count(*)::int FROM audit_logs WHERE tenant_id=$1 AND resource_type='observation') AS audits`,
+      [tenantId, cycleId]
+    );
+    const onlineCrossCrop = await app.inject({
+      method: "POST",
+      url: `/api/v1/tenants/${tenantId}/planting-cycles/${cycleId}/observations`,
+      headers,
+      payload: {
+        clientMutationId: "40000000-0000-4000-8000-000000000003",
+        observedAt: "2026-12-09T03:30:00.000Z",
+        summary: "Cross-crop metric must be rejected",
+        metrics: [{ cropMetricId: "30000000-0000-4000-8000-000000000003", numericValue: 12, unit: "cm" }]
+      }
+    });
+    assert.equal(onlineCrossCrop.statusCode, 400);
+    assert.equal(onlineCrossCrop.json().error.code, "INVALID_CROP_METRIC");
+    const onlineCrossCropAfter = await tenantQuery(
+      `SELECT
+        (SELECT count(*)::int FROM observations WHERE tenant_id=$1 AND planting_cycle_id=$2) AS observations,
+        (SELECT count(*)::int FROM observation_metrics om JOIN observations o ON o.id=om.observation_id AND o.tenant_id=om.tenant_id WHERE o.tenant_id=$1 AND o.planting_cycle_id=$2) AS metrics,
+        (SELECT count(*)::int FROM audit_logs WHERE tenant_id=$1 AND resource_type='observation') AS audits`,
+      [tenantId, cycleId]
+    );
+    assert.deepEqual(onlineCrossCropAfter.rows[0], onlineCrossCropBefore.rows[0],
+      "cross-crop online observation rejection must not persist observation, metrics or audit rows");
+
     const syncDevice = await app.inject({
       method: "POST", url: `/api/v1/tenants/${tenantId}/sync/devices`, headers,
       payload: {
@@ -332,6 +364,45 @@ test("cultivation lifecycle enforces crop ownership, transitions, observations a
       payload: { ...syncPayload, operations: [{ ...syncPayload.operations[0], payload: { ...syncPayload.operations[0].payload, summary: "Changed offline payload" } }] }
     });
     assert.equal(syncConflict.json().data.counts.conflict, 1);
+    // Offline sync must enforce the same crop-metric ownership rule and
+    // roll back domain writes to the operation savepoint before recording rejection.
+    const offlineCrossCropBefore = await tenantQuery(
+      `SELECT
+        (SELECT count(*)::int FROM observations WHERE tenant_id=$1 AND planting_cycle_id=$2) AS observations,
+        (SELECT count(*)::int FROM observation_metrics om JOIN observations o ON o.id=om.observation_id AND o.tenant_id=om.tenant_id WHERE o.tenant_id=$1 AND o.planting_cycle_id=$2) AS metrics,
+        (SELECT count(*)::int FROM audit_logs WHERE tenant_id=$1 AND resource_type='observation') AS audits`,
+      [tenantId, cycleId]
+    );
+    const offlineCrossCrop = await app.inject({
+      method: "POST",
+      url: `/api/v1/tenants/${tenantId}/sync/batches`,
+      headers: syncHeaders,
+      payload: {
+        operations: [{
+          operationId: "60000000-0000-4000-8000-000000000003",
+          type: "observation.create",
+          payload: {
+            cycleId,
+            observedAt: "2026-12-09T04:30:00.000Z",
+            summary: "Offline cross-crop metric must be rejected",
+            metrics: [{ cropMetricId: "30000000-0000-4000-8000-000000000003", numericValue: 13, unit: "cm" }]
+          }
+        }]
+      }
+    });
+    assert.equal(offlineCrossCrop.statusCode, 200);
+    assert.equal(offlineCrossCrop.json().data.counts.rejected, 1);
+    assert.equal(offlineCrossCrop.json().data.results[0].code, "INVALID_CROP_METRIC");
+    const offlineCrossCropAfter = await tenantQuery(
+      `SELECT
+        (SELECT count(*)::int FROM observations WHERE tenant_id=$1 AND planting_cycle_id=$2) AS observations,
+        (SELECT count(*)::int FROM observation_metrics om JOIN observations o ON o.id=om.observation_id AND o.tenant_id=om.tenant_id WHERE o.tenant_id=$1 AND o.planting_cycle_id=$2) AS metrics,
+        (SELECT count(*)::int FROM audit_logs WHERE tenant_id=$1 AND resource_type='observation') AS audits`,
+      [tenantId, cycleId]
+    );
+    assert.deepEqual(offlineCrossCropAfter.rows[0], offlineCrossCropBefore.rows[0],
+      "cross-crop offline sync rejection must not persist observation, metrics or audit rows");
+
     const pulled = await app.inject({
       method: "GET", url: `/api/v1/tenants/${tenantId}/sync/changes?after=0&limit=200`, headers: syncHeaders
     });
