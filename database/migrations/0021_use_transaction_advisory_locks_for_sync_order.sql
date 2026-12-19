@@ -57,7 +57,4 @@ BEGIN
 END;
 $function$;
 
-ALTER FUNCTION tsrfarm.record_sync_change() OWNER TO postgres;
-ALTER FUNCTION tsrfarm.record_observation_metric_sync_change() OWNER TO postgres;
-
 COMMIT;
