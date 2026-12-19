@@ -249,7 +249,7 @@ The separate branch `feature/phase-6-1-19b-bootstrap-invalidation` adds `POST /a
 
 - Requires tenant `device:manage` permission and an explicit owner/admin role check.
 - Requires a 3–500 character reason; leading/trailing whitespace is trimmed and control characters are rejected.
-- Locks the tenant-scoped session row with `FOR UPDATE` before checking terminal state.
+- Locks the tenant-scoped session row with `FOR UPDATE` before checking terminal state; the page-read path holds `FOR SHARE` through page retrieval so invalidation serializes against in-flight page reads.
 - A completed session returns `409 BOOTSTRAP_SESSION_ALREADY_COMPLETED`; a missing/cross-tenant session returns 404.
 - First invalidation sets `invalidated_at` and writes one `sync_bootstrap.invalidated` audit event in the same transaction, including the normalized reason.
 - Repeated invalidation is idempotent and does not create duplicate audit events.
