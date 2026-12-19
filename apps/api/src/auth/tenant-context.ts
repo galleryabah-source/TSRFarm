@@ -73,13 +73,7 @@ export async function withTenantContext(
       });
     }
     const membershipResult = await client.query<{ id: string; role: string }>(
-      `SELECT tm.id, tm.role
-       FROM tenant_memberships tm
-       JOIN tenants t ON t.id = tm.tenant_id
-       WHERE tm.tenant_id = $1 AND tm.user_id = $2
-         AND tm.status = 'active' AND t.status = 'active'
-       LIMIT 1
-       FOR SHARE OF tm`,
+      "SELECT id, role FROM tsrfarm.lock_active_tenant_membership($1, $2)",
       [tenantId, userId]
     );
     const membership = membershipResult.rows[0];
