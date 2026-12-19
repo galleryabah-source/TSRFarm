@@ -1,0 +1,97 @@
+# TSRFARM — Route Authorization Matrix
+
+**Snapshot:** `security/tenant-authorization-rls-audit`, 2026-12-19  
+**Status:** Source inventory; integration acceptance remains OPEN.  
+**Purpose:** Enumerate every registered API route in the current API composition and bind it to its authentication, permission and object-scope requirements.
+
+This matrix is derived from route registration in `apps/api/src/app.ts` and route modules. It is not proof that every authorization branch has passing adversarial integration coverage. Update this inventory whenever a route is added, removed or changes its permission contract.
+
+## 1. Global enforcement model
+
+- Tenant routes use `withTenantContext`: verified OIDC token → active local user → locked active tenant membership → role permission → transaction-local tenant context → route work → commit.
+- Tenant-scoped database work and its audit writes execute on the same checked-out connection and transaction.
+- Device-gated sync/bootstrap routes additionally call `authenticateSyncDevice`; device identity is resolved from the credential header, not trusted from a JSON `deviceId`.
+- Device administration routes require `device:manage` and the additional `adminOnly(actor.role)` guard (owner/admin only).
+- Public crop encyclopedia routes read only the published view and do not use tenant identity.
+- `GET /api/v1/identity/me` verifies OIDC identity and discovers active memberships in its own pre-tenant transaction.
+
+## 2. Exact route inventory
+
+| Method | Route | Authentication | Permission / extra guard | Object and tenant boundary |
+|---|---|---|---|---|
+| GET | `/api/v1/crops` | Public | Published catalog only | Published read view; bounded query/pagination |
+| GET | `/api/v1/crops/:code` | Public | Published catalog only | Exact published crop code |
+| GET | `/api/v1/identity/me` | OIDC bearer | Active local identity; no tenant selected yet | Issuer + subject; active memberships and tenants only; no-store |
+| GET | `/api/v1/tenants/:tenantId/farms` | OIDC + active membership | `farm:read` | RLS tenant context |
+| POST | `/api/v1/tenants/:tenantId/farms` | OIDC + active membership | `farm:write` | Actor tenant ID assigned server-side |
+| PATCH | `/api/v1/tenants/:tenantId/farms/:farmId` | OIDC + active membership | `farm:write` | Farm ID + actor tenant predicate |
+| GET | `/api/v1/tenants/:tenantId/farms/:farmId/plots` | OIDC + active membership | `plot:read` | Parent farm verified in actor tenant |
+| POST | `/api/v1/tenants/:tenantId/farms/:farmId/plots` | OIDC + active membership | `plot:write` | Parent farm verified in actor tenant |
+| PATCH | `/api/v1/tenants/:tenantId/farms/:farmId/plots/:plotId` | OIDC + active membership | `plot:write` | Plot, parent farm and tenant relationship |
+| POST | `/api/v1/tenants/:tenantId/farms/:farmId/plots/:plotId/archive` | OIDC + active membership | `plot:archive` | Plot, parent farm and tenant relationship |
+| GET | `/api/v1/tenants/:tenantId/plots/:plotId/planting-cycles` | OIDC + active membership | `cycle:read` | Plot ID + actor tenant |
+| POST | `/api/v1/tenants/:tenantId/plots/:plotId/planting-cycles` | OIDC + active membership | `cycle:write` | Active plot + actor tenant; crop/variety relation checked |
+| POST | `/api/v1/tenants/:tenantId/planting-cycles/:cycleId/stage` | OIDC + active membership | `cycle:write` | Cycle locked by ID + actor tenant; stage must belong to cycle crop |
+| POST | `/api/v1/tenants/:tenantId/planting-cycles/:cycleId/status` | OIDC + active membership | `cycle:write` | Cycle locked by ID + actor tenant; lifecycle transition validated |
+| GET | `/api/v1/tenants/:tenantId/planting-cycles/:cycleId/observations` | OIDC + active membership | `observation:read` | Cycle ID + actor tenant |
+| POST | `/api/v1/tenants/:tenantId/planting-cycles/:cycleId/observations` | OIDC + active membership | `observation:write` | Cycle ID + actor tenant; client mutation idempotency |
+| GET | `/api/v1/tenants/:tenantId/planting-cycles/:cycleId/field-guide` | OIDC + active membership | `cycle:read` | Cycle ID + actor tenant; published knowledge only |
+| GET | `/api/v1/tenants/:tenantId/planting-cycles/:cycleId/events` | OIDC + active membership | `cycle:read` | Cycle ID + actor tenant |
+| GET | `/api/v1/tenants/:tenantId/sync/devices` | OIDC + active membership | `device:manage` + owner/admin | Tenant-owned device rows |
+| POST | `/api/v1/tenants/:tenantId/sync/devices` | OIDC + active membership | `device:manage` + owner/admin | Device created under actor tenant |
+| POST | `/api/v1/tenants/:tenantId/sync/devices/:deviceId/enrollment/reissue` | OIDC + active membership | `device:manage` + owner/admin | Device ID + actor tenant; row lock |
+| POST | `/api/v1/tenants/:tenantId/sync/devices/:deviceId/activate` | OIDC + active membership | `device:manage` + owner/admin | Device ID + actor tenant; enrollment challenge |
+| POST | `/api/v1/tenants/:tenantId/sync/devices/:deviceId/credentials/rotate` | OIDC + active membership | `device:manage` + owner/admin | Device ID + actor tenant; credential lifecycle lock |
+| PATCH | `/api/v1/tenants/:tenantId/sync/devices/:deviceId/assignment` | OIDC + active membership | `device:manage` + owner/admin | Device + membership both scoped to actor tenant |
+| POST | `/api/v1/tenants/:tenantId/sync/devices/:deviceId/revoke` | OIDC + active membership | `device:manage` + owner/admin | Device ID + actor tenant; revoke/audit atomic |
+| POST | `/api/v1/tenants/:tenantId/sync/batches` | OIDC + active membership + device credential | `sync:push` | Verified device, tenant, cycle and idempotent operation receipts |
+| GET | `/api/v1/tenants/:tenantId/sync/changes` | OIDC + active membership + device credential | `sync:pull` | Verified device + tenant-scoped cursor/change feed |
+| POST | `/api/v1/tenants/:tenantId/sync/bootstrap` | OIDC + active membership + device credential | `sync:pull` | Snapshot rows tenant-scoped; session bound to verified device |
+| POST | `/api/v1/tenants/:tenantId/sync/bootstrap/:sessionId/complete` | OIDC + active membership + device credential | `sync:pull` | Session + tenant + verified creating device |
+| POST | `/api/v1/tenants/:tenantId/sync/bootstrap/:sessionId/invalidate` | OIDC + active membership + device credential | `device:manage` | Session + tenant + verified device; elevated permission |
+| GET | `/api/v1/tenants/:tenantId/sync/bootstrap/:sessionId/items` | OIDC + active membership + device credential | `sync:pull` | Session + tenant + verified creating device |
+
+**Count:** 32 routes: 2 public published-catalog reads, 1 identity discovery route, and 29 tenant routes. Recount from route registration whenever the API composition changes.
+
+## 3. Role permission matrix
+
+| Role | farm:read | farm:write | plot:read | plot:write | plot:archive | cycle:read | cycle:write | observation:read | observation:write | sync:pull | sync:push | device:manage |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| owner | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y |
+| admin | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y |
+| farm_manager | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | N |
+| agronomist | Y | N | Y | Y | N | Y | Y | Y | Y | Y | Y | N |
+| field_worker | Y | N | Y | N | N | Y | N | Y | Y | Y | Y | N |
+| viewer | Y | N | Y | N | N | Y | N | Y | N | Y | N | N |
+
+The device routes apply an additional owner/admin-only check even after the generic permission check. Unknown roles deny all permissions.
+
+## 4. Required route-level adversarial tests
+
+For each tenant route, test:
+
+- Missing/invalid bearer, unknown identity, disabled identity, no membership, suspended/removed membership, suspended tenant and unknown role.
+- Every role against the route's declared permission, including the additional owner/admin restriction for device management.
+- Same-tenant object, foreign-tenant guessed object, missing object and mismatched nested parent IDs.
+- For every denied write: no domain mutation, no lifecycle event, no audit success record, no outbox/receipt side effect.
+- Device-gated routes: missing, malformed, invalid, revoked, rotated, wrong-tenant, wrong-membership and wrong-device credentials.
+- Bootstrap: another device cannot complete, invalidate or page a session created by a different device.
+- Sync: duplicate idempotency key with same payload replays; same key with different payload conflicts; out-of-order/stale lifecycle mutation cannot overwrite newer state.
+- Membership/user role changes concurrent with a request: behavior must match the explicitly chosen in-flight authorization policy.
+- Pool reuse after commit and rollback must not retain issuer, subject or tenant GUC values.
+
+## 5. Known policy boundary and open decision
+
+Farm assignment semantics remain a product-owner decision. Current role permissions are tenant-wide; do not describe them as farm-level delegated authorization. Do not add farm assignment schema or silently narrow existing behavior without explicit policy approval.
+
+## 6. Closure criteria
+
+This inventory closes only when:
+1. Every route above has an executable route × role × method integration test (or a documented, justified public/identity exception).
+2. All object/parent checks are covered by adversarial tests.
+3. Denied writes prove zero mutation and zero success-side effects.
+4. Membership/device concurrency tests prove the chosen serialization/revocation semantics.
+5. The route list is generated or checked against Fastify's registered route table in CI so new routes cannot silently bypass this inventory.
+6. Database/RLS tests pass under the actual non-owner runtime login.
+
+No merge, production migration, target database mutation or deployment is authorized by this document.
