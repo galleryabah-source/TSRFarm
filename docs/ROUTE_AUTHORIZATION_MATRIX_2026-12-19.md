@@ -51,7 +51,7 @@ This matrix is derived from route registration in `apps/api/src/app.ts` and rout
 | POST | `/api/v1/tenants/:tenantId/sync/bootstrap/:sessionId/invalidate` | OIDC + active membership + device credential | `device:manage` | Session + tenant + verified device; elevated permission |
 | GET | `/api/v1/tenants/:tenantId/sync/bootstrap/:sessionId/items` | OIDC + active membership + device credential | `sync:pull` | Session + tenant + verified creating device |
 
-**Count:** 32 routes: 2 public published-catalog reads, 1 identity discovery route, and 29 tenant routes. Recount from route registration whenever the API composition changes.
+**Count:** 31 routes: 2 public published-catalog reads, 1 identity discovery route, and 28 tenant routes. Recount from route registration whenever the API composition changes.
 
 ## 3. Role permission matrix
 
