@@ -293,6 +293,87 @@ test("shared sync device enrollment, assignment, credential rotation and revocat
     assert.equal(unchangedBetaDevice?.status, "pending");
     assert.equal(unchangedBetaDevice?.assignedMembershipId, "20000000-0000-4000-8000-000000000222");
 
+    // Create valid device credentials and a real Beta bootstrap session. Alpha
+    // must not complete, invalidate, or page that session by substituting its
+    // own tenant ID, even when the session UUID is known.
+    const betaActivation = await crossTenantDeviceApp.inject({
+      method: "POST",
+      url: `/api/v1/tenants/${betaTenantId}/sync/devices/${betaDeviceId}/activate`,
+      headers: { authorization: `Bearer ${betaOwner}` },
+      payload: { enrollmentCode: betaDeviceCreated.json().data.enrollmentCode }
+    });
+    assert.equal(betaActivation.statusCode, 200);
+    const betaCredential = betaActivation.json().data.credential as string;
+
+    const alphaDeviceCreated = await crossTenantDeviceApp.inject({
+      method: "POST",
+      url: `/api/v1/tenants/${tenantId}/sync/devices`,
+      headers: { authorization: `Bearer ${assignedOwner}` },
+      payload: {
+        deviceCode: "CI-ALPHA-CROSS-TENANT-BOOTSTRAP-DEVICE",
+        displayName: "Alpha cross-tenant bootstrap probe",
+        deviceType: "shared_tablet",
+        assignedMembershipId: "10000000-0000-4000-8000-000000000111"
+      }
+    });
+    assert.equal(alphaDeviceCreated.statusCode, 201);
+    const alphaDeviceId = alphaDeviceCreated.json().data.deviceId as string;
+    const alphaActivation = await crossTenantDeviceApp.inject({
+      method: "POST",
+      url: `/api/v1/tenants/${tenantId}/sync/devices/${alphaDeviceId}/activate`,
+      headers: { authorization: `Bearer ${assignedOwner}` },
+      payload: { enrollmentCode: alphaDeviceCreated.json().data.enrollmentCode }
+    });
+    assert.equal(alphaActivation.statusCode, 200);
+    const alphaCredential = alphaActivation.json().data.credential as string;
+
+    const betaBootstrap = await crossTenantDeviceApp.inject({
+      method: "POST",
+      url: `/api/v1/tenants/${betaTenantId}/sync/bootstrap`,
+      headers: { authorization: `Bearer ${betaOwner}`, "x-device-credential": betaCredential }
+    });
+    assert.equal(betaBootstrap.statusCode, 201);
+    const betaSessionId = betaBootstrap.json().data.sessionId as string;
+    const betaItemCount = betaBootstrap.json().data.itemCount as number;
+    const betaLastCursor = betaBootstrap.json().data.cursorWatermark as string;
+
+    const crossTenantBootstrapProbes = [
+      {
+        method: "POST",
+        suffix: "complete",
+        payload: { appliedItemCount: betaItemCount, lastItemCursor: betaLastCursor }
+      },
+      {
+        method: "POST",
+        suffix: "invalidate",
+        payload: { reason: "Alpha must not invalidate Beta snapshot" }
+      },
+      {
+        method: "GET",
+        suffix: "items?after=0&limit=50",
+        payload: undefined
+      }
+    ] as const;
+    for (const probe of crossTenantBootstrapProbes) {
+      const response = await crossTenantDeviceApp.inject({
+        method: probe.method,
+        url: `/api/v1/tenants/${tenantId}/sync/bootstrap/${betaSessionId}/${probe.suffix}`,
+        headers: { authorization: `Bearer ${assignedOwner}`, "x-device-credential": alphaCredential },
+        ...(probe.payload ? { payload: probe.payload } : {})
+      });
+      assert.equal(response.statusCode, 404, `cross-tenant bootstrap ${probe.suffix} must be hidden`);
+      assert.equal(response.headers["cache-control"], "no-store");
+    }
+
+    const betaBootstrapAfterProbes = await crossTenantDeviceApp.inject({
+      method: "GET",
+      url: `/api/v1/tenants/${betaTenantId}/sync/bootstrap/${betaSessionId}/items?after=0&limit=50`,
+      headers: { authorization: `Bearer ${betaOwner}`, "x-device-credential": betaCredential }
+    });
+    assert.equal(betaBootstrapAfterProbes.statusCode, 200);
+    assert.equal(betaBootstrapAfterProbes.json().data.length, betaItemCount);
+    assert.equal(betaBootstrapAfterProbes.headers["cache-control"], "no-store");
+
     await crossTenantDeviceApp.close();
 
     const created = await app.inject({
