@@ -55,7 +55,7 @@ INSERT INTO tsrfarm.maintenance_outbox_events(
 -- Simulate consumer crash before commit: both inbox receipt and local side effect roll back.
 BEGIN;
 SET ROLE app_cime_inbox_consumer;
-SELECT accepted AS first_attempt_accepted
+SELECT accepted AS accepted
   FROM tsrfarm.consume_cime_inbox_event(
     'maintenance_reporter', '00000000-0000-4000-8000-0000000000a1'
   ) \gset rollback_
@@ -76,7 +76,7 @@ SELECT 1 / CASE WHEN NOT EXISTS (
 -- Redelivery after rollback is accepted; receipt and local side effect commit atomically.
 BEGIN;
 SET ROLE app_cime_inbox_consumer;
-SELECT accepted AS committed_attempt_accepted
+SELECT accepted AS accepted
   FROM tsrfarm.consume_cime_inbox_event(
     'maintenance_reporter', '00000000-0000-4000-8000-0000000000a1'
   ) \gset committed_
@@ -90,7 +90,7 @@ SELECT 1 / CASE WHEN :'committed_accepted'::boolean THEN 1 ELSE 0 END
 
 -- Duplicate delivery is acknowledged without repeating local effects.
 SET ROLE app_cime_inbox_consumer;
-SELECT accepted AS duplicate_accepted
+SELECT accepted AS accepted
   FROM tsrfarm.consume_cime_inbox_event(
     'maintenance_reporter', '00000000-0000-4000-8000-0000000000a1'
   ) \gset duplicate_
@@ -106,7 +106,7 @@ SELECT 1 / CASE WHEN NOT :'duplicate_accepted'::boolean
 
 -- Unknown, queued, or dead-letter events are not consumable.
 SET ROLE app_cime_inbox_consumer;
-SELECT accepted AS unknown_accepted
+SELECT accepted AS accepted
   FROM tsrfarm.consume_cime_inbox_event(
     'maintenance_reporter', '00000000-0000-4000-8000-0000000000aff'
   ) \gset unknown_
