@@ -253,4 +253,54 @@ BEGIN
 END;
 $platform_privileges$;
 
+
+DO $function_security$
+DECLARE
+  function_record record;
+  audited_count integer := 0;
+BEGIN
+  -- PostgreSQL implicitly searches pg_temp first when it is omitted from
+  -- search_path. Pin trigger and SECURITY DEFINER functions to trusted schemas.
+  FOR function_record IN
+    SELECT p.oid::regprocedure AS function_signature,
+           p.proconfig,
+           p.prosecdef,
+           pg_get_userbyid(p.proowner) AS owner_name
+    FROM pg_proc p
+    JOIN pg_namespace n ON n.oid = p.pronamespace
+    WHERE n.nspname = 'tsrfarm'
+      AND p.proname IN (
+        'enforce_knowledge_publication_guard',
+        'refresh_crop_profile_search_document',
+        'record_sync_change',
+        'record_observation_metric_sync_change',
+        'lock_active_tenant_membership',
+        'lock_active_app_user'
+      )
+  LOOP
+    audited_count := audited_count + 1;
+    IF function_record.proconfig IS NULL
+       OR NOT (function_record.proconfig @>
+         ARRAY['search_path=pg_catalog, tsrfarm, pg_temp']) THEN
+      RAISE EXCEPTION 'Function has no pinned trusted search_path: % (%)',
+        function_record.function_signature, function_record.proconfig;
+    END IF;
+
+    IF function_record.function_signature::text IN (
+         'lock_active_tenant_membership(uuid,uuid)',
+         'lock_active_app_user(text,text)'
+       )
+       AND (NOT function_record.prosecdef
+         OR function_record.owner_name <> 'app_identity_lock') THEN
+      RAISE EXCEPTION 'Identity SECURITY DEFINER function has unsafe mode or owner: %',
+        function_record.function_signature;
+    END IF;
+  END LOOP;
+
+  IF audited_count <> 6 THEN
+    RAISE EXCEPTION 'Expected six audited trigger/identity functions, found %', audited_count;
+  END IF;
+END;
+$function_security$;
+
 \echo 'Restricted runtime login security checks passed.'
