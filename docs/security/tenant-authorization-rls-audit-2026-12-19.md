@@ -383,3 +383,23 @@ Read-only review of migrations 0002–0006 and 0018–0022, plus the disposable-
 ### CIME control-plane consequence
 
 Migration 0002 already owns the platform-level `maintenance_jobs`, `maintenance_findings`, `maintenance_approvals` and `maintenance_audit_events` model. The reviewed runtime security smoke explicitly denies the ordinary API runtime access to these tables. The existing job registry still lacks lease owner/fencing, heartbeat, explicit retry availability, structured failure and cancellation fields; no dedicated transactional outbox exists in migrations 0001–0022. ADR 0003 remains design-only. Do not add a duplicate queue or reuse offline-sync records.
+
+
+## Published encyclopedia catalog dependency guard — exact-head validation
+
+Functional commit: `08d8dba2f0222d75857c0e3203757b94e9422285`.
+
+Added catalog-level assertions to `database/tests/tenant_rls_catalog_smoke.sql`:
+- The published encyclopedia relation must exist as a view and remain owned by `app_encyclopedia_reader`.
+- Its explicit `security_barrier=true` and `security_invoker=false` options must remain present.
+- Its `pg_rewrite`/`pg_depend` relation dependency set must match exactly `crops`, `crop_profiles`, `crop_profile_sources` and `knowledge_sources` (excluding the view's internal self-dependency).
+- No materialized view may be introduced in the `tsrfarm` schema without an explicit security review and test update.
+
+Exact-head checks for `08d8dba2f0222d75857c0e3203757b94e9422285`:
+- Database migration/RLS catalog and runtime checks (run 50482850598): PASS.
+- API build/unit (run 50482850534): PASS.
+- PostgreSQL API integration (run 50482850534): PASS.
+- Browser sync E2E (run 50482850534): PASS.
+- Disposable PostgreSQL staging rehearsal (run 50482850549): PASS.
+
+This closes the automated dependency/options/materialized-view drift guard for the current published view. It does not certify a live target database or close the broader route × role × object matrix. PR #29 remains Draft/Open; no merge, production migration or deployment was performed.
