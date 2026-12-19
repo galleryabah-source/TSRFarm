@@ -221,7 +221,20 @@ BEGIN
        OR has_table_privilege(current_user, format('tsrfarm.%I', table_name), 'INSERT')
        OR has_table_privilege(current_user, format('tsrfarm.%I', table_name), 'UPDATE')
        OR has_table_privilege(current_user, format('tsrfarm.%I', table_name), 'DELETE')
-       OR has_table_privilege(current_user, format('tsrfarm.%I', table_name), 'TRUNCATE') THEN
+       OR has_table_privilege(current_user, format('tsrfarm.%I', table_name), 'TRUNCATE')
+       OR has_table_privilege(current_user, format('tsrfarm.%I', table_name), 'REFERENCES')
+       OR has_table_privilege(current_user, format('tsrfarm.%I', table_name), 'TRIGGER')
+       OR EXISTS (
+         SELECT 1
+         FROM pg_attribute a
+         WHERE a.attrelid = to_regclass(format('tsrfarm.%I', table_name))
+           AND a.attnum > 0 AND NOT a.attisdropped
+           AND (
+             has_column_privilege(current_user, a.attrelid, a.attnum, 'INSERT')
+             OR has_column_privilege(current_user, a.attrelid, a.attnum, 'UPDATE')
+             OR has_column_privilege(current_user, a.attrelid, a.attnum, 'REFERENCES')
+           )
+       ) THEN
       RAISE EXCEPTION 'Runtime catalog privileges must be read-only: %', table_name;
     END IF;
   END LOOP;
@@ -298,6 +311,28 @@ BEGIN
 
   IF NOT has_table_privilege(current_user, 'tsrfarm.published_crop_encyclopedia', 'SELECT') THEN
     RAISE EXCEPTION 'Runtime must retain read access to the published crop encyclopedia view';
+  END IF;
+
+  -- The published view is a read model, not a write interface. Keep its
+  -- effective table- and column-level privileges strictly read-only.
+  IF has_table_privilege(current_user, 'tsrfarm.published_crop_encyclopedia', 'INSERT')
+     OR has_table_privilege(current_user, 'tsrfarm.published_crop_encyclopedia', 'UPDATE')
+     OR has_table_privilege(current_user, 'tsrfarm.published_crop_encyclopedia', 'DELETE')
+     OR has_table_privilege(current_user, 'tsrfarm.published_crop_encyclopedia', 'TRUNCATE')
+     OR has_table_privilege(current_user, 'tsrfarm.published_crop_encyclopedia', 'REFERENCES')
+     OR has_table_privilege(current_user, 'tsrfarm.published_crop_encyclopedia', 'TRIGGER')
+     OR EXISTS (
+       SELECT 1
+       FROM pg_attribute a
+       WHERE a.attrelid = 'tsrfarm.published_crop_encyclopedia'::regclass
+         AND a.attnum > 0 AND NOT a.attisdropped
+         AND (
+           has_column_privilege(current_user, a.attrelid, a.attnum, 'INSERT')
+           OR has_column_privilege(current_user, a.attrelid, a.attnum, 'UPDATE')
+           OR has_column_privilege(current_user, a.attrelid, a.attnum, 'REFERENCES')
+         )
+     ) THEN
+    RAISE EXCEPTION 'Runtime published encyclopedia privileges must be read-only';
   END IF;
 END;
 $platform_privileges$;
