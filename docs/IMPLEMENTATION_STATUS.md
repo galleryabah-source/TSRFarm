@@ -99,3 +99,5 @@ This section supersedes older branch/PR/CI references above where they conflict.
 3. Extend catalog ownership/privilege checks to all relevant object classes and namespaces without broadening runtime grants.
 4. Define and test transactional outbox/consumer contracts before adding new cross-engine side effects.
 5. Keep all work isolated in PR #29 and require owner approval for any merge, production schema change or deployment.
+
+- Exact API route inventory is now captured in `docs/ROUTE_AUTHORIZATION_MATRIX_2026-12-19.md`: 31 registered routes (28 tenant routes, one identity-discovery route and two public published-catalog reads), including permission and device-credential gates. This is source inventory only; route × role × object integration closure remains open.
