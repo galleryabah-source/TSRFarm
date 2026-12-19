@@ -671,7 +671,8 @@ BEGIN
         'claim_cime_outbox_event',
         'ack_cime_outbox_event',
         'fail_cime_outbox_event',
-        'heartbeat_cime_outbox_event'
+        'heartbeat_cime_outbox_event',
+        'enqueue_cime_maintenance_job'
       )
   LOOP
     audited_count := audited_count + 1;
@@ -715,7 +716,8 @@ BEGIN
 
     IF function_record.proname IN (
          'claim_cime_outbox_event', 'ack_cime_outbox_event', 'fail_cime_outbox_event',
-         'heartbeat_cime_outbox_event'
+         'heartbeat_cime_outbox_event',
+         'enqueue_cime_maintenance_job'
        )
        AND (NOT function_record.prosecdef
          OR function_record.owner_name <> 'app_cime_outbox_executor') THEN
@@ -742,8 +744,8 @@ BEGIN
     END IF;
   END LOOP;
 
-  IF audited_count <> 15 THEN
-    RAISE EXCEPTION 'Expected fifteen audited trigger/identity/CIME functions, found %', audited_count;
+  IF audited_count <> 16 THEN
+    RAISE EXCEPTION 'Expected sixteen audited trigger/identity/CIME functions, found %', audited_count;
   END IF;
 
   -- Enumerate every SECURITY DEFINER function in the application schema.
@@ -788,6 +790,9 @@ BEGIN
         OR
         (p.proname = 'heartbeat_cime_outbox_event'
           AND p.oid = 'tsrfarm.heartbeat_cime_outbox_event(uuid,text,uuid,integer)'::regprocedure)
+        OR
+        (p.proname = 'enqueue_cime_maintenance_job'
+          AND p.oid = 'tsrfarm.enqueue_cime_maintenance_job(text,jsonb,text,text,text,text,timestamptz,integer,text)'::regprocedure)
       )
   ) THEN
     RAISE EXCEPTION 'Unexpected SECURITY DEFINER function exists in tsrfarm';
@@ -797,8 +802,8 @@ BEGIN
     SELECT count(*) FROM pg_proc p
     JOIN pg_namespace n ON n.oid = p.pronamespace
     WHERE n.nspname = 'tsrfarm' AND p.prosecdef
-  ) <> 11 THEN
-    RAISE EXCEPTION 'Expected exactly eleven SECURITY DEFINER functions in tsrfarm';
+  ) <> 12 THEN
+    RAISE EXCEPTION 'Expected exactly twelve SECURITY DEFINER functions in tsrfarm';
   END IF;
 
   -- SECURITY DEFINER entry points must not be callable by PUBLIC. Only the
@@ -935,7 +940,8 @@ BEGIN
       'tsrfarm.claim_cime_outbox_event(text,integer)'::regprocedure,
       'tsrfarm.ack_cime_outbox_event(uuid,text,uuid)'::regprocedure,
       'tsrfarm.fail_cime_outbox_event(uuid,text,uuid,text,text,boolean)'::regprocedure,
-      'tsrfarm.heartbeat_cime_outbox_event(uuid,text,uuid,integer)'::regprocedure
+      'tsrfarm.heartbeat_cime_outbox_event(uuid,text,uuid,integer)'::regprocedure,
+      'tsrfarm.enqueue_cime_maintenance_job(text,jsonb,text,text,text,text,timestamptz,integer,text)'::regprocedure
     )
       AND (
         has_function_privilege('app_runtime', p.oid, 'EXECUTE')
@@ -950,9 +956,27 @@ BEGIN
   END IF;
 
   IF EXISTS (
+    SELECT 1 FROM pg_proc p
+    WHERE p.oid = 'tsrfarm.enqueue_cime_maintenance_job(text,jsonb,text,text,text,text,timestamptz,integer,text)'::regprocedure
+      AND (
+        has_function_privilege('app_runtime', p.oid, 'EXECUTE')
+        OR has_function_privilege('app_runtime_ci', p.oid, 'EXECUTE')
+        OR NOT has_function_privilege('app_cime_scheduler', p.oid, 'EXECUTE')
+        OR NOT has_function_privilege('app_cime_scheduler_executor', p.oid, 'EXECUTE')
+        OR has_function_privilege('app_cime_monitor', p.oid, 'EXECUTE')
+        OR has_function_privilege('app_cime_monitor_executor', p.oid, 'EXECUTE')
+        OR has_function_privilege('app_cime_outbox_dispatcher', p.oid, 'EXECUTE')
+        OR has_function_privilege('app_cime_outbox_executor', p.oid, 'EXECUTE')
+      )
+  ) THEN
+    RAISE EXCEPTION 'CIME scheduler function must be executable only by its dedicated scheduler capability and definer owner';
+  END IF;
+
+  IF EXISTS (
     SELECT 1 FROM pg_roles
     WHERE rolname IN ('app_cime_monitor', 'app_cime_monitor_executor',
-                      'app_cime_outbox_dispatcher', 'app_cime_outbox_executor')
+                      'app_cime_outbox_dispatcher', 'app_cime_outbox_executor',
+                      'app_cime_scheduler', 'app_cime_scheduler_executor')
       AND (rolcanlogin OR rolsuper OR rolbypassrls OR rolcreatedb OR rolcreaterole
            OR rolreplication OR rolinherit)
   ) THEN
@@ -964,7 +988,8 @@ BEGIN
     WHERE roleid IN (
       SELECT oid FROM pg_roles
       WHERE rolname IN ('app_cime_monitor', 'app_cime_monitor_executor',
-                        'app_cime_outbox_dispatcher', 'app_cime_outbox_executor')
+                        'app_cime_outbox_dispatcher', 'app_cime_outbox_executor',
+                        'app_cime_scheduler', 'app_cime_scheduler_executor')
     )
     OR member IN (
       SELECT oid FROM pg_roles
