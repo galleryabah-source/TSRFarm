@@ -662,7 +662,12 @@ BEGIN
         'record_sync_change',
         'record_observation_metric_sync_change',
         'lock_active_tenant_membership',
-        'lock_active_app_user'
+        'lock_active_app_user',
+        'claim_monitor_maintenance_job',
+        'start_monitor_maintenance_job',
+        'heartbeat_monitor_maintenance_job',
+        'complete_monitor_maintenance_job',
+        'fail_monitor_maintenance_job'
       )
   LOOP
     audited_count := audited_count + 1;
@@ -691,9 +696,27 @@ BEGIN
         function_record.function_signature;
     END IF;
 
+    IF function_record.proname IN (
+         'claim_monitor_maintenance_job',
+         'start_monitor_maintenance_job',
+         'heartbeat_monitor_maintenance_job',
+         'complete_monitor_maintenance_job',
+         'fail_monitor_maintenance_job'
+       )
+       AND (NOT function_record.prosecdef
+         OR function_record.owner_name <> 'app_cime_monitor_executor') THEN
+      RAISE EXCEPTION 'CIME SECURITY DEFINER function has unsafe mode or owner: %',
+        function_record.function_signature;
+    END IF;
+
     IF function_record.proname NOT IN (
          'lock_active_tenant_membership',
-         'lock_active_app_user'
+         'lock_active_app_user',
+         'claim_monitor_maintenance_job',
+         'start_monitor_maintenance_job',
+         'heartbeat_monitor_maintenance_job',
+         'complete_monitor_maintenance_job',
+         'fail_monitor_maintenance_job'
        )
        AND function_record.prosecdef THEN
       RAISE EXCEPTION 'Trigger helper must not be SECURITY DEFINER: %',
@@ -701,13 +724,13 @@ BEGIN
     END IF;
   END LOOP;
 
-  IF audited_count <> 6 THEN
-    RAISE EXCEPTION 'Expected six audited trigger/identity functions, found %', audited_count;
+  IF audited_count <> 11 THEN
+    RAISE EXCEPTION 'Expected eleven audited trigger/identity/CIME functions, found %', audited_count;
   END IF;
 
   -- Enumerate every SECURITY DEFINER function in the application schema.
-  -- The only approved definer entry points are the two issuer/subject-bound
-  -- identity-lock functions; newly added privileged functions fail closed.
+  -- Approved entry points are the two issuer/subject-bound identity locks and
+  -- five explicitly owned CIME monitor capabilities; all additions fail closed.
   IF EXISTS (
     SELECT 1
     FROM pg_proc p
@@ -720,6 +743,21 @@ BEGIN
         OR
         (p.proname = 'lock_active_tenant_membership'
           AND p.oid = 'tsrfarm.lock_active_tenant_membership(uuid,uuid)'::regprocedure)
+        OR
+        (p.proname = 'claim_monitor_maintenance_job'
+          AND p.oid = 'tsrfarm.claim_monitor_maintenance_job(text,integer)'::regprocedure)
+        OR
+        (p.proname = 'start_monitor_maintenance_job'
+          AND p.oid = 'tsrfarm.start_monitor_maintenance_job(uuid,text,uuid)'::regprocedure)
+        OR
+        (p.proname = 'heartbeat_monitor_maintenance_job'
+          AND p.oid = 'tsrfarm.heartbeat_monitor_maintenance_job(uuid,text,uuid,integer)'::regprocedure)
+        OR
+        (p.proname = 'complete_monitor_maintenance_job'
+          AND p.oid = 'tsrfarm.complete_monitor_maintenance_job(uuid,text,uuid,jsonb)'::regprocedure)
+        OR
+        (p.proname = 'fail_monitor_maintenance_job'
+          AND p.oid = 'tsrfarm.fail_monitor_maintenance_job(uuid,text,uuid,text,text,boolean)'::regprocedure)
       )
   ) THEN
     RAISE EXCEPTION 'Unexpected SECURITY DEFINER function exists in tsrfarm';
@@ -729,8 +767,8 @@ BEGIN
     SELECT count(*) FROM pg_proc p
     JOIN pg_namespace n ON n.oid = p.pronamespace
     WHERE n.nspname = 'tsrfarm' AND p.prosecdef
-  ) <> 2 THEN
-    RAISE EXCEPTION 'Expected exactly two SECURITY DEFINER functions in tsrfarm';
+  ) <> 7 THEN
+    RAISE EXCEPTION 'Expected exactly seven SECURITY DEFINER functions in tsrfarm';
   END IF;
 
   -- SECURITY DEFINER entry points must not be callable by PUBLIC. Only the
@@ -793,7 +831,7 @@ BEGIN
     FROM pg_proc p
     JOIN pg_namespace n ON n.oid = p.pronamespace
     WHERE n.nspname = 'tsrfarm'
-  ) <> 6 THEN
+  ) <> 11 THEN
     RAISE EXCEPTION 'Unexpected application function inventory; review every new tsrfarm function';
   END IF;
 
@@ -835,6 +873,51 @@ BEGIN
       )
   ) THEN
     RAISE EXCEPTION 'Runtime login effective EXECUTE privileges do not match the exact function allowlist';
+  END IF;
+
+  -- CIME worker functions are a separate capability boundary: the API runtime
+  -- cannot invoke them, while only the non-login worker role can.
+  IF EXISTS (
+    SELECT 1
+    FROM pg_proc p
+    WHERE p.oid IN (
+      'tsrfarm.claim_monitor_maintenance_job(text,integer)'::regprocedure,
+      'tsrfarm.start_monitor_maintenance_job(uuid,text,uuid)'::regprocedure,
+      'tsrfarm.heartbeat_monitor_maintenance_job(uuid,text,uuid,integer)'::regprocedure,
+      'tsrfarm.complete_monitor_maintenance_job(uuid,text,uuid,jsonb)'::regprocedure,
+      'tsrfarm.fail_monitor_maintenance_job(uuid,text,uuid,text,text,boolean)'::regprocedure
+    )
+      AND (
+        has_function_privilege('app_runtime', p.oid, 'EXECUTE')
+        OR has_function_privilege('app_runtime_ci', p.oid, 'EXECUTE')
+        OR NOT has_function_privilege('app_cime_monitor', p.oid, 'EXECUTE')
+        OR NOT has_function_privilege('app_cime_monitor_executor', p.oid, 'EXECUTE')
+      )
+  ) THEN
+    RAISE EXCEPTION 'CIME functions must be executable only by their dedicated worker capability and definer owner';
+  END IF;
+
+  IF EXISTS (
+    SELECT 1 FROM pg_roles
+    WHERE rolname IN ('app_cime_monitor', 'app_cime_monitor_executor')
+      AND (rolcanlogin OR rolsuper OR rolbypassrls OR rolcreatedb OR rolcreaterole
+           OR rolreplication OR rolinherit)
+  ) THEN
+    RAISE EXCEPTION 'CIME monitor roles must remain isolated NOLOGIN NOINHERIT roles';
+  END IF;
+
+  IF EXISTS (
+    SELECT 1 FROM pg_auth_members
+    WHERE roleid IN (
+      SELECT oid FROM pg_roles
+      WHERE rolname IN ('app_cime_monitor', 'app_cime_monitor_executor')
+    )
+    OR member IN (
+      SELECT oid FROM pg_roles
+      WHERE rolname IN ('app_cime_monitor', 'app_cime_monitor_executor')
+    )
+  ) THEN
+    RAISE EXCEPTION 'CIME monitor roles must not participate in role inheritance';
   END IF;
 END;
 $function_security$;
