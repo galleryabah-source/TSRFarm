@@ -332,6 +332,57 @@ BEGIN
 END;
 $effective_acl_inventory$;
 
+
+DO $effective_sequence_acl$
+DECLARE
+  sequence_record record;
+  allowed_sequence boolean;
+BEGIN
+  -- Inventory effective privileges on every application sequence, including
+  -- grants inherited through roles and PUBLIC. Only sequences owned by the
+  -- three append-only runtime tables are permitted.
+  FOR sequence_record IN
+    SELECT sequence_class.oid, sequence_ns.nspname AS schema_name,
+           sequence_class.relname AS sequence_name,
+           has_sequence_privilege(current_user, sequence_class.oid, 'USAGE') AS can_use,
+           has_sequence_privilege(current_user, sequence_class.oid, 'SELECT') AS can_select,
+           has_sequence_privilege(current_user, sequence_class.oid, 'UPDATE') AS can_update,
+           EXISTS (
+             SELECT 1
+             FROM pg_depend dependency
+             JOIN pg_class owning_table ON owning_table.oid = dependency.refobjid
+             JOIN pg_namespace table_ns ON table_ns.oid = owning_table.relnamespace
+             WHERE dependency.classid = 'pg_class'::regclass
+               AND dependency.objid = sequence_class.oid
+               AND dependency.refclassid = 'pg_class'::regclass
+               AND dependency.deptype IN ('a', 'i')
+               AND table_ns.nspname = 'tsrfarm'
+               AND owning_table.relname IN ('audit_logs', 'sync_changes', 'sync_bootstrap_items')
+           ) AS is_allowed
+    FROM pg_class sequence_class
+    JOIN pg_namespace sequence_ns ON sequence_ns.oid = sequence_class.relnamespace
+    WHERE sequence_class.relkind = 'S'
+      AND sequence_ns.nspname NOT IN ('pg_catalog', 'information_schema')
+  LOOP
+    allowed_sequence := sequence_record.is_allowed;
+    IF (sequence_record.can_use OR sequence_record.can_select OR sequence_record.can_update)
+       AND NOT allowed_sequence THEN
+      RAISE EXCEPTION 'Runtime has unexpected effective sequence privilege on %.%',
+        sequence_record.schema_name, sequence_record.sequence_name;
+    END IF;
+
+    IF allowed_sequence AND (
+      NOT sequence_record.can_use
+      OR NOT sequence_record.can_select
+      OR sequence_record.can_update
+    ) THEN
+      RAISE EXCEPTION 'Runtime sequence privileges are not exact on %.%',
+        sequence_record.schema_name, sequence_record.sequence_name;
+    END IF;
+  END LOOP;
+END;
+$effective_sequence_acl$;
+
 DO $function_security$
 DECLARE
   function_record record;
