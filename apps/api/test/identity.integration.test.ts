@@ -85,7 +85,7 @@ test("identity discovery exposes only active memberships and active tenants", {
       [tenantId]
     );
     await adminPool.query(
-      "UPDATE tsrfarm.app_users SET status='suspended' WHERE id=$1",
+      "UPDATE tsrfarm.app_users SET status='disabled' WHERE id=$1",
       [userId]
     );
     const suspendedUser = await app.inject({
