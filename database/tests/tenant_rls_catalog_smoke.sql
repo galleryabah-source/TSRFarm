@@ -152,7 +152,7 @@ BEGIN
     JOIN pg_namespace n ON n.oid = c.relnamespace
     JOIN pg_roles owner_role ON owner_role.oid = c.relowner
     WHERE n.nspname = 'tsrfarm'
-      AND c.relkind IN ('r','p','v','m','S')
+      AND c.relkind IN ('r','p','v','m','S','f','i','I','t','c')
       AND owner_role.rolname IN ('app_runtime','app_runtime_ci')
   ) THEN
     RAISE EXCEPTION 'Runtime login/role must not own application relations';
