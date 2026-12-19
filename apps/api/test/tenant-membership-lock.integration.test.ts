@@ -25,7 +25,7 @@ test("active tenant membership remains locked for the full tenant request transa
   const subject = "ci|alpha-owner";
   const issuer = "https://issuer-one.example.test";
   const applicationName = `tsrfarm-membership-revoker-${randomUUID()}`;
-  const pool = new Pool({ connectionString: databaseUrl, max: 3 });
+  const pool = new Pool({ connectionString: databaseUrl, max: 4 });
   const request = await pool.connect();
   const revoker = await pool.connect();
   const observer = await pool.connect();
@@ -85,7 +85,7 @@ test("active OIDC-linked local identity remains locked for the full tenant reque
   const subject = "ci|alpha-owner";
   const issuer = "https://issuer-one.example.test";
   const applicationName = `tsrfarm-identity-mutator-${randomUUID()}`;
-  const pool = new Pool({ connectionString: databaseUrl, max: 3 });
+  const pool = new Pool({ connectionString: databaseUrl, max: 4 });
   const request = await pool.connect();
   const mutator = await pool.connect();
   const observer = await pool.connect();
