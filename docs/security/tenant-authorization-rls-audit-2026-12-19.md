@@ -64,8 +64,9 @@ Global/platform-managed tables include the crop/agronomy catalog, crop profiles/
 ## Positive controls verified from source and CI
 
 - Migration 0018 pins the six audited trigger/identity functions to `search_path = pg_catalog, tsrfarm, pg_temp`; the runtime security smoke test asserts the exact setting and verifies the two identity functions remain SECURITY DEFINER under `app_identity_lock`.
-- `database/tests/tenant_rls_catalog_smoke.sql` now checks all 16 tenant-owned tables for both ENABLE and FORCE RLS, verifies a tenant-context policy is present, verifies `app_users` is issuer+subject scoped, checks runtime/identity-lock roles for BYPASSRLS/SUPERUSER, checks inherited roles of `app_runtime_ci`, and rejects runtime ownership of application relations.
-- CI on commit `70e249970d47df6dad174f7b40c3d54dcfce5012`: Database checks PASS; Local staging rehearsal PASS; API checks PASS. Staging rehearsal uses a disposable PostgreSQL container and no remote database.
+- `database/tests/tenant_rls_catalog_smoke.sql` checks all 16 tenant-owned tables for both ENABLE and FORCE RLS, verifies tenant-context scoping for permissive policies, verifies `app_users` is issuer+subject scoped, checks runtime/identity-lock roles for BYPASSRLS/SUPERUSER, checks inherited roles of `app_runtime_ci`, and rejects runtime ownership of application relations.
+- The catalog assertion has one narrowly scoped exception: `tenant_memberships.memberships_identity_lock` may be permissive without `app.tenant_id` only when assigned to `app_identity_lock` and when both `app.auth_issuer` and `app.auth_subject` appear in its predicate. This identity-lock policy must resolve the membership before tenant context exists; no other permissive policy receives this exception.
+- CI on commit `d85ebccb57a89cb391968eb4a69d46f2b2eb10ad`: Database checks PASS; Local staging rehearsal PASS; API build-and-test PASS; API PostgreSQL integration PASS; Browser sync E2E PASS (all 5 checks green). Staging rehearsal uses a disposable PostgreSQL container and no remote database.
 
 - Core tenant-owned data tables use FORCE RLS, not merely ENABLE.
 - Tenant RLS predicates use transaction-local app.tenant_id.
@@ -84,7 +85,7 @@ Required tests: each role × each route; cross-tenant farm/plot/cycle/observatio
 
 ### RLS-001 — Runtime role bypass and complete table inventory
 Status: PARTIALLY VERIFIED — the new catalog smoke test passes in Database checks and Local staging rehearsal for the 16 declared tenant-owned tables, app_users, runtime role bypass attributes, inherited bypass roles, and runtime relation ownership.
-Remaining queries: effective table/sequence/schema privileges across all relations, ALTER DEFAULT PRIVILEGES, ownership of all functions/views/sequences, and live target-database ACL verification before any deployment.
+Remaining queries: effective table/column/sequence/schema privileges across all relations, ALTER DEFAULT PRIVILEGES, ownership of all functions/views/sequences, adversarial evaluation of policy expressions (not just catalog text matching), and live target-database ACL verification before any deployment.
 
 ### RLS-002 — Platform/global tables privilege boundary
 Status: OPEN.
@@ -92,7 +93,7 @@ Required tests: inspect effective app_runtime privileges on knowledge_*, mainten
 
 ### AUTH-001 — Identity discovery path parity
 Status: PARTIALLY MITIGATED — `/api/v1/identity/me` now emits `Cache-Control: no-store` and `Pragma: no-cache`, with a unit assertion. The route correctly retains its own transaction because no tenant has been selected yet.
-Source confirms active-user filtering and active tenant/membership filtering. Tenant API integration tests exercise issuer/subject collisions, while the dedicated membership-lock integration test exercises concurrent membership changes and account deactivation for the tenant-context path. Remaining: direct `/identity/me` integration assertions for suspended membership/tenant and concurrent deactivation. Do not blindly wrap this route in tenant middleware.
+Source confirms active-user filtering and active tenant/membership filtering. Tenant API integration tests exercise issuer/subject collisions, while the dedicated membership-lock integration test exercises concurrent membership changes and account deactivation for the tenant-context path. Remaining: direct `/identity/me` integration assertions for suspended membership/tenant and concurrent deactivation. Current unit tests reject missing/malformed Bearer credentials before DB access and assert no-store headers. Do not blindly wrap this route in tenant middleware.
 
 ### PRIV-001 — CI runtime fixture over-granted global catalog writes
 Status: FIXED IN THIS BRANCH — `database/tests/prepare_runtime_role.sql` now grants SELECT-only access to `crops`, `crop_varieties`, `growth_stages`, and `crop_metrics`; write privileges are no longer granted to the runtime role. `runtime_security_smoke.sql` now asserts that these catalog tables are read-only and that crop-profile, knowledge, and maintenance workflow backing tables are inaccessible to the ordinary runtime login while the published encyclopedia view remains readable.
