@@ -84,7 +84,7 @@ if [[ "$locked" != "1" ]]; then
 fi
 
 second_claim_count="$(
-  PGAPPNAME=cime-outbox-claim-b psql -X -A -t -v ON_ERROR_STOP=1 <<'SQL'
+  PGAPPNAME=cime-outbox-claim-b psql -X -q -A -t -v ON_ERROR_STOP=1 <<'SQL'
 SET ROLE app_cime_outbox_dispatcher;
 SELECT count(*) FROM tsrfarm.claim_cime_outbox_event('race-worker-b', 60);
 SQL
@@ -110,7 +110,7 @@ if [[ "$owner_state" != "race-worker-a:leased:1" ]]; then
 fi
 
 third_claim_count="$(
-  PGAPPNAME=cime-outbox-claim-c psql -X -A -t -v ON_ERROR_STOP=1 <<'SQL'
+  PGAPPNAME=cime-outbox-claim-c psql -X -q -A -t -v ON_ERROR_STOP=1 <<'SQL'
 SET ROLE app_cime_outbox_dispatcher;
 SELECT count(*) FROM tsrfarm.claim_cime_outbox_event('race-worker-c', 60);
 SQL
