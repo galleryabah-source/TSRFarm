@@ -35,10 +35,11 @@ test("identity discovery exposes only active memberships and active tenants", {
   process.env.AUTH_AUDIENCE = "tsrfarm-api";
   process.env.AUTH_JWKS_URL = `http://127.0.0.1:${address.port}/.well-known/jwks.json`;
 
-  const token = await new SignJWT({})
+  const tokenFor = (tokenSubject: string, tokenIssuer = issuer) => new SignJWT({})
     .setProtectedHeader({ alg: "ES256", kid: "tsrfarm-identity-ci" })
-    .setIssuer(issuer).setAudience("tsrfarm-api")
-    .setSubject(subject).setIssuedAt().setExpirationTime("5m").sign(privateKey);
+    .setIssuer(tokenIssuer).setAudience("tsrfarm-api")
+    .setSubject(tokenSubject).setIssuedAt().setExpirationTime("5m").sign(privateKey);
+  const token = await tokenFor(subject);
   const runtimePool = new Pool({ connectionString: runtimeUrl, max: 2, application_name: "tsrfarm-identity-runtime-integration" });
   const adminPool = new Pool({ connectionString: adminUrl, max: 2, application_name: "tsrfarm-identity-admin-integration" });
   const app = buildApp(runtimePool);
@@ -53,6 +54,34 @@ test("identity discovery exposes only active memberships and active tenants", {
     assert.equal(baseline.headers.pragma, "no-cache");
     assert.equal(baseline.json().data.user.id, userId);
     assert.deepEqual(baseline.json().data.memberships.map((item: { id: string }) => item.id), [membershipId]);
+
+    // OIDC subject is not globally unique: the same subject exists under two
+    // issuers in the fixture. The configured issuer+subject pair must resolve
+    // only the matching principal and must never expose the other tenant.
+    const sharedSubjectToken = await tokenFor("ci|shared-subject");
+    const sharedSubjectIdentity = await app.inject({
+      method: "GET", url: "/api/v1/identity/me",
+      headers: { authorization: `Bearer ${sharedSubjectToken}` }
+    });
+    assert.equal(sharedSubjectIdentity.statusCode, 200);
+    assert.equal(sharedSubjectIdentity.json().data.user.id, "30000000-0000-4000-8000-000000000301");
+    assert.deepEqual(
+      sharedSubjectIdentity.json().data.memberships.map((item: { id: string; tenantId: string }) => ({
+        id: item.id, tenantId: item.tenantId
+      })),
+      [{
+        id: "30000000-0000-4000-8000-000000000311",
+        tenantId: "10000000-0000-4000-8000-000000000001"
+      }]
+    );
+
+    const foreignIssuerToken = await tokenFor("ci|shared-subject", "https://issuer-two.example.test");
+    const foreignIssuerIdentity = await app.inject({
+      method: "GET", url: "/api/v1/identity/me",
+      headers: { authorization: `Bearer ${foreignIssuerToken}` }
+    });
+    assert.equal(foreignIssuerIdentity.statusCode, 401);
+    assert.equal(foreignIssuerIdentity.json().error.code, "INVALID_ACCESS_TOKEN");
 
     await adminPool.query(
       "UPDATE tsrfarm.tenant_memberships SET status='suspended' WHERE id=$1",
