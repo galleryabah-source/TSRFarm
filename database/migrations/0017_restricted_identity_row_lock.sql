@@ -31,7 +31,7 @@ CREATE POLICY app_users_self_read
     AND auth_subject = NULLIF(current_setting('app.auth_subject', true), '')
   );
 
--- PostgreSQL applies UPDATE row-security policy checks to row-locking to row-locking
+-- PostgreSQL applies UPDATE row-security policy checks to row-locking
 -- SELECT ... FOR SHARE operations. Scope this policy to the non-login function
 -- owner and only the identity already established by trusted transaction GUCs.
 DROP POLICY IF EXISTS app_users_identity_lock ON tsrfarm.app_users;
