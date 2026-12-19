@@ -13,6 +13,20 @@ Create a separate machine path: per-device asymmetric key pair, proof-of-possess
 
 **Recommended protocol for review:** HTTPS (TLS 1.2 minimum; TLS 1.3 preferred) plus Ed25519 request signing. Generate the private key on the device and keep it in a hardware-backed secure element where the selected ESP32 hardware supports it. The API stores the public key only. This is a proposal, not an implementation commitment.
 
+## 1.1 Hardware baseline — existing TSRFARM BOM
+
+The previously prepared TSRFARM IoT BOM names **ESP32 DevKit V1** as the controller board. No secure element or hardware security module is listed. This is the current design baseline, not proof of the exact module SKU, silicon revision, or flash configuration fitted to the physical board.
+
+Consequences for this design:
+
+- Do not describe the baseline DevKit V1 as having a secure element. The ATECC608A integration documented by Espressif is associated with ESP-WROOM-32SE; it must not be assumed to exist on an ordinary DevKit V1 board.
+- Keep Ed25519 as a candidate only. It is not yet a validated choice for the exact ESP-IDF toolchain and firmware target. Run a reproducible compatibility spike that builds and tests signing, verification, key generation, raw-message handling, memory footprint, and latency on the actual board.
+- Compare a supported software ECDSA P-256 implementation with an Ed25519 library during that spike. Hardware ECDSA acceleration must not be assumed: availability depends on the exact ESP32 silicon capabilities/revision and eFuse provisioning.
+- ESP32 Secure Boot and Flash Encryption are separate controls. Espressif documents that production Flash Encryption uses eFuse-backed keys and that Release-mode enablement constrains later flashing/update workflows. Treat any eFuse burn as a separately approved manufacturing operation after recovery and OTA procedures are proven; never run it during a development spike.
+- Until the physical board/module and silicon revision are recorded, private-key protection is classified as **software-held / physical extraction risk unresolved**. Do not claim hardware-backed key isolation or hardware attestation.
+
+Hardware acceptance evidence must record board marking, module marking (for example, the exact ESP32-WROOM variant), silicon revision, flash size, ESP-IDF version, enabled crypto backend, and the test binary's measured flash/RAM/latency. If a secure element is later added, its exact part number, provisioning flow, and signing API become separate BOM and acceptance items.
+
 ## 2. Threat model and residual risk
 
 The design must resist body-based device/tenant spoofing, captured-request replay, cross-tenant key reuse, use after revocation, and one device reading another device's data.
