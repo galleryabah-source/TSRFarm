@@ -79,19 +79,20 @@ test("active tenant membership remains locked for the full tenant request transa
 });
 
 
-test("active OIDC-linked local identity remains locked for the full tenant request transaction", {
-  skip: !databaseUrl
+test("restricted runtime identity lock serializes account deactivation without direct UPDATE grants", {
+  skip: !databaseUrl || !process.env.DATABASE_URL_RUNTIME
 }, async () => {
   const subject = "ci|alpha-owner";
   const issuer = "https://issuer-one.example.test";
   const applicationName = `tsrfarm-identity-mutator-${randomUUID()}`;
-  const pool = new Pool({ connectionString: databaseUrl, max: 4 });
-  const request = await pool.connect();
-  const mutator = await pool.connect();
-  const observer = await pool.connect();
+  const adminPool = new Pool({ connectionString: databaseUrl, max: 2 });
+  const runtimePool = new Pool({ connectionString: process.env.DATABASE_URL_RUNTIME, max: 1 });
+  const request = await runtimePool.connect();
+  const mutator = await adminPool.connect();
+  const observer = await adminPool.connect();
 
   try {
-    const identity = await pool.query(
+    const identity = await adminPool.query(
       "SELECT id FROM tsrfarm.app_users WHERE auth_issuer=$1 AND auth_subject=$2 AND status='active'",
       [issuer, subject]
     );
@@ -99,12 +100,13 @@ test("active OIDC-linked local identity remains locked for the full tenant reque
     const userId = identity.rows[0].id as string;
 
     await request.query("BEGIN");
+    await request.query("SELECT set_config('app.auth_issuer',$1,true)", [issuer]);
     await request.query("SELECT set_config('app.auth_subject',$1,true)", [subject]);
     const authorized = await request.query(
-      "SELECT id FROM tsrfarm.app_users WHERE auth_issuer=$1 AND auth_subject=$2 AND status='active' FOR SHARE",
+      "SELECT tsrfarm.lock_active_app_user($1,$2) AS id",
       [issuer, subject]
     );
-    assert.equal(authorized.rowCount, 1);
+    assert.equal(authorized.rows[0]?.id, userId);
 
     await mutator.query("SELECT set_config('application_name',$1,false)", [applicationName]);
     await mutator.query("BEGIN");
@@ -118,7 +120,7 @@ test("active OIDC-linked local identity remains locked for the full tenant reque
     await mutation;
     await mutator.query("COMMIT");
 
-    const stillActive = await pool.query(
+    const stillActive = await adminPool.query(
       "SELECT status FROM tsrfarm.app_users WHERE id=$1",
       [userId]
     );
@@ -129,6 +131,7 @@ test("active OIDC-linked local identity remains locked for the full tenant reque
     request.release();
     mutator.release();
     observer.release();
-    await pool.end();
+    await runtimePool.end();
+    await adminPool.end();
   }
 });
