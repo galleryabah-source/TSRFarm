@@ -278,3 +278,25 @@ Exact-head CI results:
 - Local staging rehearsal (run 50468675169): disposable PostgreSQL rehearsal PASS.
 
 This closes only the cross-crop metric ownership test gap for the online and offline write paths. It does not close the broader route × role × method × object matrix or production target ACL certification.
+
+## Device authorization mutation matrix — 2026-12-19
+
+Functional commit `98b9f1b6fd6bcc494089ec8280bdd24066393ebc` extends the PostgreSQL integration suite so every device-management mutation is exercised against every non-admin tenant role.
+
+For `farm_manager`, `agronomist`, `field_worker` and `viewer`, the following operations must return `403`:
+- Reissue enrollment challenge.
+- Activate a pending device.
+- Rotate an active device credential.
+- Change device assignment.
+- Revoke an active device.
+
+The test snapshots device count/status, credential count and active-credential count, enrollment-challenge count and consumed-challenge count, and device audit-event count before and after all denied requests. The snapshots must be identical, proving authorization denial occurs before any domain or audit side effect.
+
+The first run exposed test-harness interference: the expanded role matrix exhausted the process-local rate-limit burst and caused a later independent sync assertion to receive `429` instead of its expected authentication-boundary response. The test now closes and rebuilds its Fastify instance after the matrix. Production rate-limit configuration is unchanged; this is isolation of independent test scenarios, not a policy bypass.
+
+Exact-head validation on functional commit `98b9f1b6fd6bcc494089ec8280bdd24066393ebc`:
+- API checks (run 50474362086): TypeScript build/unit PASS; PostgreSQL integration PASS; browser sync E2E PASS.
+- Database checks (run 50474362149): migrations, forced RLS, runtime ownership and ACL smoke tests PASS.
+- Disposable PostgreSQL staging rehearsal (run 50474362192): PASS.
+
+The earlier failed run on commit `1597646ebf8dc033c864179d4e41abcd669e1e4d` is superseded by the exact-head successful rerun above. This evidence is from CI and disposable PostgreSQL only; it is not a certification of the live target database. PR #29 remains Draft/Open, with no merge, production migration, or deployment.
