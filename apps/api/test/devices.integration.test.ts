@@ -297,6 +297,31 @@ test("shared sync device enrollment, assignment, credential rotation and revocat
     assert.equal(unchangedBetaDevice?.status, "pending");
     assert.equal(unchangedBetaDevice?.assignedMembershipId, "20000000-0000-4000-8000-000000000222");
 
+    // Cross-tenant device probes must not create credentials/challenges or
+    // append lifecycle audit events, even when the attacker knows the device UUID.
+    const betaDeviceSideEffects = await adminPool.query(
+      `SELECT
+         (SELECT count(*)::int FROM sync_device_enrollment_challenges
+          WHERE tenant_id=$1 AND device_id=$2 AND consumed_at IS NULL) AS open_challenges,
+         (SELECT count(*)::int FROM sync_device_credentials
+          WHERE tenant_id=$1 AND device_id=$2) AS credentials,
+         (SELECT count(*)::int FROM audit_logs
+          WHERE tenant_id=$1 AND resource_type='sync_device' AND resource_id=$2::text
+            AND action IN (
+              'sync_device.enrollment_reissued',
+              'sync_device.activated',
+              'sync_device.credential_rotated',
+              'sync_device.assignment_changed',
+              'sync_device.revoked'
+            )) AS lifecycle_audits`,
+      [betaTenantId, betaDeviceId]
+    );
+    assert.deepEqual(betaDeviceSideEffects.rows[0], {
+      open_challenges: 1,
+      credentials: 0,
+      lifecycle_audits: 0
+    }, "cross-tenant device probes must not mutate credentials, challenges or lifecycle audit");
+
     // Create valid device credentials and a real Beta bootstrap session. Alpha
     // must not complete, invalidate, or page that session by substituting its
     // own tenant ID, even when the session UUID is known.
