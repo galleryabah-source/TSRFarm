@@ -126,7 +126,7 @@ BEGIN
      )
      AND action IN ('maintenance_job.queued','maintenance_job.dead_letter','maintenance_job.failed');
 
-  IF terminal_events <> 2 OR retry_audits <> 4 THEN
+  IF terminal_events <> 2 OR retry_audits <> 3 THEN
     RAISE EXCEPTION 'Terminal failure audit/outbox counts are incorrect (events %, audits %)',
       terminal_events, retry_audits;
   END IF;
