@@ -1110,6 +1110,56 @@ test("shared sync device enrollment, assignment, credential rotation and revocat
     });
     assert.equal(activateCycle.statusCode, 200);
 
+    // A transient database failure must not be persisted as a terminal
+    // idempotency receipt. The first observation insert fails once; retrying
+    // the exact same operationId and payload must execute and succeed.
+    await fixturePool.query("CREATE SEQUENCE public.tsrfarm_ci_sync_retry_probe_seq START 1");
+    await fixturePool.query(`
+      CREATE FUNCTION public.tsrfarm_ci_sync_retry_probe()
+      RETURNS trigger
+      LANGUAGE plpgsql
+      AS $
+      BEGIN
+        IF NEW.summary = 'CI transient retry probe'
+           AND nextval('public.tsrfarm_ci_sync_retry_probe_seq') = 1 THEN
+          RAISE EXCEPTION 'injected one-time transient sync failure'
+            USING ERRCODE = '40001';
+        END IF;
+        RETURN NEW;
+      END;
+      $`);
+    await fixturePool.query(`
+      CREATE TRIGGER tsrfarm_ci_sync_retry_probe
+      BEFORE INSERT ON tsrfarm.observations
+      FOR EACH ROW EXECUTE FUNCTION public.tsrfarm_ci_sync_retry_probe()`);
+    try {
+      const retryOperationId = "50000000-0000-4000-8000-000000000013";
+      const failedAttempt = await sync(assignedOwner, newCredential, retryOperationId, "CI transient retry probe", cycleId);
+      assert.equal(failedAttempt.statusCode, 200);
+      assert.equal(failedAttempt.json().data.results[0].code, "OPERATION_PROCESSING_FAILED");
+      const receiptAfterFailure = await fixturePool.query(
+        "SELECT count(*)::int AS count FROM tsrfarm.sync_operations WHERE tenant_id=$1 AND verified_device_id=$2 AND operation_id=$3",
+        [tenantId, deviceId, retryOperationId]
+      );
+      assert.equal(receiptAfterFailure.rows[0]?.count, 0,
+        "transient processing failure must not create a durable idempotency receipt");
+
+      const successfulRetry = await sync(assignedOwner, newCredential, retryOperationId, "CI transient retry probe", cycleId);
+      assert.equal(successfulRetry.statusCode, 200);
+      assert.equal(successfulRetry.json().data.results[0].status, "accepted",
+        "the same operationId and payload must be processed after a transient failure");
+      const receiptAfterRetry = await fixturePool.query(
+        "SELECT count(*)::int AS count FROM tsrfarm.sync_operations WHERE tenant_id=$1 AND verified_device_id=$2 AND operation_id=$3",
+        [tenantId, deviceId, retryOperationId]
+      );
+      assert.equal(receiptAfterRetry.rows[0]?.count, 1,
+        "successful retry must persist exactly one idempotency receipt");
+    } finally {
+      await fixturePool.query("DROP TRIGGER IF EXISTS tsrfarm_ci_sync_retry_probe ON tsrfarm.observations");
+      await fixturePool.query("DROP FUNCTION IF EXISTS public.tsrfarm_ci_sync_retry_probe()");
+      await fixturePool.query("DROP SEQUENCE IF EXISTS public.tsrfarm_ci_sync_retry_probe_seq");
+    }
+
     // Same operation ID is idempotent per verified device; distinct devices must not collide.
     const crossDeviceOperationId = "50000000-0000-4000-8000-000000000010";
     const firstDeviceObservation = await sync(assignedOwner, newCredential, crossDeviceOperationId, "same op", cycleId);
