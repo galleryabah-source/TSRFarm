@@ -19,7 +19,14 @@ TO app_runtime;
 -- requests consume them read-only; catalog writes belong to a separate
 -- reviewed maintenance/migration identity.
 GRANT SELECT ON crops, crop_varieties, growth_stages, crop_metrics TO app_runtime;
-GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA tsrfarm TO app_runtime;
+-- Grant sequence access only for append-only runtime paths. Do not expose
+-- identity sequences belonging to platform knowledge/maintenance workflows.
+REVOKE ALL PRIVILEGES ON ALL SEQUENCES IN SCHEMA tsrfarm FROM app_runtime;
+GRANT USAGE, SELECT ON SEQUENCE
+  audit_logs_id_seq,
+  sync_changes_change_cursor_seq,
+  sync_bootstrap_items_item_cursor_seq
+TO app_runtime;
 
 GRANT SELECT ON published_crop_encyclopedia TO app_runtime;
 
