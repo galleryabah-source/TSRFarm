@@ -80,7 +80,7 @@ for migration in \
   psql_file "database/migrations/$migration"
 done
 
-printf '\n[4/8] Provisioning restricted runtime test identity and applying migrations 0007–0017\n'
+printf '\n[4/8] Provisioning restricted runtime test identity and applying migrations 0007–0022\n'
 psql_file "database/tests/prepare_runtime_role.sql"
 for migration in \
   0007_tenant_identity_bootstrap_and_audit_hardening.sql \
@@ -93,7 +93,12 @@ for migration in \
   0014_shared_sync_device_identity.sql \
   0015_sync_device_enrollment_and_verified_receipts.sql \
   0016_bind_bootstrap_sessions_to_verified_device.sql \
-  0017_restricted_identity_row_lock.sql; do
+  0017_restricted_identity_row_lock.sql \
+  0018_harden_function_search_paths.sql \
+  0019_restrict_function_execute.sql \
+  0020_serialize_tenant_lifecycle_authorization.sql \
+  0021_use_transaction_advisory_locks_for_sync_order.sql \
+  0022_isolate_published_encyclopedia_view_owner.sql; do
   psql_file "database/migrations/$migration"
 done
 
@@ -108,6 +113,7 @@ for test_file in \
   psql_file "database/tests/$test_file"
 done
 psql_file "database/tests/issuer_aware_identity_smoke.sql"
+psql_file "database/tests/tenant_rls_catalog_smoke.sql"
 psql_admin "CREATE TABLE public.runtime_security_probe (id integer); REVOKE ALL ON public.runtime_security_probe FROM PUBLIC, app_runtime, app_runtime_ci;"
 docker exec -i \
   -e PGPASSWORD=ci-only-not-for-production \

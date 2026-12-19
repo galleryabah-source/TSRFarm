@@ -14,6 +14,9 @@ function bearerToken(header: string | undefined): string | null {
 
 export async function registerIdentityRoutes(app: FastifyInstance, pool: Pool): Promise<void> {
   app.get("/api/v1/identity/me", async (request, reply) => {
+    // Identity and tenant membership data must never be stored by shared or browser caches.
+    reply.header("Cache-Control", "no-store");
+    reply.header("Pragma", "no-cache");
     const token = bearerToken(request.headers.authorization);
     if (!token) return reply.code(401).send({
       error: { code: "AUTHENTICATION_REQUIRED", message: "Token akses Bearer diperlukan." }
@@ -32,9 +35,25 @@ export async function registerIdentityRoutes(app: FastifyInstance, pool: Pool): 
       await client.query("BEGIN");
       await client.query("SELECT set_config('app.auth_issuer', $1, true)", [identity.issuer]);
       await client.query("SELECT set_config('app.auth_subject', $1, true)", [identity.subject]);
-      const userResult = await client.query(
-        "SELECT id, email, display_name FROM app_users WHERE auth_issuer = $1 AND auth_subject = $2 AND status = 'active' LIMIT 1",
+      // Serialize identity discovery with account deactivation using the same
+      // restricted identity lock as tenant authorization. This prevents a
+      // request from observing an active account while a concurrent disable
+      // operation is committing.
+      const lockedUser = await client.query<{ id: string | null }>(
+        "SELECT tsrfarm.lock_active_app_user($1, $2) AS id",
         [identity.issuer, identity.subject]
+      );
+      const userId = lockedUser.rows[0]?.id;
+      if (!userId) {
+        await client.query("ROLLBACK");
+        return reply.code(403).send({
+          error: { code: "IDENTITY_NOT_PROVISIONED", message: "Akun belum terdaftar pada TSRFarm. Hubungi administrator." }
+        });
+      }
+
+      const userResult = await client.query(
+        "SELECT id, email, display_name FROM app_users WHERE id = $1 AND status = 'active' LIMIT 1",
+        [userId]
       );
       if (userResult.rows.length === 0) {
         await client.query("ROLLBACK");

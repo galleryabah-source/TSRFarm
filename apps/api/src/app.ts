@@ -53,6 +53,8 @@ export function buildApp(pool: Pool): FastifyInstance {
     reply.header("X-RateLimit-Reset", String(Math.ceil(decision.resetAt / 1000)));
 
     if (!decision.allowed) {
+      reply.header("Cache-Control", "no-store");
+      reply.header("Pragma", "no-cache");
       reply.header("Retry-After", String(decision.retryAfterSeconds));
       request.log.info({
         eventCode: "RATE_LIMIT_REJECTED",
@@ -100,9 +102,13 @@ export function buildApp(pool: Pool): FastifyInstance {
       method: request.method,
       errorName: error instanceof Error ? error.name : "UnknownError"
     }, "request failed");
-    return reply.code(500).send({
-      error: { code: "INTERNAL_ERROR", message: "Terjadi kesalahan pada layanan." }
-    });
+    return reply
+      .header("Cache-Control", "no-store")
+      .header("Pragma", "no-cache")
+      .code(500)
+      .send({
+        error: { code: "INTERNAL_ERROR", message: "Terjadi kesalahan pada layanan." }
+      });
   });
 
   return app;

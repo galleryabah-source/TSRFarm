@@ -86,6 +86,48 @@ SELECT EXISTS (
     AND sources->0->>'title'='CI verified crop profile source'
 );
 DROP TABLE citation_view_assertion;
+
+-- Prove the actual API runtime login can read the published view through its
+-- isolated owner while direct access to the underlying curation tables fails.
+SET LOCAL ROLE app_runtime_ci;
+DO $runtime_view_access$
+BEGIN
+  IF NOT EXISTS (
+    SELECT 1
+    FROM published_crop_encyclopedia
+    WHERE code = 'rice'
+      AND jsonb_array_length(sources) = 1
+      AND sources->0->>'title' = 'CI verified crop profile source'
+  ) THEN
+    RAISE EXCEPTION 'Restricted runtime cannot read the published encyclopedia view';
+  END IF;
+
+  BEGIN
+    PERFORM 1 FROM crop_profiles LIMIT 1;
+    RAISE EXCEPTION 'Restricted runtime unexpectedly read crop_profiles directly';
+  EXCEPTION
+    WHEN insufficient_privilege THEN
+      NULL;
+  END;
+
+  BEGIN
+    PERFORM 1 FROM crop_profile_sources LIMIT 1;
+    RAISE EXCEPTION 'Restricted runtime unexpectedly read crop_profile_sources directly';
+  EXCEPTION
+    WHEN insufficient_privilege THEN
+      NULL;
+  END;
+
+  BEGIN
+    PERFORM 1 FROM knowledge_sources LIMIT 1;
+    RAISE EXCEPTION 'Restricted runtime unexpectedly read knowledge_sources directly';
+  EXCEPTION
+    WHEN insufficient_privilege THEN
+      NULL;
+  END;
+END;
+$runtime_view_access$;
+RESET ROLE;
 ROLLBACK;
 
 SELECT

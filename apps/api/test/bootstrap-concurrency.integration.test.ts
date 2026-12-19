@@ -78,6 +78,20 @@ test("bootstrap write-fence preserves writes on either side of the snapshot wate
       [...expectedFenceTables].sort(),
       "all six bootstrap source tables must have a sync change-feed trigger"
     );
+    const syncLockFunctions = await pool.query<{ name: string; definition: string }>(
+      `SELECT p.proname AS name, pg_get_functiondef(p.oid) AS definition
+       FROM pg_proc p
+       JOIN pg_namespace n ON n.oid=p.pronamespace
+       WHERE n.nspname='tsrfarm'
+         AND p.proname IN ('record_sync_change','record_observation_metric_sync_change')
+       ORDER BY p.proname`
+    );
+    assert.equal(syncLockFunctions.rows.length, 2);
+    for (const fn of syncLockFunctions.rows) {
+      assert.match(fn.definition, /pg_advisory_xact_lock/);
+      assert.doesNotMatch(fn.definition, /FOR UPDATE/i);
+    }
+
     for (const row of triggerCatalog.rows) {
       assert.match(row.definition, /AFTER INSERT/, `${row.table_name} must emit changes on insert`);
       assert.match(
@@ -110,7 +124,7 @@ test("bootstrap write-fence preserves writes on either side of the snapshot wate
     const bootstrapAfterWriter = (async () => {
       await bootstrap.query("BEGIN");
       await bootstrap.query(
-        "SELECT id FROM tsrfarm.tenants WHERE id=$1 FOR UPDATE",
+        "SELECT pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended($1::text,0))",
         [tenantId]
       );
       return captureSnapshot(bootstrap, beforeBootstrapSessionId);
@@ -137,7 +151,7 @@ test("bootstrap write-fence preserves writes on either side of the snapshot wate
     await bootstrap.query("SELECT set_config('application_name',$1,false)", [bootstrapApp]);
     await bootstrap.query("BEGIN");
     await bootstrap.query(
-      "SELECT id FROM tsrfarm.tenants WHERE id=$1 FOR UPDATE",
+      "SELECT pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended($1::text,0))",
       [tenantId]
     );
     const watermarkBeforeWriter = await captureSnapshot(bootstrap, afterBootstrapSessionId);

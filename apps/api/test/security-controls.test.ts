@@ -71,6 +71,9 @@ test("API emits server-generated request IDs and throttles identity bursts", asy
         headers: { "x-request-id": "attacker-controlled-id", "x-forwarded-for": `203.0.113.${i}` }
       });
       const requestId = response.headers["x-request-id"];
+      // Every API response, including early rate-limit rejections, must be non-cacheable.
+      assert.equal(response.headers["cache-control"], "no-store");
+      assert.equal(response.headers.pragma, "no-cache");
       assert.equal(typeof requestId, "string");
       assert.notEqual(requestId, "attacker-controlled-id");
       ids.add(String(requestId));
@@ -83,6 +86,54 @@ test("API emits server-generated request IDs and throttles identity bursts", asy
     }
     assert.equal(ids.size, 31);
     assert.equal(lastStatus, 429);
+  } finally {
+    await app.close();
+    if (previous === undefined) delete process.env.NODE_ENV;
+    else process.env.NODE_ENV = previous;
+  }
+});
+
+test("unhandled API failures return a fixed public error without leaking internal secrets", async () => {
+  const previous = process.env.NODE_ENV;
+  process.env.NODE_ENV = "test";
+  const pool = { connect: async () => { throw new Error("database must not be reached"); } } as unknown as Pool;
+  const app = buildApp(pool);
+  const internalDetails = [
+    "SELECT * FROM tsrfarm.sync_device_credentials",
+    "Bearer eyJhbGciOiJIUzI1NiJ9.internal-secret",
+    "device-verifier-sha256:deadbeef"
+  ].join(" | ");
+
+  app.get("/test/internal-failure", async () => {
+    throw new Error(internalDetails);
+  });
+
+  try {
+    const response = await app.inject({
+      method: "GET",
+      url: "/test/internal-failure",
+      headers: {
+        authorization: "Bearer eyJhbGciOiJIUzI1NiJ9.internal-secret",
+        "x-device-credential": "device-verifier-sha256:deadbeef",
+        "x-request-id": "attacker-controlled-request-id"
+      }
+    });
+    const body = response.body;
+    assert.equal(typeof response.headers["x-request-id"], "string");
+    assert.notEqual(response.headers["x-request-id"], "attacker-controlled-request-id");
+    assert.equal(response.statusCode, 500);
+    assert.equal(response.headers["cache-control"], "no-store");
+    assert.equal(response.headers.pragma, "no-cache");
+    assert.deepEqual(response.json(), {
+      error: { code: "INTERNAL_ERROR", message: "Terjadi kesalahan pada layanan." }
+    });
+    for (const secret of [
+      "SELECT * FROM tsrfarm.sync_device_credentials",
+      "eyJhbGciOiJIUzI1NiJ9.internal-secret",
+      "device-verifier-sha256:deadbeef"
+    ]) {
+      assert.equal(body.includes(secret), false, `public response leaked ${secret}`);
+    }
   } finally {
     await app.close();
     if (previous === undefined) delete process.env.NODE_ENV;

@@ -16,12 +16,18 @@ export async function registerBootstrapRoutes(app: FastifyInstance,pool: Pool): 
   const deviceAuth=await authenticateSyncDevice(req,client,actor);
   if(!isAuthenticatedSyncDevice(deviceAuth)) return deviceAuth;
   const {deviceId}=deviceAuth;
-  await client.query("SELECT id FROM tenants WHERE id=$1 FOR UPDATE",[actor.tenantId]);
+  // Share the same transaction-level tenant mutex as change-feed triggers.
+  // Authorization already holds the tenant FOR SHARE row lock; an advisory
+  // fence avoids upgrading that lock while preserving snapshot/write ordering.
+  await client.query(
+   "SELECT pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended($1::text,0))",
+   [actor.tenantId]
+  );
   const w=await client.query("SELECT COALESCE(MAX(change_cursor),0)::text AS watermark FROM sync_changes WHERE tenant_id=$1",[actor.tenantId]);
   const watermark=w.rows[0]?.watermark??"0";
 
   // Estimate the fixed six-table snapshot inside PostgreSQL before creating any
-  // session or item rows. The tenant FOR UPDATE fence above keeps tracked writes
+  // session or item rows. The per-tenant transaction advisory fence above keeps tracked writes
   // from crossing the watermark/preflight/materialization boundary.
   const estimate=await client.query(
    `WITH source_rows AS (
