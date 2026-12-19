@@ -130,6 +130,29 @@ The PostgreSQL integration fixture now contains all six tenant roles. The tenant
 
 This executable matrix passed on commit `779953186f1b8dc8902935205354cfbc771e52f1`: API build/unit tests, PostgreSQL integration, browser sync E2E, Database checks and disposable Local Staging Rehearsal all succeeded.
 
+### Plot PATCH six-role authorization matrix — 2026-12-19
+
+The tenant integration suite now exercises `PATCH /api/v1/tenants/:tenantId/farms/:farmId/plots/:plotId` with all six tenant roles:
+
+| Role | Expected result | Side-effect assertion |
+|---|---:|---|
+| owner | 200 | Updated plot name returned |
+| admin | 200 | Updated plot name returned |
+| farm_manager | 200 | Updated plot name returned |
+| agronomist | 200 | Updated plot name returned |
+| field_worker | 403 | Plot name, `updated_at` and `plot.updated` audit count unchanged |
+| viewer | 403 | Plot name, `updated_at` and `plot.updated` audit count unchanged |
+
+The test uses a separate Fastify instance to isolate the role matrix from the rate-limit budget of unrelated tenant concurrency tests. This is route-specific evidence; it does not close the full route × role × method × object matrix.
+
+Exact-head verification for commit `2c0d1d9306b9cc9e734fa4b74949f7004c9cc916` completed successfully:
+
+- [API checks](https://github.com/galleryabah-source/TSRFarm/actions/runs/50486670382): build/unit, browser sync E2E and PostgreSQL API integration all passed.
+- [Database checks](https://github.com/galleryabah-source/TSRFarm/actions/runs/50486670375): PostgreSQL migration/RLS passed.
+- [Disposable PostgreSQL rehearsal](https://github.com/galleryabah-source/TSRFarm/actions/runs/50486670384): passed.
+
+These CI results are disposable test-environment evidence, not production database certification.
+
 ### Remaining closure work
 
 Route presence is not equivalent to exhaustive authorization closure. Still required:
