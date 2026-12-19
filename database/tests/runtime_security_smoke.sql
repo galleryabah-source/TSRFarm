@@ -160,7 +160,6 @@ BEGIN
 END;
 $runtime_identity$;
 
-\echo '
 DO $platform_privileges$
 DECLARE
   table_name text;
@@ -205,4 +204,4 @@ BEGIN
 END;
 $platform_privileges$;
 
-Restricted runtime login security checks passed.'
+\\echo 'Restricted runtime login security checks passed.'
