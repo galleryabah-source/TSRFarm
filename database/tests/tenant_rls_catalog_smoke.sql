@@ -69,7 +69,7 @@ BEGIN
                AND NOT (
                  p.tablename = 'tenant_memberships'
                  AND p.policyname = 'memberships_identity_lock'
-                 AND p.roles @> ARRAY['app_identity_lock']::name[]
+                 AND p.roles = ARRAY['app_identity_lock']::name[]
                  AND position('app.auth_issuer' IN concat_ws(' ', p.qual, p.with_check)) > 0
                  AND position('app.auth_subject' IN concat_ws(' ', p.qual, p.with_check)) > 0
                )
@@ -79,7 +79,7 @@ BEGIN
                AND NOT (
                  p.tablename = 'tenants'
                  AND p.policyname = 'tenants_identity_lock'
-                 AND p.roles @> ARRAY['app_identity_lock']::name[]
+                 AND p.roles = ARRAY['app_identity_lock']::name[]
                  AND position('app.auth_issuer' IN concat_ws(' ', p.qual, p.with_check)) > 0
                  AND position('app.auth_subject' IN concat_ws(' ', p.qual, p.with_check)) > 0
                )
