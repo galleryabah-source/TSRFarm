@@ -140,3 +140,5 @@ The runtime smoke test now checks:
 - Runtime principals do not own any PostgreSQL schema.
 
 The database CI workflow and disposable local staging rehearsal both apply migration 0019 before running the runtime security smoke test. No remote database was modified. Validation of this addition is pending CI on the updated branch head.
+
+A further fail-closed assertion now verifies the runtime role graph: `app_runtime` must remain NOLOGIN/NOINHERIT and unprivileged; `app_runtime_ci` must inherit `app_runtime` and have no other direct role memberships; `app_runtime` itself must not inherit any additional role. CI for this role-membership assertion is pending.
