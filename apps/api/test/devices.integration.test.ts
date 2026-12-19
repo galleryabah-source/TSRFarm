@@ -616,7 +616,7 @@ test("shared sync device enrollment, assignment, credential rotation and revocat
     const raceSucceeded = [raceCompletion.statusCode, raceInvalidation.statusCode].filter(status => status === 200);
     const raceConflicted = [raceCompletion.statusCode, raceInvalidation.statusCode].filter(status => status === 409);
     assert.equal(raceSucceeded.length, 1, "exactly one terminal transition must succeed");
-    assert.equal(raceConflicted.length, 1, "the losing terminal transition must conflict");
+    assert.equal(raceConflicted.length, 1, `the losing terminal transition must conflict; completion=${raceCompletion.statusCode}, invalidation=${raceInvalidation.statusCode}`);
     const terminalState = await tenantQuery(
       "SELECT completed_at IS NOT NULL AS completed, invalidated_at IS NOT NULL AS invalidated FROM sync_bootstrap_sessions WHERE tenant_id=$1 AND id=$2",
       [tenantId, terminalRaceSessionId]
