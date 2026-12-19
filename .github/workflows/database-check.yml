@@ -121,6 +121,9 @@ jobs:
       - name: Run CIME monitor worker lease and fencing checks
         run: psql -v ON_ERROR_STOP=1 -f database/tests/cime_monitor_worker_lease_smoke.sql
 
+      - name: Run CIME monitor retry and failure matrix
+        run: psql -v ON_ERROR_STOP=1 -f database/tests/cime_monitor_retry_failure_smoke.sql
+
       - name: Run CIME concurrent monitor claim checks
         run: bash database/tests/cime_monitor_concurrency_smoke.sh
 
