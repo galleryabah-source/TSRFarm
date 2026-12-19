@@ -250,6 +250,55 @@ test("shared sync device enrollment, assignment, credential rotation and revocat
     );
     assert.equal(completionAudit.rows[0]?.count, 1);
 
+    const invalidationSessionResponse = await app.inject({
+      method: "POST",
+      url: `/api/v1/tenants/${tenantId}/sync/bootstrap`,
+      headers: { authorization: `Bearer ${assignedOwner}`, "x-device-credential": credential }
+    });
+    assert.equal(invalidationSessionResponse.statusCode, 201);
+    const invalidationSessionId = invalidationSessionResponse.json().data.sessionId as string;
+
+    const viewerInvalidation = await app.inject({
+      method: "POST",
+      url: `/api/v1/tenants/${tenantId}/sync/bootstrap/${invalidationSessionId}/invalidate`,
+      headers: { authorization: `Bearer ${viewer}` },
+      payload: { reason: "viewer must not invalidate" }
+    });
+    assert.equal(viewerInvalidation.statusCode, 403);
+
+    const invalidatedBootstrap = await app.inject({
+      method: "POST",
+      url: `/api/v1/tenants/${tenantId}/sync/bootstrap/${invalidationSessionId}/invalidate`,
+      headers: { authorization: `Bearer ${assignedOwner}` },
+      payload: { reason: "Security review requested invalidation" }
+    });
+    assert.equal(invalidatedBootstrap.statusCode, 200);
+    assert.equal(invalidatedBootstrap.json().data.status, "invalidated");
+    assert.equal(invalidatedBootstrap.json().data.idempotent, false);
+
+    const repeatedInvalidation = await app.inject({
+      method: "POST",
+      url: `/api/v1/tenants/${tenantId}/sync/bootstrap/${invalidationSessionId}/invalidate`,
+      headers: { authorization: `Bearer ${assignedOwner}` },
+      payload: { reason: "Duplicate request should not create another audit" }
+    });
+    assert.equal(repeatedInvalidation.statusCode, 200);
+    assert.equal(repeatedInvalidation.json().data.idempotent, true);
+
+    const invalidatedBootstrapPage = await app.inject({
+      method: "GET",
+      url: `/api/v1/tenants/${tenantId}/sync/bootstrap/${invalidationSessionId}/items?after=0&limit=50`,
+      headers: { authorization: `Bearer ${assignedOwner}`, "x-device-credential": credential }
+    });
+    assert.equal(invalidatedBootstrapPage.statusCode, 404);
+
+    const invalidationAudit = await pool.query(
+      "SELECT count(*)::int AS count, min(metadata->>'reason') AS reason FROM audit_logs WHERE tenant_id=$1 AND resource_type='sync_bootstrap_session' AND resource_id=$2 AND action='sync_bootstrap.invalidated'",
+      [tenantId, invalidationSessionId]
+    );
+    assert.equal(invalidationAudit.rows[0]?.count, 1);
+    assert.equal(invalidationAudit.rows[0]?.reason, "Security review requested invalidation");
+
     const replayId = "50000000-0000-4000-8000-000000000001";
     const first = await sync(assignedOwner, credential, replayId);
     assert.equal(first.statusCode, 200);
