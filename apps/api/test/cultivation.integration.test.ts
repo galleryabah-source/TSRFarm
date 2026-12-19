@@ -30,6 +30,10 @@ test("cultivation lifecycle enforces crop ownership, transitions, observations a
     .setProtectedHeader({ alg: "ES256", kid: "tsrfarm-cultivation-ci" })
     .setIssuer(issuer).setAudience("tsrfarm-api").setSubject("ci|alpha-owner")
     .setIssuedAt().setExpirationTime("5m").sign(privateKey);
+  const viewerToken = await new SignJWT({})
+    .setProtectedHeader({ alg: "ES256", kid: "tsrfarm-cultivation-ci" })
+    .setIssuer(issuer).setAudience("tsrfarm-api").setSubject("ci|alpha-viewer")
+    .setIssuedAt().setExpirationTime("5m").sign(privateKey);
   const tenantId = "10000000-0000-4000-8000-000000000001";
   const plotId = "10000000-0000-4000-8000-000000000033";
   const pool = new Pool({ connectionString: databaseUrl, max: 1 });
@@ -42,6 +46,31 @@ test("cultivation lifecycle enforces crop ownership, transitions, observations a
     });
     assert.equal(created.statusCode, 201);
     const cycleId = created.json().data.id as string;
+
+    const cycleList = await app.inject({
+      method: "GET",
+      url: `/api/v1/tenants/${tenantId}/plots/${plotId}/planting-cycles`,
+      headers
+    });
+    assert.equal(cycleList.statusCode, 200);
+    assert.ok(cycleList.json().data.some((cycle: { id: string }) => cycle.id === cycleId));
+
+    const viewerCycleList = await app.inject({
+      method: "GET",
+      url: `/api/v1/tenants/${tenantId}/plots/${plotId}/planting-cycles`,
+      headers: { authorization: `Bearer ${viewerToken}` }
+    });
+    assert.equal(viewerCycleList.statusCode, 200);
+    assert.ok(viewerCycleList.json().data.some((cycle: { id: string }) => cycle.id === cycleId));
+
+    const viewerCannotChangeCycleStatus = await app.inject({
+      method: "POST",
+      url: `/api/v1/tenants/${tenantId}/planting-cycles/${cycleId}/status`,
+      headers: { authorization: `Bearer ${viewerToken}` },
+      payload: { status: "active" }
+    });
+    assert.equal(viewerCannotChangeCycleStatus.statusCode, 403);
+    assert.equal(viewerCannotChangeCycleStatus.json().error.code, "PERMISSION_DENIED");
 
     const activate = await app.inject({
       method: "POST", url: `/api/v1/tenants/${tenantId}/planting-cycles/${cycleId}/status`, headers,
