@@ -10,9 +10,9 @@ REVOKE ALL ON FUNCTION tsrfarm.refresh_crop_profile_search_document() FROM PUBLI
 REVOKE ALL ON FUNCTION tsrfarm.record_sync_change() FROM PUBLIC;
 REVOKE ALL ON FUNCTION tsrfarm.record_observation_metric_sync_change() FROM PUBLIC;
 
--- Apply the same rule to future functions created by this migration owner
--- inside tsrfarm. A new function must receive an explicit reviewed grant.
-ALTER DEFAULT PRIVILEGES IN SCHEMA tsrfarm
-  REVOKE EXECUTE ON FUNCTIONS FROM PUBLIC;
+-- PostgreSQL's built-in global default EXECUTE grant is not safely
+-- revocable per schema. Keep this migration scoped to the four existing
+-- trigger functions; CI rejects every future function until its ACL is reviewed
+-- and an explicit REVOKE/GRANT is included in its migration.
 
 COMMIT;
