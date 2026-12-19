@@ -116,6 +116,14 @@ test("restricted runtime identity lock serializes account deactivation without d
       assert.deepEqual(roleVisibility.rows[0], {
         role: "app_identity_lock", issuer, subject, visible: 1
       }, "SECURITY DEFINER owner must satisfy the issuer-aware RLS policy");
+      const directLock = await roleProbe.query(
+        `SELECT id FROM tsrfarm.app_users
+         WHERE auth_issuer=$1 AND auth_subject=$2 AND status='active'
+         LIMIT 1 FOR SHARE`,
+        [issuer, subject]
+      );
+      assert.equal(directLock.rows[0]?.id, userId,
+        "the function owner must be allowed to acquire the same row lock directly");
       await roleProbe.query("ROLLBACK");
     } finally {
       await roleProbe.query("ROLLBACK").catch(() => undefined);
