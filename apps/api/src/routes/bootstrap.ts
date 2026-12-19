@@ -107,7 +107,7 @@ export async function registerBootstrapRoutes(app: FastifyInstance,pool: Pool): 
  }));
 
  app.post<{Params:SessionParams;Body:InvalidateBody}>("/api/v1/tenants/:tenantId/sync/bootstrap/:sessionId/invalidate",
- {schema:{params:sessionParams,body:{type:"object",required:["reason"],additionalProperties:false,properties:{reason:{type:"string",minLength:3,maxLength:500}}}}},
+ {schema:{params:sessionParams,body:{type:"object",required:["reason"],additionalProperties:false,properties:{reason:{type:"string"}}}}},
  (req,reply)=>withTenantContext(req,reply,pool,req.params.tenantId,"device:manage",async(client,actor)=>{
   if(actor.role!=="owner" && actor.role!=="admin") return {statusCode:403,body:{error:{code:"BOOTSTRAP_ADMIN_REQUIRED",message:"Hanya owner atau admin tenant yang dapat membatalkan sesi bootstrap."}}};
   const reason=req.body.reason.trim();
