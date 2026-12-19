@@ -111,7 +111,7 @@ test("tenant farm and plot API enforces membership, role permissions and RLS wit
         `SELECT f.name, f.updated_at,
            (SELECT count(*)::int FROM tsrfarm.audit_logs
             WHERE tenant_id=$1 AND resource_type='farm' AND resource_id=$2::text AND action='farm.updated') AS audits
-         FROM tsrfarm.farms f WHERE f.tenant_id=$1 AND f.id=$2`,
+         FROM tsrfarm.farms f WHERE f.tenant_id=$1 AND f.id=$2::uuid`,
         [alphaTenant, alphaFarmId]
       );
       const farmWrite = await app.inject({
@@ -130,7 +130,7 @@ test("tenant farm and plot API enforces membership, role permissions and RLS wit
           `SELECT f.name, f.updated_at,
              (SELECT count(*)::int FROM tsrfarm.audit_logs
               WHERE tenant_id=$1 AND resource_type='farm' AND resource_id=$2::text AND action='farm.updated') AS audits
-           FROM tsrfarm.farms f WHERE f.tenant_id=$1 AND f.id=$2`,
+           FROM tsrfarm.farms f WHERE f.tenant_id=$1 AND f.id=$2::uuid`,
           [alphaTenant, alphaFarmId]
         );
         assert.deepEqual(afterDeniedFarmWrite.rows[0], beforeDeniedFarmWrite?.rows[0],
