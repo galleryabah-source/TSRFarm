@@ -303,6 +303,52 @@ END;
 $platform_privileges$;
 
 
+DO $schema_acl_inventory$
+BEGIN
+  -- Schema ACLs are independent of table grants. Runtime principals may use
+  -- the private application schema but must never create objects in any schema.
+  IF has_schema_privilege('app_runtime', 'tsrfarm', 'USAGE') IS NOT TRUE
+     OR has_schema_privilege('app_runtime', 'tsrfarm', 'CREATE')
+     OR has_schema_privilege('app_runtime_ci', 'tsrfarm', 'CREATE') THEN
+    RAISE EXCEPTION 'Runtime principals must have tsrfarm USAGE only';
+  END IF;
+
+  IF EXISTS (
+    SELECT 1
+    FROM pg_namespace n
+    WHERE has_schema_privilege('app_runtime', n.oid, 'CREATE')
+       OR has_schema_privilege('app_runtime_ci', n.oid, 'CREATE')
+  ) THEN
+    RAISE EXCEPTION 'A runtime principal has effective CREATE on a schema';
+  END IF;
+
+  IF EXISTS (
+    SELECT 1
+    FROM pg_namespace n
+    JOIN pg_roles owner_role ON owner_role.oid = n.nspowner
+    WHERE owner_role.rolname IN ('app_runtime', 'app_runtime_ci')
+  ) THEN
+    RAISE EXCEPTION 'Runtime principals must not own schemas';
+  END IF;
+
+  -- PUBLIC schema CREATE is especially dangerous because every role inherits
+  -- it. The private tsrfarm schema must not expose CREATE to PUBLIC.
+  IF EXISTS (
+    SELECT 1
+    FROM pg_namespace n
+    CROSS JOIN LATERAL aclexplode(
+      COALESCE(n.nspacl, acldefault('n', n.nspowner))
+    ) acl
+    WHERE n.nspname = 'tsrfarm'
+      AND acl.grantee = 0
+      AND acl.privilege_type = 'CREATE'
+  ) THEN
+    RAISE EXCEPTION 'PUBLIC must not have CREATE on the private tsrfarm schema';
+  END IF;
+END;
+$schema_acl_inventory$;
+
+
 DO $effective_acl_inventory$
 DECLARE
   relation_record record;
