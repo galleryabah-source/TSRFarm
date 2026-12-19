@@ -171,3 +171,73 @@ END;
 $tenant_rls_catalog$;
 
 \echo 'Tenant RLS catalog coverage checks passed.'
+
+
+-- Published encyclopedia view lineage and materialized-view drift guard.
+-- This is catalog-level verification, independent of migration source text.
+DO $published_view_catalog$
+DECLARE
+  view_oid oid := to_regclass('tsrfarm.published_crop_encyclopedia');
+  owner_name name;
+  view_options text[];
+  actual_dependencies text[];
+  expected_dependencies text[] := ARRAY[
+    'crop_profile_sources',
+    'crop_profiles',
+    'crops',
+    'knowledge_sources'
+  ]::text[];
+BEGIN
+  IF view_oid IS NULL THEN
+    RAISE EXCEPTION 'Published crop encyclopedia view is missing';
+  END IF;
+
+  SELECT owner_role.rolname, relation.reloptions
+    INTO owner_name, view_options
+  FROM pg_class relation
+  JOIN pg_roles owner_role ON owner_role.oid = relation.relowner
+  WHERE relation.oid = view_oid
+    AND relation.relkind = 'v';
+
+  IF owner_name IS DISTINCT FROM 'app_encyclopedia_reader'::name THEN
+    RAISE EXCEPTION 'Published encyclopedia view has unexpected owner: %', owner_name;
+  END IF;
+
+  IF NOT ('security_barrier=true' = ANY(coalesce(view_options, ARRAY[]::text[])))
+     OR NOT ('security_invoker=false' = ANY(coalesce(view_options, ARRAY[]::text[]))) THEN
+    RAISE EXCEPTION 'Published encyclopedia view security options differ from reviewed contract: %', view_options;
+  END IF;
+
+  SELECT array_agg(DISTINCT dependency_relation.relname::text ORDER BY dependency_relation.relname::text)
+    INTO actual_dependencies
+  FROM pg_rewrite rewrite_rule
+  JOIN pg_depend dependency
+    ON dependency.classid = 'pg_rewrite'::regclass
+   AND dependency.objid = rewrite_rule.oid
+   AND dependency.refclassid = 'pg_class'::regclass
+  JOIN pg_class dependency_relation
+    ON dependency_relation.oid = dependency.refobjid
+  JOIN pg_namespace dependency_schema
+    ON dependency_schema.oid = dependency_relation.relnamespace
+  WHERE rewrite_rule.ev_class = view_oid
+    AND dependency_schema.nspname = 'tsrfarm'
+    AND dependency_relation.relkind IN ('r', 'p', 'v', 'm', 'f');
+
+  IF actual_dependencies IS DISTINCT FROM expected_dependencies THEN
+    RAISE EXCEPTION
+      'Published encyclopedia dependency drift: expected %, observed %',
+      expected_dependencies, actual_dependencies;
+  END IF;
+
+  IF EXISTS (
+    SELECT 1
+    FROM pg_class relation
+    JOIN pg_namespace relation_schema ON relation_schema.oid = relation.relnamespace
+    WHERE relation_schema.nspname = 'tsrfarm'
+      AND relation.relkind = 'm'
+  ) THEN
+    RAISE EXCEPTION 'Unreviewed materialized view detected in tsrfarm';
+  END IF;
+END;
+$published_view_catalog$;
+
