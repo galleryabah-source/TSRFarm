@@ -252,3 +252,16 @@ Exact workflow runs:
 - Local staging rehearsal: https://github.com/galleryabah-source/TSRFarm/actions/runs/50467344048
 
 This is isolated CI evidence, not a live target-database certification. The remaining route × role × method matrix, broader nested-parent mismatch coverage, complete trigger/view/sequence semantic review and target-database ACL verification remain open. PR #29 remains Draft/Open; no merge, production migration or deployment is authorized.
+
+## Exact-head validation update — 2026-12-19
+
+Functional head: `36b57dd75dccca88883299216da1dfc5b37d4d11`.
+
+All CI jobs passed on this exact head:
+- API checks (run 50468490935): API build/unit PASS; PostgreSQL integration PASS; browser sync E2E PASS.
+- Database checks (run 50468490925): migrations, forced-RLS and runtime privilege checks PASS.
+- Local staging rehearsal (run 50468490927): disposable PostgreSQL rehearsal PASS.
+
+The cultivation integration role matrix now covers all six tenant roles for `cycle:write` and `observation:write`. Denied writes assert unchanged domain and audit side-effect counts under transaction-local tenant context. The four successful role-matrix stage writes each append a lifecycle event; the subsequent event-count assertion explicitly accounts for those four valid events. The audit test query compares text `audit_logs.resource_id` against an explicitly text-cast cycle ID.
+
+This evidence is limited to CI and disposable staging on the exact head above. It is not a production database certification and does not close the remaining route × role × method × object matrix, semantic RLS/view/trigger review, or target-environment ACL gate.
