@@ -59,3 +59,13 @@ The `app.auth_subject` and `app.tenant_id` settings are trusted-backend context,
 - `tests/offline_crop_encyclopedia_smoke.sql`: validates at least 26 E1+E2 candidates, source registry/link coverage, deterministic search, selected taxonomy aliases and non-publication of unreviewed candidates.
 
 E1+E2 currently provide 26 candidate profiles across horticulture, cereals, legumes and root/tuber crops. All are deliberately marked `editorial_review` and `needs_review`; they are not public agronomy recommendations. Source records include Kew/POWO, FAO and Indonesian Ministry of Agriculture references, but the E2 source links are candidate provenance—not proof that every species-specific claim has been verified. Do not promote any profile until exact taxon records, source locators, applicability and content have been checked by qualified reviewers. Ordinary runtime lookup uses `published_crop_encyclopedia` and requires no AI provider.
+
+
+## Tenant lifecycle authorization locking
+
+- `0017_restricted_identity_row_lock.sql` introduced the restricted non-login `app_identity_lock` owner for issuer/subject-bound identity and membership row-lock functions.
+- `0020_serialize_tenant_lifecycle_authorization.sql` changes the request lock order to **app user → tenant → membership → domain rows**. The active tenant row is locked with `FOR SHARE` before membership authorization is locked, so a concurrent tenant status update must wait until an already-authorized request commits or rolls back.
+- The identity-lock role receives only column-level `UPDATE(id)` on `tenants`, required by PostgreSQL for row-locking SELECT. It receives no UPDATE privilege on `status` or other tenant attributes. The dedicated `tenants_identity_lock` policy is bound to the verified OIDC issuer/subject and an active membership.
+- `app_runtime` no longer has table-level UPDATE on `tenants`. Tenant lifecycle changes must be performed by a separate, explicitly controlled administrative workflow; no public tenant-suspension API is implied by this migration.
+- PostgreSQL API integration tests exercise suspension waiting behind an active authorization lock and denial of requests after suspension commits. Runtime ACL smoke tests assert that neither runtime login nor identity-lock role can update tenant status.
+- This migration is a feature-branch change only until the complete CI suite passes and owner review is complete.
