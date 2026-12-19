@@ -19,7 +19,19 @@ GRANT USAGE ON SCHEMA tsrfarm TO app_identity_lock;
 GRANT SELECT ON TABLE tsrfarm.app_users TO app_identity_lock;
 GRANT UPDATE (id) ON TABLE tsrfarm.app_users TO app_identity_lock;
 
--- PostgreSQL applies UPDATE row-security policy checks to row-locking
+-- The original self-read policy matched auth_subject alone. Subjects are only
+-- unique within an issuer, so bind all runtime identity visibility to both
+-- verified OIDC claims before membership discovery.
+DROP POLICY IF EXISTS app_users_self_read ON tsrfarm.app_users;
+CREATE POLICY app_users_self_read
+  ON tsrfarm.app_users
+  FOR SELECT
+  USING (
+    auth_issuer = NULLIF(current_setting('app.auth_issuer', true), '')
+    AND auth_subject = NULLIF(current_setting('app.auth_subject', true), '')
+  );
+
+-- PostgreSQL applies UPDATE row-security policy checks to row-locking to row-locking
 -- SELECT ... FOR SHARE operations. Scope this policy to the non-login function
 -- owner and only the identity already established by trusted transaction GUCs.
 DROP POLICY IF EXISTS app_users_identity_lock ON tsrfarm.app_users;
