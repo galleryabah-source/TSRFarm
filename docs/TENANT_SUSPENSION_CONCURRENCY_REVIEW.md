@@ -3,37 +3,45 @@
 **Date:** 2026-12-19  
 **Review branch:** `security/tenant-authorization-rls-audit`  
 **Scope:** Authorization consistency when a tenant is suspended while an authenticated tenant request is already in flight.  
-**Status:** OPEN — risk confirmed by code-path inspection; no schema or runtime privilege change applied.
+**Status:** IMPLEMENTED ON ISOLATED BRANCH — CI AND STAGING VERIFICATION PENDING.
 
-## Finding
+## Finding confirmed
 
-The tenant request path in `apps/api/src/auth/tenant-context.ts` starts a transaction, locks the active application identity, then calls `tsrfarm.lock_active_tenant_membership(tenant_id, user_id)`. Migration `0017_restricted_identity_row_lock.sql` implements that function by joining `tenant_memberships` to `tenants`, checking both statuses, and ending with `FOR SHARE OF tm`.
+Before migration 0020, `lock_active_tenant_membership` checked `tenants.status='active'` but locked only the membership row (`FOR SHARE OF tm`). A tenant suspension could therefore race with a request after its tenant status predicate had been evaluated.
 
-The function locks the membership row, but not the tenant row. Therefore the tenant status predicate is evaluated during authorization without a row lock that serializes a concurrent update of `tenants.status`. Membership suspension and role downgrade already have explicit row-lock serialization tests; equivalent tenant suspension serialization is not established.
+## Implemented design
 
-The current API route inventory contains no tenant-status mutation route. This does not eliminate the database-level race: an operator or future privileged tenant-lifecycle workflow can update tenant status independently of the request path.
+Migration `0020_serialize_tenant_lifecycle_authorization.sql` implements the following:
 
-## Relevant database policy boundary
+1. The authorization function locks the active tenant row with `FOR SHARE OF t` before locking the membership row.
+2. The global request lock order is now **app_user → tenant → tenant_membership → domain rows**.
+3. A dedicated `tenants_identity_lock` UPDATE policy is available only to the non-login `app_identity_lock` role. It binds the row to the verified OIDC issuer/subject and an active membership.
+4. `app_identity_lock` receives only column-level `UPDATE(id)` on `tenants`, which is required for PostgreSQL row-locking SELECT. It receives no UPDATE privilege on `status` or other tenant attributes.
+5. `app_runtime` loses its table-level UPDATE privilege on `tenants`; tenant lifecycle mutation remains outside ordinary application traffic.
+6. The identity-lock function remains SECURITY DEFINER, owned by `app_identity_lock`, with pinned trusted search path and explicit EXECUTE grant only to `app_runtime`.
 
-- `tenants` has forced RLS.
-- The normal tenant-scoped update policy requires `id = app.tenant_id`.
-- `app.tenant_id` is intentionally set by the API only after identity, membership and role checks.
-- The restricted `app_identity_lock` role currently has SELECT on `tenants`, but no UPDATE privilege or dedicated tenant row-lock policy.
-- PostgreSQL row-locking SELECT operations require applicable UPDATE privilege and UPDATE row-security policy checks. Simply changing the function to `FOR SHARE OF t` is therefore not a safe one-line fix.
+## Concurrency and privilege tests added
 
-## Required design before implementation
+- PostgreSQL API integration test: an authorized request holds the tenant lock; a separate lifecycle writer attempts to suspend the tenant and must wait until the request commits.
+- After suspension commits, the next tenant API request must return `403 TENANT_ACCESS_DENIED`.
+- The fixture tenant is restored through the isolated CI database-owner connection in cleanup.
+- Runtime security smoke test rejects table-level or column-level tenant UPDATE grants for `app_runtime_ci`.
+- The same smoke test asserts `app_identity_lock` can UPDATE only the `id` column, not `status`.
+- Forced-RLS catalog smoke test explicitly permits the new issuer/subject-bound tenant identity-lock policy and no other unscoped permissive tenant policy.
 
-1. Preserve the authorization sequence: verified OIDC issuer/subject → active app user lock → active tenant membership and tenant lifecycle lock → role check → establish tenant GUC → domain work.
-2. Introduce tenant-row locking only through a narrowly scoped SECURITY DEFINER function owned by `app_identity_lock`, with a dedicated restrictive policy that proves the row is the requested tenant and that the transaction's verified issuer/subject maps to the same active user and active membership.
-3. Grant only the minimum column-level UPDATE privilege needed for row locking; do not grant general tenant mutation to the identity-lock role.
-4. Establish and document a global lock order. The request path currently locks app user before membership. The tenant lifecycle operation must follow a compatible order to avoid lock inversion and deadlocks. A tenant suspension workflow must acquire the tenant row lock before changing status; it must not acquire membership rows first if that reverses the request order.
-5. Add deterministic PostgreSQL concurrency tests proving:
-   - A request holding the active tenant lock prevents suspension from committing until the request transaction completes.
-   - A suspension committed first causes a later tenant request to return `403 TENANT_ACCESS_DENIED`.
-   - No cross-tenant visibility or privilege expansion is introduced by the new policy.
-   - The restricted role cannot update tenant status or any tenant data; it can only acquire the intended row lock.
-6. Run migrations, RLS/catalog smoke tests, API PostgreSQL integration, browser sync E2E and disposable staging rehearsal on the feature branch.
+## Lock-order implications
+
+- Request authorization: app user → tenant → membership.
+- User disablement: app user lock is acquired first and therefore serializes before tenant/member locks.
+- Membership suspension or role downgrade: the membership row update waits behind the request's membership SHARE lock.
+- Tenant suspension: the tenant row update waits behind the request's tenant SHARE lock.
+- Any future administrative workflow that needs multiple of these rows must follow the same order: app user → tenant → membership. A workflow must not lock membership and then tenant, which would invert the request order and risk deadlock.
+- Current route inventory contains no tenant-status mutation route. The migration does not create one; a future administrative lifecycle workflow must use a separately authorized principal and explicit audit semantics.
+
+## CI wiring
+
+Migration 0020 is included in API PostgreSQL integration setup, database migration checks and disposable local staging rehearsal. The new code must not be marked accepted until all three workflows pass on the same functional commit.
 
 ## Release disposition
 
-Do not treat tenant suspension race semantics as closed. Do not merge PR #29, mutate a production database, or deploy based on this review. Implement the migration only after the RLS policy and lock-order design are reviewed against the complete tenant lifecycle path.
+No merge to `main`, production migration, production database mutation or deployment is authorized. The current change is isolated in PR #29 and remains subject to owner review.
