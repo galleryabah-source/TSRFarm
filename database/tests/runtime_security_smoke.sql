@@ -739,8 +739,16 @@ BEGIN
 
   IF has_table_privilege('app_identity_lock', 'tsrfarm.tenants', 'UPDATE')
      OR NOT has_column_privilege('app_identity_lock', 'tsrfarm.tenants', 'id', 'UPDATE')
-     OR has_column_privilege('app_identity_lock', 'tsrfarm.tenants', 'status', 'UPDATE') THEN
-    RAISE EXCEPTION 'Identity-lock role must have only the tenant id UPDATE column privilege';
+     OR EXISTS (
+       SELECT 1
+       FROM pg_attribute a
+       WHERE a.attrelid = 'tsrfarm.tenants'::regclass
+         AND a.attnum > 0
+         AND NOT a.attisdropped
+         AND a.attname <> 'id'
+         AND has_column_privilege('app_identity_lock', a.attrelid, a.attnum, 'UPDATE')
+     ) THEN
+    RAISE EXCEPTION 'Identity-lock role must have UPDATE on tenants.id only';
   END IF;
 END;
 $tenant_lifecycle_acl$;
