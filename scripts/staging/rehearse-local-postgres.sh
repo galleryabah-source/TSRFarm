@@ -80,7 +80,7 @@ for migration in \
   psql_file "database/migrations/$migration"
 done
 
-printf '\n[4/8] Provisioning restricted runtime test identity and applying migrations 0007–0019\n'
+printf '\n[4/8] Provisioning restricted runtime test identity and applying migrations 0007–0020\n'
 psql_file "database/tests/prepare_runtime_role.sql"
 for migration in \
   0007_tenant_identity_bootstrap_and_audit_hardening.sql \
@@ -95,7 +95,8 @@ for migration in \
   0016_bind_bootstrap_sessions_to_verified_device.sql \
   0017_restricted_identity_row_lock.sql \
   0018_harden_function_search_paths.sql \
-  0019_restrict_function_execute.sql; do
+  0019_restrict_function_execute.sql \
+  0020_serialize_tenant_lifecycle_authorization.sql; do
   psql_file "database/migrations/$migration"
 done
 
