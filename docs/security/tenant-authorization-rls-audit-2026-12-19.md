@@ -7,7 +7,7 @@ Source branch: feature/phase-6-1-19b-bootstrap-invalidation
 
 ## Scope and safety boundary
 
-This is a source-level audit of API route registration, tenant authorization middleware, and migrations 0001–0018. No production deployment, production migration, or database mutation was performed. Main was not modified. Findings marked OPEN require executable PostgreSQL integration tests and/or privilege catalog inspection before closure.
+This is a source-level audit of API route registration, tenant authorization middleware, and migrations 0001–0019. No production deployment, production migration, or database mutation was performed. Main was not modified. Findings marked OPEN require executable PostgreSQL integration tests and/or privilege catalog inspection before closure.
 
 ## Route inventory
 
@@ -68,7 +68,7 @@ Global/platform-managed tables include the crop/agronomy catalog, crop profiles/
 - The catalog assertion has one narrowly scoped exception: `tenant_memberships.memberships_identity_lock` may be permissive without `app.tenant_id` only when assigned to `app_identity_lock` and when both `app.auth_issuer` and `app.auth_subject` appear in its predicate. This identity-lock policy must resolve the membership before tenant context exists; no other permissive policy receives this exception.
 - CI on commit `d85ebccb57a89cb391968eb4a69d46f2b2eb10ad`: Database checks PASS; Local staging rehearsal PASS; API build-and-test PASS; API PostgreSQL integration PASS; Browser sync E2E PASS (all 5 checks green). Staging rehearsal uses a disposable PostgreSQL container and no remote database.
 - CI on commit `4f81795beb7b8cb9281aa58cb846a37458180f28`: Database checks, API checks, and Local staging rehearsal all PASS. The effective sequence ACL smoke test inventories application sequences and permits only the append-only audit/sync/bootstrap sequence set, requiring USAGE + SELECT and denying UPDATE.
-- Subsequent branch hardening adds fail-closed ownership checks for all six audited trigger/identity functions and verifies `app_runtime_ci` inherits the two required identity-lock EXECUTE grants. Cross-tenant integration coverage now re-reads Beta cycle, observation, and device state through the runtime login after Alpha's denied mutation attempts, including checking that no device-revocation audit event was appended. These additions are awaiting CI.
+- Subsequent branch hardening adds fail-closed ownership checks for all six audited trigger/identity functions and verifies `app_runtime_ci` inherits the two required identity-lock EXECUTE grants. Cross-tenant integration coverage now re-reads Beta cycle, observation, and device state through the runtime login after Alpha's denied mutation attempts, including checking that no device-revocation audit event was appended. These additions passed Database and API CI on commit `7621a169d79d115361ff8cb56a57bb9e434999cc`; the follow-up schema ACL assertions passed Database and API CI on commit `97b28171704ad86bd846823e1cebd75c44820403`.
 
 - Core tenant-owned data tables use FORCE RLS, not merely ENABLE.
 - Tenant RLS predicates use transaction-local app.tenant_id.
@@ -87,7 +87,7 @@ Required tests: each role × each route; cross-tenant farm/plot/cycle/observatio
 
 ### RLS-001 — Runtime role bypass and complete table inventory
 Status: PARTIALLY VERIFIED — the new catalog smoke test passes in Database checks and Local staging rehearsal for the 16 declared tenant-owned tables, app_users, runtime role bypass attributes, inherited bypass roles, and runtime relation ownership.
-Remaining queries: complete schema ACL and ALTER DEFAULT PRIVILEGES review, ownership of all views/sequences, adversarial evaluation of policy expressions (not just catalog text matching), and live target-database ACL verification before any deployment. Effective table/column privileges and application sequence privileges now have disposable-CI catalog assertions.
+Remaining queries: ownership of all views/sequences, adversarial evaluation of policy expressions (not just catalog text matching), and live target-database ACL verification before any deployment. Runtime schema CREATE/ownership boundaries, PUBLIC CREATE on the private schema, effective table/column privileges, schema-scoped default ACLs, and application sequence privileges now have disposable-CI catalog assertions. Global/default ACL effects must still be assessed against the actual target database without changing shared global defaults.
 
 ### RLS-002 — Platform/global tables privilege boundary
 Status: OPEN.
@@ -103,7 +103,7 @@ Runtime sequence privileges are also allowlisted to the audit log, sync change f
 
 ### RLS-003 — SECURITY DEFINER and trigger function review
 Status: PARTIALLY MITIGATED — migration 0018 pins the six trigger/identity functions to `pg_catalog, tsrfarm, pg_temp`; runtime smoke tests verify exact proconfig for all six and least-privilege ownership/SECURITY DEFINER mode for both identity-lock functions.
-Remaining tests: enumerate every function (not only the six audited functions), review effective EXECUTE grants including PUBLIC for non-definer functions, trigger execution semantics, dynamic SQL, and ownership of all views/sequences. The latest branch commits add fail-closed ownership assertions for the six audited functions (runtime principals may not own functions; only the two identity lock functions may be SECURITY DEFINER under `app_identity_lock`) and verify the CI login inherits the required EXECUTE grants. Cross-tenant mutation tests now assert unchanged target state and absence of a revoke audit side effect. CI for these newest additions is pending.
+Remaining tests: enumerate every function (not only the six audited functions), review trigger execution semantics, dynamic SQL, and ownership of all views/sequences. The latest branch commits add fail-closed ownership assertions for the six audited functions (runtime principals may not own functions; only the two identity lock functions may be SECURITY DEFINER under `app_identity_lock`) and verify the CI login inherits the required EXECUTE grants. Cross-tenant mutation tests now assert unchanged target state and absence of a revoke audit side effect. Database and API CI passed on commit `97b28171704ad86bd846823e1cebd75c44820403`.
 
 ### API-001 — Error and cache behavior
 Status: OPEN.
@@ -142,3 +142,24 @@ The runtime smoke test now checks:
 The database CI workflow and disposable local staging rehearsal both apply migration 0019 before running the runtime security smoke test. No remote database was modified. Validation of this addition is pending CI on the updated branch head.
 
 A further fail-closed assertion now verifies the runtime role graph: `app_runtime` must remain NOLOGIN/NOINHERIT and unprivileged; `app_runtime_ci` must inherit `app_runtime` and have no other direct role memberships; `app_runtime` itself must not inherit any additional role. CI for this role-membership assertion is pending.
+
+
+## 2026-12-19 — Effective schema ACL follow-up
+
+A focused review of the migration history found no application migration intentionally granting schema CREATE to the runtime role, but the existing smoke test only asserted the runtime login's schema permissions and schema ownership in part of its checks. Added a fail-closed schema ACL inventory to `database/tests/runtime_security_smoke.sql`:
+
+- `app_runtime` and `app_runtime_ci` must not have effective CREATE on any schema.
+- Runtime roles may not own any schema.
+- `PUBLIC` must not have CREATE on the private `tsrfarm` schema.
+- `app_runtime` retains USAGE on `tsrfarm`; `app_runtime_ci` inherits the same restricted access.
+
+Validation on commit `97b28171704ad86bd846823e1cebd75c44820403`:
+- Database checks: PASS.
+- API build-and-test: PASS.
+- API PostgreSQL integration: PASS.
+- Browser sync E2E: PASS.
+- Local staging rehearsal: pending runner execution; no job has started yet.
+
+Route source review confirms 28 tenant-scoped routes use `withTenantContext`, with explicit permission mapping; the two published crop encyclopedia reads are public and the identity discovery endpoint has its own OIDC-verified transaction. The role permission unit test now exhaustively checks all declared roles against all 12 permission codes. Full route × role integration coverage remains an open exit criterion, as do mismatched nested-object checks beyond the farm/plot case, concurrent role downgrade, complete view/sequence ownership inventory, and live target-database ACL verification.
+
+No main changes, merge, production migration, or deployment were performed.
