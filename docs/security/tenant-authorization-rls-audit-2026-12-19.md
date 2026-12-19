@@ -227,3 +227,28 @@ Migration `0022_isolate_published_encyclopedia_view_owner.sql` now creates a ded
 The runtime-login smoke test verifies the view owner and options, exact source-table allowlist, role isolation and lack of direct curation-table access. The migration is wired into API PostgreSQL integration, Database checks and disposable local staging rehearsal. Validation on the exact head containing migration 0022 is pending; no security finding is closed until all applicable workflows pass on the same head.
 
 No production database was contacted or modified. PR #29 remains Draft and unmerged.
+
+## 2026-12-19 — Cross-tenant device and bootstrap-session isolation
+
+The device integration suite now creates real devices under both Tenant Alpha and Tenant Beta, activates both devices, and creates a real Beta bootstrap snapshot. It then replays the Beta session UUID through Alpha's tenant context and Alpha's valid device credential against all three session operations:
+
+- POST /sync/bootstrap/:sessionId/complete
+- POST /sync/bootstrap/:sessionId/invalidate
+- GET /sync/bootstrap/:sessionId/items
+
+All three foreign-object probes must return 404 with Cache-Control: no-store. The test then reads the same snapshot through Beta's own tenant identity and device credential and asserts that the snapshot remains available with the original item count. This closes a previously identified gap: testing only unknown session IDs or missing device credentials does not prove object-level isolation for an existing session owned by another tenant.
+
+Validation on functional commit 927bcf28875a714341dc6f4410c023ba63cc2130:
+
+- API build and unit tests: PASS.
+- API PostgreSQL integration: PASS — 28 tests, 0 failures; includes real cross-tenant device and bootstrap session probes.
+- Browser sync E2E: PASS — 42 tests, 0 failures.
+- Database migration/RLS/runtime ACL checks: PASS.
+- Disposable PostgreSQL local staging rehearsal: PASS.
+
+Exact workflow runs:
+- API checks: https://github.com/galleryabah-source/TSRFarm/actions/runs/50467344134
+- Database checks: https://github.com/galleryabah-source/TSRFarm/actions/runs/50467344072
+- Local staging rehearsal: https://github.com/galleryabah-source/TSRFarm/actions/runs/50467344048
+
+This is isolated CI evidence, not a live target-database certification. The remaining route × role × method matrix, broader nested-parent mismatch coverage, complete trigger/view/sequence semantic review and target-database ACL verification remain open. PR #29 remains Draft/Open; no merge, production migration or deployment is authorized.
