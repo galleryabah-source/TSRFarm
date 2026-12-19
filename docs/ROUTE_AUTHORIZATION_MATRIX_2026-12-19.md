@@ -1,7 +1,7 @@
 # TSRFARM — Route Authorization Matrix
 
 **Snapshot:** `security/tenant-authorization-rls-audit`, 2026-12-19  
-**Status:** Source inventory; integration acceptance remains OPEN.  
+**Status:** All 31 route patterns have at least one executable integration exercise; complete route × role × method × object acceptance remains OPEN.  
 **Purpose:** Enumerate every registered API route in the current API composition and bind it to its authentication, permission and object-scope requirements.
 
 This matrix is derived from route registration in `apps/api/src/app.ts` and route modules. It is not proof that every authorization branch has passing adversarial integration coverage. Update this inventory whenever a route is added, removed or changes its permission contract.
@@ -95,3 +95,34 @@ This inventory closes only when:
 6. Database/RLS tests pass under the actual non-owner runtime login.
 
 No merge, production migration, target database mutation or deployment is authorized by this document.
+
+
+## 7. Automated route coverage snapshot — 2026-12-19
+
+The current test suite exercises every route pattern in the 31-route inventory at least once:
+
+| Route family | Executable coverage |
+|---|---|
+| Public crop list/detail | `apps/api/test/crops.test.ts`, `apps/api/test/postgres.integration.test.ts` |
+| OIDC identity discovery | `apps/api/test/identity.integration.test.ts` |
+| Farms and plots, including nested object and cross-tenant probes | `apps/api/test/tenant.integration.test.ts` |
+| Planting-cycle list/create, stage/status, observations, events and field guide | `apps/api/test/cultivation.integration.test.ts`, `apps/api/test/tenant.integration.test.ts` |
+| Device list/create, enrollment, credential rotation, assignment and revocation | `apps/api/test/devices.integration.test.ts`, `apps/api/test/tenant.integration.test.ts` |
+| Sync push/pull and bootstrap create/page/complete/invalidate | `apps/api/test/cultivation.integration.test.ts`, `apps/api/test/devices.integration.test.ts` |
+| Authorization lifecycle and lock serialization | `apps/api/test/identity.integration.test.ts`, `apps/api/test/tenant.integration.test.ts`, `apps/api/test/bootstrap-concurrency.integration.test.ts` |
+
+Additional coverage added in this review:
+- `PATCH /api/v1/tenants/:tenantId/sync/devices/:deviceId/assignment`: valid same-tenant assignment, cross-tenant membership rejection, viewer denial, unchanged assignment after denial, no audit side effect on denied writes, and unknown-device handling.
+- `GET /api/v1/tenants/:tenantId/plots/:plotId/planting-cycles`: owner and viewer read access; viewer cannot mutate cycle status.
+- Route-registration drift remains guarded by `apps/api/test/route-inventory.test.ts`.
+
+Latest functional verification: commit `4bc9146182b5310e689182973587869328bf546f` passed [API checks](https://github.com/galleryabah-source/TSRFarm/actions/runs/50457619280), [Database checks](https://github.com/galleryabah-source/TSRFarm/actions/runs/50457619395) and [disposable staging rehearsal](https://github.com/galleryabah-source/TSRFarm/actions/runs/50457619281).
+
+### Remaining closure work
+
+Route presence is not equivalent to exhaustive authorization closure. Still required:
+1. Systematic role × route testing for every tenant endpoint, including each role that should be denied.
+2. Adversarial object-scope coverage for every nested resource ID and parent mismatch, not only representative endpoints.
+3. For every denied write, verify no domain mutation, audit event, outbox event, receipt, credential or snapshot side effect.
+4. Device-gated routes need a uniform negative matrix for wrong tenant, wrong device, revoked/rotated credential and membership mismatch.
+5. Farm-level assignment remains a product-owner decision; current access is tenant-wide and must not be misrepresented as farm-scoped authorization.
