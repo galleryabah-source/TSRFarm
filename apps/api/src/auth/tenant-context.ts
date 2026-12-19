@@ -60,27 +60,18 @@ export async function withTenantContext(
     await client.query("SELECT set_config('app.auth_issuer', $1, true)", [identity.issuer]);
     await client.query("SELECT set_config('app.auth_subject', $1, true)", [identity.subject]);
 
-    const userResult = await client.query<{ id: string }>(
-      "SELECT id FROM app_users WHERE auth_issuer = $1 AND auth_subject = $2 AND status = 'active' LIMIT 1 FOR SHARE",
+    const userResult = await client.query<{ id: string | null }>(
+      "SELECT tsrfarm.lock_active_app_user($1, $2) AS id",
       [identity.issuer, identity.subject]
     );
-    if (userResult.rows.length === 0) {
+    const userId = userResult.rows[0]?.id;
+    if (!userId) {
       await client.query("ROLLBACK");
       transactionOpen = false;
       return reply.code(403).send({
         error: { code: "IDENTITY_NOT_PROVISIONED", message: "Akun belum terdaftar atau tidak aktif." }
       });
     }
-
-    const user = userResult.rows[0];
-    if (!user) {
-      await client.query("ROLLBACK");
-      transactionOpen = false;
-      return reply.code(403).send({
-        error: { code: "IDENTITY_NOT_PROVISIONED", message: "Akun belum terdaftar atau tidak aktif." }
-      });
-    }
-    const userId = user.id;
     const membershipResult = await client.query<{ id: string; role: string }>(
       `SELECT tm.id, tm.role
        FROM tenant_memberships tm
