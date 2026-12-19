@@ -55,6 +55,7 @@ GRANT USAGE, CREATE ON SCHEMA tsrfarm TO app_cime_approval_executor;
 GRANT USAGE ON SCHEMA tsrfarm TO app_cime_approval_consumer;
 GRANT SELECT, UPDATE ON TABLE tsrfarm.maintenance_approvals TO app_cime_approval_executor;
 GRANT SELECT ON TABLE tsrfarm.maintenance_jobs TO app_cime_approval_executor;
+GRANT UPDATE (lease_heartbeat_at) ON TABLE tsrfarm.maintenance_jobs TO app_cime_approval_executor;
 GRANT INSERT ON TABLE tsrfarm.maintenance_audit_events,
   tsrfarm.maintenance_outbox_events TO app_cime_approval_executor;
 
