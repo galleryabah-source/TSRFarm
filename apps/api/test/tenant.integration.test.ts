@@ -788,7 +788,7 @@ test("tenant farm and plot API enforces membership, role permissions and RLS wit
     );
     for (const { response, expectedFarm, tenantId } of concurrentRequests) {
       assert.equal(response.statusCode, 200, `concurrent tenant request failed for ${tenantId}`);
-      const expectedFarmCount = tenantId === alphaTenant ? 2 : 1; // Alpha also owns the wrong-parent probe farm.
+      const expectedFarmCount = tenantId === alphaTenant ? 5 : 1; // Alpha fixture + three allowed farm-create role cases + wrong-parent probe farm.
       assert.equal(response.json().data.length, expectedFarmCount);
       assert.ok(response.json().data.some((farm: { name: string }) => farm.name === expectedFarm),
         `pooled transaction context leaked across tenant ${tenantId}`);
