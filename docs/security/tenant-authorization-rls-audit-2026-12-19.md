@@ -92,7 +92,7 @@ Remaining tests: active user filtering, active tenant/membership filtering, issu
 
 ### PRIV-001 — CI runtime fixture over-granted global catalog writes
 Status: FIXED IN THIS BRANCH — `database/tests/prepare_runtime_role.sql` now grants SELECT-only access to `crops`, `crop_varieties`, `growth_stages`, and `crop_metrics`; write privileges are no longer granted to the runtime role. `runtime_security_smoke.sql` now asserts that these catalog tables are read-only and that crop-profile, knowledge, and maintenance workflow backing tables are inaccessible to the ordinary runtime login while the published encyclopedia view remains readable.
-Remaining verification: GitHub Database checks must pass. This is CI role provisioning evidence; production runtime ACLs still require verification against the actual target database before staging/production approval.
+Runtime sequence privileges are also allowlisted to the audit log, sync change feed, and bootstrap item sequences; all other schema sequences are denied by the smoke test. Remaining verification: GitHub Database checks must pass. This is CI role provisioning evidence; production runtime ACLs still require verification against the actual target database before staging/production approval.
 
 ### RLS-003 — SECURITY DEFINER and trigger function review
 Status: OPEN.
