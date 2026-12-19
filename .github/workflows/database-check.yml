@@ -81,6 +81,7 @@ jobs:
           psql -v ON_ERROR_STOP=1 -f database/migrations/0024_cime_monitor_worker_lease_protocol.sql
           psql -v ON_ERROR_STOP=1 -f database/migrations/0025_cime_transactional_outbox_dispatcher.sql
           psql -v ON_ERROR_STOP=1 -f database/migrations/0026_cime_outbox_lease_heartbeat.sql
+          psql -v ON_ERROR_STOP=1 -f database/migrations/0027_cime_idempotent_job_enqueue.sql
 
       - name: Run cultivation lifecycle schema checks
         run: psql -v ON_ERROR_STOP=1 -f database/tests/cultivation_lifecycle_smoke.sql
@@ -122,6 +123,9 @@ jobs:
 
       - name: Run CIME transactional outbox dispatcher checks
         run: psql -v ON_ERROR_STOP=1 -f database/tests/cime_outbox_dispatcher_smoke.sql
+
+      - name: Run CIME scheduler enqueue checks
+        run: psql -v ON_ERROR_STOP=1 -f database/tests/cime_scheduler_enqueue_smoke.sql
 
       - name: Load offline crop encyclopedia starter data
         run: psql -v ON_ERROR_STOP=1 -f database/seeds/0001_indonesia_horticulture_starter.sql
