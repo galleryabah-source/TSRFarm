@@ -7,7 +7,7 @@ Source branch: feature/phase-6-1-19b-bootstrap-invalidation
 
 ## Scope and safety boundary
 
-This is a source-level audit of API route registration, tenant authorization middleware, and migrations 0001–0021. No production deployment, production migration, or database mutation was performed. Main was not modified. Findings marked OPEN require executable PostgreSQL integration tests and/or privilege catalog inspection before closure.
+This is a source-level audit of API route registration, tenant authorization middleware, and migrations 0001–0022. No production deployment, production migration, or database mutation was performed. Main was not modified. Findings marked OPEN require executable PostgreSQL integration tests and/or privilege catalog inspection before closure.
 
 ## Route inventory
 
@@ -212,3 +212,18 @@ The corresponding workflow runs are:
 A further unit regression test was added in commit `7f32617082c7bb34feb6ae2dfe4935ca133df0e4` to prove the global Fastify error boundary returns a fixed public error and does not echo SQL text, bearer-token material, or device-verifier-like values. CI validation for that new test is pending and must be evaluated against its exact commit before this additional API-001 coverage is considered verified.
 
 This evidence is isolated CI/staging evidence only. It does not certify the live target database or authorize merge, production migration, or deployment.
+
+## 2026-12-19 — Dedicated published-encyclopedia view owner
+
+A source review identified that the published encyclopedia view intentionally reads curated source tables that are not directly readable by the API runtime. Ordinary PostgreSQL view semantics evaluate the underlying relation permissions using the view owner's authority. The prior design left that authority implicit in the migration owner, which was broader than necessary.
+
+Migration `0022_isolate_published_encyclopedia_view_owner.sql` now creates a dedicated `app_encyclopedia_reader` role:
+- NOLOGIN, NOINHERIT, NOSUPERUSER, NOBYPASSRLS, NOCREATEDB, NOCREATEROLE and NOREPLICATION.
+- SELECT only on `crops`, `crop_profiles`, `crop_profile_sources` and `knowledge_sources`.
+- Owns only `published_crop_encyclopedia`; no schema CREATE privilege after the ownership transfer.
+- The view explicitly declares `security_barrier=true` and `security_invoker=false`.
+- API runtime continues to read the published view but receives no direct SELECT on crop profiles, source links or knowledge sources.
+
+The runtime-login smoke test verifies the view owner and options, exact source-table allowlist, role isolation and lack of direct curation-table access. The migration is wired into API PostgreSQL integration, Database checks and disposable local staging rehearsal. Validation on the exact head containing migration 0022 is pending; no security finding is closed until all applicable workflows pass on the same head.
+
+No production database was contacted or modified. PR #29 remains Draft and unmerged.
