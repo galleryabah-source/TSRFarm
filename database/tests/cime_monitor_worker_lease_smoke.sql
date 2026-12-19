@@ -53,12 +53,12 @@ SELECT tsrfarm.start_monitor_maintenance_job(
 RESET ROLE;
 
 SELECT (:'first_job_id'::uuid = '00000000-0000-4000-8000-000000000024'::uuid
-  AND :'first_started'::boolean) AS first_claim_ok \\gset
-\\if :first_claim_ok
-\\else
-  \\echo 'CIME first claim assertion failed'
-  \\quit 1
-\\endif
+  AND :'first_started'::boolean) AS first_claim_ok \gset
+\if :first_claim_ok
+\else
+  \echo 'CIME first claim assertion failed'
+  \quit 1
+\endif
 
 UPDATE tsrfarm.maintenance_jobs
    SET lease_until = now() - interval '1 second'
@@ -93,12 +93,12 @@ SELECT (
   AND :'second_started'::boolean = true
   AND :'current_heartbeat'::boolean = true
   AND :'current_completion'::boolean = true
-) AS fencing_ok \\gset
-\\if :fencing_ok
-\\else
-  \\echo 'CIME lease fencing assertion failed'
-  \\quit 1
-\\endif
+) AS fencing_ok \gset
+\if :fencing_ok
+\else
+  \echo 'CIME lease fencing assertion failed'
+  \quit 1
+\endif
 
 DO $cime_final_state$
 DECLARE
