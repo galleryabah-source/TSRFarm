@@ -44,7 +44,7 @@ test("shared sync device enrollment, assignment, credential rotation and revocat
   const otherOwner = await tokenFor("ci|shared-subject");
   const viewer = await tokenFor("ci|alpha-viewer");
   const pool = new Pool({ connectionString: databaseUrl, max: 4, application_name: "tsrfarm-device-integration" });
-  const app = buildApp(pool);
+  let app = buildApp(pool);
   const tenantQuery = async (sql: string, values: unknown[] = []) => {
     const client = await pool.connect();
     try {
@@ -632,6 +632,12 @@ test("shared sync device enrollment, assignment, credential rotation and revocat
     );
     assert.equal(terminalAudit.rows.reduce((sum,row) => sum + row.count, 0), 1, "only the winning terminal transition may emit an audit event");
     assert.equal(terminalAudit.rows[0]?.action, terminalState.rows[0]?.completed ? "sync_bootstrap.completed" : "sync_bootstrap.invalidated");
+
+    // Start a fresh test server for the remaining lifecycle assertions; the
+    // earlier role matrix intentionally exercises enough writes to hit the
+    // production per-IP budget, which is not the subject of these tests.
+    await app.close();
+    app = buildApp(pool);
 
     const replayId = "50000000-0000-4000-8000-000000000001";
     const first = await sync(assignedOwner, credential, replayId);
