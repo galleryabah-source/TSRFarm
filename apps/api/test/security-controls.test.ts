@@ -95,3 +95,46 @@ test("API emits server-generated request IDs and throttles identity bursts", asy
     else process.env.NODE_ENV = previous;
   }
 });
+
+test("unhandled API failures return a fixed public error without leaking internal secrets", async () => {
+  const previous = process.env.NODE_ENV;
+  process.env.NODE_ENV = "test";
+  const pool = { connect: async () => { throw new Error("database must not be reached"); } } as unknown as Pool;
+  const app = buildApp(pool);
+  const internalDetails = [
+    "SELECT * FROM tsrfarm.sync_device_credentials",
+    "Bearer eyJhbGciOiJIUzI1NiJ9.internal-secret",
+    "device-verifier-sha256:deadbeef"
+  ].join(" | ");
+
+  app.get("/test/internal-failure", async () => {
+    throw new Error(internalDetails);
+  });
+
+  try {
+    const response = await app.inject({
+      method: "GET",
+      url: "/test/internal-failure",
+      headers: {
+        authorization: "Bearer eyJhbGciOiJIUzI1NiJ9.internal-secret",
+        "x-device-credential": "device-verifier-sha256:deadbeef"
+      }
+    });
+    const body = response.body;
+    assert.equal(response.statusCode, 500);
+    assert.deepEqual(response.json(), {
+      error: { code: "INTERNAL_ERROR", message: "Terjadi kesalahan pada layanan." }
+    });
+    for (const secret of [
+      "SELECT * FROM tsrfarm.sync_device_credentials",
+      "eyJhbGciOiJIUzI1NiJ9.internal-secret",
+      "device-verifier-sha256:deadbeef"
+    ]) {
+      assert.equal(body.includes(secret), false, `public response leaked ${secret}`);
+    }
+  } finally {
+    await app.close();
+    if (previous === undefined) delete process.env.NODE_ENV;
+    else process.env.NODE_ENV = previous;
+  }
+});
