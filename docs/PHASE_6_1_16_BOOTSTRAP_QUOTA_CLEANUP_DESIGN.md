@@ -256,3 +256,28 @@ The separate branch `feature/phase-6-1-19b-bootstrap-invalidation` adds `POST /a
 - The existing page endpoint rejects invalidated sessions; snapshot rows are retained for the future cleanup worker.
 
 API integration coverage includes viewer denial, successful invalidation, repeated request idempotency, page denial, and exactly one audit event. CI acceptance is pending. No schema migration, production DB change, or deletion is part of this phase.
+
+
+## Phase 6.1.19C — Cleanup worker design (implementation held)
+
+The cleanup worker remains design-only until retention policy and operational execution are explicitly approved. It must not be implemented by granting broad delete rights to `app_runtime`.
+
+### Required worker properties
+
+- Run outside request handlers; a crash or restart must be safe and resumable.
+- Claim bounded batches with `FOR UPDATE SKIP LOCKED` and deterministic ordering by eligibility timestamp plus session ID.
+- Delete only parent bootstrap sessions; rely on the existing `ON DELETE CASCADE` relationship for snapshot items, with no direct application delete path.
+- Process tenant-scoped work under a dedicated least-privilege identity and RLS context; do not use a superuser or a general `BYPASSRLS` worker role.
+- Keep batch size, concurrency and execution cadence configurable; do not embed unapproved numeric quotas in migrations.
+- Emit aggregate operational metrics only: sessions/items removed, logical payload bytes reclaimed, duration, failures and oldest eligible-session age. Never log snapshot payloads, OIDC tokens, enrollment codes or device credentials.
+- Support dry-run/observe mode before destructive execution and a kill switch that stops new batches without affecting request traffic.
+
+### Retention policy decisions still open
+
+1. Expired sessions: eligible immediately after `expires_at`, or after an additional grace period?
+2. Completed sessions: retain for a recovery window (suggest evaluating 0–60 minutes) before deletion; exact duration requires owner approval.
+3. Invalidated sessions: immediate deletion or short forensic/recovery hold; exact duration requires owner/security approval.
+4. Tenant isolation for worker scheduling: per-tenant invocation with explicit tenant context versus a narrowly scoped control-plane scheduler. The selected approach must preserve RLS and avoid broad cross-tenant access.
+5. Operational cadence and bounded batch size must be set from measured load, not guessed defaults.
+
+No cleanup worker, cleanup database role, scheduled job, hard-delete permission or retention migration is introduced by Phase 6.1.19A/B.
