@@ -42,6 +42,14 @@ BEGIN
     RAISE EXCEPTION 'Runtime login must not create objects in public';
   END IF;
 
+  -- Runtime is an application principal, never a schema owner or DDL principal.
+  IF EXISTS (
+    SELECT 1 FROM pg_namespace n
+    WHERE has_schema_privilege(current_user, n.oid, 'CREATE')
+  ) THEN
+    RAISE EXCEPTION 'Runtime login has CREATE on at least one schema';
+  END IF;
+
   BEGIN
     EXECUTE 'CREATE TABLE tsrfarm.runtime_security_forbidden (id integer)';
     RAISE EXCEPTION 'Runtime login unexpectedly created a table';
@@ -370,6 +378,34 @@ BEGIN
 
   IF audited_count <> 6 THEN
     RAISE EXCEPTION 'Expected six audited trigger/identity functions, found %', audited_count;
+  END IF;
+
+  -- Enumerate every SECURITY DEFINER function in the application schema.
+  -- The only approved definer entry points are the two issuer/subject-bound
+  -- identity-lock functions; newly added privileged functions fail closed.
+  IF EXISTS (
+    SELECT 1
+    FROM pg_proc p
+    JOIN pg_namespace n ON n.oid = p.pronamespace
+    WHERE n.nspname = 'tsrfarm'
+      AND p.prosecdef
+      AND NOT (
+        (p.proname = 'lock_active_app_user'
+          AND p.oid = 'tsrfarm.lock_active_app_user(text,text)'::regprocedure)
+        OR
+        (p.proname = 'lock_active_tenant_membership'
+          AND p.oid = 'tsrfarm.lock_active_tenant_membership(uuid,uuid)'::regprocedure)
+      )
+  ) THEN
+    RAISE EXCEPTION 'Unexpected SECURITY DEFINER function exists in tsrfarm';
+  END IF;
+
+  IF (
+    SELECT count(*) FROM pg_proc p
+    JOIN pg_namespace n ON n.oid = p.pronamespace
+    WHERE n.nspname = 'tsrfarm' AND p.prosecdef
+  ) <> 2 THEN
+    RAISE EXCEPTION 'Expected exactly two SECURITY DEFINER functions in tsrfarm';
   END IF;
 
   -- SECURITY DEFINER entry points must not be callable by PUBLIC. Only the
