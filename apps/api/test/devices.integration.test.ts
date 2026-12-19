@@ -599,14 +599,17 @@ test("shared sync device enrollment, assignment, credential rotation and revocat
       [tenantId, terminalRaceSessionId]
     );
     const terminalRaceCount = terminalRaceSessionResponse.json().data.itemCount as number;
+    // Use a fresh Fastify instance so earlier role-matrix requests do not exhaust
+    // the per-process IP write budget before the concurrency assertion.
+    const raceApp = buildApp(pool);
     const [raceCompletion, raceInvalidation] = await Promise.all([
-      app.inject({
+      raceApp.inject({
         method: "POST",
         url: `/api/v1/tenants/${tenantId}/sync/bootstrap/${terminalRaceSessionId}/complete`,
         headers: { authorization: `Bearer ${assignedOwner}`, "x-device-credential": credential },
         payload: { appliedItemCount: terminalRaceCount, lastItemCursor: terminalRaceCursor.rows[0]?.cursor ?? "0" }
       }),
-      app.inject({
+      raceApp.inject({
         method: "POST",
         url: `/api/v1/tenants/${tenantId}/sync/bootstrap/${terminalRaceSessionId}/invalidate`,
         headers: { authorization: `Bearer ${assignedOwner}` },
@@ -617,6 +620,7 @@ test("shared sync device enrollment, assignment, credential rotation and revocat
     const raceConflicted = [raceCompletion.statusCode, raceInvalidation.statusCode].filter(status => status === 409);
     assert.equal(raceSucceeded.length, 1, "exactly one terminal transition must succeed");
     assert.equal(raceConflicted.length, 1, `the losing terminal transition must conflict; completion=${raceCompletion.statusCode}, invalidation=${raceInvalidation.statusCode}`);
+    await raceApp.close();
     const terminalState = await tenantQuery(
       "SELECT completed_at IS NOT NULL AS completed, invalidated_at IS NOT NULL AS invalidated FROM sync_bootstrap_sessions WHERE tenant_id=$1 AND id=$2",
       [tenantId, terminalRaceSessionId]
