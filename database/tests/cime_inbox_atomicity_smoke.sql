@@ -108,7 +108,7 @@ SELECT 1 / CASE WHEN NOT :'duplicate_accepted'::boolean
 SET ROLE app_cime_inbox_consumer;
 SELECT accepted AS accepted
   FROM tsrfarm.consume_cime_inbox_event(
-    'maintenance_reporter', '00000000-0000-4000-8000-0000000000aff'
+    'maintenance_reporter', '00000000-0000-4000-8000-0000000000af'
   ) \gset unknown_
 RESET ROLE;
 
