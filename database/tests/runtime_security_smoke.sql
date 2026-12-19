@@ -254,6 +254,76 @@ END;
 $platform_privileges$;
 
 
+DO $effective_acl_inventory$
+DECLARE
+  relation_record record;
+  allowed_relations text[] := ARRAY[
+    'tenants', 'tenant_memberships', 'farms', 'plots', 'planting_cycles',
+    'observations', 'observation_metrics', 'audit_logs', 'app_users',
+    'planting_cycle_events', 'sync_operations', 'sync_changes',
+    'sync_bootstrap_sessions', 'sync_bootstrap_items', 'sync_devices',
+    'sync_device_credentials', 'sync_device_enrollment_challenges',
+    'crops', 'crop_varieties', 'growth_stages', 'crop_metrics',
+    'published_crop_encyclopedia'
+  ];
+BEGIN
+  -- Check effective privileges, including inherited grants and PUBLIC, rather
+  -- than only direct grants recorded against app_runtime.
+  FOR relation_record IN
+    SELECT c.oid, c.relname
+    FROM pg_class c
+    JOIN pg_namespace n ON n.oid = c.relnamespace
+    WHERE n.nspname = 'tsrfarm'
+      AND c.relkind IN ('r', 'p', 'v', 'm', 'f')
+  LOOP
+    IF (
+      has_table_privilege(current_user, relation_record.oid, 'SELECT')
+      OR has_table_privilege(current_user, relation_record.oid, 'INSERT')
+      OR has_table_privilege(current_user, relation_record.oid, 'UPDATE')
+      OR has_table_privilege(current_user, relation_record.oid, 'DELETE')
+      OR has_table_privilege(current_user, relation_record.oid, 'TRUNCATE')
+      OR has_table_privilege(current_user, relation_record.oid, 'REFERENCES')
+      OR has_table_privilege(current_user, relation_record.oid, 'TRIGGER')
+      OR EXISTS (
+        SELECT 1
+        FROM pg_attribute a
+        WHERE a.attrelid = relation_record.oid
+          AND a.attnum > 0 AND NOT a.attisdropped
+          AND (
+            has_column_privilege(current_user, relation_record.oid, a.attnum, 'SELECT')
+            OR has_column_privilege(current_user, relation_record.oid, a.attnum, 'INSERT')
+            OR has_column_privilege(current_user, relation_record.oid, a.attnum, 'UPDATE')
+            OR has_column_privilege(current_user, relation_record.oid, a.attnum, 'REFERENCES')
+          )
+      )
+    ) AND NOT (relation_record.relname = ANY(allowed_relations)) THEN
+      RAISE EXCEPTION 'Runtime has unexpected effective privileges on relation: %',
+        relation_record.relname;
+    END IF;
+  END LOOP;
+
+  -- Prevent future objects from silently inheriting grants to runtime or PUBLIC.
+  IF EXISTS (
+    SELECT 1
+    FROM pg_default_acl d
+    JOIN pg_namespace n ON n.oid = d.defaclnamespace
+    CROSS JOIN LATERAL aclexplode(d.defaclacl) acl
+    WHERE n.nspname = 'tsrfarm'
+      AND acl.grantee IN (
+        0,
+        (SELECT oid FROM pg_roles WHERE rolname = 'app_runtime'),
+        (SELECT oid FROM pg_roles WHERE rolname = 'app_runtime_ci')
+      )
+      AND acl.privilege_type IN (
+        'SELECT', 'INSERT', 'UPDATE', 'DELETE', 'TRUNCATE',
+        'REFERENCES', 'TRIGGER', 'USAGE', 'EXECUTE'
+      )
+  ) THEN
+    RAISE EXCEPTION 'Unexpected default privileges expose future tsrfarm objects to runtime or PUBLIC';
+  END IF;
+END;
+$effective_acl_inventory$;
+
 DO $function_security$
 DECLARE
   function_record record;
