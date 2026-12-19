@@ -1092,7 +1092,10 @@ BEGIN
     OR member IN (
       SELECT oid FROM pg_roles
       WHERE rolname IN ('app_cime_monitor', 'app_cime_monitor_executor',
-                        'app_cime_outbox_dispatcher', 'app_cime_outbox_executor')
+                        'app_cime_outbox_dispatcher', 'app_cime_outbox_executor',
+                        'app_cime_scheduler', 'app_cime_scheduler_executor',
+                        'app_cime_control', 'app_cime_control_executor',
+                        'app_cime_approval_consumer', 'app_cime_approval_executor')
     )
   ) THEN
     RAISE EXCEPTION 'CIME monitor roles must not participate in role inheritance';
