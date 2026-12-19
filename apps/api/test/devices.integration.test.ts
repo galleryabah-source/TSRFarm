@@ -37,6 +37,10 @@ test("shared sync device enrollment, assignment, credential rotation and revocat
     .setSubject(subject).setIssuedAt().setExpirationTime("5m").sign(privateKey);
   const tenantId = "10000000-0000-4000-8000-000000000001";
   const assignedOwner = await tokenFor("ci|alpha-owner");
+  const admin = await tokenFor("ci|alpha-admin");
+  const farmManager = await tokenFor("ci|alpha-farm-manager");
+  const agronomist = await tokenFor("ci|alpha-agronomist");
+  const fieldWorker = await tokenFor("ci|alpha-field-worker");
   const otherOwner = await tokenFor("ci|shared-subject");
   const viewer = await tokenFor("ci|alpha-viewer");
   const pool = new Pool({ connectionString: databaseUrl, max: 4, application_name: "tsrfarm-device-integration" });
@@ -76,6 +80,48 @@ test("shared sync device enrollment, assignment, credential rotation and revocat
       payload: { deviceCode: "VIEWER-DEVICE", displayName: "Viewer device", deviceType: "shared_mobile" }
     });
     assert.equal(deniedCreate.statusCode, 403);
+
+    // Device management is intentionally restricted to owner/admin even though
+    // the other tenant roles retain ordinary cultivation and sync permissions.
+    const deviceReaders = [
+      { role: "owner", token: assignedOwner, allowed: true },
+      { role: "admin", token: admin, allowed: true },
+      { role: "farm_manager", token: farmManager, allowed: false },
+      { role: "agronomist", token: agronomist, allowed: false },
+      { role: "field_worker", token: fieldWorker, allowed: false },
+      { role: "viewer", token: viewer, allowed: false }
+    ] as const;
+    const beforeDeviceRoleMatrix = await tenantQuery<{ devices: number; audits: number }>(
+      "SELECT (SELECT count(*)::int FROM sync_devices WHERE tenant_id=$1) AS devices, (SELECT count(*)::int FROM audit_logs WHERE tenant_id=$1) AS audits",
+      [tenantId]
+    );
+    for (const roleCase of deviceReaders) {
+      const listed = await app.inject({
+        method: "GET", url: `/api/v1/tenants/${tenantId}/sync/devices`,
+        headers: { authorization: `Bearer ${roleCase.token}` }
+      });
+      assert.equal(listed.statusCode, roleCase.allowed ? 200 : 403,
+        `${roleCase.role} device-management read authorization mismatch`);
+      if (!roleCase.allowed) {
+        const denied = await app.inject({
+          method: "POST", url: `/api/v1/tenants/${tenantId}/sync/devices`,
+          headers: { authorization: `Bearer ${roleCase.token}` },
+          payload: {
+            deviceCode: `DENIED-${roleCase.role.toUpperCase()}`,
+            displayName: `Denied ${roleCase.role} device`,
+            deviceType: "shared_mobile"
+          }
+        });
+        assert.equal(denied.statusCode, 403,
+          `${roleCase.role} must not create managed devices`);
+      }
+    }
+    const afterDeviceRoleMatrix = await tenantQuery<{ devices: number; audits: number }>(
+      "SELECT (SELECT count(*)::int FROM sync_devices WHERE tenant_id=$1) AS devices, (SELECT count(*)::int FROM audit_logs WHERE tenant_id=$1) AS audits",
+      [tenantId]
+    );
+    assert.deepEqual(afterDeviceRoleMatrix.rows[0], beforeDeviceRoleMatrix.rows[0],
+      "denied device management requests must not create devices or audit success records");
 
     const created = await app.inject({
       method: "POST", url: `/api/v1/tenants/${tenantId}/sync/devices`,
