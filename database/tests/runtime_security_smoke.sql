@@ -338,6 +338,96 @@ END;
 $platform_privileges$;
 
 
+DO $encyclopedia_view_boundary$
+DECLARE
+  reader_oid oid;
+  relation_record record;
+BEGIN
+  SELECT oid INTO reader_oid
+  FROM pg_roles
+  WHERE rolname = 'app_encyclopedia_reader';
+
+  IF reader_oid IS NULL THEN
+    RAISE EXCEPTION 'Dedicated encyclopedia view owner role is missing';
+  END IF;
+
+  IF EXISTS (
+    SELECT 1 FROM pg_roles
+    WHERE oid = reader_oid
+      AND (rolcanlogin OR rolsuper OR rolbypassrls OR rolcreatedb OR rolcreaterole OR rolinherit)
+  ) THEN
+    RAISE EXCEPTION 'Encyclopedia view owner must be isolated, NOLOGIN, NOINHERIT and unprivileged';
+  END IF;
+
+  IF EXISTS (
+    SELECT 1 FROM pg_auth_members
+    WHERE roleid = reader_oid OR member = reader_oid
+  ) THEN
+    RAISE EXCEPTION 'Encyclopedia view owner must not participate in role inheritance';
+  END IF;
+
+  IF NOT has_schema_privilege(reader_oid, 'tsrfarm', 'USAGE')
+     OR has_schema_privilege(reader_oid, 'tsrfarm', 'CREATE') THEN
+    RAISE EXCEPTION 'Encyclopedia view owner schema privileges are not least-privilege';
+  END IF;
+
+  IF NOT EXISTS (
+    SELECT 1
+    FROM pg_class c
+    JOIN pg_namespace n ON n.oid = c.relnamespace
+    WHERE n.nspname = 'tsrfarm'
+      AND c.relname = 'published_crop_encyclopedia'
+      AND c.relkind = 'v'
+      AND c.relowner = reader_oid
+      AND 'security_barrier=true' = ANY(COALESCE(c.reloptions, ARRAY[]::text[]))
+      AND 'security_invoker=false' = ANY(COALESCE(c.reloptions, ARRAY[]::text[]))
+  ) THEN
+    RAISE EXCEPTION 'Published encyclopedia view must use the dedicated owner and explicit barrier/definer semantics';
+  END IF;
+
+  FOR relation_record IN
+    SELECT c.oid, c.relname
+    FROM pg_class c
+    JOIN pg_namespace n ON n.oid = c.relnamespace
+    WHERE n.nspname = 'tsrfarm'
+      AND c.relkind IN ('r', 'p', 'v', 'm', 'f')
+  LOOP
+    IF relation_record.relname = ANY(ARRAY[
+      'crops', 'crop_profiles', 'crop_profile_sources', 'knowledge_sources'
+    ]) THEN
+      IF NOT has_table_privilege(reader_oid, relation_record.oid, 'SELECT')
+         OR has_table_privilege(reader_oid, relation_record.oid, 'INSERT')
+         OR has_table_privilege(reader_oid, relation_record.oid, 'UPDATE')
+         OR has_table_privilege(reader_oid, relation_record.oid, 'DELETE')
+         OR has_table_privilege(reader_oid, relation_record.oid, 'TRUNCATE')
+         OR has_table_privilege(reader_oid, relation_record.oid, 'REFERENCES')
+         OR has_table_privilege(reader_oid, relation_record.oid, 'TRIGGER') THEN
+        RAISE EXCEPTION 'Encyclopedia view owner must have SELECT only on source relation %', relation_record.relname;
+      END IF;
+    ELSIF relation_record.relname <> 'published_crop_encyclopedia'
+      AND (
+        has_table_privilege(reader_oid, relation_record.oid, 'SELECT')
+        OR has_table_privilege(reader_oid, relation_record.oid, 'INSERT')
+        OR has_table_privilege(reader_oid, relation_record.oid, 'UPDATE')
+        OR has_table_privilege(reader_oid, relation_record.oid, 'DELETE')
+        OR has_table_privilege(reader_oid, relation_record.oid, 'TRUNCATE')
+        OR has_table_privilege(reader_oid, relation_record.oid, 'REFERENCES')
+        OR has_table_privilege(reader_oid, relation_record.oid, 'TRIGGER')
+      ) THEN
+      RAISE EXCEPTION 'Encyclopedia view owner has unexpected access to relation %', relation_record.relname;
+    END IF;
+  END LOOP;
+
+  IF has_table_privilege('app_runtime_ci', 'tsrfarm.crop_profiles', 'SELECT')
+     OR has_table_privilege('app_runtime_ci', 'tsrfarm.crop_profile_sources', 'SELECT')
+     OR has_table_privilege('app_runtime_ci', 'tsrfarm.knowledge_sources', 'SELECT')
+     OR NOT has_table_privilege('app_runtime_ci', 'tsrfarm.published_crop_encyclopedia', 'SELECT') THEN
+    RAISE EXCEPTION 'API runtime must read the published view without direct curation-table access';
+  END IF;
+END;
+$encyclopedia_view_boundary$;
+
+
 DO $schema_acl_inventory$
 BEGIN
   -- Schema ACLs are independent of table grants. Runtime principals may use
