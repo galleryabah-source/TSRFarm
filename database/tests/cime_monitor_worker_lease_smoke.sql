@@ -52,13 +52,10 @@ SELECT tsrfarm.start_monitor_maintenance_job(
 ) AS first_started \gset
 RESET ROLE;
 
-SELECT (:'first_job_id'::uuid = '00000000-0000-4000-8000-000000000024'::uuid
-  AND :'first_started'::boolean) AS first_claim_ok \gset
-\if :first_claim_ok
-\else
-  \echo 'CIME first claim assertion failed'
-  \quit 1
-\endif
+SELECT 1 / CASE WHEN (
+  :'first_job_id'::uuid = '00000000-0000-4000-8000-000000000024'::uuid
+  AND :'first_started'::boolean
+) THEN 1 ELSE 0 END AS first_claim_assertion;
 
 UPDATE tsrfarm.maintenance_jobs
    SET lease_until = now() - interval '1 second'
@@ -85,7 +82,7 @@ SELECT tsrfarm.complete_monitor_maintenance_job(
 ) AS current_completion \gset
 RESET ROLE;
 
-SELECT (
+SELECT 1 / CASE WHEN (
   :'first_lease_token'::uuid <> :'second_lease_token'::uuid
   AND :'second_lease_generation'::bigint = 2
   AND :'stale_heartbeat'::boolean = false
@@ -93,12 +90,7 @@ SELECT (
   AND :'second_started'::boolean = true
   AND :'current_heartbeat'::boolean = true
   AND :'current_completion'::boolean = true
-) AS fencing_ok \gset
-\if :fencing_ok
-\else
-  \echo 'CIME lease fencing assertion failed'
-  \quit 1
-\endif
+) THEN 1 ELSE 0 END AS fencing_assertion;
 
 DO $cime_final_state$
 DECLARE
@@ -149,5 +141,23 @@ BEGIN
   END IF;
 END;
 $cime_rollback_assertion$;
+
+DELETE FROM tsrfarm.maintenance_audit_events
+ WHERE target_type = 'maintenance_job'
+   AND target_id IN (
+     '00000000-0000-4000-8000-000000000024',
+     '00000000-0000-4000-8000-000000000025'
+   );
+DELETE FROM tsrfarm.maintenance_outbox_events
+ WHERE aggregate_id IN (
+   '00000000-0000-4000-8000-000000000024',
+   '00000000-0000-4000-8000-000000000025'
+ )
+ OR idempotency_key = 'ci-cime-outbox-rollback-probe';
+DELETE FROM tsrfarm.maintenance_jobs
+ WHERE id IN (
+   '00000000-0000-4000-8000-000000000024',
+   '00000000-0000-4000-8000-000000000025'
+ );
 
 SELECT 'cime_monitor_lease_protocol_checks_passed' AS result;
