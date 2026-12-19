@@ -46,6 +46,9 @@ test("tenant farm and plot API enforces membership, role permissions and RLS wit
   const alphaViewerToken = await tokenFor("ci|alpha-viewer");
   const betaOwnerToken = await tokenFor("ci|beta-owner");
   const pool = new Pool({ connectionString: databaseUrl, max: 1 });
+  const adminDatabaseUrl = process.env.DATABASE_URL;
+  assert.ok(adminDatabaseUrl, "DATABASE_URL must provide the isolated CI database-owner connection");
+  const adminPool = new Pool({ connectionString: adminDatabaseUrl, max: 2 });
   const app = buildApp(pool);
   const concurrentPool = new Pool({ connectionString: databaseUrl, max: 4 });
   const concurrentApp = buildApp(concurrentPool);
@@ -205,6 +208,82 @@ test("tenant farm and plot API enforces membership, role permissions and RLS wit
       } finally {
         membershipRestore.release();
       }
+    }
+
+    // Tenant suspension must serialize behind an already-authorized request.
+    // The authorization function now locks app_user -> tenant -> membership.
+    // The CI database owner represents the separately controlled tenant
+    // lifecycle principal; runtime application connections cannot update tenants.
+    const tenantAuthorizationLock = await concurrentPool.connect();
+    const tenantLifecycleWriter = await adminPool.connect();
+    let tenantAuthorizationOpen = false;
+    let tenantLifecycleOpen = false;
+    try {
+      await tenantAuthorizationLock.query("BEGIN");
+      tenantAuthorizationOpen = true;
+      await tenantAuthorizationLock.query("SELECT set_config('app.auth_issuer',$1,true)", [issuerOne]);
+      await tenantAuthorizationLock.query("SELECT set_config('app.auth_subject',$1,true)", ["ci|alpha-owner"]);
+      const tenantLockUser = await tenantAuthorizationLock.query<{ id: string }>(
+        "SELECT tsrfarm.lock_active_app_user($1,$2) AS id", [issuerOne, "ci|alpha-owner"]
+      );
+      assert.ok(tenantLockUser.rows[0]?.id);
+      const lockedTenantMembership = await tenantAuthorizationLock.query<{ id: string; role: string }>(
+        "SELECT id, role FROM tsrfarm.lock_active_tenant_membership($1,$2)",
+        [alphaTenant, tenantLockUser.rows[0].id]
+      );
+      assert.equal(lockedTenantMembership.rows[0]?.role, "owner");
+
+      await tenantLifecycleWriter.query("BEGIN");
+      tenantLifecycleOpen = true;
+      const lifecyclePidResult = await tenantLifecycleWriter.query<{ pid: number }>(
+        "SELECT pg_backend_pid() AS pid"
+      );
+      const lifecyclePid = lifecyclePidResult.rows[0]?.pid;
+      assert.ok(lifecyclePid);
+      const suspendTenant = tenantLifecycleWriter.query(
+        "UPDATE tenants SET status='suspended' WHERE id=$1 RETURNING id",
+        [alphaTenant]
+      );
+
+      let tenantSuspendBlocked = false;
+      for (let attempt = 0; attempt < 100; attempt += 1) {
+        const waitState = await concurrentPool.query<{ blocked: boolean }>(
+          "SELECT cardinality(pg_blocking_pids($1)) > 0 AS blocked", [lifecyclePid]
+        );
+        if (waitState.rows[0]?.blocked === true) {
+          tenantSuspendBlocked = true;
+          break;
+        }
+        await new Promise(resolve => setTimeout(resolve, 20));
+      }
+      assert.equal(
+        tenantSuspendBlocked,
+        true,
+        "tenant suspension must wait for the active tenant authorization lock"
+      );
+
+      await tenantAuthorizationLock.query("COMMIT");
+      tenantAuthorizationOpen = false;
+      const suspendedTenant = await suspendTenant;
+      assert.equal(suspendedTenant.rowCount, 1);
+      await tenantLifecycleWriter.query("COMMIT");
+      tenantLifecycleOpen = false;
+
+      const requestAfterTenantSuspension = await app.inject({
+        method: "GET", url: `/api/v1/tenants/${alphaTenant}/farms`,
+        headers: { authorization: `Bearer ${alphaOwnerToken}` }
+      });
+      assert.equal(requestAfterTenantSuspension.statusCode, 403);
+      assert.equal(requestAfterTenantSuspension.json().error.code, "TENANT_ACCESS_DENIED");
+    } finally {
+      if (tenantAuthorizationOpen) await tenantAuthorizationLock.query("ROLLBACK").catch(() => undefined);
+      if (tenantLifecycleOpen) await tenantLifecycleWriter.query("ROLLBACK").catch(() => undefined);
+      tenantAuthorizationLock.release();
+      tenantLifecycleWriter.release();
+      // Restore the disposable fixture with the database-owner connection.
+      await adminPool.query(
+        "UPDATE tenants SET status='active' WHERE id=$1", [alphaTenant]
+      );
     }
 
     // A valid Alpha member must not access Beta resources by guessing their IDs
@@ -532,6 +611,7 @@ test("tenant farm and plot API enforces membership, role permissions and RLS wit
   } finally {
     await concurrentApp.close();
     await concurrentPool.end();
+    await adminPool.end();
     await app.close();
     await pool.end();
     if (previous.issuer === undefined) delete process.env.AUTH_ISSUER;
