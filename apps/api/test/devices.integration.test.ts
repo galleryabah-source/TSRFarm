@@ -1118,7 +1118,7 @@ test("shared sync device enrollment, assignment, credential rotation and revocat
       CREATE FUNCTION public.tsrfarm_ci_sync_retry_probe()
       RETURNS trigger
       LANGUAGE plpgsql
-      AS $
+      AS $tsrfarm_retry$
       BEGIN
         IF NEW.summary = 'CI transient retry probe'
            AND nextval('public.tsrfarm_ci_sync_retry_probe_seq') = 1 THEN
@@ -1127,7 +1127,7 @@ test("shared sync device enrollment, assignment, credential rotation and revocat
         END IF;
         RETURN NEW;
       END;
-      $`);
+      $tsrfarm_retry$`);
     await fixturePool.query(`
       CREATE TRIGGER tsrfarm_ci_sync_retry_probe
       BEFORE INSERT ON tsrfarm.observations
