@@ -460,6 +460,7 @@ test("shared sync device enrollment, assignment, credential rotation and revocat
     const rotationRaceLock = await pool.connect();
     let syncLockObserved = false;
     let rotationLockObserved = false;
+    let newCredential = "";
     try {
       await rotationRaceLock.query("BEGIN");
       await rotationRaceLock.query("SELECT set_config('app.tenant_id',$1,true)", [tenantId]);
@@ -505,7 +506,7 @@ test("shared sync device enrollment, assignment, credential rotation and revocat
       const [syncResult, rotated] = await Promise.all([syncDuringRotation, rotationDuringSync]);
       assert.equal(syncResult.statusCode, 200);
       assert.equal(rotated.statusCode, 200);
-      const newCredential = rotated.json().data.credential as string;
+      newCredential = rotated.json().data.credential as string;
 
       const oldAfterRotation = await sync(assignedOwner, credential, "50000000-0000-4000-8000-000000000005");
       assert.equal(oldAfterRotation.statusCode, 401);
