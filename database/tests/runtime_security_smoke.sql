@@ -716,12 +716,18 @@ BEGIN
 
     IF function_record.proname IN (
          'claim_cime_outbox_event', 'ack_cime_outbox_event', 'fail_cime_outbox_event',
-         'heartbeat_cime_outbox_event',
-         'enqueue_cime_maintenance_job'
+         'heartbeat_cime_outbox_event'
        )
        AND (NOT function_record.prosecdef
          OR function_record.owner_name <> 'app_cime_outbox_executor') THEN
       RAISE EXCEPTION 'CIME outbox SECURITY DEFINER function has unsafe mode or owner: %',
+        function_record.function_signature;
+    END IF;
+
+    IF function_record.proname = 'enqueue_cime_maintenance_job'
+       AND (NOT function_record.prosecdef
+         OR function_record.owner_name <> 'app_cime_scheduler_executor') THEN
+      RAISE EXCEPTION 'CIME scheduler SECURITY DEFINER function has unsafe mode or owner: %',
         function_record.function_signature;
     END IF;
 
@@ -736,7 +742,8 @@ BEGIN
          'claim_cime_outbox_event',
          'ack_cime_outbox_event',
          'fail_cime_outbox_event',
-         'heartbeat_cime_outbox_event'
+         'heartbeat_cime_outbox_event',
+         'enqueue_cime_maintenance_job'
        )
        AND function_record.prosecdef THEN
       RAISE EXCEPTION 'Trigger helper must not be SECURITY DEFINER: %',
