@@ -53,6 +53,21 @@ test("cultivation lifecycle enforces crop ownership, transitions, observations a
   const tenantId = "10000000-0000-4000-8000-000000000001";
   const plotId = "10000000-0000-4000-8000-000000000033";
   const pool = new Pool({ connectionString: databaseUrl, max: 1 });
+  const tenantQuery = async (sql: string, values: unknown[] = []) => {
+    const client = await pool.connect();
+    try {
+      await client.query("BEGIN");
+      await client.query("SELECT set_config('app.tenant_id',$1,true)", [tenantId]);
+      const result = await client.query(sql, values);
+      await client.query("COMMIT");
+      return result;
+    } catch (error) {
+      await client.query("ROLLBACK").catch(() => undefined);
+      throw error;
+    } finally {
+      client.release();
+    }
+  };
   const app = buildApp(pool);
   const headers = { authorization: `Bearer ${token}` };
   try {
@@ -174,7 +189,7 @@ test("cultivation lifecycle enforces crop ownership, transitions, observations a
       { role: "viewer", allowed: false }
     ] as const;
     for (const roleCase of cycleWriteCases) {
-      const before = await pool.query(
+      const before = await tenantQuery(
         "SELECT (SELECT count(*)::int FROM planting_cycle_events WHERE tenant_id=$1 AND planting_cycle_id=$2) AS events, (SELECT count(*)::int FROM audit_logs WHERE tenant_id=$1 AND resource_type='planting_cycle' AND resource_id=$2) AS audits",
         [tenantId, cycleId]
       );
@@ -187,7 +202,7 @@ test("cultivation lifecycle enforces crop ownership, transitions, observations a
       assert.equal(response.statusCode, roleCase.allowed ? 200 : 403,
         `${roleCase.role} cycle:write authorization mismatch`);
       if (!roleCase.allowed) {
-        const after = await pool.query(
+        const after = await tenantQuery(
           "SELECT (SELECT count(*)::int FROM planting_cycle_events WHERE tenant_id=$1 AND planting_cycle_id=$2) AS events, (SELECT count(*)::int FROM audit_logs WHERE tenant_id=$1 AND resource_type='planting_cycle' AND resource_id=$2) AS audits",
           [tenantId, cycleId]
         );
@@ -206,7 +221,7 @@ test("cultivation lifecycle enforces crop ownership, transitions, observations a
     ] as const;
     for (let index = 0; index < observationWriteCases.length; index += 1) {
       const roleCase = observationWriteCases[index]!;
-      const before = await pool.query(
+      const before = await tenantQuery(
         "SELECT (SELECT count(*)::int FROM observations WHERE tenant_id=$1 AND planting_cycle_id=$2) AS observations, (SELECT count(*)::int FROM audit_logs WHERE tenant_id=$1 AND resource_type='observation') AS audits",
         [tenantId, cycleId]
       );
@@ -223,7 +238,7 @@ test("cultivation lifecycle enforces crop ownership, transitions, observations a
       assert.equal(response.statusCode, roleCase.allowed ? 201 : 403,
         `${roleCase.role} observation:write authorization mismatch`);
       if (!roleCase.allowed) {
-        const after = await pool.query(
+        const after = await tenantQuery(
           "SELECT (SELECT count(*)::int FROM observations WHERE tenant_id=$1 AND planting_cycle_id=$2) AS observations, (SELECT count(*)::int FROM audit_logs WHERE tenant_id=$1 AND resource_type='observation') AS audits",
           [tenantId, cycleId]
         );
