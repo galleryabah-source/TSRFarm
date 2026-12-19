@@ -195,6 +195,55 @@ test("tenant farm and plot API enforces membership, role permissions and RLS wit
       }
     }
 
+    // Exercise the nested plot PATCH permission independently from plot creation.
+    // Use a fresh Fastify instance so this additional matrix cannot consume the
+    // rate-limit budget of the unrelated tenant concurrency probes below.
+    const plotPatchMatrixApp = buildApp(pool);
+    try {
+      const patchTarget = await plotPatchMatrixApp.inject({
+        method: "POST",
+        url: `/api/v1/tenants/${alphaTenant}/farms/${alphaFarmId}/plots`,
+        headers: { authorization: `Bearer ${alphaOwnerToken}` },
+        payload: { name: "Plot PATCH role-matrix target" }
+      });
+      assert.equal(patchTarget.statusCode, 201);
+      const patchTargetId = patchTarget.json().data.id as string;
+
+      for (const roleCase of roleMatrix) {
+        const before = await adminPool.query(
+          `SELECT p.name, p.updated_at,
+             (SELECT count(*)::int FROM tsrfarm.audit_logs
+              WHERE tenant_id=$1 AND resource_type='plot' AND resource_id=$2::text AND action='plot.updated') AS audits
+           FROM tsrfarm.plots p WHERE p.tenant_id=$1 AND p.id=$2::uuid`,
+          [alphaTenant, patchTargetId]
+        );
+        const patch = await plotPatchMatrixApp.inject({
+          method: "PATCH",
+          url: `/api/v1/tenants/${alphaTenant}/farms/${alphaFarmId}/plots/${patchTargetId}`,
+          headers: { authorization: `Bearer ${roleCase.token}` },
+          payload: { name: `Plot PATCH by ${roleCase.role}` }
+        });
+        assert.equal(patch.statusCode, roleCase.plotWrite ? 200 : 403,
+          `${roleCase.role} plot:write PATCH authorization mismatch`);
+        assert.equal(patch.headers["cache-control"], "no-store");
+        if (!roleCase.plotWrite) {
+          const after = await adminPool.query(
+            `SELECT p.name, p.updated_at,
+               (SELECT count(*)::int FROM tsrfarm.audit_logs
+                WHERE tenant_id=$1 AND resource_type='plot' AND resource_id=$2::text AND action='plot.updated') AS audits
+             FROM tsrfarm.plots p WHERE p.tenant_id=$1 AND p.id=$2::uuid`,
+            [alphaTenant, patchTargetId]
+          );
+          assert.deepEqual(after.rows[0], before.rows[0],
+            `${roleCase.role} denied plot PATCH must preserve plot state and audit log`);
+        } else {
+          assert.equal(patch.json().data.name, `Plot PATCH by ${roleCase.role}`);
+        }
+      }
+    } finally {
+      await plotPatchMatrixApp.close();
+    }
+
     // Force a database exception containing sensitive-looking internals and
     // prove the tenant middleware returns only its fixed public error contract.
     await adminPool.query(`
