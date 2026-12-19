@@ -57,7 +57,13 @@ test("registered API routes exactly match the reviewed authorization inventory",
   app.addHook("onRoute", (route) => {
     if (!route.url.startsWith("/api/v1/")) return;
     const methods = Array.isArray(route.method) ? route.method : [route.method];
-    for (const method of methods) registeredRoutes.add(routeKey(method, route.url));
+    for (const method of methods) {
+      // Fastify automatically exposes HEAD for GET routes unless disabled.
+      // HEAD reuses the GET handler and does not represent an independent
+      // authorization implementation or a separately declared API route.
+      if (method === "HEAD") continue;
+      registeredRoutes.add(routeKey(method, route.url));
+    }
   });
 
   try {
