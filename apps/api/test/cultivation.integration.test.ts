@@ -125,7 +125,7 @@ test("cultivation lifecycle enforces crop ownership, transitions, observations a
     assert.equal(syncFirst.statusCode, 200);
     assert.equal(syncFirst.json().data.counts.accepted, 1);
     const syncReplay = await app.inject({
-      method: "POST", url: `/api/v1/tenants/${tenantId}/sync/batches`, headers, payload: syncPayload
+      method: "POST", url: `/api/v1/tenants/${tenantId}/sync/batches`, headers: syncHeaders, payload: syncPayload
     });
     assert.equal(syncReplay.statusCode, 200);
     assert.equal(syncReplay.json().data.results[0].replayed, true);
