@@ -34,6 +34,18 @@ test("cultivation lifecycle enforces crop ownership, transitions, observations a
     .setProtectedHeader({ alg: "ES256", kid: "tsrfarm-cultivation-ci" })
     .setIssuer(issuer).setAudience("tsrfarm-api").setSubject("ci|alpha-viewer")
     .setIssuedAt().setExpirationTime("5m").sign(privateKey);
+  const roleTokens = {
+    owner: token,
+    admin: await new SignJWT({}).setProtectedHeader({ alg: "ES256", kid: "tsrfarm-cultivation-ci" })
+      .setIssuer(issuer).setAudience("tsrfarm-api").setSubject("ci|alpha-admin").setIssuedAt().setExpirationTime("5m").sign(privateKey),
+    farm_manager: await new SignJWT({}).setProtectedHeader({ alg: "ES256", kid: "tsrfarm-cultivation-ci" })
+      .setIssuer(issuer).setAudience("tsrfarm-api").setSubject("ci|alpha-farm-manager").setIssuedAt().setExpirationTime("5m").sign(privateKey),
+    agronomist: await new SignJWT({}).setProtectedHeader({ alg: "ES256", kid: "tsrfarm-cultivation-ci" })
+      .setIssuer(issuer).setAudience("tsrfarm-api").setSubject("ci|alpha-agronomist").setIssuedAt().setExpirationTime("5m").sign(privateKey),
+    field_worker: await new SignJWT({}).setProtectedHeader({ alg: "ES256", kid: "tsrfarm-cultivation-ci" })
+      .setIssuer(issuer).setAudience("tsrfarm-api").setSubject("ci|alpha-field-worker").setIssuedAt().setExpirationTime("5m").sign(privateKey),
+    viewer: viewerToken
+  } as const;
   const betaOwnerToken = await new SignJWT({})
     .setProtectedHeader({ alg: "ES256", kid: "tsrfarm-cultivation-ci" })
     .setIssuer(issuer).setAudience("tsrfarm-api").setSubject("ci|beta-owner")
@@ -150,6 +162,75 @@ test("cultivation lifecycle enforces crop ownership, transitions, observations a
       payload: { status: "active" }
     });
     assert.equal(activate.statusCode, 200);
+
+    // Execute the declared cycle:write permission against every tenant role.
+    // Denied roles must leave both the cycle event stream and audit log intact.
+    const cycleWriteCases = [
+      { role: "owner", allowed: true },
+      { role: "admin", allowed: true },
+      { role: "farm_manager", allowed: true },
+      { role: "agronomist", allowed: true },
+      { role: "field_worker", allowed: false },
+      { role: "viewer", allowed: false }
+    ] as const;
+    for (const roleCase of cycleWriteCases) {
+      const before = await pool.query(
+        "SELECT (SELECT count(*)::int FROM planting_cycle_events WHERE tenant_id=$1 AND planting_cycle_id=$2) AS events, (SELECT count(*)::int FROM audit_logs WHERE tenant_id=$1 AND resource_type='planting_cycle' AND resource_id=$2) AS audits",
+        [tenantId, cycleId]
+      );
+      const response = await app.inject({
+        method: "POST",
+        url: `/api/v1/tenants/${tenantId}/planting-cycles/${cycleId}/stage`,
+        headers: { authorization: `Bearer ${roleTokens[roleCase.role]}` },
+        payload: { stageId: "30000000-0000-4000-8000-000000000001" }
+      });
+      assert.equal(response.statusCode, roleCase.allowed ? 200 : 403,
+        `${roleCase.role} cycle:write authorization mismatch`);
+      if (!roleCase.allowed) {
+        const after = await pool.query(
+          "SELECT (SELECT count(*)::int FROM planting_cycle_events WHERE tenant_id=$1 AND planting_cycle_id=$2) AS events, (SELECT count(*)::int FROM audit_logs WHERE tenant_id=$1 AND resource_type='planting_cycle' AND resource_id=$2) AS audits",
+          [tenantId, cycleId]
+        );
+        assert.deepEqual(after.rows[0], before.rows[0],
+          `${roleCase.role} denied cycle write must not create lifecycle or audit side effects`);
+      }
+    }
+
+    const observationWriteCases = [
+      { role: "owner", allowed: true },
+      { role: "admin", allowed: true },
+      { role: "farm_manager", allowed: true },
+      { role: "agronomist", allowed: true },
+      { role: "field_worker", allowed: true },
+      { role: "viewer", allowed: false }
+    ] as const;
+    for (let index = 0; index < observationWriteCases.length; index += 1) {
+      const roleCase = observationWriteCases[index]!;
+      const before = await pool.query(
+        "SELECT (SELECT count(*)::int FROM observations WHERE tenant_id=$1 AND planting_cycle_id=$2) AS observations, (SELECT count(*)::int FROM audit_logs WHERE tenant_id=$1 AND resource_type='observation') AS audits",
+        [tenantId, cycleId]
+      );
+      const response = await app.inject({
+        method: "POST",
+        url: `/api/v1/tenants/${tenantId}/planting-cycles/${cycleId}/observations`,
+        headers: { authorization: `Bearer ${roleTokens[roleCase.role]}` },
+        payload: {
+          clientMutationId: `50000000-0000-4000-8000-${String(index + 1).padStart(12, "0")}`,
+          observedAt: "2026-12-19T05:00:00.000Z",
+          summary: `Role matrix observation ${roleCase.role}`
+        }
+      });
+      assert.equal(response.statusCode, roleCase.allowed ? 201 : 403,
+        `${roleCase.role} observation:write authorization mismatch`);
+      if (!roleCase.allowed) {
+        const after = await pool.query(
+          "SELECT (SELECT count(*)::int FROM observations WHERE tenant_id=$1 AND planting_cycle_id=$2) AS observations, (SELECT count(*)::int FROM audit_logs WHERE tenant_id=$1 AND resource_type='observation') AS audits",
+          [tenantId, cycleId]
+        );
+        assert.deepEqual(after.rows[0], before.rows[0],
+          "denied observation write must not create observation or audit side effects");
+      }
+    }
 
     const stage = await app.inject({
       method: "POST", url: `/api/v1/tenants/${tenantId}/planting-cycles/${cycleId}/stage`, headers,
