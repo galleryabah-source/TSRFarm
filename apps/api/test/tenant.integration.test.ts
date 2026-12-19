@@ -54,6 +54,18 @@ test("tenant farm and plot API enforces membership, role permissions and RLS wit
   const concurrentApp = buildApp(concurrentPool);
 
   try {
+    const tenantRuntimePrivileges = await pool.query<{
+      table_update: boolean; id_update: boolean; status_update: boolean;
+    }>(
+      `SELECT
+         has_table_privilege(current_user, 'tsrfarm.tenants', 'UPDATE') AS table_update,
+         has_column_privilege(current_user, 'tsrfarm.tenants', 'id', 'UPDATE') AS id_update,
+         has_column_privilege(current_user, 'tsrfarm.tenants', 'status', 'UPDATE') AS status_update`
+    );
+    assert.deepEqual(tenantRuntimePrivileges.rows[0], {
+      table_update: false, id_update: false, status_update: false
+    });
+
     const alphaList = await app.inject({
       method: "GET", url: `/api/v1/tenants/${alphaTenant}/farms`,
       headers: { authorization: `Bearer ${alphaOwnerToken}` }
