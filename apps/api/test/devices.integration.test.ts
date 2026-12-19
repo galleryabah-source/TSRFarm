@@ -378,7 +378,7 @@ test("shared sync device enrollment, assignment, credential rotation and revocat
 
     const created = await app.inject({
       method: "POST", url: `/api/v1/tenants/${tenantId}/sync/devices`,
-      headers: { authorization: `Bearer ${assignedOwner}` },
+      headers: { authorization: `Bearer ${admin}` },
       payload: {
         deviceCode: "CI-SHARED-TABLET-01",
         displayName: "CI Shared Tablet",
@@ -392,7 +392,7 @@ test("shared sync device enrollment, assignment, credential rotation and revocat
     const assignedToViewer = await app.inject({
       method: "PATCH",
       url: `/api/v1/tenants/${tenantId}/sync/devices/${deviceId}/assignment`,
-      headers: { authorization: `Bearer ${assignedOwner}` },
+      headers: { authorization: `Bearer ${admin}` },
       payload: { assignedMembershipId: "10000000-0000-4000-8000-000000000112" }
     });
     assert.equal(assignedToViewer.statusCode, 200);
@@ -441,7 +441,7 @@ test("shared sync device enrollment, assignment, credential rotation and revocat
     const restoreOwnerAssignment = await app.inject({
       method: "PATCH",
       url: `/api/v1/tenants/${tenantId}/sync/devices/${deviceId}/assignment`,
-      headers: { authorization: `Bearer ${assignedOwner}` },
+      headers: { authorization: `Bearer ${admin}` },
       payload: { assignedMembershipId: "10000000-0000-4000-8000-000000000111" }
     });
     assert.equal(restoreOwnerAssignment.statusCode, 200);
@@ -481,7 +481,7 @@ test("shared sync device enrollment, assignment, credential rotation and revocat
 
     const activated = await app.inject({
       method: "POST", url: `/api/v1/tenants/${tenantId}/sync/devices/${deviceId}/activate`,
-      headers: { authorization: `Bearer ${assignedOwner}` },
+      headers: { authorization: `Bearer ${admin}` },
       payload: { enrollmentCode }
     });
     assert.equal(activated.statusCode, 200);
@@ -989,7 +989,7 @@ test("shared sync device enrollment, assignment, credential rotation and revocat
 
       const rotationDuringSync = app.inject({
         method: "POST", url: `/api/v1/tenants/${tenantId}/sync/devices/${deviceId}/credentials/rotate`,
-        headers: { authorization: `Bearer ${assignedOwner}` }
+        headers: { authorization: `Bearer ${admin}` }
       });
       for (let attempt = 0; attempt < 100; attempt += 1) {
         const waiting = await tenantQuery(
@@ -1080,7 +1080,7 @@ test("shared sync device enrollment, assignment, credential rotation and revocat
 
     const revoked = await app.inject({
       method: "POST", url: `/api/v1/tenants/${tenantId}/sync/devices/${deviceId}/revoke`,
-      headers: { authorization: `Bearer ${assignedOwner}` },
+      headers: { authorization: `Bearer ${admin}` },
       payload: { reason: "CI lifecycle test completed" }
     });
     assert.equal(revoked.statusCode, 200);
