@@ -300,3 +300,18 @@ Exact-head validation on functional commit `98b9f1b6fd6bcc494089ec8280bdd2406639
 - Disposable PostgreSQL staging rehearsal (run 50474362192): PASS.
 
 The earlier failed run on commit `1597646ebf8dc033c864179d4e41abcd669e1e4d` is superseded by the exact-head successful rerun above. This evidence is from CI and disposable PostgreSQL only; it is not a certification of the live target database. PR #29 remains Draft/Open, with no merge, production migration, or deployment.
+
+## Nested farm/plot parent ownership — follow-up validation
+
+Commit `26bf4eb5878629e94b29f057f3f0edc10f465f08` corrects the integration fixture expectation introduced by the additional same-tenant wrong-parent farm. Alpha's concurrent farm-list probe now explicitly expects two Alpha-owned farms (the original farm plus the isolated wrong-parent fixture) and verifies the expected farm is present; Beta continues to expect exactly one. The assertion still verifies tenant separation rather than assuming an unchanged fixture cardinality.
+
+Exact-head checks on `26bf4eb5878629e94b29f057f3f0edc10f465f08`:
+- API build/unit: PASS.
+- PostgreSQL integration: PASS.
+- Browser sync E2E: PASS.
+- Database migration/RLS: PASS.
+- Disposable PostgreSQL staging rehearsal: PASS.
+
+The previous functional commit `4a8cd754722041b23caf0be47067dc04a78c4fe8` had failed because the new Alpha farm fixture increased Alpha's farm count from one to two while an existing concurrent-tenant assertion still expected one. This was a test expectation defect; no application authorization behavior or production rate-limit policy was changed. The corrected exact-head run above supersedes that failed run.
+
+No live target database was accessed or certified. PR #29 remains Draft/Open; no merge or deployment was performed.
