@@ -138,6 +138,52 @@ test("identity discovery exposes only active memberships and active tenants", {
     });
     assert.equal(suspendedUser.statusCode, 403);
     assert.equal(suspendedUser.json().error.code, "IDENTITY_NOT_PROVISIONED");
+
+    // Exercise the actual identity route while account deactivation owns the
+    // app_users row lock. The route must wait, then observe the committed
+    // disabled state rather than returning a stale active identity.
+    await adminPool.query("UPDATE tsrfarm.app_users SET status='active' WHERE id=$1", [userId]);
+    const deactivationGate = await adminPool.connect();
+    let gateOpen = false;
+    try {
+      await deactivationGate.query("BEGIN");
+      gateOpen = true;
+      await deactivationGate.query(
+        "UPDATE tsrfarm.app_users SET status='disabled' WHERE id=$1",
+        [userId]
+      );
+
+      const inFlightIdentity = app.inject({
+        method: "GET", url: "/api/v1/identity/me",
+        headers: { authorization: `Bearer ${token}` }
+      });
+      const gatePid = (await deactivationGate.query<{ pid: number }>(
+        "SELECT pg_backend_pid() AS pid"
+      )).rows[0]?.pid;
+      assert.ok(gatePid);
+
+      let identityBlocked = false;
+      for (let attempt = 0; attempt < 100; attempt += 1) {
+        const waitState = await adminPool.query<{ blocked: boolean }>(
+          "SELECT cardinality(pg_blocking_pids($1)) > 0 AS blocked", [gatePid]
+        );
+        if (waitState.rows[0]?.blocked === true) {
+          identityBlocked = true;
+          break;
+        }
+        await new Promise(resolve => setTimeout(resolve, 20));
+      }
+      assert.equal(identityBlocked, true, "identity discovery must wait for the concurrent account lifecycle lock");
+
+      await deactivationGate.query("COMMIT");
+      gateOpen = false;
+      const afterConcurrentDisable = await inFlightIdentity;
+      assert.equal(afterConcurrentDisable.statusCode, 403);
+      assert.equal(afterConcurrentDisable.json().error.code, "IDENTITY_NOT_PROVISIONED");
+    } finally {
+      if (gateOpen) await deactivationGate.query("ROLLBACK").catch(() => undefined);
+      deactivationGate.release();
+    }
   } finally {
     await adminPool.query("UPDATE tsrfarm.app_users SET status='active' WHERE id=$1", [userId]).catch(() => undefined);
     await adminPool.query("UPDATE tsrfarm.tenant_memberships SET status='active' WHERE id=$1", [membershipId]).catch(() => undefined);
