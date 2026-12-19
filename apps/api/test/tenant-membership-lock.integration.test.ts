@@ -102,6 +102,15 @@ test("restricted runtime identity lock serializes account deactivation without d
     await request.query("BEGIN");
     await request.query("SELECT set_config('app.auth_issuer',$1,true)", [issuer]);
     await request.query("SELECT set_config('app.auth_subject',$1,true)", [subject]);
+    const visibility = await request.query(
+      `SELECT current_setting('app.auth_issuer',true) AS issuer,
+              current_setting('app.auth_subject',true) AS subject,
+              (SELECT count(*)::int FROM tsrfarm.app_users
+               WHERE auth_issuer=$1 AND auth_subject=$2) AS visible`,
+      [issuer, subject]
+    );
+    assert.deepEqual(visibility.rows[0], { issuer, subject, visible: 1 },
+      "runtime identity RLS visibility and transaction-local identity settings must match");
     const authorized = await request.query(
       "SELECT tsrfarm.lock_active_app_user($1,$2) AS id",
       [issuer, subject]
