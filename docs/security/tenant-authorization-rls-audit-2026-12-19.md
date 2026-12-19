@@ -163,3 +163,20 @@ Validation on commit `97b28171704ad86bd846823e1cebd75c44820403`:
 Route source review confirms 28 tenant-scoped routes use `withTenantContext`, with explicit permission mapping; the two published crop encyclopedia reads are public and the identity discovery endpoint has its own OIDC-verified transaction. The role permission unit test now exhaustively checks all declared roles against all 12 permission codes. Full route × role integration coverage remains an open exit criterion, as do mismatched nested-object checks beyond the farm/plot case, concurrent role downgrade, complete view/sequence ownership inventory, and live target-database ACL verification.
 
 No main changes, merge, production migration, or deployment were performed.
+
+
+## 2026-12-19 — Concurrent tenant connection-pool isolation
+
+Added an adversarial integration scenario in `apps/api/test/tenant.integration.test.ts`:
+- Preserve the existing one-connection pool test, which verifies sequential tenant/identity changes do not retain transaction-local context.
+- Add a separate four-connection API pool and issue 24 simultaneous authenticated farm-list requests alternating between Alpha and Beta tenants.
+- Assert every response returns exactly the expected tenant's farm and never a row from the other tenant.
+
+Validation on commit `fd9832dcb5969c84ca63b29b42581358b1b47982`:
+- Database checks: PASS.
+- API build-and-test: PASS.
+- API PostgreSQL integration: PASS, including the new concurrent tenant pool-isolation test.
+- Browser sync E2E: PASS.
+- Local staging rehearsal: PASS.
+
+This is disposable CI evidence only. The test does not touch production data. The PR remains Draft/Open and no deployment or merge has been performed.
