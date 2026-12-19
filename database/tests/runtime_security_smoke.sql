@@ -112,8 +112,17 @@ BEGIN
   END IF;
 
   IF NOT has_function_privilege(current_user,
-       'tsrfarm.lock_active_app_user(text,text)', 'EXECUTE') THEN
-    RAISE EXCEPTION 'Runtime login must be able to execute the restricted identity lock function';
+       'tsrfarm.lock_active_app_user(text,text)', 'EXECUTE')
+     OR NOT has_function_privilege(current_user,
+       'tsrfarm.lock_active_tenant_membership(uuid,uuid)', 'EXECUTE') THEN
+    RAISE EXCEPTION 'Runtime login must be able to execute the restricted identity and membership lock functions';
+  END IF;
+
+  IF (SELECT count(*) FROM tsrfarm.lock_active_tenant_membership(
+        '10000000-0000-4000-8000-000000000001'::uuid,
+        '10000000-0000-4000-8000-000000000101'::uuid
+      )) <> 0 THEN
+    RAISE EXCEPTION 'Unexpected membership fixture found during pre-seed security smoke';
   END IF;
 
   IF EXISTS (
