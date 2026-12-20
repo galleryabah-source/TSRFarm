@@ -135,7 +135,7 @@ export function GrowthTimeline({ tenantId, cycleId }: { tenantId: string; cycleI
           </ol>}
       {!loading && nextCursor && (
         <button className="timeline-more" type="button" onClick={() => void loadMore()} disabled={loadingMore}>
-          {loadingMore ? "Memuat…" : "Muat riwayat sebelumnya"}
+          {loadingMore ? "Memuat…" : "Muat aktivitas berikutnya"}
         </button>
       )}
       <p className="timeline-footnote">Riwayat bersifat baca-saja. Perubahan data tetap dilakukan melalui alur operasional yang memiliki otorisasi tersendiri.</p>
