@@ -14,7 +14,7 @@ type TimelineItem = {
   toValue?: unknown;
 };
 type TimelinePage = { data: TimelineItem[]; nextCursor: string | null };
-type ApiEnvelope<T> = { data: T; error?: { message?: string } };
+type TimelineResponse = { data: TimelineItem[]; nextCursor: string | null; error?: { message?: string } };
 
 const eventLabels: Record<string, string> = {
   cycle_created: "Siklus tanam dibuat",
@@ -71,9 +71,9 @@ export function GrowthTimeline({ tenantId, cycleId }: { tenantId: string; cycleI
       `/api/v1/tenants/${tenantId}/planting-cycles/${cycleId}/timeline?${query.toString()}`,
       { headers: { Authorization: `Bearer ${token}` }, cache: "no-store" }
     );
-    const payload = await response.json().catch(() => ({})) as ApiEnvelope<TimelinePage>;
+    const payload = await response.json().catch(() => ({})) as TimelineResponse;
     if (!response.ok) throw new Error(payload.error?.message ?? `Gagal memuat timeline (HTTP ${response.status}).`);
-    const page = payload.data;
+    const page: TimelinePage = { data: payload.data, nextCursor: payload.nextCursor };
     setItems(current => append ? [...current, ...page.data] : page.data);
     setNextCursor(page.nextCursor);
   }, [cycleId, tenantId]);
