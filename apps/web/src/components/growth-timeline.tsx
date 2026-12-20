@@ -38,10 +38,23 @@ function describeValue(value: unknown): string {
 
 function eventDescription(item: TimelineItem): string {
   if (item.source === "observation") return item.summary || item.notes || "Observasi tanpa catatan tambahan.";
-  const before = describeValue(item.fromValue);
-  const after = describeValue(item.toValue);
-  if (before && after) return `${before} → ${after}`;
-  return after || before || "Peristiwa siklus tanam tercatat.";
+  const before = item.fromValue && typeof item.fromValue === "object" ? item.fromValue as Record<string, unknown> : {};
+  const after = item.toValue && typeof item.toValue === "object" ? item.toValue as Record<string, unknown> : {};
+  if (item.eventType === "cycle_created") return "Siklus budidaya baru dicatat.";
+  if (item.eventType === "status_changed") {
+    const labels: Record<string, string> = {
+      planned: "Direncanakan", active: "Aktif", harvested: "Dipanen",
+      failed: "Gagal", cancelled: "Dibatalkan"
+    };
+    const previous = typeof before.status === "string" ? labels[before.status] ?? before.status : "";
+    const current = typeof after.status === "string" ? labels[after.status] ?? after.status : "";
+    return previous && current ? `Status berubah: ${previous} → ${current}.` : "Status siklus diperbarui.";
+  }
+  if (item.eventType === "stage_changed") {
+    const stageName = typeof after.name === "string" ? after.name : typeof after.code === "string" ? after.code : "";
+    return stageName ? `Tahap pertumbuhan diperbarui menjadi ${stageName}.` : "Tahap pertumbuhan diperbarui.";
+  }
+  return "Peristiwa siklus tanam tercatat.";
 }
 
 function formatDate(value: string): string {
