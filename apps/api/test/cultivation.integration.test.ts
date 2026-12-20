@@ -400,7 +400,15 @@ test("cultivation lifecycle enforces crop ownership, transitions, observations a
     assert.equal(timelinePageTwo.statusCode, 200);
     assert.equal(timelinePageTwo.json().data.length, 1);
     assert.notEqual(timelinePageTwo.json().data[0].id, timelinePageOne.json().data[0].id);
-    assert.equal(timelinePageTwo.json().data[0].source, "cycle_event");
+    const completeTimeline = await app.inject({
+      method: "GET",
+      url: `/api/v1/tenants/${tenantId}/planting-cycles/${cycleId}/timeline?limit=100`,
+      headers
+    });
+    assert.equal(completeTimeline.statusCode, 200);
+    const timelineSources = new Set(completeTimeline.json().data.map((item: { source: string }) => item.source));
+    assert.ok(timelineSources.has("cycle_event"));
+    assert.ok(timelineSources.has("observation"));
     const invalidTimelineCursor = await app.inject({
       method: "GET",
       url: `/api/v1/tenants/${tenantId}/planting-cycles/${cycleId}/timeline?cursor=not-a-valid-cursor`,
