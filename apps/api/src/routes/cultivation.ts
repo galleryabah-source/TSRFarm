@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import type { FastifyInstance } from "fastify";
 import type { Pool } from "pg";
-import { withTenantContext, type TenantResult } from "../auth/tenant-context.js";
+import { roleCan, withTenantContext, type TenantResult } from "../auth/tenant-context.js";
 
 type TenantParams = { tenantId: string };
 type PlotParams = TenantParams & { plotId: string };
@@ -16,6 +16,32 @@ type ObservationBody = {
 };
 type StageBody = { stageId: string };
 type StatusBody = { status: "active" | "harvested" | "failed" | "cancelled" };
+type TimelineQuery = { limit?: number; cursor?: string };
+type TimelineSource = "cycle_event" | "observation";
+type TimelineCursor = { occurredAt: string; source: TimelineSource; id: string };
+
+const timelineQuery = { querystring: { type: "object", additionalProperties: false, properties: {
+  limit: { type: "integer", minimum: 1, maximum: 100 },
+  cursor: { type: "string", minLength: 1, maxLength: 512, pattern: "^[A-Za-z0-9_-]+$" }
+} } };
+const timelineUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+
+function decodeTimelineCursor(value: string): TimelineCursor | null {
+  try {
+    const parsed = JSON.parse(Buffer.from(value, "base64url").toString("utf8")) as Partial<TimelineCursor>;
+    if (typeof parsed.occurredAt !== "string" || !Number.isFinite(Date.parse(parsed.occurredAt))) return null;
+    if (parsed.source !== "cycle_event" && parsed.source !== "observation") return null;
+    if (typeof parsed.id !== "string" || !timelineUuid.test(parsed.id)) return null;
+    return { occurredAt: new Date(parsed.occurredAt).toISOString(), source: parsed.source, id: parsed.id };
+  } catch {
+    return null;
+  }
+}
+
+function encodeTimelineCursor(value: TimelineCursor): string {
+  return Buffer.from(JSON.stringify(value), "utf8").toString("base64url");
+}
+
 
 const uuid = { type: "string", format: "uuid" };
 const tenantParams = { type: "object", required: ["tenantId"], properties: { tenantId: uuid }, additionalProperties: false };
@@ -183,6 +209,40 @@ export async function registerCultivationRoutes(app: FastifyInstance, pool: Pool
           FROM crop_metrics WHERE crop_id=$1 AND is_active=true ORDER BY name ASC`,[cycle.rows[0].crop_id])
       ]);
       return {body:{data:{cycleId:cycle.rows[0].id,growthStages:stages.rows,metrics:metrics.rows}}};
+    }));
+
+  app.get<{Params:CycleParams;Querystring:TimelineQuery}>("/api/v1/tenants/:tenantId/planting-cycles/:cycleId/timeline",
+    {schema:{params:cycleParams,...timelineQuery}},(req,reply)=>withTenantContext(req,reply,pool,req.params.tenantId,"cycle:read",async(client,actor)=>{
+      // The unified timeline contains both cycle events and observations, so both
+      // existing read permissions are required independently.
+      if(!roleCan(actor.role,"observation:read")) return {statusCode:403,body:{error:{code:"PERMISSION_DENIED",message:"Peran pengguna tidak memiliki izin untuk membaca observasi."}}};
+      const cycle=await client.query("SELECT id FROM planting_cycles WHERE id=$1 AND tenant_id=$2",[req.params.cycleId,actor.tenantId]);
+      if(!cycle.rows[0]) return missing("Siklus tanam");
+      const limit=req.query.limit??50;
+      const cursor=req.query.cursor?decodeTimelineCursor(req.query.cursor):null;
+      if(req.query.cursor && !cursor) return {statusCode:400,body:{error:{code:"INVALID_TIMELINE_CURSOR",message:"Cursor timeline tidak valid."}}};
+      const rows=await client.query(`WITH timeline_items AS (
+        SELECT pce.id::text AS id,'cycle_event'::text AS source,pce.event_type AS "eventType",
+          pce.occurred_at AS "occurredAt",pce.actor_user_id AS "actorUserId",pce.request_id AS "requestId",
+          pce.from_value AS "fromValue",pce.to_value AS "toValue",NULL::text AS summary,NULL::text AS notes
+        FROM planting_cycle_events pce
+        WHERE pce.tenant_id=$1 AND pce.planting_cycle_id=$2
+        UNION ALL
+        SELECT o.id::text,'observation'::text,'observation.created'::text,
+          o.observed_at,o.observer_id,NULL::text,NULL::jsonb,NULL::jsonb,o.summary,o.notes
+        FROM observations o
+        WHERE o.tenant_id=$1 AND o.planting_cycle_id=$2
+      )
+      SELECT id,source,"eventType","occurredAt","actorUserId","requestId","fromValue","toValue",summary,notes
+      FROM timeline_items
+      WHERE $3::timestamptz IS NULL OR ("occurredAt",source,id)>($3::timestamptz,$4::text,$5::text)
+      ORDER BY "occurredAt" ASC,source ASC,id ASC
+      LIMIT $6`,[actor.tenantId,req.params.cycleId,cursor?.occurredAt??null,cursor?.source??null,cursor?.id??null,limit+1]);
+      const hasMore=rows.rows.length>limit;
+      const data=rows.rows.slice(0,limit).map(row=>({...row,occurredAt:new Date(row.occurredAt).toISOString()}));
+      const last=data[data.length-1];
+      const nextCursor=hasMore && last?encodeTimelineCursor({occurredAt:last.occurredAt,source:last.source,id:last.id}):null;
+      return {body:{data,nextCursor}};
     }));
 
   app.get<{Params:CycleParams}>("/api/v1/tenants/:tenantId/planting-cycles/:cycleId/events",

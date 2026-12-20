@@ -37,6 +37,7 @@ This matrix is derived from route registration in `apps/api/src/app.ts` and rout
 | POST | `/api/v1/tenants/:tenantId/planting-cycles/:cycleId/observations` | OIDC + active membership | `observation:write` | Cycle ID + actor tenant; client mutation idempotency |
 | GET | `/api/v1/tenants/:tenantId/planting-cycles/:cycleId/field-guide` | OIDC + active membership | `cycle:read` | Cycle ID + actor tenant; published knowledge only |
 | GET | `/api/v1/tenants/:tenantId/planting-cycles/:cycleId/events` | OIDC + active membership | `cycle:read` | Cycle ID + actor tenant |
+| GET | `/api/v1/tenants/:tenantId/planting-cycles/:cycleId/timeline` | OIDC + active membership | `cycle:read` + `observation:read` | Cycle ID + actor tenant; merges only tenant-owned cycle events and observations |
 | GET | `/api/v1/tenants/:tenantId/sync/devices` | OIDC + active membership | `device:manage` + owner/admin | Tenant-owned device rows |
 | POST | `/api/v1/tenants/:tenantId/sync/devices` | OIDC + active membership | `device:manage` + owner/admin | Device created under actor tenant |
 | POST | `/api/v1/tenants/:tenantId/sync/devices/:deviceId/enrollment/reissue` | OIDC + active membership | `device:manage` + owner/admin | Device ID + actor tenant; row lock |
@@ -51,7 +52,7 @@ This matrix is derived from route registration in `apps/api/src/app.ts` and rout
 | POST | `/api/v1/tenants/:tenantId/sync/bootstrap/:sessionId/invalidate` | OIDC + active membership | `device:manage` + owner/admin | Session + actor tenant; administrative recovery action, independent of device credential |
 | GET | `/api/v1/tenants/:tenantId/sync/bootstrap/:sessionId/items` | OIDC + active membership + device credential | `sync:pull` | Session + tenant + verified creating device |
 
-**Count:** 31 routes: 2 public published-catalog reads, 1 identity discovery route, and 28 tenant routes. Recount from route registration whenever the API composition changes.
+**Count:** 32 routes: 2 public published-catalog reads, 1 identity discovery route, and 29 tenant routes. Recount from route registration whenever the API composition changes.
 
 ## 3. Role permission matrix
 
@@ -106,7 +107,7 @@ The current test suite exercises every route pattern in the 31-route inventory a
 | Public crop list/detail | `apps/api/test/crops.test.ts`, `apps/api/test/postgres.integration.test.ts` |
 | OIDC identity discovery | `apps/api/test/identity.integration.test.ts` |
 | Farms and plots, including nested object and cross-tenant probes | `apps/api/test/tenant.integration.test.ts` |
-| Planting-cycle list/create, stage/status, observations, events and field guide | `apps/api/test/cultivation.integration.test.ts`, `apps/api/test/tenant.integration.test.ts` |
+| Planting-cycle list/create, stage/status, observations, events, unified timeline and field guide | `apps/api/test/cultivation.integration.test.ts`, `apps/api/test/tenant.integration.test.ts` |
 | Device list/create, enrollment, credential rotation, assignment and revocation | `apps/api/test/devices.integration.test.ts`, `apps/api/test/tenant.integration.test.ts` |
 | Sync push/pull and bootstrap create/page/complete/invalidate | `apps/api/test/cultivation.integration.test.ts`, `apps/api/test/devices.integration.test.ts` |
 | Authorization lifecycle and lock serialization | `apps/api/test/identity.integration.test.ts`, `apps/api/test/tenant.integration.test.ts`, `apps/api/test/bootstrap-concurrency.integration.test.ts` |

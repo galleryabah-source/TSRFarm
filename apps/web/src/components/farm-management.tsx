@@ -4,6 +4,7 @@ import { FormEvent, useCallback, useEffect, useMemo, useState } from "react";
 import { createSupabaseBrowserClient } from "@/lib/supabase/client";
 import { IndexedDbDeviceIdentityStore } from "../../../sync-client/src/browser-controller";
 import { IndexedDbOutbox } from "../../../sync-client/src/outbox";
+import { GrowthTimeline } from "@/components/growth-timeline";
 
 type Farm = { id:string; name:string; regency?:string|null; areaValue?:number|null; areaUnit?:string|null };
 type Plot = { id:string; farmId:string; name:string; status:string; areaValue?:number|null; areaUnit?:string|null; soilType?:string|null };
@@ -141,6 +142,7 @@ export function FarmManagement({ tenantId }: { tenantId:string }) {
         </form>}
       </div>
       {!plotId?<p className="muted">Pilih plot terlebih dahulu.</p>:cycles.length===0?<p className="muted">Belum ada siklus tanam pada plot ini.</p>:<div className="cycle-list">{cycles.map(c=><button key={c.id} type="button" className={cycleId===c.id?"cycle-item active":"cycle-item"} onClick={()=>setCycleId(c.id)}><span><strong>{c.name}</strong><small>{c.cropName} · {c.plantedOn??"Tanggal tanam belum diisi"}</small></span><span className={`state-pill state-${c.status}`}>{c.status}</span></button>)}</div>}
+      {selectedCycle&&<GrowthTimeline key={selectedCycle.id} tenantId={tenantId} cycleId={selectedCycle.id} />}
       {selectedCycle&&<div className="cycle-detail"><div><h4>{selectedCycle.name}</h4><p className="muted">{selectedCycle.cropName} · {selectedCycle.currentStageName??"Tahap belum ditetapkan"}</p></div>
         {selectedCycle.status==="planned"&&<button type="button" disabled={saving} onClick={()=>runAction(async()=>{await request(`/api/v1/tenants/${tenantId}/planting-cycles/${cycleId}/status`,{method:"POST",body:JSON.stringify({status:"active"})});await loadCycles();})}>Aktifkan siklus</button>}
         {fieldGuide&&fieldGuide.growthStages.length>0&&selectedCycle.status==="active"&&<form className="stage-form" onSubmit={e=>submit(e,async()=>{const form=e.currentTarget;const data=new FormData(form);await request(`/api/v1/tenants/${tenantId}/planting-cycles/${cycleId}/stage`,{method:"POST",body:JSON.stringify({stageId:String(data.get("stageId"))})});await loadCycles();})}>

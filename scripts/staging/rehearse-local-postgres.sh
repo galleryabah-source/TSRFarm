@@ -80,7 +80,7 @@ for migration in \
   psql_file "database/migrations/$migration"
 done
 
-printf '\n[4/8] Provisioning restricted runtime test identity and applying migrations 0007–0022\n'
+printf '\n[4/8] Provisioning restricted runtime test identity and applying migrations 0007–0030\n'
 psql_file "database/tests/prepare_runtime_role.sql"
 for migration in \
   0007_tenant_identity_bootstrap_and_audit_hardening.sql \
@@ -98,7 +98,15 @@ for migration in \
   0019_restrict_function_execute.sql \
   0020_serialize_tenant_lifecycle_authorization.sql \
   0021_use_transaction_advisory_locks_for_sync_order.sql \
-  0022_isolate_published_encyclopedia_view_owner.sql; do
+  0022_isolate_published_encyclopedia_view_owner.sql \
+  0023_cime_durable_execution_foundation.sql \
+  0024_cime_monitor_worker_lease_protocol.sql \
+  0025_cime_transactional_outbox_dispatcher.sql \
+  0026_cime_outbox_lease_heartbeat.sql \
+  0027_cime_idempotent_job_enqueue.sql \
+  0028_cime_cooperative_cancellation_protocol.sql \
+  0029_cime_single_use_approval_consumption.sql \
+  0030_cime_transactional_inbox_receipts.sql; do
   psql_file "database/migrations/$migration"
 done
 
@@ -109,7 +117,15 @@ for test_file in \
   bootstrap_quota_lifecycle_smoke.sql \
   tenant_rls_smoke.sql \
   knowledge_maintenance_schema_smoke.sql \
-  sync_device_identity_smoke.sql; do
+  sync_device_identity_smoke.sql \
+  cime_durable_execution_smoke.sql \
+  cime_monitor_worker_lease_smoke.sql \
+  cime_monitor_retry_failure_smoke.sql \
+  cime_cancellation_protocol_smoke.sql \
+  cime_approval_consumption_smoke.sql \
+  cime_inbox_atomicity_smoke.sql \
+  cime_outbox_dispatcher_smoke.sql \
+  cime_scheduler_enqueue_smoke.sql; do
   psql_file "database/tests/$test_file"
 done
 psql_file "database/tests/issuer_aware_identity_smoke.sql"
@@ -137,6 +153,16 @@ psql_file "database/tests/seed_api_integration_fixture.sql"
 
 printf '\n[6b/8] Asserting schema isolation and least-privilege grants\n'
 psql_file "database/tests/staging_schema_isolation_smoke.sql"
+
+# CIME concurrency probes use the same disposable PostgreSQL instance through
+# its loopback-only ephemeral port, matching the database-check workflow.
+export PGHOST=127.0.0.1
+export PGPORT="$HOST_PORT"
+export PGUSER=postgres
+export PGPASSWORD="$POSTGRES_PASSWORD"
+export PGDATABASE="$DB_NAME"
+bash "$ROOT_DIR/database/tests/cime_monitor_concurrency_smoke.sh"
+bash "$ROOT_DIR/database/tests/cime_outbox_concurrency_smoke.sh"
 
 printf '\n[7/8] Installing API dependencies and running API tests against the disposable database\n'
 npm --prefix "$API_DIR" install --no-package-lock --ignore-scripts

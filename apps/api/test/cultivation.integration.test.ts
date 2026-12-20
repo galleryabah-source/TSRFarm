@@ -111,7 +111,8 @@ test("cultivation lifecycle enforces crop ownership, transitions, observations a
     for (const probe of [
       { method: "GET", suffix: "observations" },
       { method: "GET", suffix: "field-guide" },
-      { method: "GET", suffix: "events" }
+      { method: "GET", suffix: "events" },
+      { method: "GET", suffix: "timeline" }
     ] as const) {
       const response = await app.inject({
         method: probe.method,
@@ -176,13 +177,17 @@ test("cultivation lifecycle enforces crop ownership, transitions, observations a
         });
         assert.equal(cycleCollection.statusCode, 200, `${role} cycle:read collection`);
 
-        for (const suffix of ["observations", "field-guide", "events"] as const) {
+        for (const suffix of ["observations", "field-guide", "events", "timeline"] as const) {
           const response = await readMatrixApp.inject({
             method: "GET",
             url: `/api/v1/tenants/${tenantId}/planting-cycles/${cycleId}/${suffix}`,
             headers: roleHeaders
           });
           assert.equal(response.statusCode, 200, `${role} cycle:read ${suffix}`);
+          if (suffix === "timeline") {
+            assert.ok(Array.isArray(response.json().data));
+            assert.equal(response.json().nextCursor, null);
+          }
         }
       }
     } finally {
@@ -376,6 +381,41 @@ test("cultivation lifecycle enforces crop ownership, transitions, observations a
     });
     assert.equal(first.statusCode, 201);
     assert.equal(first.json().replayed, false);
+
+    // The unified timeline merges immutable cycle events and observations.
+    // Keyset pagination must not repeat an item between adjacent pages.
+    const timelinePageOne = await app.inject({
+      method: "GET",
+      url: `/api/v1/tenants/${tenantId}/planting-cycles/${cycleId}/timeline?limit=1`,
+      headers
+    });
+    assert.equal(timelinePageOne.statusCode, 200);
+    assert.equal(timelinePageOne.json().data.length, 1);
+    assert.ok(typeof timelinePageOne.json().nextCursor === "string");
+    const timelinePageTwo = await app.inject({
+      method: "GET",
+      url: `/api/v1/tenants/${tenantId}/planting-cycles/${cycleId}/timeline?limit=1&cursor=${encodeURIComponent(timelinePageOne.json().nextCursor)}`,
+      headers
+    });
+    assert.equal(timelinePageTwo.statusCode, 200);
+    assert.equal(timelinePageTwo.json().data.length, 1);
+    assert.notEqual(timelinePageTwo.json().data[0].id, timelinePageOne.json().data[0].id);
+    const completeTimeline = await app.inject({
+      method: "GET",
+      url: `/api/v1/tenants/${tenantId}/planting-cycles/${cycleId}/timeline?limit=100`,
+      headers
+    });
+    assert.equal(completeTimeline.statusCode, 200);
+    const timelineSources = new Set(completeTimeline.json().data.map((item: { source: string }) => item.source));
+    assert.ok(timelineSources.has("cycle_event"));
+    assert.ok(timelineSources.has("observation"));
+    const invalidTimelineCursor = await app.inject({
+      method: "GET",
+      url: `/api/v1/tenants/${tenantId}/planting-cycles/${cycleId}/timeline?cursor=not-a-valid-cursor`,
+      headers
+    });
+    assert.equal(invalidTimelineCursor.statusCode, 400);
+    assert.equal(invalidTimelineCursor.json().error.code, "INVALID_TIMELINE_CURSOR");
 
     const replay = await app.inject({
       method: "POST", url: `/api/v1/tenants/${tenantId}/planting-cycles/${cycleId}/observations`, headers, payload

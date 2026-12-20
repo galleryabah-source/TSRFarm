@@ -92,3 +92,25 @@ footer { padding: 30px 0; color: #829087; font-size: 12px; }
 .metric-field { display:grid; gap:5px; font-size:13px; font-weight:600; }
 .metric-field small { color:var(--muted); font-weight:400; }
 .metric-field input,.metric-field select { width:100%; min-height:40px; border:1px solid var(--line); border-radius:8px; padding:9px 10px; font:inherit; background:white; }
+
+
+.growth-timeline { margin-top:18px; padding:20px; border:1px solid var(--line); border-radius:14px; background:#fff; }
+.growth-timeline-heading { display:flex; align-items:flex-start; justify-content:space-between; gap:16px; margin-bottom:18px; }
+.growth-timeline-heading .eyebrow { margin:0 0 7px; }
+.growth-timeline-heading h4 { margin:0; font-size:16px; }
+.growth-timeline-heading .muted { margin:5px 0 0; font-size:12px; }
+.timeline-list { display:grid; list-style:none; gap:0; margin:0; padding:0 0 0 5px; }
+.timeline-item { position:relative; display:grid; grid-template-columns:14px minmax(0,1fr); gap:12px; min-height:76px; }
+.timeline-item:not(:last-child)::before { position:absolute; top:13px; bottom:-2px; left:5px; width:1px; background:var(--line); content:""; }
+.timeline-marker { z-index:1; width:11px; height:11px; margin-top:5px; border:2px solid #5c9b76; border-radius:50%; background:#fff; }
+.timeline-item.observation .timeline-marker { border-color:#3976a8; background:#eaf3fb; }
+.timeline-content { min-width:0; padding:0 0 18px; }
+.timeline-meta { display:flex; align-items:baseline; justify-content:space-between; gap:12px; }
+.timeline-meta strong { font-size:13px; text-transform:capitalize; }
+.timeline-meta time { flex:none; color:var(--muted); font-size:11px; }
+.timeline-content p { margin:6px 0; color:#34443a; font-size:13px; line-height:1.55; overflow-wrap:anywhere; }
+.timeline-source { display:inline-block; color:var(--muted); font-size:10px; letter-spacing:.04em; }
+.timeline-more { margin-top:4px; padding:9px 13px; }
+.timeline-empty { padding:18px; border-radius:9px; background:var(--soft); color:var(--muted); font-size:13px; }
+.timeline-footnote { margin:14px 0 0; color:var(--muted); font-size:11px; line-height:1.5; }
+@media(max-width:600px){.growth-timeline{padding:15px}.growth-timeline-heading{flex-direction:column}.timeline-meta{align-items:flex-start;flex-direction:column;gap:3px}}
