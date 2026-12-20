@@ -23,19 +23,6 @@ const eventLabels: Record<string, string> = {
   "observation.created": "Observasi dicatat"
 };
 
-function describeValue(value: unknown): string {
-  if (value === null || value === undefined) return "";
-  if (typeof value === "string" || typeof value === "number" || typeof value === "boolean") return String(value);
-  if (Array.isArray(value)) return value.map(describeValue).filter(Boolean).join(", ");
-  if (typeof value === "object") {
-    return Object.entries(value as Record<string, unknown>)
-      .filter(([, item]) => item !== null && item !== undefined)
-      .map(([key, item]) => `${key.replace(/[A-Z]/g, letter => ` ${letter.toLowerCase()}`)}: ${describeValue(item)}`)
-      .join(" · ");
-  }
-  return "";
-}
-
 function eventDescription(item: TimelineItem): string {
   if (item.source === "observation") return item.summary || item.notes || "Observasi tanpa catatan tambahan.";
   const before = item.fromValue && typeof item.fromValue === "object" ? item.fromValue as Record<string, unknown> : {};
