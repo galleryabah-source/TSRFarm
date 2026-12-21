@@ -80,9 +80,13 @@ jobs:
           psql -v ON_ERROR_STOP=1 -f database/migrations/0023_cime_lease_metadata_and_transactional_outbox.sql
           psql -v ON_ERROR_STOP=1 -f database/migrations/0024_cime_monitor_claim_and_lease_fencing.sql
           psql -v ON_ERROR_STOP=1 -f database/migrations/0025_cime_cancellation_recovery.sql
+          psql -v ON_ERROR_STOP=1 -f database/migrations/0026_care_treatment_harvest_economics.sql
 
       - name: Run cultivation lifecycle schema checks
         run: psql -v ON_ERROR_STOP=1 -f database/tests/cultivation_lifecycle_smoke.sql
+
+      - name: Run care, treatment, harvest and economics checks
+        run: psql -v ON_ERROR_STOP=1 -f database/tests/care_treatment_harvest_economics_smoke.sql
 
       - name: Run offline sync schema checks
         run: psql -v ON_ERROR_STOP=1 -f database/tests/offline_sync_schema_smoke.sql
