@@ -101,7 +101,8 @@ for migration in \
   0022_isolate_published_encyclopedia_view_owner.sql \
   0023_cime_lease_metadata_and_transactional_outbox.sql \
   0024_cime_monitor_claim_and_lease_fencing.sql \
-  0025_cime_cancellation_recovery.sql; do
+  0025_cime_cancellation_recovery.sql \
+  0027_knowledge_evidence_readiness_views.sql; do
   psql_file "database/migrations/$migration"
 done
 
@@ -113,6 +114,7 @@ for test_file in \
   tenant_rls_smoke.sql \
   knowledge_maintenance_schema_smoke.sql \
   cime_monitor_worker_smoke.sql \
+  knowledge_evidence_status_smoke.sql \
   sync_device_identity_smoke.sql; do
   psql_file "database/tests/$test_file"
 done
