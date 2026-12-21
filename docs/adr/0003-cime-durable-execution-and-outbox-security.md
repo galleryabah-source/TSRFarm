@@ -1,9 +1,9 @@
 # CIME Durable Execution and Outbox Security Design
 
-**Status:** Proposed design; implementation not authorized by this document  
+**Status:** Schema foundation implemented in migration 0023; worker runtime and capability grants remain proposed  
 **Date:** 2026-12-19  
 **Scope:** Platform-level CIME job execution, worker isolation, event dispatch and auditability  
-**Related:** ADR 0002, `docs/CONTINUOUS_MAINTENANCE_STRATEGY.md`, migrations 0001–0022
+**Related:** ADR 0002, `docs/CONTINUOUS_MAINTENANCE_STRATEGY.md`, migrations 0001–0023
 
 ## 1. Decision summary
 
@@ -58,9 +58,9 @@ Terminal states are `succeeded`, `partial`, `failed`, `dead_letter` and `cancell
 9. **Timeouts:** each job type declares a maximum runtime, lease duration, heartbeat cadence and retry policy. No unbounded worker execution.
 10. **Observability:** every state transition records actor, old/new state, policy version, correlation ID and timestamp in the audit ledger.
 
-## 4. Proposed schema evolution (not yet implemented)
+## 4. Schema evolution and runtime protocol
 
-Extend `maintenance_jobs` only after confirming exact constraints and migration ownership:
+Migration `0023_cime_lease_metadata_and_transactional_outbox.sql` now adds the following additive metadata to the canonical `maintenance_jobs` registry:
 
 - `lease_owner`: stable worker instance identifier, not a human identity.
 - `lease_token` or `lease_generation`: fencing value rotated on every successful claim.
@@ -75,7 +75,7 @@ Use database constraints to make invalid lease combinations impossible where pra
 
 ### Transactional outbox
 
-Add a dedicated `maintenance_outbox_events` table for durable delivery of events to notification, reporting, PR, and publication adapters. It is not a substitute for the job queue.
+Migration 0023 adds a dedicated `maintenance_outbox_events` table for durable delivery of events to notification, reporting, PR, and publication adapters. It is not a substitute for the job queue.
 
 Minimum fields: event UUID, event type, aggregate type/ID, schema version, idempotency key, bounded JSON payload, creation time, delivery status, attempt count, next available time, lease owner/token/expiry, delivered time and redacted last error.
 
@@ -153,7 +153,7 @@ Production deployment, migration, data repair/deletion, security changes, retent
 7. Start with monitor-only workers; add quarantined knowledge ingestion next.
 8. Enable branch/PR repair proposals only after review; keep production adapters approval-gated.
 
-**Current gate:** design only. No migration, worker service, production credential or deployment adapter is introduced by this ADR.
+**Current gate:** migration 0023 is schema groundwork only. No atomic claim/heartbeat/fencing functions, worker capability roles, worker service, production credential or deployment adapter has been introduced. The database CI and disposable rehearsal must pass before this schema stage is accepted.
 
 
 ## 10. Implemented schema foundation — migration 0023
