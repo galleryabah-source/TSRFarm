@@ -1,0 +1,150 @@
+-- Core operational lifecycle schema, tenant isolation and append-only contract.
+\set ON_ERROR_STOP on
+BEGIN;
+
+INSERT INTO tsrfarm.tenants(id,name,slug)
+VALUES
+ ('26000000-0000-0000-0000-000000000001','TSRFarm Ops Tenant A','tsrfarm-ops-a'),
+ ('26000000-0000-0000-0000-000000000002','TSRFarm Ops Tenant B','tsrfarm-ops-b');
+INSERT INTO tsrfarm.app_users(id,auth_subject,display_name)
+VALUES ('26000000-0000-0000-0000-000000000010','tsrfarm-ops-test-user','Ops Test User');
+INSERT INTO tsrfarm.tenant_memberships(id,tenant_id,user_id,role,status)
+VALUES
+ ('26000000-0000-0000-0000-000000000020','26000000-0000-0000-0000-000000000001','26000000-0000-0000-0000-000000000010','owner','active');
+INSERT INTO tsrfarm.farms(id,tenant_id,name)
+VALUES ('26000000-0000-0000-0000-000000000030','26000000-0000-0000-0000-000000000001','Ops Test Farm');
+INSERT INTO tsrfarm.plots(id,tenant_id,farm_id,name)
+VALUES
+ ('26000000-0000-0000-0000-000000000040','26000000-0000-0000-0000-000000000001','26000000-0000-0000-0000-000000000030','Plot A'),
+ ('26000000-0000-0000-0000-000000000041','26000000-0000-0000-0000-000000000001','26000000-0000-0000-0000-000000000030','Plot B');
+INSERT INTO tsrfarm.crops(id,code,name,is_active)
+VALUES ('26000000-0000-0000-0000-000000000050','ops-test-crop','Ops Test Crop',true);
+INSERT INTO tsrfarm.planting_cycles(id,tenant_id,plot_id,crop_id,name,status)
+VALUES
+ ('26000000-0000-0000-0000-000000000060','26000000-0000-0000-0000-000000000001','26000000-0000-0000-0000-000000000040','26000000-0000-0000-0000-000000000050','Cycle A','active'),
+ ('26000000-0000-0000-0000-000000000061','26000000-0000-0000-0000-000000000001','26000000-0000-0000-0000-000000000041','26000000-0000-0000-0000-000000000050','Cycle B','active');
+
+INSERT INTO tsrfarm.care_tasks(
+ id,tenant_id,planting_cycle_id,task_type,title,status,created_by_membership_id,
+ client_mutation_id,request_hash
+) VALUES (
+ '26000000-0000-0000-0000-000000000070','26000000-0000-0000-0000-000000000001',
+ '26000000-0000-0000-0000-000000000060','watering','Watering cycle A','open',
+ '26000000-0000-0000-0000-000000000020',
+ '26000000-0000-0000-0000-000000000071',repeat('a',64)
+);
+
+INSERT INTO tsrfarm.treatment_records(
+ id,tenant_id,planting_cycle_id,care_task_id,treatment_class,material_name,
+ applied_at,applied_by_membership_id,client_mutation_id
+) VALUES (
+ '26000000-0000-0000-0000-000000000080','26000000-0000-0000-0000-000000000001',
+ '26000000-0000-0000-0000-000000000060','26000000-0000-0000-0000-000000000070',
+ 'nutrient','Compost','2026-12-21T08:00:00+07:00',
+ '26000000-0000-0000-0000-000000000020','26000000-0000-0000-0000-000000000081'
+);
+
+INSERT INTO tsrfarm.harvest_records(
+ id,tenant_id,planting_cycle_id,harvested_at,quantity_gross,quantity_net,
+ quantity_unit,recorded_by_membership_id,client_mutation_id
+) VALUES (
+ '26000000-0000-0000-0000-000000000090','26000000-0000-0000-0000-000000000001',
+ '26000000-0000-0000-0000-000000000060','2026-12-21T09:00:00+07:00',
+ 10,9,'kg','26000000-0000-0000-0000-000000000020','26000000-0000-0000-0000-000000000091'
+);
+
+INSERT INTO tsrfarm.farm_ledger_entries(
+ id,tenant_id,planting_cycle_id,entry_type,category,amount,currency,occurred_at,
+ harvest_record_id,recorded_by_membership_id,client_mutation_id
+) VALUES (
+ '26000000-0000-0000-0000-000000000100','26000000-0000-0000-0000-000000000001',
+ '26000000-0000-0000-0000-000000000060','revenue','harvest-sale',150000,'IDR',
+ '2026-12-21T10:00:00+07:00','26000000-0000-0000-0000-000000000090',
+ '26000000-0000-0000-0000-000000000020','26000000-0000-0000-0000-000000000101'
+);
+
+DO $cross_cycle_guards$
+BEGIN
+  BEGIN
+    INSERT INTO tsrfarm.treatment_records(
+      tenant_id,planting_cycle_id,care_task_id,treatment_class,material_name,
+      applied_at,applied_by_membership_id
+    ) VALUES (
+      '26000000-0000-0000-0000-000000000001',
+      '26000000-0000-0000-0000-000000000061',
+      '26000000-0000-0000-0000-000000000070',
+      'nutrient','Invalid cross-cycle treatment',now(),
+      '26000000-0000-0000-0000-000000000020'
+    );
+    RAISE EXCEPTION 'Treatment accepted a care task from another planting cycle';
+  EXCEPTION WHEN foreign_key_violation THEN
+    NULL;
+  END;
+
+  BEGIN
+    INSERT INTO tsrfarm.farm_ledger_entries(
+      tenant_id,planting_cycle_id,entry_type,category,amount,occurred_at,
+      harvest_record_id,recorded_by_membership_id
+    ) VALUES (
+      '26000000-0000-0000-0000-000000000001',
+      '26000000-0000-0000-0000-000000000061',
+      'revenue','invalid-cross-cycle',1,now(),
+      '26000000-0000-0000-0000-000000000090',
+      '26000000-0000-0000-0000-000000000020'
+    );
+    RAISE EXCEPTION 'Ledger accepted a harvest from another planting cycle';
+  EXCEPTION WHEN foreign_key_violation THEN
+    NULL;
+  END;
+END;
+$cross_cycle_guards$;
+
+DO $tenant_rls_assertion$
+BEGIN
+  IF NOT EXISTS (
+    SELECT 1 FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace
+    WHERE n.nspname='tsrfarm' AND c.relname='care_tasks'
+      AND c.relrowsecurity AND c.relforcerowsecurity
+  ) THEN RAISE EXCEPTION 'care_tasks must have ENABLE and FORCE RLS'; END IF;
+  IF NOT EXISTS (
+    SELECT 1 FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace
+    WHERE n.nspname='tsrfarm' AND c.relname='treatment_records'
+      AND c.relrowsecurity AND c.relforcerowsecurity
+  ) THEN RAISE EXCEPTION 'treatment_records must have ENABLE and FORCE RLS'; END IF;
+  IF NOT EXISTS (
+    SELECT 1 FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace
+    WHERE n.nspname='tsrfarm' AND c.relname='harvest_records'
+      AND c.relrowsecurity AND c.relforcerowsecurity
+  ) THEN RAISE EXCEPTION 'harvest_records must have ENABLE and FORCE RLS'; END IF;
+  IF NOT EXISTS (
+    SELECT 1 FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace
+    WHERE n.nspname='tsrfarm' AND c.relname='farm_ledger_entries'
+      AND c.relrowsecurity AND c.relforcerowsecurity
+  ) THEN RAISE EXCEPTION 'farm_ledger_entries must have ENABLE and FORCE RLS'; END IF;
+  IF has_table_privilege('app_runtime','treatment_records','UPDATE')
+    OR has_table_privilege('app_runtime','harvest_records','UPDATE')
+    OR has_table_privilege('app_runtime','farm_ledger_entries','UPDATE')
+    OR has_table_privilege('app_runtime','treatment_records','DELETE')
+    OR has_table_privilege('app_runtime','harvest_records','DELETE')
+    OR has_table_privilege('app_runtime','farm_ledger_entries','DELETE') THEN
+    RAISE EXCEPTION 'Append-only operational records are mutable by app_runtime';
+  END IF;
+END;
+$tenant_rls_assertion$;
+
+SET LOCAL app.tenant_id = '26000000-0000-0000-0000-000000000001';
+SET LOCAL ROLE app_runtime;
+DO $runtime_scope$
+DECLARE v_count integer;
+BEGIN
+  SELECT count(*) INTO v_count FROM tsrfarm.care_tasks;
+  IF v_count <> 1 THEN RAISE EXCEPTION 'Runtime cannot see tenant A care task'; END IF;
+  PERFORM set_config('app.tenant_id','26000000-0000-0000-0000-000000000002',true);
+  SELECT count(*) INTO v_count FROM tsrfarm.care_tasks;
+  IF v_count <> 0 THEN RAISE EXCEPTION 'Runtime can see another tenant care task'; END IF;
+END;
+$runtime_scope$;
+RESET ROLE;
+
+ROLLBACK;
+SELECT 'care_treatment_harvest_economics_schema_checks_passed' AS result;
