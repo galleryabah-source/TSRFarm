@@ -21,7 +21,7 @@ ALTER ROLE cime_monitor_worker NOLOGIN NOSUPERUSER NOBYPASSRLS NOCREATEDB NOCREA
 GRANT USAGE ON SCHEMA tsrfarm TO cime_control_owner, cime_monitor_worker;
 GRANT CREATE ON SCHEMA tsrfarm TO cime_control_owner;
 GRANT SELECT, UPDATE ON TABLE tsrfarm.maintenance_jobs TO cime_control_owner;
-GRANT INSERT ON TABLE tsrfarm.maintenance_audit_events TO cime_control_owner;
+GRANT SELECT, INSERT ON TABLE tsrfarm.maintenance_audit_events TO cime_control_owner;
 
 DO $sequence_grant$
 DECLARE
