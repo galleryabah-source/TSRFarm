@@ -131,3 +131,113 @@ END;
 $fencing_assertions$;
 
 SELECT 'cime_monitor_claim_and_fencing_checks_passed' AS result;
+
+-- Retry budget is bounded and exponential availability is persisted. The
+-- monitor capability cannot claim knowledge-ingestion jobs.
+INSERT INTO tsrfarm.maintenance_jobs(
+  job_type, scope, status, autonomy_level, idempotency_key, policy_version,
+  attempt, max_attempts, scheduled_at, available_at, correlation_id
+)
+VALUES (
+  'health_check', '{"probe":"cime-retry"}'::jsonb, 'queued',
+  'automatic', 'ci-cime-monitor-retry-' || gen_random_uuid()::text,
+  'ci-cime-v1', 0, 2, clock_timestamp(), clock_timestamp(), 'ci-cime-retry'
+)
+RETURNING id AS cime_retry_job_id \gset
+SELECT set_config('cime.test_retry_job_id', :'cime_retry_job_id', false);
+
+SET ROLE cime_monitor_worker;
+SELECT job_id AS cime_retry_first_id, lease_generation AS cime_retry_first_generation
+FROM tsrfarm.cime_claim_monitor_jobs(1, 60)
+WHERE job_id = :'cime_retry_job_id'::uuid
+\gset
+SELECT tsrfarm.cime_monitor_fail(
+  :'cime_retry_first_id'::uuid,
+  :'cime_retry_first_generation'::bigint,
+  'CI_TRANSIENT_FAILURE',
+  'Disposable retry test failure.',
+  true
+) AS cime_retry_first_status \gset
+SELECT set_config('cime.test_retry_first_status', :'cime_retry_first_status', false);
+RESET ROLE;
+
+DO $retry_assertion$
+DECLARE
+  v_status text;
+  v_attempt integer;
+  v_available_at timestamptz;
+BEGIN
+  SELECT status, attempt, available_at
+  INTO v_status, v_attempt, v_available_at
+  FROM tsrfarm.maintenance_jobs
+  WHERE id = current_setting('cime.test_retry_job_id')::uuid;
+  IF v_status <> 'queued' OR v_attempt <> 1 OR v_available_at <= clock_timestamp()
+     OR current_setting('cime.test_retry_first_status') <> 'queued' THEN
+    RAISE EXCEPTION 'First transient failure did not schedule bounded retry';
+  END IF;
+END;
+$retry_assertion$;
+
+UPDATE tsrfarm.maintenance_jobs
+SET available_at = clock_timestamp()
+WHERE id = current_setting('cime.test_retry_job_id')::uuid;
+
+SET ROLE cime_monitor_worker;
+SELECT job_id AS cime_retry_second_id, lease_generation AS cime_retry_second_generation
+FROM tsrfarm.cime_claim_monitor_jobs(1, 60)
+WHERE job_id = :'cime_retry_job_id'::uuid
+\gset
+SELECT tsrfarm.cime_monitor_fail(
+  :'cime_retry_second_id'::uuid,
+  :'cime_retry_second_generation'::bigint,
+  'CI_RETRY_BUDGET_EXHAUSTED',
+  'Disposable final retry test failure.',
+  true
+) AS cime_retry_final_status \gset
+SELECT set_config('cime.test_retry_final_status', :'cime_retry_final_status', false);
+RESET ROLE;
+
+INSERT INTO tsrfarm.maintenance_jobs(
+  job_type, scope, status, autonomy_level, idempotency_key, policy_version,
+  scheduled_at, available_at
+)
+VALUES (
+  'knowledge_ingestion', '{"probe":"monitor-allowlist"}'::jsonb, 'queued',
+  'automatic', 'ci-cime-monitor-allowlist-' || gen_random_uuid()::text,
+  'ci-cime-v1', clock_timestamp(), clock_timestamp()
+)
+RETURNING id AS cime_disallowed_job_id \gset
+SELECT set_config('cime.test_disallowed_job_id', :'cime_disallowed_job_id', false);
+
+SET ROLE cime_monitor_worker;
+SELECT count(*) AS cime_disallowed_claim_count
+FROM tsrfarm.cime_claim_monitor_jobs(5, 60)
+\gset
+SELECT set_config('cime.test_disallowed_claim_count', :'cime_disallowed_claim_count', false);
+RESET ROLE;
+
+DO $retry_and_allowlist_assertions$
+DECLARE
+  v_status text;
+  v_completed_at timestamptz;
+  v_disallowed_status text;
+BEGIN
+  SELECT status, completed_at INTO v_status, v_completed_at
+  FROM tsrfarm.maintenance_jobs
+  WHERE id = current_setting('cime.test_retry_job_id')::uuid;
+  SELECT status INTO v_disallowed_status
+  FROM tsrfarm.maintenance_jobs
+  WHERE id = current_setting('cime.test_disallowed_job_id')::uuid;
+
+  IF current_setting('cime.test_retry_final_status') <> 'dead_letter'
+     OR v_status <> 'dead_letter' OR v_completed_at IS NULL THEN
+    RAISE EXCEPTION 'Retry budget exhaustion did not dead-letter the job';
+  END IF;
+  IF current_setting('cime.test_disallowed_claim_count')::integer <> 0
+     OR v_disallowed_status <> 'queued' THEN
+    RAISE EXCEPTION 'Monitor capability claimed a job outside its allowlist';
+  END IF;
+END;
+$retry_and_allowlist_assertions$;
+
+SELECT 'cime_monitor_claim_fencing_retry_and_allowlist_checks_passed' AS result;
