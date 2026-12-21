@@ -877,3 +877,33 @@ BEGIN
   END IF;
 END;
 $tenant_lifecycle_acl$;
+
+
+-- CIME platform control-plane isolation: the tenant API runtime must not
+-- read or mutate maintenance jobs, approvals, audit, findings or outbox rows.
+DO $cime_runtime_isolation$
+DECLARE
+  relation_name text;
+BEGIN
+  FOREACH relation_name IN ARRAY ARRAY[
+    'maintenance_jobs',
+    'maintenance_findings',
+    'maintenance_approvals',
+    'maintenance_audit_events',
+    'maintenance_outbox_events'
+  ]
+  LOOP
+    IF has_table_privilege('app_runtime_ci', 'tsrfarm.' || relation_name, 'SELECT')
+       OR has_table_privilege('app_runtime_ci', 'tsrfarm.' || relation_name, 'INSERT')
+       OR has_table_privilege('app_runtime_ci', 'tsrfarm.' || relation_name, 'UPDATE')
+       OR has_table_privilege('app_runtime_ci', 'tsrfarm.' || relation_name, 'DELETE')
+       OR has_table_privilege('app_runtime', 'tsrfarm.' || relation_name, 'SELECT')
+       OR has_table_privilege('app_runtime', 'tsrfarm.' || relation_name, 'INSERT')
+       OR has_table_privilege('app_runtime', 'tsrfarm.' || relation_name, 'UPDATE')
+       OR has_table_privilege('app_runtime', 'tsrfarm.' || relation_name, 'DELETE') THEN
+      RAISE EXCEPTION 'Tenant API runtime unexpectedly has access to CIME relation %',
+        relation_name;
+    END IF;
+  END LOOP;
+END;
+$cime_runtime_isolation$;
