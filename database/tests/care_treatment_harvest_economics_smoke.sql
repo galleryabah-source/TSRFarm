@@ -99,6 +99,25 @@ BEGIN
 END;
 $cross_cycle_guards$;
 
+DO $care_task_state_constraints$
+BEGIN
+  BEGIN
+    INSERT INTO tsrfarm.care_tasks(
+      tenant_id,planting_cycle_id,task_type,title,status,assigned_membership_id,created_by_membership_id
+    ) VALUES (
+      '26000000-0000-0000-0000-000000000001',
+      '26000000-0000-0000-0000-000000000060',
+      'watering','Invalid in-progress task','in_progress',
+      '26000000-0000-0000-0000-000000000020',
+      '26000000-0000-0000-0000-000000000020'
+    );
+    RAISE EXCEPTION 'In-progress task without started_at was accepted';
+  EXCEPTION WHEN check_violation THEN
+    NULL;
+  END;
+END;
+$care_task_state_constraints$;
+
 DO $tenant_rls_assertion$
 BEGIN
   IF NOT EXISTS (
