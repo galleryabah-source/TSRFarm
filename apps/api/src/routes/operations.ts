@@ -137,6 +137,17 @@ export async function registerOperationsRoutes(app: FastifyInstance, pool: Pool)
       return {body:{data:{id:task.id,status,assignedMembershipId:req.body.assignedMembershipId}}};
     }));
 
+  app.post<{Params:TenantTaskParams}>("/api/v1/tenants/:tenantId/care-tasks/:taskId/start",
+    {schema:{params:tenantTaskParams}},(req,reply)=>withTenantContext(req,reply,pool,req.params.tenantId,"care_task:complete",async(client,actor)=>{
+      const result=await client.query("SELECT id,status,assigned_membership_id AS assignee FROM care_tasks WHERE tenant_id=$1 AND id=$2 FOR UPDATE",[actor.tenantId,req.params.taskId]);
+      const task=result.rows[0]; if(!task) return missing("Tugas perawatan");
+      if(actor.role==="field_worker"&&task.assignee!==actor.membershipId) return invalid("TASK_NOT_ASSIGNED_TO_ACTOR","Petugas hanya dapat memulai tugas yang ditugaskan kepadanya.",403);
+      if(task.status!=="assigned") return invalid("INVALID_TASK_TRANSITION","Hanya tugas yang sudah ditugaskan yang dapat dimulai.",409);
+      await client.query("UPDATE care_tasks SET status='in_progress',updated_at=clock_timestamp() WHERE tenant_id=$1 AND id=$2",[actor.tenantId,task.id]);
+      await audit(client,actor,"care_task.started","care_task",task.id,req.id);
+      return {body:{data:{id:task.id,status:"in_progress"}}};
+    }));
+
   app.post<{Params:TenantTaskParams;Body:CompletionBody}>("/api/v1/tenants/:tenantId/care-tasks/:taskId/complete",
     {schema:{params:tenantTaskParams,body:{type:"object",additionalProperties:false,properties:{completionSummary:{type:"string",maxLength:4000}}}}},
     (req,reply)=>withTenantContext(req,reply,pool,req.params.tenantId,"care_task:complete",async(client,actor)=>{
