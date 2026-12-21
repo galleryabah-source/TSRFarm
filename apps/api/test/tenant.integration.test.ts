@@ -857,6 +857,36 @@ test("tenant farm and plot API enforces membership, role permissions and RLS wit
     assert.deepEqual(betaPlotAfter.rows[0], betaPlotBefore.rows[0],
       "cross-tenant plot PATCH must not mutate Beta state or append an audit event");
 
+    // The archive endpoint is a distinct mutation path: a guessed foreign plot
+    // and its known parent farm must remain inaccessible to the Alpha principal.
+    const betaPlotArchiveBefore = await adminPool.query(
+      `SELECT p.status, p.updated_at,
+         (SELECT count(*)::int FROM tsrfarm.audit_logs
+          WHERE tenant_id=$1 AND resource_type='plot' AND resource_id=$2::text AND action='plot.archived') AS archive_audits
+       FROM tsrfarm.plots p WHERE p.tenant_id=$1 AND p.id=$2::uuid AND p.farm_id=$3::uuid`,
+      [betaTenant, betaPlotId, betaFarmIdForPlot]
+    );
+    assert.equal(betaPlotArchiveBefore.rows.length, 1);
+    assert.equal(betaPlotArchiveBefore.rows[0].status, "active");
+    const crossTenantPlotArchive = await app.inject({
+      method: "POST",
+      url: `/api/v1/tenants/${alphaTenant}/farms/${betaFarmIdForPlot}/plots/${betaPlotId}/archive`,
+      headers: { authorization: `Bearer ${alphaOwnerToken}` }
+    });
+    assert.equal(crossTenantPlotArchive.statusCode, 404);
+    assert.equal(crossTenantPlotArchive.json().error.code, "RESOURCE_NOT_FOUND");
+    assert.equal(crossTenantPlotArchive.headers["cache-control"], "no-store");
+    assert.equal(crossTenantPlotArchive.headers.pragma, "no-cache");
+    const betaPlotArchiveAfter = await adminPool.query(
+      `SELECT p.status, p.updated_at,
+         (SELECT count(*)::int FROM tsrfarm.audit_logs
+          WHERE tenant_id=$1 AND resource_type='plot' AND resource_id=$2::text AND action='plot.archived') AS archive_audits
+       FROM tsrfarm.plots p WHERE p.tenant_id=$1 AND p.id=$2::uuid AND p.farm_id=$3::uuid`,
+      [betaTenant, betaPlotId, betaFarmIdForPlot]
+    );
+    assert.deepEqual(betaPlotArchiveAfter.rows[0], betaPlotArchiveBefore.rows[0],
+      "cross-tenant plot archive must not change Beta status, timestamp or append an archive audit event");
+
     // Seed Beta-owned lifecycle and device objects through Beta's authenticated
     // API, then probe those identifiers while authenticated as Alpha.
     const rice = await pool.query("SELECT id FROM crops WHERE code='rice' AND is_active=true LIMIT 1");
