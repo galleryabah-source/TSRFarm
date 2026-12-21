@@ -726,7 +726,7 @@ BEGIN
     RAISE EXCEPTION 'Expected eleven audited trigger/identity/CIME functions, found %', audited_count;
   END IF;
 
-  -- Enumerate every SECURITY DEFINER function in the application schema.
+  -- Enumerate every SECURITY DEFINER function in the application schema, including the fenced cancellation acknowledgement.
   -- Approved entry points are the two identity-lock and five CIME monitor
   -- functions; newly added privileged functions fail closed.
   IF EXISTS (
