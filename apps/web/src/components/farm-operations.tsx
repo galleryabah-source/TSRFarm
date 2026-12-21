@@ -127,7 +127,7 @@ export function FarmOperations({tenantId,cycleId,cycleStatus,role}:{tenantId:str
    </section>
    <section className="operations-card">
     <h4>Ekonomi budidaya</h4>
-    {economics.length===0?<p className="muted">Belum ada biaya atau pendapatan.</p>:<div className="operations-list">{economics.map(e=><article key={e.currency}><strong>{e.currency} · {Number(e.net).toLocaleString("id-ID")}</strong><small>Biaya {Number(e.totalCost).toLocaleString("id-ID")} · Pendapatan {Number(e.totalRevenue).toLocaleString("id-ID")} · {e.entryCount} transaksi</small></article>)}</div>}
+    {!canLedgerRead?<p className="muted">Data ekonomi tidak tersedia untuk peran ini.</p>:economics.length===0?<p className="muted">Belum ada biaya atau pendapatan.</p>:<div className="operations-list">{economics.map(e=><article key={e.currency}><strong>{e.currency} · {Number(e.net).toLocaleString("id-ID")}</strong><small>Biaya {Number(e.totalCost).toLocaleString("id-ID")} · Pendapatan {Number(e.totalRevenue).toLocaleString("id-ID")} · {e.entryCount} transaksi</small></article>)}</div>}
     {cycleOpen&&canLedgerWrite&&<form className="operations-form" onSubmit={e=>submit(e,async d=>{
       const harvestId=String(d.get("harvestRecordId")||"");
       await request(`/api/v1/tenants/${tenantId}/planting-cycles/${cycleId}/ledger`,{method:"POST",body:JSON.stringify({
