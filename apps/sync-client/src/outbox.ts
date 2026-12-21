@@ -36,7 +36,7 @@ const DB_NAME = "tsrfarm-offline-sync";
 const DB_VERSION = 3;
 const STORE = "outboxV3";
 const LEGACY_STORE = "outbox";
-const META_STORE = "meta";
+export const META_STORE = "meta";
 const SNAPSHOT_STORE = "snapshotItems";
 
 export function openSyncDatabase(): Promise<IDBDatabase> {
