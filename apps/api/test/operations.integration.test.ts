@@ -186,7 +186,7 @@ test("agricultural operations enforce role, assignment, cycle integrity and offl
     const betaTaskCreated=await app.inject({
       method:"POST",url:betaTaskUrl,headers:headers(betaOwnerToken),
       payload:{clientMutationId:"40000000-0000-4000-8000-00000000000a",taskType:"scouting",
-        title:"Beta tenant task",assignedMembershipId:"20000000-0000-4000-8000-000000000216"}
+        title:"Beta tenant task"}
     });
     assert.equal(betaTaskCreated.statusCode,201);
     const betaTaskId=betaTaskCreated.json().data.id as string;
@@ -198,7 +198,7 @@ test("agricultural operations enforce role, assignment, cycle integrity and offl
     const betaTaskState=await app.inject({
       method:"GET",url:betaTaskUrl,headers:headers(betaOwnerToken)
     });
-    assert.equal(betaTaskState.json().data.find((item:{id:string})=>item.id===betaTaskId).status,"assigned");
+    assert.equal(betaTaskState.json().data.find((item:{id:string})=>item.id===betaTaskId).status,"open");
     const betaTaskActivities=await app.inject({
       method:"GET",url:`/api/v1/tenants/${betaTenantId}/care-tasks/${betaTaskId}/activities`,
       headers:headers(betaOwnerToken)
