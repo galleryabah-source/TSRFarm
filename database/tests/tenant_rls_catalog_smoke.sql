@@ -170,6 +170,75 @@ BEGIN
 END;
 $tenant_rls_catalog$;
 
+-- Future-proof guard: any new table that introduces tenant_id is tenant-owned
+-- by default and must join the forced-RLS inventory. This prevents a migration
+-- from adding a tenant-bearing table while forgetting to extend the static list.
+DO $tenant_id_column_inventory$
+DECLARE
+  table_record record;
+  permissive_policy_count integer;
+  unscoped_permissive_count integer;
+BEGIN
+  FOR table_record IN
+    SELECT c.relname AS table_name
+    FROM pg_class c
+    JOIN pg_namespace n ON n.oid = c.relnamespace
+    JOIN pg_attribute a ON a.attrelid = c.oid
+    WHERE n.nspname = 'tsrfarm'
+      AND c.relkind IN ('r', 'p')
+      AND a.attname = 'tenant_id'
+      AND a.attnum > 0
+      AND NOT a.attisdropped
+  LOOP
+    IF NOT EXISTS (
+      SELECT 1
+      FROM pg_class c
+      JOIN pg_namespace n ON n.oid = c.relnamespace
+      WHERE n.nspname = 'tsrfarm'
+        AND c.relname = table_record.table_name
+        AND c.relrowsecurity
+        AND c.relforcerowsecurity
+    ) THEN
+      RAISE EXCEPTION
+        'Table with tenant_id must have ENABLE and FORCE RLS: %',
+        table_record.table_name;
+    END IF;
+
+    SELECT count(*) FILTER (WHERE p.permissive = 'PERMISSIVE'),
+           count(*) FILTER (
+             WHERE p.permissive = 'PERMISSIVE'
+               AND position(
+                 'app.tenant_id' IN concat_ws(' ', p.qual, p.with_check)
+               ) = 0
+               AND NOT (
+                 p.tablename = 'tenant_memberships'
+                 AND p.policyname = 'memberships_identity_lock'
+                 AND p.roles = ARRAY['app_identity_lock']::name[]
+                 AND position('app.auth_issuer' IN concat_ws(' ', p.qual, p.with_check)) > 0
+                 AND position('app.auth_subject' IN concat_ws(' ', p.qual, p.with_check)) > 0
+               )
+               AND NOT (
+                 p.tablename = 'tenants'
+                 AND p.policyname = 'tenants_identity_lock'
+                 AND p.roles = ARRAY['app_identity_lock']::name[]
+                 AND position('app.auth_issuer' IN concat_ws(' ', p.qual, p.with_check)) > 0
+                 AND position('app.auth_subject' IN concat_ws(' ', p.qual, p.with_check)) > 0
+               )
+           )
+      INTO permissive_policy_count, unscoped_permissive_count
+    FROM pg_policies p
+    WHERE p.schemaname = 'tsrfarm'
+      AND p.tablename = table_record.table_name;
+
+    IF permissive_policy_count = 0 OR unscoped_permissive_count > 0 THEN
+      RAISE EXCEPTION
+        'Every permissive policy on a tenant_id table must be tenant-scoped: table %, permissive %, unscoped %',
+        table_record.table_name, permissive_policy_count, unscoped_permissive_count;
+    END IF;
+  END LOOP;
+END;
+$tenant_id_column_inventory$;
+
 \echo 'Tenant RLS catalog coverage checks passed.'
 
 
