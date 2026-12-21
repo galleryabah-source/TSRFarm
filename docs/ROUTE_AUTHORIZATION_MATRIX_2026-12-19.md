@@ -375,3 +375,15 @@ Cancellation is terminal. Reopen is intentionally not exposed until a separate p
 The Web workspace conditionally renders cancellation only for owner, admin, farm_manager and agronomist roles, and only while the planting cycle is active and task status is open/assigned/in_progress. The reason is mandatory. This is presentation-layer filtering only; the API remains authoritative and enforces `care_task:write`, tenant scope, row lock and terminal-state transition.
 
 The activity timeline uses `GET /api/v1/tenants/:tenantId/care-tasks/:taskId/activities` and remains available as a read action to the roles permitted by `care_task:read`. UI build validation is pending on the latest UI head. This is not evidence of exhaustive role × route authorization closure.
+
+
+### Exact-head CI verification — core agricultural lifecycle, 2026-12-22
+
+The current core-agriculture PR head `55526fbd8cec13080a31ad60552ebbdd1025cb4a` completed the following GitHub Actions checks successfully:
+
+- API build and unit tests, PostgreSQL API integration, and browser offline-sync E2E: [run 50859940674](https://github.com/galleryabah-source/TSRFarm/actions/runs/50859940674).
+- Disposable PostgreSQL staging rehearsal: [run 50859940582](https://github.com/galleryabah-source/TSRFarm/actions/runs/50859940582).
+- Database migrations, forced RLS, restricted runtime login, CIME worker fencing, and agricultural lifecycle schema checks: [run 50859940412](https://github.com/galleryabah-source/TSRFarm/actions/runs/50859940412).
+- Web dependency audit, offline sync client tests, lint and production build: [run 50859940403](https://github.com/galleryabah-source/TSRFarm/actions/runs/50859940403).
+
+These results establish passing disposable CI evidence for the exact head above. They do not certify production database ACLs, production data, deployment topology, or the full route × role × method × object matrix. The matrix remains OPEN; route-specific probes for task cancellation/activity are not a substitute for six-role coverage across all 45 registered routes.
