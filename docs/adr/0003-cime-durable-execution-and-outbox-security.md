@@ -167,3 +167,19 @@ Migration `0023_cime_lease_metadata_and_transactional_outbox.sql` introduces the
 - Explicitly revokes outbox table access from PUBLIC and tenant API runtime principals.
 
 This is schema groundwork only. It does not yet implement atomic claim, heartbeat/fencing functions, worker capability roles, dispatcher, retries, or worker processes. No application runtime access is granted. CI/disposable PostgreSQL validation is required before this migration is considered accepted; no production database was changed.
+
+
+## 11. Monitor capability protocol — migration 0024
+
+Migration `0024_cime_monitor_claim_and_lease_fencing.sql` adds the first executable worker capability, limited to monitor-class job types:
+
+- Creates `cime_control_owner` as a NOLOGIN SECURITY DEFINER owner and `cime_monitor_worker` as a NOLOGIN capability role. Neither role has SUPERUSER, BYPASSRLS, database creation, role creation or login privileges.
+- Grants the monitor role schema USAGE and EXECUTE on four narrowly scoped functions only. It receives no direct SELECT/UPDATE on `maintenance_jobs` and no INSERT on the audit ledger.
+- `cime_claim_monitor_jobs` claims eligible work with `FOR UPDATE SKIP LOCKED`, binds the lease owner to PostgreSQL `session_user`, increments the fencing generation, and recovers expired leases. Expired leases at the attempt limit move to dead-letter.
+- Heartbeat/start, completion and failure operations require the matching session identity, job ID, current generation and unexpired lease. A stale generation affects zero rows and cannot complete or heartbeat a reclaimed job.
+- Retryable failures use bounded exponential delay and the existing per-job attempt budget. Permanent failures become `failed`; exhausted retryable failures become `dead_letter`.
+- Claim, start, completion, failure and lease-exhaustion transitions write to the platform audit ledger in the same transaction.
+
+The initial smoke suite checks function-only ACLs, stale-generation rejection, lease reclaim, bounded retry/dead-letter behavior and the monitor job-type allowlist. The smoke suite currently uses `SET ROLE` under the disposable database owner; it does not yet prove a separately provisioned LOGIN worker principal or a true concurrent multi-session claim race.
+
+**Still not implemented:** worker service/runtime, per-capability LOGIN provisioning, scheduler/knowledge/repair/outbox capabilities, outbox dispatch and consumer deduplication, explicit cancellation operation, failure-injection across process crash windows, and production/target DB ACL certification. Tenant data remains outside the monitor capability.
