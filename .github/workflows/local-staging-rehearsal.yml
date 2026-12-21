@@ -9,7 +9,7 @@ on:
       - "apps/api/**"
       - ".github/workflows/local-staging-rehearsal.yml"
   pull_request:
-    branches: [main, "feature/**"]
+    branches: [main, "feature/**", "security/**"]
     paths:
       - "scripts/staging/**"
       - "database/**"
