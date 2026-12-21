@@ -49,7 +49,8 @@ CREATE TABLE care_tasks (
     REFERENCES observations(tenant_id,planting_cycle_id,id) ON DELETE RESTRICT,
   CHECK ((status='completed' AND completed_at IS NOT NULL AND completed_by_membership_id IS NOT NULL)
       OR (status<>'completed' AND completed_at IS NULL AND completed_by_membership_id IS NULL)),
-  CHECK (due_at IS NULL OR scheduled_for IS NULL OR due_at >= scheduled_for)
+  CHECK (due_at IS NULL OR scheduled_for IS NULL OR due_at >= scheduled_for),
+  CHECK (status NOT IN ('assigned','in_progress') OR assigned_membership_id IS NOT NULL)
 );
 
 CREATE TABLE treatment_records (
@@ -144,7 +145,9 @@ CREATE TABLE farm_ledger_entries (
     REFERENCES harvest_records(tenant_id,planting_cycle_id,id) ON DELETE RESTRICT,
   FOREIGN KEY (tenant_id,recorded_by_membership_id)
     REFERENCES tenant_memberships(tenant_id,id) ON DELETE RESTRICT,
-  CHECK (num_nonnulls(care_task_id,treatment_record_id,harvest_record_id) <= 1)
+  CHECK (num_nonnulls(care_task_id,treatment_record_id,harvest_record_id) <= 1),
+  CHECK (harvest_record_id IS NULL OR entry_type='revenue'),
+  CHECK ((care_task_id IS NULL AND treatment_record_id IS NULL) OR entry_type='cost')
 );
 
 ALTER TABLE care_tasks ENABLE ROW LEVEL SECURITY;
