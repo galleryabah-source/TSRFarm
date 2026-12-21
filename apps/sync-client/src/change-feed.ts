@@ -1,3 +1,4 @@
+import { openSyncDatabase as openCanonicalSyncDatabase } from "./outbox.js";
 export type SyncEntityType =
   | "farm"
   | "plot"
@@ -40,8 +41,6 @@ export class ChangeFeedHttpError extends Error {
 }
 
 const MAX_CURSOR = 9223372036854775807n;
-const DB_NAME = "tsrfarm-offline-sync";
-const DB_VERSION = 2;
 const META_STORE = "meta";
 const ITEMS_STORE = "snapshotItems";
 const ENTITY_TYPES = new Set<SyncEntityType>([
@@ -166,22 +165,7 @@ export function createHttpChangeFeedTransport(options: {
   };
 }
 
-function openSyncDatabase(): Promise<IDBDatabase> {
-  return new Promise((resolve, reject) => {
-    const request = indexedDB.open(DB_NAME, DB_VERSION);
-    request.onupgradeneeded = () => {
-      const db = request.result;
-      if (!db.objectStoreNames.contains("outbox")) db.createObjectStore("outbox", { keyPath: "operationId" });
-      if (!db.objectStoreNames.contains(META_STORE)) db.createObjectStore(META_STORE);
-      if (!db.objectStoreNames.contains(ITEMS_STORE)) {
-        db.createObjectStore(ITEMS_STORE, { keyPath: ["tenantId", "entityType", "entityId"] });
-      }
-    };
-    request.onsuccess = () => resolve(request.result);
-    request.onerror = () => reject(request.error ?? new Error("Unable to open offline sync database"));
-    request.onblocked = () => reject(new Error("Offline sync database upgrade is blocked by another tab"));
-  });
-}
+const openSyncDatabase = openCanonicalSyncDatabase;
 
 export class IndexedDbChangeFeedStore implements ChangeFeedStore {
   constructor(private readonly openDb: () => Promise<IDBDatabase> = openSyncDatabase) {}
