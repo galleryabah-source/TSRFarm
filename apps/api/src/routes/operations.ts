@@ -41,7 +41,7 @@ const audit = (client: PoolClient, actor: { userId: string; tenantId: string }, 
   client.query("INSERT INTO audit_logs (tenant_id,actor_user_id,action,resource_type,resource_id,request_id) VALUES ($1,$2,$3,$4,$5,$6)",
     [actor.tenantId,actor.userId,action,type,id,requestId]);
 function canonicalJson(value: unknown): string {
-  if (Array.isArray(value)) return `[${value.map(item=>canonicalJson(item)).join(",")}`;
+  if (Array.isArray(value)) return `[${value.map(item=>canonicalJson(item)).join(",")}]`;
   if (value !== null && typeof value === "object") {
     const entries=Object.entries(value as Record<string,unknown>).sort(([left],[right])=>left.localeCompare(right));
     return `{${entries.map(([key,item])=>`${JSON.stringify(key)}:${canonicalJson(item)}`).join(",")}}`;
