@@ -662,7 +662,11 @@ BEGIN
         'record_sync_change',
         'record_observation_metric_sync_change',
         'lock_active_tenant_membership',
-        'lock_active_app_user'
+        'lock_active_app_user',
+        'cime_claim_monitor_jobs',
+        'cime_monitor_heartbeat',
+        'cime_monitor_complete',
+        'cime_monitor_fail'
       )
   LOOP
     audited_count := audited_count + 1;
@@ -691,9 +695,25 @@ BEGIN
         function_record.function_signature;
     END IF;
 
+    IF function_record.proname IN (
+         'cime_claim_monitor_jobs',
+         'cime_monitor_heartbeat',
+         'cime_monitor_complete',
+         'cime_monitor_fail'
+       )
+       AND (NOT function_record.prosecdef
+         OR function_record.owner_name <> 'cime_control_owner') THEN
+      RAISE EXCEPTION 'CIME SECURITY DEFINER function has unsafe mode or owner: %',
+        function_record.function_signature;
+    END IF;
+
     IF function_record.proname NOT IN (
          'lock_active_tenant_membership',
-         'lock_active_app_user'
+         'lock_active_app_user',
+         'cime_claim_monitor_jobs',
+         'cime_monitor_heartbeat',
+         'cime_monitor_complete',
+         'cime_monitor_fail'
        )
        AND function_record.prosecdef THEN
       RAISE EXCEPTION 'Trigger helper must not be SECURITY DEFINER: %',
@@ -701,13 +721,13 @@ BEGIN
     END IF;
   END LOOP;
 
-  IF audited_count <> 6 THEN
-    RAISE EXCEPTION 'Expected six audited trigger/identity functions, found %', audited_count;
+  IF audited_count <> 10 THEN
+    RAISE EXCEPTION 'Expected ten audited trigger/identity/CIME functions, found %', audited_count;
   END IF;
 
   -- Enumerate every SECURITY DEFINER function in the application schema.
-  -- The only approved definer entry points are the two issuer/subject-bound
-  -- identity-lock functions; newly added privileged functions fail closed.
+  -- Approved entry points are the two identity-lock and four CIME monitor
+  -- functions; newly added privileged functions fail closed.
   IF EXISTS (
     SELECT 1
     FROM pg_proc p
@@ -720,6 +740,18 @@ BEGIN
         OR
         (p.proname = 'lock_active_tenant_membership'
           AND p.oid = 'tsrfarm.lock_active_tenant_membership(uuid,uuid)'::regprocedure)
+        OR
+        (p.proname = 'cime_claim_monitor_jobs'
+          AND p.oid = 'tsrfarm.cime_claim_monitor_jobs(integer,integer)'::regprocedure)
+        OR
+        (p.proname = 'cime_monitor_heartbeat'
+          AND p.oid = 'tsrfarm.cime_monitor_heartbeat(uuid,bigint,integer)'::regprocedure)
+        OR
+        (p.proname = 'cime_monitor_complete'
+          AND p.oid = 'tsrfarm.cime_monitor_complete(uuid,bigint,jsonb)'::regprocedure)
+        OR
+        (p.proname = 'cime_monitor_fail'
+          AND p.oid = 'tsrfarm.cime_monitor_fail(uuid,bigint,text,text,boolean)'::regprocedure)
       )
   ) THEN
     RAISE EXCEPTION 'Unexpected SECURITY DEFINER function exists in tsrfarm';
@@ -729,8 +761,8 @@ BEGIN
     SELECT count(*) FROM pg_proc p
     JOIN pg_namespace n ON n.oid = p.pronamespace
     WHERE n.nspname = 'tsrfarm' AND p.prosecdef
-  ) <> 2 THEN
-    RAISE EXCEPTION 'Expected exactly two SECURITY DEFINER functions in tsrfarm';
+  ) <> 6 THEN
+    RAISE EXCEPTION 'Expected exactly six SECURITY DEFINER functions in tsrfarm';
   END IF;
 
   -- SECURITY DEFINER entry points must not be callable by PUBLIC. Only the
@@ -743,11 +775,11 @@ BEGIN
       COALESCE(p.proacl, acldefault('f', p.proowner))
     ) acl
     WHERE n.nspname = 'tsrfarm'
-      AND p.proname IN ('lock_active_tenant_membership', 'lock_active_app_user')
+      AND p.prosecdef
       AND acl.grantee = 0
       AND acl.privilege_type = 'EXECUTE'
   ) THEN
-    RAISE EXCEPTION 'Identity SECURITY DEFINER functions must not grant EXECUTE to PUBLIC';
+    RAISE EXCEPTION 'SECURITY DEFINER functions must not grant EXECUTE to PUBLIC';
   END IF;
 
   IF EXISTS (
@@ -769,6 +801,27 @@ BEGIN
     RAISE EXCEPTION 'Identity SECURITY DEFINER functions expose EXECUTE to an unexpected role';
   END IF;
 
+  IF EXISTS (
+    SELECT 1
+    FROM pg_proc p
+    JOIN pg_namespace n ON n.oid = p.pronamespace
+    CROSS JOIN LATERAL aclexplode(
+      COALESCE(p.proacl, acldefault('f', p.proowner))
+    ) acl
+    WHERE n.nspname = 'tsrfarm'
+      AND p.proname IN (
+        'cime_claim_monitor_jobs', 'cime_monitor_heartbeat',
+        'cime_monitor_complete', 'cime_monitor_fail'
+      )
+      AND acl.grantee NOT IN (
+        p.proowner,
+        (SELECT oid FROM pg_roles WHERE rolname = 'cime_monitor_worker')
+      )
+      AND acl.privilege_type = 'EXECUTE'
+  ) THEN
+    RAISE EXCEPTION 'CIME SECURITY DEFINER functions expose EXECUTE outside the monitor capability';
+  END IF;
+
   IF NOT has_function_privilege(
        'app_runtime', 'tsrfarm.lock_active_tenant_membership(uuid,uuid)', 'EXECUTE'
      )
@@ -784,7 +837,7 @@ BEGIN
     RAISE EXCEPTION 'Restricted runtime role and CI login must inherit required identity lock EXECUTE';
   END IF;
 
-  -- The schema contains exactly six reviewed application functions. PostgreSQL
+  -- The schema contains exactly ten reviewed application functions. PostgreSQL
   -- grants EXECUTE to PUBLIC by default; migration 0019 revokes that default
   -- for current and future functions. Runtime may execute only the two
   -- explicitly approved identity-lock entry points.
@@ -793,7 +846,7 @@ BEGIN
     FROM pg_proc p
     JOIN pg_namespace n ON n.oid = p.pronamespace
     WHERE n.nspname = 'tsrfarm'
-  ) <> 6 THEN
+  ) <> 10 THEN
     RAISE EXCEPTION 'Unexpected application function inventory; review every new tsrfarm function';
   END IF;
 
