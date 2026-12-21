@@ -813,6 +813,8 @@ test("tenant farm and plot API enforces membership, role permissions and RLS wit
     });
     assert.equal(crossTenantFarmPatch.statusCode, 404);
     assert.equal(crossTenantFarmPatch.json().error.code, "RESOURCE_NOT_FOUND");
+    assert.equal(crossTenantFarmPatch.headers["cache-control"], "no-store");
+    assert.equal(crossTenantFarmPatch.headers.pragma, "no-cache");
     const betaFarmAfter = await adminPool.query(
       `SELECT f.name, f.updated_at,
          (SELECT count(*)::int FROM tsrfarm.audit_logs
@@ -843,6 +845,8 @@ test("tenant farm and plot API enforces membership, role permissions and RLS wit
     });
     assert.equal(crossTenantPlotPatch.statusCode, 404);
     assert.equal(crossTenantPlotPatch.json().error.code, "RESOURCE_NOT_FOUND");
+    assert.equal(crossTenantPlotPatch.headers["cache-control"], "no-store");
+    assert.equal(crossTenantPlotPatch.headers.pragma, "no-cache");
     const betaPlotAfter = await adminPool.query(
       `SELECT p.name, p.updated_at,
          (SELECT count(*)::int FROM tsrfarm.audit_logs
