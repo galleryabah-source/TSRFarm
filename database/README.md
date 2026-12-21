@@ -73,3 +73,12 @@ E1+E2 currently provide 26 candidate profiles across horticulture, cereals, legu
 
 - `0021_use_transaction_advisory_locks_for_sync_order.sql` replaces trigger-side tenant-row `FOR UPDATE` locks with a transaction-scoped advisory lock derived from the tenant UUID. This preserves per-tenant change-feed cursor serialization without forcing an authorization transaction that already holds `FOR SHARE` to upgrade the same tenant row lock. Hash collisions can only cause harmless extra serialization; RLS and tenant identifiers still scope all records.
 - API integration coverage verifies that a second same-tenant sync writer waits for the first transaction's advisory lock and receives a later change cursor after the first transaction commits.
+
+
+## CIME durable execution schema foundation
+
+- `0023_cime_lease_metadata_and_transactional_outbox.sql`: extends the existing platform-level `maintenance_jobs` registry with lease owner/generation, heartbeat, retry availability, input digest, bounded error metadata, cancellation request and replay lineage. Adds a dedicated `maintenance_outbox_events` table with idempotency, bounded payload, attempt, lease and delivery metadata.
+- `tests/knowledge_maintenance_schema_smoke.sql`: checks CIME metadata, required indexes and invalid outbox lease/delivery combinations.
+- `tests/runtime_security_smoke.sql`: asserts tenant API runtime identities have no direct access to CIME control-plane tables, including the transactional outbox.
+
+The database CI and disposable PostgreSQL rehearsal explicitly apply migration 0023 after migration 0022. This is schema-only groundwork: atomic job claim, fencing functions, worker capability identities, dispatcher and retry runtime remain separate implementation gates. No production database has been modified.
