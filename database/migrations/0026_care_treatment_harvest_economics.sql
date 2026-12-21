@@ -31,6 +31,7 @@ CREATE TABLE care_tasks (
   created_at timestamptz NOT NULL DEFAULT now(),
   updated_at timestamptz NOT NULL DEFAULT now(),
   UNIQUE (tenant_id,id),
+  UNIQUE (tenant_id,planting_cycle_id,id),
   UNIQUE (tenant_id,client_mutation_id),
   FOREIGN KEY (tenant_id,planting_cycle_id)
     REFERENCES planting_cycles(tenant_id,id) ON DELETE RESTRICT,
@@ -73,8 +74,8 @@ CREATE TABLE treatment_records (
   UNIQUE (tenant_id,client_mutation_id),
   FOREIGN KEY (tenant_id,planting_cycle_id)
     REFERENCES planting_cycles(tenant_id,id) ON DELETE RESTRICT,
-  FOREIGN KEY (tenant_id,care_task_id)
-    REFERENCES care_tasks(tenant_id,id) ON DELETE RESTRICT,
+  FOREIGN KEY (tenant_id,planting_cycle_id,care_task_id)
+    REFERENCES care_tasks(tenant_id,planting_cycle_id,id) ON DELETE RESTRICT,
   FOREIGN KEY (tenant_id,applied_by_membership_id)
     REFERENCES tenant_memberships(tenant_id,id) ON DELETE RESTRICT,
   CHECK (withholding_until IS NULL OR withholding_until >= applied_at)
@@ -125,12 +126,12 @@ CREATE TABLE farm_ledger_entries (
   UNIQUE (tenant_id,client_mutation_id),
   FOREIGN KEY (tenant_id,planting_cycle_id)
     REFERENCES planting_cycles(tenant_id,id) ON DELETE RESTRICT,
-  FOREIGN KEY (tenant_id,care_task_id)
-    REFERENCES care_tasks(tenant_id,id) ON DELETE RESTRICT,
-  FOREIGN KEY (tenant_id,treatment_record_id)
-    REFERENCES treatment_records(tenant_id,id) ON DELETE RESTRICT,
-  FOREIGN KEY (tenant_id,harvest_record_id)
-    REFERENCES harvest_records(tenant_id,id) ON DELETE RESTRICT,
+  FOREIGN KEY (tenant_id,planting_cycle_id,care_task_id)
+    REFERENCES care_tasks(tenant_id,planting_cycle_id,id) ON DELETE RESTRICT,
+  FOREIGN KEY (tenant_id,planting_cycle_id,treatment_record_id)
+    REFERENCES treatment_records(tenant_id,planting_cycle_id,id) ON DELETE RESTRICT,
+  FOREIGN KEY (tenant_id,planting_cycle_id,harvest_record_id)
+    REFERENCES harvest_records(tenant_id,planting_cycle_id,id) ON DELETE RESTRICT,
   FOREIGN KEY (tenant_id,recorded_by_membership_id)
     REFERENCES tenant_memberships(tenant_id,id) ON DELETE RESTRICT,
   CHECK (num_nonnulls(care_task_id,treatment_record_id,harvest_record_id) <= 1)
