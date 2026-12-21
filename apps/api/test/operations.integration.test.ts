@@ -157,6 +157,19 @@ test("agricultural operations enforce role, assignment, cycle integrity and offl
       method:"GET",url:taskUrl,headers:headers(ownerToken)
     });
     assert.equal(unchangedAfterDeniedCancel.json().data.find((item:{id:string})=>item.id===cancellationTaskId).status,"assigned");
+    const deniedCancelAuditClient=await pool.connect();
+    try {
+      await deniedCancelAuditClient.query("BEGIN");
+      await deniedCancelAuditClient.query("SELECT set_config('app.tenant_id',$1,true)",[tenantId]);
+      const deniedAudit=await deniedCancelAuditClient.query(
+        "SELECT count(*)::integer AS count FROM audit_logs WHERE tenant_id=$1 AND resource_type='care_task' AND resource_id=$2 AND action='care_task.cancelled'",
+        [tenantId,cancellationTaskId]
+      );
+      assert.equal(deniedAudit.rows[0].count,0,"denied cancellation must not create a success audit record");
+      await deniedCancelAuditClient.query("COMMIT");
+    } finally {
+      deniedCancelAuditClient.release();
+    }
     const cancelActivitiesBefore=await app.inject({
       method:"GET",url:`/api/v1/tenants/${tenantId}/care-tasks/${cancellationTaskId}/activities`,
       headers:headers(ownerToken)
@@ -186,6 +199,19 @@ test("agricultural operations enforce role, assignment, cycle integrity and offl
     assert.equal(cancelActivities.json().data[1].eventType,"cancelled");
     assert.equal(cancelActivities.json().data[1].fromStatus,"assigned");
     assert.equal(cancelActivities.json().data[1].toStatus,"cancelled");
+    const successfulCancelAuditClient=await pool.connect();
+    try {
+      await successfulCancelAuditClient.query("BEGIN");
+      await successfulCancelAuditClient.query("SELECT set_config('app.tenant_id',$1,true)",[tenantId]);
+      const successAudit=await successfulCancelAuditClient.query(
+        "SELECT count(*)::integer AS count FROM audit_logs WHERE tenant_id=$1 AND resource_type='care_task' AND resource_id=$2 AND action='care_task.cancelled'",
+        [tenantId,cancellationTaskId]
+      );
+      assert.equal(successAudit.rows[0].count,1,"successful cancellation must create exactly one audit record");
+      await successfulCancelAuditClient.query("COMMIT");
+    } finally {
+      successfulCancelAuditClient.release();
+    }
 
     const betaTaskUrl=`/api/v1/tenants/${betaTenantId}/planting-cycles/${betaCycleId}/care-tasks`;
     const betaTaskCreated=await app.inject({
