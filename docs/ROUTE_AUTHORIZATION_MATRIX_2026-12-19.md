@@ -243,3 +243,15 @@ The farm PATCH adversarial test is therefore validated on that exact head. A fol
 ### Tenant denial cache-safety coverage — follow-up
 
 The tenant integration denial matrix now additionally asserts `Cache-Control: no-store` and `Pragma: no-cache` for cross-tenant planting-cycle reads/writes/status probes and cross-tenant device revocation, in addition to the existing farm and plot PATCH probes. This guards against shared/proxy cache retention of tenant-scoped denial responses. Added in commit `202e7aee95542213f8bd9ee359e17c650f275387`; exact-head API, database and staging workflows are pending. The prior commit `6b137dd78c415ac076e74ae4bd04d1265ca53224` passed all three workflows, but that result does not certify this follow-up commit.
+
+
+### Exact-head validation — cross-tenant plot archive probe
+
+Functional commit `231562db27474d1795d66f6fb30fe67ff79bba64` adds an adversarial request against the archive endpoint using an Alpha owner token with Beta's known plot UUID and parent farm UUID. The request must return `404 RESOURCE_NOT_FOUND`, include `Cache-Control: no-store` and `Pragma: no-cache`, and leave Beta's plot status, `updated_at` and `plot.archived` audit count unchanged.
+
+All required workflows completed successfully on this exact commit:
+- API checks (run `50709573681`): TypeScript build/unit, PostgreSQL API integration and browser sync E2E PASS.
+- Database checks (run `50709573688`): migrations, forced RLS, catalog and runtime privilege checks PASS.
+- Disposable local staging rehearsal (run `50709573627`): PASS.
+
+This closes only the cross-tenant plot archive object probe. It does not close the full route × role × method × object matrix, the remaining device credential permutations, farm-level assignment policy, or live target-database ACL certification. Evidence is limited to CI and disposable PostgreSQL; no production database was accessed or certified.
