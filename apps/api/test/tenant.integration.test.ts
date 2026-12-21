@@ -925,6 +925,8 @@ test("tenant farm and plot API enforces membership, role permissions and RLS wit
     ] as const) {
       assert.equal(response.statusCode, 404, `${label} must hide Beta-owned cycle from Alpha`);
       assert.equal(response.json().error.code, "RESOURCE_NOT_FOUND");
+      assert.equal(response.headers["cache-control"], "no-store", `${label} denial must not be cached`);
+      assert.equal(response.headers.pragma, "no-cache", `${label} denial must not be cached`);
     }
 
     const betaDevice = await app.inject({
@@ -952,6 +954,8 @@ test("tenant farm and plot API enforces membership, role permissions and RLS wit
     });
     assert.equal(alphaRevokesBetaDevice.statusCode, 404);
     assert.equal(alphaRevokesBetaDevice.json().error.code, "DEVICE_NOT_FOUND");
+    assert.equal(alphaRevokesBetaDevice.headers["cache-control"], "no-store");
+    assert.equal(alphaRevokesBetaDevice.headers.pragma, "no-cache");
 
     // Verify denied cross-tenant writes were non-mutating from Beta's own
     // authorized tenant context. This reads through the runtime role and RLS,
