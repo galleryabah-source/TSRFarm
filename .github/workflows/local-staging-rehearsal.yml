@@ -2,7 +2,7 @@ name: Local staging rehearsal
 
 on:
   push:
-    branches: [main, "feature/**"]
+    branches: [main, "feature/**", "security/**", "workstream/**"]
     paths:
       - "scripts/staging/**"
       - "database/**"
