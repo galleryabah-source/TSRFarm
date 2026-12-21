@@ -223,3 +223,8 @@ Exact-head CI for 0f3f150892e2b428e80a8cc0fb36c3299627c9f7:
 - [Disposable PostgreSQL rehearsal](https://github.com/galleryabah-source/TSRFarm/actions/runs/50488782606): PASS.
 
 These results are limited to CI and disposable PostgreSQL. They do not certify the production database or close the entire route × role × method × object matrix.
+
+
+### Cross-tenant farm PATCH — adversarial no-side-effect probe
+
+The tenant integration suite now attempts to PATCH the known Beta farm UUID while authenticated as an Alpha owner and scoped to the Alpha tenant route. The request must return `404 RESOURCE_NOT_FOUND`. A privileged CI fixture connection snapshots the Beta farm name, `updated_at`, and matching `farm.updated` audit count before and after; all values must remain identical. This proves the route's tenant predicate rejects the guessed foreign object without a domain or audit side effect. The test is in `apps/api/test/tenant.integration.test.ts` and awaits exact-head API/PostgreSQL CI validation on the commit that introduced it. This closes only the farm PATCH cross-tenant object probe, not the complete route × role × method × object matrix.
