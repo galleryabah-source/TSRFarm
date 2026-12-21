@@ -69,9 +69,9 @@ The first vertical slice is now implemented on `workstream/core-agriculture`:
 
 ## Validation snapshot
 
-- Database migration, operational schema smoke, forced-RLS catalog and runtime privilege checks: PASS on commit `a0766dcd23a56dc5350977ef1f59450bff88ffd3`.
-- API build/unit checks and PostgreSQL integration: PASS on commit `bd9d3a0684c0cf5ef63efb471d650da444312e02`.
-- Web lint/build: PASS on commit `4343d5b8bbc3c5c2be5b7eefa58f7d9010cbdaea`.
-- Disposable staging rehearsal, including actual LOGIN worker identity and concurrent claim validation: PASS at commit `40995bdb149e06ce7f2a0834917a148966bd53de`.
+- Database migration, operational schema smoke, forced-RLS catalog and runtime privilege checks: PASS on exact functional head `0400d411d0dc28356529f6976038db9e5f74dc5a`.
+- API build/unit checks, PostgreSQL integration, role/assignment denial and idempotency conflict tests: PASS on exact functional head `0400d411d0dc28356529f6976038db9e5f74dc5a`.
+- Web lint/build: PASS on exact functional head `0400d411d0dc28356529f6976038db9e5f74dc5a`.
+- Disposable staging rehearsal, including actual LOGIN worker identity and concurrent claim validation: PASS on exact functional head `0400d411d0dc28356529f6976038db9e5f74dc5a`.
 
 This is a functional first slice, not the final production gate. The full role × route × method × object adversarial matrix, actual mobile offline persistence for the new operation entities, and production ACL certification remain open.
