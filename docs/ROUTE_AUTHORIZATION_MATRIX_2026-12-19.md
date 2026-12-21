@@ -283,3 +283,19 @@ All five required checks completed successfully on this exact commit:
 - Disposable PostgreSQL rehearsal (workflow run `50792308414`, job `156745338742`): PASS.
 
 This evidence closes only the tested same-tenant wrong-device bootstrap page/complete boundary on the exact commit above. It does not certify every route × role × method × object permutation, production database ACLs, or farm-level delegated authorization. Validation used CI and disposable PostgreSQL; no production database was accessed or modified.
+
+
+## 8. Exact-head verification — 2026-12-21
+
+The latest validated branch head before the next CIME schema change was
+`827177db396f4f49ff4f982eef7cbf9156d8d119`. All applicable GitHub Actions
+workflows completed successfully on that exact head:
+
+- Web Application Checks — run `50795766687`: PASS.
+- API checks — run `50795766692`: API build/unit, PostgreSQL integration and browser sync E2E all PASS.
+- Database checks — run `50795766836`: PostgreSQL migration/RLS PASS.
+- Disposable PostgreSQL staging rehearsal — run `50795766794`: PASS.
+
+This evidence validates the exact code at `827177d`; it does not validate migration
+`0023` or certify a live target database. The PR remains Draft/Open, and no merge,
+production database mutation or deployment is authorized.
