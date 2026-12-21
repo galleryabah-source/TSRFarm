@@ -312,8 +312,8 @@ END;
 $published_view_catalog$;
 
 -- Fail closed on every view-like object in the application schema.
--- The published encyclopedia is currently the only approved view; a new view
--- must receive an explicit owner, security-option, dependency and ACL review.
+-- The published encyclopedia and two evidence-status read models are the
+-- explicitly reviewed views. New views require owner, security-option, dependency and ACL review.
 DO $view_inventory$
 DECLARE
   actual_view_count integer;
@@ -325,9 +325,9 @@ BEGIN
   WHERE relation_schema.nspname = 'tsrfarm'
     AND relation.relkind = 'v';
 
-  IF actual_view_count <> 1 THEN
+  IF actual_view_count <> 3 THEN
     RAISE EXCEPTION
-      'Expected exactly one reviewed tsrfarm view, found %; review every new view before allowing it',
+      'Expected exactly three reviewed tsrfarm views, found %; review every new view before allowing it',
       actual_view_count;
   END IF;
 
@@ -339,8 +339,19 @@ BEGIN
     WHERE relation_schema.nspname = 'tsrfarm'
       AND relation.relkind = 'v'
       AND (
-        relation.relname <> 'published_crop_encyclopedia'
-        OR owner_role.rolname <> 'app_encyclopedia_reader'
+        relation.relname NOT IN (
+          'published_crop_encyclopedia',
+          'knowledge_claim_evidence_status',
+          'knowledge_revision_evidence_status'
+        )
+        OR (
+          relation.relname = 'published_crop_encyclopedia'
+          AND owner_role.rolname <> 'app_encyclopedia_reader'
+        )
+        OR (
+          relation.relname IN ('knowledge_claim_evidence_status','knowledge_revision_evidence_status')
+          AND owner_role.rolname IN ('app_runtime','app_runtime_ci','cime_monitor_worker')
+        )
         OR NOT ('security_barrier=true' = ANY(coalesce(relation.reloptions, ARRAY[]::text[])))
         OR NOT ('security_invoker=false' = ANY(coalesce(relation.reloptions, ARRAY[]::text[])))
       )
