@@ -126,6 +126,10 @@ export async function registerOperationsRoutes(app: FastifyInstance, pool: Pool)
         return {body:{data:replay.rows[0],replayed:true}};
       }
       const task=inserted.rows[0];
+      await client.query(`INSERT INTO care_task_activities
+        (tenant_id,planting_cycle_id,care_task_id,event_type,from_status,to_status,actor_membership_id)
+        VALUES ($1,$2,$3,'created',NULL,$4,$5)`,
+        [actor.tenantId,req.params.cycleId,task.id,task.status,actor.membershipId]);
       await audit(client,actor,"care_task.created","care_task",task.id,req.id);
       return {statusCode:201,body:{data:task,replayed:false}};
     }));
@@ -143,6 +147,10 @@ export async function registerOperationsRoutes(app: FastifyInstance, pool: Pool)
       const status=req.body.assignedMembershipId?"assigned":"open";
       await client.query("UPDATE care_tasks SET assigned_membership_id=$1,status=$2,updated_at=now() WHERE tenant_id=$3 AND id=$4",
         [req.body.assignedMembershipId,status,actor.tenantId,task.id]);
+      await client.query(`INSERT INTO care_task_activities
+        (tenant_id,planting_cycle_id,care_task_id,event_type,from_status,to_status,actor_membership_id)
+        SELECT $1,planting_cycle_id,id,$2,status,$3,$4 FROM care_tasks WHERE tenant_id=$1 AND id=$5`,
+        [actor.tenantId,req.body.assignedMembershipId?"assigned":"assignment_cleared",status,actor.membershipId,task.id]);
       await audit(client,actor,"care_task.assignment_changed","care_task",task.id,req.id);
       return {body:{data:{id:task.id,status,assignedMembershipId:req.body.assignedMembershipId}}};
     }));
@@ -154,6 +162,10 @@ export async function registerOperationsRoutes(app: FastifyInstance, pool: Pool)
       if(actor.role==="field_worker"&&task.assignee!==actor.membershipId) return invalid("TASK_NOT_ASSIGNED_TO_ACTOR","Petugas hanya dapat memulai tugas yang ditugaskan kepadanya.",403);
       if(task.status!=="assigned") return invalid("INVALID_TASK_TRANSITION","Hanya tugas yang sudah ditugaskan yang dapat dimulai.",409);
       await client.query("UPDATE care_tasks SET status='in_progress',started_at=COALESCE(started_at,clock_timestamp()),updated_at=clock_timestamp() WHERE tenant_id=$1 AND id=$2",[actor.tenantId,task.id]);
+      await client.query(`INSERT INTO care_task_activities
+        (tenant_id,planting_cycle_id,care_task_id,event_type,from_status,to_status,actor_membership_id)
+        SELECT $1,planting_cycle_id,id,'started',$2,'in_progress',$3 FROM care_tasks WHERE tenant_id=$1 AND id=$4`,
+        [actor.tenantId,task.status,actor.membershipId,task.id]);
       await audit(client,actor,"care_task.started","care_task",task.id,req.id);
       return {body:{data:{id:task.id,status:"in_progress"}}};
     }));
@@ -169,6 +181,10 @@ export async function registerOperationsRoutes(app: FastifyInstance, pool: Pool)
         completed_by_membership_id=$2,updated_at=clock_timestamp() WHERE tenant_id=$3 AND id=$4
         RETURNING id,status,completion_summary AS "completionSummary",completed_at AS "completedAt"`,
         [req.body.completionSummary??null,actor.membershipId,actor.tenantId,task.id]);
+      await client.query(`INSERT INTO care_task_activities
+        (tenant_id,planting_cycle_id,care_task_id,event_type,from_status,to_status,actor_membership_id)
+        SELECT $1,planting_cycle_id,id,'completed',$2,'completed',$3 FROM care_tasks WHERE tenant_id=$1 AND id=$4`,
+        [actor.tenantId,task.status,actor.membershipId,task.id]);
       await audit(client,actor,"care_task.completed","care_task",task.id,req.id);
       return {body:{data:updated.rows[0]}};
     }));
