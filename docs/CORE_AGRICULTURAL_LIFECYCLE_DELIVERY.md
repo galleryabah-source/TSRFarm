@@ -135,3 +135,14 @@ The operations integration test now also verifies:
 - the Beta activity history remains unchanged after the foreign-tenant read attempt.
 
 These are route-specific adversarial probes. They do not replace the full six-role × route × method × object matrix. Exact-head CI for this follow-up is pending.
+
+
+### Validation status for UI and additional authorization probes — 22 December 2026
+
+Latest branch head: `e8cacfded49554f96b58f632445b21cd4de55fc5`.
+
+- Database checks — workflow run 50858647636: PASS.
+- Web Application Checks — workflow run 50858660062: pending; no job result was available at the time of this snapshot.
+- A new API workflow result for this exact head was not returned in the current GitHub Actions query. The field-worker denial and cross-tenant activity-read probes therefore remain unaccepted until API PostgreSQL integration completes.
+
+Do not treat the UI or these latest authorization probes as fully CI-accepted yet. The previous cancellation API implementation remains validated on its earlier exact head. No merge, production database mutation or deployment was performed.
