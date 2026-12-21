@@ -1119,7 +1119,7 @@ test("shared sync device enrollment, assignment, credential rotation and revocat
       RETURNS trigger
       LANGUAGE plpgsql
       SECURITY DEFINER
-      SET search_path = pg_catalog, public, tsrfarm
+      SET search_path = pg_catalog
       AS $tsrfarm_retry$
       BEGIN
         IF NEW.summary = 'CI transient retry probe'
