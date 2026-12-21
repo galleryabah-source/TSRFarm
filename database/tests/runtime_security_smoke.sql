@@ -525,7 +525,7 @@ DECLARE
   allowed_relations text[] := ARRAY[
     'tenants', 'tenant_memberships', 'farms', 'plots', 'planting_cycles',
     'observations', 'observation_metrics', 'audit_logs', 'app_users',
-    'planting_cycle_events', 'care_tasks', 'treatment_records',
+    'planting_cycle_events', 'care_tasks', 'care_task_activities', 'treatment_records',
     'harvest_records', 'farm_ledger_entries', 'sync_operations', 'sync_changes',
     'sync_bootstrap_sessions', 'sync_bootstrap_items', 'sync_devices',
     'sync_device_credentials', 'sync_device_enrollment_challenges',
