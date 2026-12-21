@@ -75,3 +75,19 @@ The first vertical slice is now implemented on `workstream/core-agriculture`:
 - Disposable staging rehearsal, including actual LOGIN worker identity and concurrent claim validation: PASS on exact functional head `0400d411d0dc28356529f6976038db9e5f74dc5a`.
 
 This is a functional first slice, not the final production gate. The full role × route × method × object adversarial matrix, actual mobile offline persistence for the new operation entities, and production ACL certification remain open.
+
+
+## Care-task cancellation slice — 21 December 2026
+
+Implemented on the same isolated core-agriculture branch:
+
+- Migration `0028_care_task_cancellation_activity.sql` adds `cancelled_at`, `cancelled_by_membership_id` and mandatory `cancellation_reason` state invariants.
+- New `care_task_activities` is tenant-owned, ENABLE + FORCE RLS, and append-only for `app_runtime` (SELECT/INSERT only).
+- `POST /api/v1/tenants/:tenantId/care-tasks/:taskId/cancel` locks the row and allows only open, assigned or in-progress tasks to transition to cancelled. Reason, actor, timestamp, activity and audit are persisted atomically.
+- `GET /api/v1/tenants/:tenantId/care-tasks/:taskId/activities` returns bounded activity history.
+- Cancellation is terminal. Reopen is intentionally withheld pending an explicit transition policy and compensating-event semantics.
+- API integration tests cover viewer denial with unchanged task state and zero activity rows, successful owner cancellation, activity metadata and rejection of repeat cancellation.
+- Route inventory now expects 45 API route patterns; database smoke verifies cancellation constraints, forced RLS and tenant isolation.
+- CI and disposable staging entry points explicitly apply migration 0028 after 0026.
+
+This implementation is pending exact-head CI. It is not yet accepted for merge or release. No production database, deployment or main-branch change was performed.
