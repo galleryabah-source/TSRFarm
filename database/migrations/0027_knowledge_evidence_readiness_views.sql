@@ -5,7 +5,7 @@
 BEGIN;
 SET LOCAL search_path TO tsrfarm;
 
-CREATE OR REPLACE VIEW knowledge_claim_evidence_status AS
+CREATE OR REPLACE VIEW knowledge_claim_evidence_status WITH (security_barrier=true, security_invoker=false) AS
 SELECT
   kc.id AS claim_id,
   kc.topic_id,
@@ -45,7 +45,7 @@ LEFT JOIN LATERAL (
 COMMENT ON VIEW knowledge_claim_evidence_status IS
   'Editorial read model. A claim is publication-ready only when approved, backed by at least one active source document version, and (for high-risk claims) approved by an R4 review.';
 
-CREATE OR REPLACE VIEW knowledge_revision_evidence_status AS
+CREATE OR REPLACE VIEW knowledge_revision_evidence_status WITH (security_barrier=true, security_invoker=false) AS
 SELECT
   kr.id AS revision_id,
   kr.topic_id,
