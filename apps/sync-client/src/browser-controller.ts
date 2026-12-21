@@ -12,7 +12,7 @@ import {
   type ChangeFeedStore,
   type ChangeFeedTransport
 } from "./change-feed.js";
-import { IndexedDbOutbox, flushOutbox, type OfflineOutbox, type SyncTransport } from "./outbox.js";
+import { IndexedDbOutbox, flushOutbox, openSyncDatabase, type OfflineOutbox, type SyncTransport } from "./outbox.js";
 import { IndexedDbSyncLeaseStorage, SyncLeaseCoordinator, type SyncLeaseStorage } from "./lease.js";
 import { runSyncRuntime, type SyncRuntimeResult } from "./runtime.js";
 
@@ -57,9 +57,6 @@ export class BrowserSyncSessionChangedError extends Error {
   }
 }
 
-const DB_NAME = "tsrfarm-offline-sync";
-const DB_VERSION = 2;
-const META_STORE = "meta";
 const DEVICE_ID_KEY = "deviceIdentity:v1";
 
 function randomId(): string {
@@ -69,24 +66,7 @@ function randomId(): string {
   return globalThis.crypto.randomUUID();
 }
 
-function openDeviceDatabase(): Promise<IDBDatabase> {
-  return new Promise((resolve, reject) => {
-    const request = indexedDB.open(DB_NAME, DB_VERSION);
-    request.onupgradeneeded = () => {
-      const db = request.result;
-      if (!db.objectStoreNames.contains("outbox")) {
-        db.createObjectStore("outbox", { keyPath: "operationId" });
-      }
-      if (!db.objectStoreNames.contains(META_STORE)) db.createObjectStore(META_STORE);
-      if (!db.objectStoreNames.contains("snapshotItems")) {
-        db.createObjectStore("snapshotItems", { keyPath: ["tenantId", "entityType", "entityId"] });
-      }
-    };
-    request.onsuccess = () => resolve(request.result);
-    request.onerror = () => reject(request.error ?? new Error("Unable to open offline sync database"));
-    request.onblocked = () => reject(new Error("Offline sync database upgrade is blocked by another tab"));
-  });
-}
+const openDeviceDatabase = openSyncDatabase;
 
 /** A stable browser-installation identity shared by tabs in the same origin. */
 export class IndexedDbDeviceIdentityStore implements DeviceIdentityStore {
