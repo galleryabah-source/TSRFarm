@@ -52,3 +52,26 @@ Every route must be added to the route authorization inventory and exercised aga
 ## Explicitly out of scope for this slice
 
 Android native shell, autonomous agronomy recommendations, IoT actuation, predictive yield, payment/billing and production deployment. Those depend on stable core lifecycle data.
+
+
+## Implementation status — 21 December 2026
+
+The first vertical slice is now implemented on `workstream/core-agriculture`:
+
+- Migration `0026_care_treatment_harvest_economics.sql` creates `care_tasks`, `treatment_records`, `harvest_records` and `farm_ledger_entries`.
+- Every new operational table has ENABLE + FORCE RLS and tenant-scoped policies.
+- Composite tenant/cycle foreign keys prevent a care task, treatment, harvest or ledger source from being attached to a different tenant or planting cycle.
+- Offline-originated creates carry a client mutation ID and payload hash. Reuse of a mutation ID with a different payload is rejected.
+- Treatment, harvest and ledger facts are append-only for the API runtime role. Care task transitions are controlled by explicit API routes.
+- Twelve API route patterns cover care task list/create/assignment/start/complete, treatment list/create, harvest list/create, ledger list/create and economics summary.
+- Authorization inventory now contains 43 route patterns. The six-role permission matrix explicitly limits task completion, treatment capture, harvest capture and financial visibility.
+- The web planting-cycle detail now contains an operational workspace for tasks, treatments, harvest and economics. Controls are hidden according to the selected tenant role.
+
+## Validation snapshot
+
+- Database migration, operational schema smoke, forced-RLS catalog and runtime privilege checks: PASS on commit `a0766dcd23a56dc5350977ef1f59450bff88ffd3`.
+- API build/unit checks and PostgreSQL integration: PASS on commit `bd9d3a0684c0cf5ef63efb471d650da444312e02`.
+- Web lint/build: PASS on commit `4343d5b8bbc3c5c2be5b7eefa58f7d9010cbdaea`.
+- Disposable staging rehearsal is being rerun after fixing a shell continuation in the LOGIN-worker validation step. Do not treat staging as accepted until the latest run is green.
+
+This is a functional first slice, not the final production gate. The full role × route × method × object adversarial matrix, actual mobile offline persistence for the new operation entities, and production ACL certification remain open.
