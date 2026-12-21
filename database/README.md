@@ -82,3 +82,14 @@ E1+E2 currently provide 26 candidate profiles across horticulture, cereals, legu
 - `tests/runtime_security_smoke.sql`: asserts tenant API runtime identities have no direct access to CIME control-plane tables, including the transactional outbox.
 
 The database CI and disposable PostgreSQL rehearsal explicitly apply migration 0023 after migration 0022. This is schema-only groundwork: atomic job claim, fencing functions, worker capability identities, dispatcher and retry runtime remain separate implementation gates. No production database has been modified.
+
+
+## CIME monitor capability — migration 0024
+
+- `0024_cime_monitor_claim_and_lease_fencing.sql` adds a NOLOGIN `cime_monitor_worker` capability and a dedicated NOLOGIN `cime_control_owner` for SECURITY DEFINER functions.
+- Monitor workers receive only EXECUTE on `cime_claim_monitor_jobs`, `cime_monitor_heartbeat`, `cime_monitor_complete` and `cime_monitor_fail`; they receive no direct control-plane table privileges.
+- Claim uses `FOR UPDATE SKIP LOCKED`, increments `lease_generation`, and binds `lease_owner` to the authenticated PostgreSQL `session_user`. Expired leases are reclaimed with a new generation; stale generations are rejected.
+- Retryable failure uses bounded exponential backoff; exhausted attempts transition to `dead_letter`. The monitor job-type allowlist excludes knowledge ingestion and other non-monitor work.
+- `tests/cime_monitor_worker_smoke.sql` checks capability ACLs, claim/reclaim, stale-generation rejection, completion, retry/dead-letter and job-type isolation.
+
+Migration 0024 is wired into database CI, API PostgreSQL integration and disposable local PostgreSQL rehearsal. These are test-environment gates only. The current smoke uses `SET ROLE`; a separately provisioned worker LOGIN identity, multi-session concurrency race, worker process, outbox dispatcher and target-database certification remain open. No production database has been modified.
