@@ -87,6 +87,21 @@ test("agricultural operations enforce role, assignment, cycle integrity and offl
     assert.equal(fieldTaskList.statusCode,200);
     assert.ok(fieldTaskList.json().data.some((item:{id:string})=>item.id===taskId));
 
+    const otherAssignedTask=await app.inject({
+      method:"POST",url:taskUrl,headers:headers(ownerToken),
+      payload:{...taskPayload,clientMutationId:"40000000-0000-4000-8000-000000000007",
+        title:"Task assigned to agronomist",assignedMembershipId:"10000000-0000-4000-8000-000000000115"}
+    });
+    assert.equal(otherAssignedTask.statusCode,201);
+    const otherTaskId=otherAssignedTask.json().data.id as string;
+    const wrongAssigneeStart=await app.inject({
+      method:"POST",url:`/api/v1/tenants/${tenantId}/care-tasks/${otherTaskId}/start`,
+      headers:headers(fieldWorkerToken),payload:{}
+    });
+    assert.equal(wrongAssigneeStart.statusCode,403);
+    const ownerTaskList=await app.inject({method:"GET",url:taskUrl,headers:headers(ownerToken)});
+    assert.equal(ownerTaskList.json().data.find((item:{id:string})=>item.id===otherTaskId).status,"assigned");
+
     const started=await app.inject({
       method:"POST",url:`/api/v1/tenants/${tenantId}/care-tasks/${taskId}/start`,
       headers:headers(fieldWorkerToken),payload:{}
@@ -135,6 +150,12 @@ test("agricultural operations enforce role, assignment, cycle integrity and offl
     const harvestId=harvest.json().data.id as string;
     const harvestReplay=await app.inject({method:"POST",url:harvestUrl,headers:headers(fieldWorkerToken),payload:harvestPayload});
     assert.equal(harvestReplay.statusCode,200);
+
+    const harvestConflict=await app.inject({
+      method:"POST",url:harvestUrl,headers:headers(fieldWorkerToken),
+      payload:{...harvestPayload,quantityGross:13}
+    });
+    assert.equal(harvestConflict.statusCode,409);
     const invalidHarvest=await app.inject({
       method:"POST",url:harvestUrl,headers:headers(fieldWorkerToken),
       payload:{...harvestPayload,clientMutationId:"40000000-0000-4000-8000-000000000004",quantityNet:99}
@@ -149,6 +170,14 @@ test("agricultural operations enforce role, assignment, cycle integrity and offl
     const ledgerUrl=`/api/v1/tenants/${tenantId}/planting-cycles/${cycleId}/ledger`;
     const ledger=await app.inject({method:"POST",url:ledgerUrl,headers:headers(ownerToken),payload:ledgerPayload});
     assert.equal(ledger.statusCode,201);
+
+    const ledgerReplay=await app.inject({method:"POST",url:ledgerUrl,headers:headers(ownerToken),payload:ledgerPayload});
+    assert.equal(ledgerReplay.statusCode,200);
+    const ledgerConflict=await app.inject({
+      method:"POST",url:ledgerUrl,headers:headers(ownerToken),
+      payload:{...ledgerPayload,amount:260000}
+    });
+    assert.equal(ledgerConflict.statusCode,409);
     const economics=await app.inject({
       method:"GET",url:`/api/v1/tenants/${tenantId}/planting-cycles/${cycleId}/economics`,
       headers:headers(viewerToken)
@@ -169,6 +198,13 @@ test("agricultural operations enforce role, assignment, cycle integrity and offl
     });
     assert.equal(deniedLedger.statusCode,403);
 
+    const crossTenantCycleWrite=await app.inject({
+      method:"POST",url:`/api/v1/tenants/${tenantId}/planting-cycles/${betaCycleId}/care-tasks`,
+      headers:headers(ownerToken),
+      payload:{clientMutationId:"40000000-0000-4000-8000-000000000008",taskType:"watering",title:"Foreign cycle task"}
+    });
+    assert.equal(crossTenantCycleWrite.statusCode,404);
+
     const auditClient=await pool.connect();
     let auditCount:number;
     try {
@@ -179,6 +215,11 @@ test("agricultural operations enforce role, assignment, cycle integrity and offl
         [tenantId]
       );
       auditCount=result.rows[0].count;
+      const deniedMutation=await auditClient.query(
+        "SELECT count(*)::integer AS count FROM farm_ledger_entries WHERE tenant_id=$1 AND client_mutation_id=$2",
+        [tenantId,"40000000-0000-4000-8000-000000000006"]
+      );
+      assert.equal(deniedMutation.rows[0].count,0);
       await auditClient.query("COMMIT");
     } finally {
       auditClient.release();
