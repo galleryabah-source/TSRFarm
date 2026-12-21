@@ -99,3 +99,108 @@ END;
 $guard$;
 
 SELECT 'knowledge_and_maintenance_schema_checks_passed' AS result;
+
+
+-- High-risk agronomy claims require claim-level R4 approval, even when the
+-- containing revision has its own lower-level editorial approval.
+DO $high_risk_gate$
+DECLARE
+  user_id uuid;
+  source_id uuid;
+  document_id uuid;
+  document_version_id uuid;
+  topic_id uuid;
+  claim_id uuid;
+  revision_id uuid;
+BEGIN
+  INSERT INTO app_users(auth_subject, email, display_name)
+  VALUES ('ci-knowledge-high-risk-gate', 'ci-high-risk@example.invalid', 'CI High Risk Gate')
+  RETURNING id INTO user_id;
+
+  INSERT INTO knowledge_sources(source_type, title, publisher, canonical_url, trust_tier)
+  VALUES (
+    'government',
+    'CI high-risk agronomy source',
+    'TSRFarm CI',
+    'https://example.invalid/ci/high-risk-agronomy-source',
+    1
+  )
+  RETURNING id INTO source_id;
+
+  INSERT INTO knowledge_documents(source_id, document_type, title, language_code)
+  VALUES (source_id, 'technical_guide', 'CI high-risk technical guide', 'id')
+  RETURNING id INTO document_id;
+
+  INSERT INTO knowledge_document_versions(document_id, content_sha256, usage_permission)
+  VALUES (document_id, repeat('a', 64), 'derived_facts')
+  RETURNING id INTO document_version_id;
+
+  INSERT INTO knowledge_topics(topic_code, title, domain)
+  VALUES ('ci.high-risk.agronomy.gate', 'CI high-risk agronomy gate', 'treatment')
+  RETURNING id INTO topic_id;
+
+  INSERT INTO knowledge_claims(
+    topic_id, claim_type, statement, evidence_class, risk_class, workflow_status
+  )
+  VALUES (
+    topic_id,
+    'recommendation',
+    'High-risk treatment claim requiring qualified regulatory review.',
+    'official_guidance',
+    'high',
+    'approved'
+  )
+  RETURNING id INTO claim_id;
+
+  INSERT INTO knowledge_claim_sources(claim_id, document_version_id, locator)
+  VALUES (claim_id, document_version_id, 'section:ci-high-risk');
+
+  INSERT INTO knowledge_revisions(
+    topic_id, revision_no, status, required_review_level, summary
+  )
+  VALUES (
+    topic_id, 1, 'draft', 'R2', 'CI high-risk publication gate revision'
+  )
+  RETURNING id INTO revision_id;
+
+  INSERT INTO knowledge_revision_claims(revision_id, claim_id)
+  VALUES (revision_id, claim_id);
+
+  INSERT INTO knowledge_reviews(
+    target_type, target_id, review_level, decision, reviewer_name, rationale
+  )
+  VALUES (
+    'revision', revision_id, 'R2', 'approved', 'CI Editorial Reviewer',
+    'Editorial review confirms revision structure and citations.'
+  );
+
+  BEGIN
+    UPDATE knowledge_revisions
+    SET status = 'published',
+        approved_by = user_id,
+        approved_at = now(),
+        published_at = now()
+    WHERE id = revision_id;
+
+    RAISE EXCEPTION 'High-risk claim was published without R4 claim approval';
+  EXCEPTION
+    WHEN check_violation THEN
+      NULL;
+  END;
+
+  INSERT INTO knowledge_reviews(
+    target_type, target_id, review_level, decision, reviewer_name, rationale
+  )
+  VALUES (
+    'claim', claim_id, 'R4', 'approved', 'CI Qualified Agronomy Reviewer',
+    'Qualified agronomy and regulatory review approves this scoped claim.'
+  );
+
+  UPDATE knowledge_revisions
+  SET status = 'published',
+      approved_by = user_id,
+      approved_at = now(),
+      published_at = now()
+  WHERE id = revision_id;
+END;
+$high_risk_gate$;
