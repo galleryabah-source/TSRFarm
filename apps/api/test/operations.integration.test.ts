@@ -130,6 +130,51 @@ test("agricultural operations enforce role, assignment, cycle integrity and offl
     });
     assert.equal(unassignedAttempt.statusCode,403);
 
+    const cancellationTaskResponse=await app.inject({
+      method:"POST",url:taskUrl,headers:headers(ownerToken),
+      payload:{clientMutationId:"40000000-0000-4000-8000-000000000009",taskType:"weeding",
+        title:"Cancel test task",assignedMembershipId:"10000000-0000-4000-8000-000000000116"}
+    });
+    assert.equal(cancellationTaskResponse.statusCode,201);
+    const cancellationTaskId=cancellationTaskResponse.json().data.id as string;
+    const cancelUrl=`/api/v1/tenants/${tenantId}/care-tasks/${cancellationTaskId}/cancel`;
+    const deniedCancel=await app.inject({
+      method:"POST",url:cancelUrl,headers:headers(viewerToken),payload:{reason:"Not authorized"}
+    });
+    assert.equal(deniedCancel.statusCode,403);
+    const unchangedAfterDeniedCancel=await app.inject({
+      method:"GET",url:taskUrl,headers:headers(ownerToken)
+    });
+    assert.equal(unchangedAfterDeniedCancel.json().data.find((item:{id:string})=>item.id===cancellationTaskId).status,"assigned");
+    const cancelActivitiesBefore=await app.inject({
+      method:"GET",url:`/api/v1/tenants/${tenantId}/care-tasks/${cancellationTaskId}/activities`,
+      headers:headers(ownerToken)
+    });
+    assert.equal(cancelActivitiesBefore.statusCode,200);
+    assert.equal(cancelActivitiesBefore.json().data.length,0);
+
+    const cancelled=await app.inject({
+      method:"POST",url:cancelUrl,headers:headers(ownerToken),
+      payload:{reason:"Weather conditions changed; work is no longer required."}
+    });
+    assert.equal(cancelled.statusCode,200);
+    assert.equal(cancelled.json().data.status,"cancelled");
+    assert.equal(cancelled.json().data.cancellationReason,"Weather conditions changed; work is no longer required.");
+    const cancellationReplay=await app.inject({
+      method:"POST",url:cancelUrl,headers:headers(ownerToken),
+      payload:{reason:"Duplicate cancellation attempt"}
+    });
+    assert.equal(cancellationReplay.statusCode,409);
+    const cancelActivities=await app.inject({
+      method:"GET",url:`/api/v1/tenants/${tenantId}/care-tasks/${cancellationTaskId}/activities`,
+      headers:headers(ownerToken)
+    });
+    assert.equal(cancelActivities.statusCode,200);
+    assert.equal(cancelActivities.json().data.length,1);
+    assert.equal(cancelActivities.json().data[0].eventType,"cancelled");
+    assert.equal(cancelActivities.json().data[0].fromStatus,"assigned");
+    assert.equal(cancelActivities.json().data[0].toStatus,"cancelled");
+
     const treatmentPayload={
       clientMutationId:"40000000-0000-4000-8000-000000000002",
       careTaskId:taskId,treatmentClass:"nutrient",materialName:"Compost",
