@@ -794,6 +794,35 @@ test("tenant farm and plot API enforces membership, role permissions and RLS wit
         `pooled transaction context leaked across tenant ${tenantId}`);
     }
 
+    // A valid Alpha membership must not authorize mutation of a guessed Beta farm ID.
+    // Assert both the tenant-scoped 404 and zero state/audit side effects.
+    const betaFarmId = "20000000-0000-4000-8000-000000000022";
+    const betaFarmBefore = await adminPool.query(
+      `SELECT f.name, f.updated_at,
+         (SELECT count(*)::int FROM tsrfarm.audit_logs
+          WHERE tenant_id=$1 AND resource_type='farm' AND resource_id=$2::text AND action='farm.updated') AS audits
+       FROM tsrfarm.farms f WHERE f.tenant_id=$1 AND f.id=$2::uuid`,
+      [betaTenant, betaFarmId]
+    );
+    assert.equal(betaFarmBefore.rows.length, 1, "Beta farm fixture must exist before cross-tenant probe");
+    const crossTenantFarmPatch = await app.inject({
+      method: "PATCH",
+      url: `/api/v1/tenants/${alphaTenant}/farms/${betaFarmId}`,
+      headers: { authorization: `Bearer ${alphaOwnerToken}` },
+      payload: { name: "Cross-tenant mutation must be rejected" }
+    });
+    assert.equal(crossTenantFarmPatch.statusCode, 404);
+    assert.equal(crossTenantFarmPatch.json().error.code, "RESOURCE_NOT_FOUND");
+    const betaFarmAfter = await adminPool.query(
+      `SELECT f.name, f.updated_at,
+         (SELECT count(*)::int FROM tsrfarm.audit_logs
+          WHERE tenant_id=$1 AND resource_type='farm' AND resource_id=$2::text AND action='farm.updated') AS audits
+       FROM tsrfarm.farms f WHERE f.tenant_id=$1 AND f.id=$2::uuid`,
+      [betaTenant, betaFarmId]
+    );
+    assert.deepEqual(betaFarmAfter.rows[0], betaFarmBefore.rows[0],
+      "cross-tenant farm PATCH must not mutate Beta state or append an audit event");
+
     // Seed Beta-owned lifecycle and device objects through Beta's authenticated
     // API, then probe those identifiers while authenticated as Alpha.
     const rice = await pool.query("SELECT id FROM crops WHERE code='rice' AND is_active=true LIMIT 1");
