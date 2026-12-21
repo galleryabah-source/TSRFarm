@@ -228,3 +228,13 @@ These results are limited to CI and disposable PostgreSQL. They do not certify t
 ### Cross-tenant farm PATCH — adversarial no-side-effect probe
 
 The tenant integration suite now attempts to PATCH the known Beta farm UUID while authenticated as an Alpha owner and scoped to the Alpha tenant route. The request must return `404 RESOURCE_NOT_FOUND`. A privileged CI fixture connection snapshots the Beta farm name, `updated_at`, and matching `farm.updated` audit count before and after; all values must remain identical. This proves the route's tenant predicate rejects the guessed foreign object without a domain or audit side effect. The test is in `apps/api/test/tenant.integration.test.ts` and awaits exact-head API/PostgreSQL CI validation on the commit that introduced it. This closes only the farm PATCH cross-tenant object probe, not the complete route × role × method × object matrix.
+
+
+### Exact-head validation — cross-tenant farm PATCH probe
+
+Commit `04eec029bcee688c55dd238cc05ead8ffa6f750f` passed all three required CI workflows:
+- API checks (run `50706040895`): TypeScript build, API unit tests, PostgreSQL API integration and browser sync E2E all PASS.
+- Database checks (run `50706040913`): migration, forced-RLS, restricted runtime login, knowledge/maintenance schema and schema-isolation checks all PASS.
+- Disposable local staging rehearsal (run `50706040911`): PASS.
+
+The farm PATCH adversarial test is therefore validated on that exact head. A follow-up cross-tenant plot PATCH test was added afterward in commit `60590f0f73afcceb84964a9cbea2ccaa44df0591`; it probes Beta's known plot and parent farm IDs as an Alpha owner and asserts 404 plus unchanged Beta plot name, `updated_at`, and `plot.updated` audit count. That follow-up is pending exact-head CI and must not be counted as passed until its own workflows complete.
