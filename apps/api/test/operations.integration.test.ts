@@ -123,6 +123,12 @@ test("agricultural operations enforce role, assignment, cycle integrity and offl
     });
     assert.equal(completed.statusCode,200);
     assert.equal(completed.json().data.status,"completed");
+    const completedTaskActivities=await app.inject({
+      method:"GET",url:`/api/v1/tenants/${tenantId}/care-tasks/${taskId}/activities`,
+      headers:headers(ownerToken)
+    });
+    assert.deepEqual(completedTaskActivities.json().data.map((item:{eventType:string})=>item.eventType),
+      ["created","started","completed"]);
 
     const unassignedAttempt=await app.inject({
       method:"POST",url:`/api/v1/tenants/${tenantId}/care-tasks/${taskId}/start`,
