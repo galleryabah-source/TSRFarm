@@ -6,6 +6,10 @@
 BEGIN;
 SET LOCAL search_path TO tsrfarm;
 
+ALTER TABLE observations
+  ADD CONSTRAINT observations_tenant_cycle_id_unique
+  UNIQUE (tenant_id,planting_cycle_id,id);
+
 CREATE TABLE care_tasks (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   tenant_id uuid NOT NULL,
@@ -41,8 +45,8 @@ CREATE TABLE care_tasks (
     REFERENCES tenant_memberships(tenant_id,id) ON DELETE RESTRICT,
   FOREIGN KEY (tenant_id,created_by_membership_id)
     REFERENCES tenant_memberships(tenant_id,id) ON DELETE RESTRICT,
-  FOREIGN KEY (tenant_id,source_observation_id)
-    REFERENCES observations(tenant_id,id) ON DELETE RESTRICT,
+  FOREIGN KEY (tenant_id,planting_cycle_id,source_observation_id)
+    REFERENCES observations(tenant_id,planting_cycle_id,id) ON DELETE RESTRICT,
   CHECK ((status='completed' AND completed_at IS NOT NULL AND completed_by_membership_id IS NOT NULL)
       OR (status<>'completed' AND completed_at IS NULL AND completed_by_membership_id IS NULL)),
   CHECK (due_at IS NULL OR scheduled_for IS NULL OR due_at >= scheduled_for)
