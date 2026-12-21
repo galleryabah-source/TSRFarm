@@ -24,6 +24,7 @@ CREATE TABLE care_tasks (
   status text NOT NULL DEFAULT 'open' CHECK (status IN ('open','assigned','in_progress','completed','cancelled')),
   scheduled_for timestamptz,
   due_at timestamptz,
+  started_at timestamptz,
   assigned_membership_id uuid,
   source_observation_id uuid,
   completion_summary text CHECK (completion_summary IS NULL OR length(completion_summary) <= 4000),
@@ -50,7 +51,9 @@ CREATE TABLE care_tasks (
   CHECK ((status='completed' AND completed_at IS NOT NULL AND completed_by_membership_id IS NOT NULL)
       OR (status<>'completed' AND completed_at IS NULL AND completed_by_membership_id IS NULL)),
   CHECK (due_at IS NULL OR scheduled_for IS NULL OR due_at >= scheduled_for),
-  CHECK (status NOT IN ('assigned','in_progress') OR assigned_membership_id IS NOT NULL)
+  CHECK (status NOT IN ('assigned','in_progress') OR assigned_membership_id IS NOT NULL),
+  CHECK ((status IN ('in_progress','completed') AND started_at IS NOT NULL)
+      OR (status NOT IN ('in_progress','completed') AND started_at IS NULL))
 );
 
 CREATE TABLE treatment_records (
