@@ -48,7 +48,7 @@ export function FarmOperations({tenantId,cycleId,cycleStatus,role}:{tenantId:str
   if(results[2].status==="fulfilled")setHarvests(results[2].value.data);
   if(results[3].status==="fulfilled")setEconomics(results[3].value.data);
   if(results.some(result=>result.status==="rejected"))setError("Sebagian data operasional tidak dapat dimuat dengan hak akses peran ini.");
- },[tenantId,cycleId,request]);
+ },[tenantId,cycleId,request,canLedgerRead]);
  useEffect(()=>{let active=true;refresh().catch(e=>{if(active)setError(e instanceof Error?e.message:"Gagal memuat operasional siklus.");});return()=>{active=false;};},[refresh]);
  async function submit(event:FormEvent<HTMLFormElement>,action:(data:FormData)=>Promise<void>,message:string){
   event.preventDefault();const form=event.currentTarget;setBusy(true);setError("");setNotice("");
