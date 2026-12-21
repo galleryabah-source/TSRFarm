@@ -183,3 +183,18 @@ Migration `0024_cime_monitor_claim_and_lease_fencing.sql` adds the first executa
 The initial smoke suite checks function-only ACLs, stale-generation rejection, lease reclaim, bounded retry/dead-letter behavior and the monitor job-type allowlist. The smoke suite currently uses `SET ROLE` under the disposable database owner; it does not yet prove a separately provisioned LOGIN worker principal or a true concurrent multi-session claim race.
 
 **Still not implemented:** worker service/runtime, per-capability LOGIN provisioning, scheduler/knowledge/repair/outbox capabilities, outbox dispatch and consumer deduplication, explicit cancellation operation, failure-injection across process crash windows, and production/target DB ACL certification. Tenant data remains outside the monitor capability.
+
+
+## 12. Cancellation recovery and worker acknowledgement — migration 0025
+
+Migration `0025_cime_cancellation_recovery.sql` closes the cancellation gap in the monitor claim protocol:
+
+- New claims explicitly exclude every job with `cancel_requested_at` set.
+- During claim recovery, queued cancellation requests and expired leased/running cancellation requests transition to terminal `cancelled`, clear lease metadata and write a same-transaction audit event. This path does not increment the attempt counter.
+- An active monitor worker may acknowledge cancellation only when PostgreSQL `session_user`, job ID, current lease generation and unexpired lease all match.
+- Heartbeat and successful completion continue to reject cancellation-requested jobs. The worker must stop its work and acknowledge cancellation; if it disappears, the expired-lease recovery path finalizes cancellation.
+- The acknowledgement function is SECURITY DEFINER, owned by `cime_control_owner`, revoked from PUBLIC and executable only by `cime_monitor_worker`.
+
+The disposable smoke suite covers queued cancellation without attempt consumption, audit evidence, active-worker acknowledgement, heartbeat rejection and lease clearing. Runtime security smoke explicitly inventories the new privileged function and its grants.
+
+This migration does not create a public cancellation-request API or grant tenant runtime access to CIME control-plane tables. A separately authenticated administrative cancellation workflow remains a distinct authorization decision. LOGIN worker identity and true concurrent multi-session claim race remain open.
