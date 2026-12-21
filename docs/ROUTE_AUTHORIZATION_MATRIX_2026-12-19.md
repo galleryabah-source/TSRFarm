@@ -1,7 +1,7 @@
 # TSRFARM — Route Authorization Matrix
 
 **Snapshot:** `security/tenant-authorization-rls-audit`, 2026-12-19  
-**Status:** 43 route patterns are registered after the operations slice; the new operations routes have registration and role-matrix checks, while full route × role × method × object integration acceptance remains OPEN.  
+**Status:** 45 route patterns are registered after the cancellation/activity slice; full route × role × method × object integration acceptance remains OPEN.  
 **Purpose:** Enumerate every registered API route in the current API composition and bind it to its authentication, permission and object-scope requirements.
 
 This matrix is derived from route registration in `apps/api/src/app.ts` and route modules. It is not proof that every authorization branch has passing adversarial integration coverage. Update this inventory whenever a route is added, removed or changes its permission contract.
@@ -41,7 +41,7 @@ This matrix is derived from route registration in `apps/api/src/app.ts` and rout
 | POST | `/api/v1/tenants/:tenantId/planting-cycles/:cycleId/care-tasks` | OIDC + active membership | `care_task:write` | Cycle active/planned; assignee and source observation verified in same tenant/cycle; idempotency hash |
 | PATCH | `/api/v1/tenants/:tenantId/care-tasks/:taskId/assignment` | OIDC + active membership | `care_task:write` | Task locked in actor tenant; assignee must be active tenant membership |
 | POST | `/api/v1/tenants/:tenantId/care-tasks/:taskId/start` | OIDC + active membership | `care_task:complete` | Assigned task locked; field worker must be assignee |
-| POST | `/api/v1/tenants/:tenantId/care-tasks/:taskId/complete` | OIDC + active membership | `care_task:complete` | Assigned/in-progress task locked; field worker must be assignee; completion audit atomic |
+| POST | `/api/v1/tenants/:tenantId/care-tasks/:taskId/complete` | OIDC + active membership | `care_task:complete` | Assigned/in-progress task locked; field worker must be assignee; completion audit atomic |\n| POST | `/api/v1/tenants/:tenantId/care-tasks/:taskId/cancel` | OIDC + active membership | `care_task:write` | Open/assigned/in-progress task locked; reason, actor and timestamp required; activity + audit atomic; terminal state |\n| GET | `/api/v1/tenants/:tenantId/care-tasks/:taskId/activities` | OIDC + active membership | `care_task:read` | Task ID + actor tenant; append-only activity history; bounded result |
 | GET | `/api/v1/tenants/:tenantId/planting-cycles/:cycleId/treatments` | OIDC + active membership | `treatment:read` | Cycle ID + actor tenant |
 | POST | `/api/v1/tenants/:tenantId/planting-cycles/:cycleId/treatments` | OIDC + active membership | `treatment:write` | Active cycle; optional care task must belong to same cycle; append-only; idempotency hash |
 | GET | `/api/v1/tenants/:tenantId/planting-cycles/:cycleId/harvests` | OIDC + active membership | `harvest:read` | Cycle ID + actor tenant |
@@ -64,7 +64,7 @@ This matrix is derived from route registration in `apps/api/src/app.ts` and rout
 | POST | `/api/v1/tenants/:tenantId/sync/bootstrap/:sessionId/invalidate` | OIDC + active membership | `device:manage` + owner/admin | Session + actor tenant; administrative recovery action, independent of device credential |
 | GET | `/api/v1/tenants/:tenantId/sync/bootstrap/:sessionId/items` | OIDC + active membership + device credential | `sync:pull` | Session + tenant + verified creating device |
 
-**Count:** 43 routes: 2 public published-catalog reads, 1 identity discovery route, and 40 tenant routes. Recount from route registration whenever the API composition changes.
+**Count:** 45 routes: 2 public published-catalog reads, 1 identity discovery route, and 42 tenant routes. Recount from route registration whenever the API composition changes.
 
 ## 3. Role permission matrix
 
@@ -355,3 +355,14 @@ Draft/Open; no merge, production database mutation or deployment was performed.
 | viewer | Y | N | N | Y | N | Y | N | Y | N |
 
 Field workers may start/complete only tasks assigned to their own active membership. The API does not publish agronomic prescriptions; treatment endpoints record actual interventions. High-risk advice remains subject to the separate evidence and human-review publication policy.
+
+
+## 9. Care-task cancellation and activity history — 2026-12-21
+
+Migration `0028_care_task_cancellation_activity.sql` adds cancellation actor, timestamp and mandatory reason fields to `care_tasks`, plus tenant-scoped `care_task_activities`. The activity relation uses ENABLE + FORCE RLS and app_runtime receives SELECT/INSERT only; UPDATE/DELETE/TRUNCATE are revoked.
+
+The API exposes:
+- `POST /api/v1/tenants/:tenantId/care-tasks/:taskId/cancel`: locks the task, accepts only open/assigned/in_progress, requires a reason, writes cancellation metadata, an activity row and an audit row in one transaction.
+- `GET /api/v1/tenants/:tenantId/care-tasks/:taskId/activities`: reads bounded tenant-scoped task history.
+
+Cancellation is terminal. Reopen is intentionally not exposed until a separate product transition policy, compensating-event behavior and authorization model are approved. The route-registration guard and database smoke test were updated to cover the two new routes and cancellation-history RLS/immutability contract. Exact-head CI is pending; do not count this slice as accepted until API, database, web and disposable staging checks pass on the same head.
