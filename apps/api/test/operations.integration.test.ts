@@ -1,0 +1,180 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { createServer } from "node:http";
+import { Pool } from "pg";
+import { exportJWK, generateKeyPair, SignJWT } from "jose";
+import { buildApp } from "../src/app.js";
+
+const databaseUrl = process.env.DATABASE_URL_RUNTIME;
+
+test("agricultural operations enforce role, assignment, cycle integrity and offline idempotency", {
+  skip: !databaseUrl
+}, async () => {
+  const { publicKey, privateKey } = await generateKeyPair("ES256");
+  const jwk = await exportJWK(publicKey);
+  Object.assign(jwk,{kid:"tsrfarm-operations-ci",alg:"ES256",use:"sig"});
+  const jwksServer=createServer((_request,response)=>{
+    response.writeHead(200,{"content-type":"application/json"});
+    response.end(JSON.stringify({keys:[jwk]}));
+  });
+  await new Promise<void>(resolve=>jwksServer.listen(0,"127.0.0.1",resolve));
+  const address=jwksServer.address();
+  assert.ok(address&&typeof address==="object");
+  const issuer="https://issuer-one.example.test";
+  const previous={issuer:process.env.AUTH_ISSUER,audience:process.env.AUTH_AUDIENCE,jwks:process.env.AUTH_JWKS_URL};
+  process.env.AUTH_ISSUER=issuer;
+  process.env.AUTH_AUDIENCE="tsrfarm-api";
+  process.env.AUTH_JWKS_URL=`http://127.0.0.1:${address.port}/.well-known/jwks.json`;
+
+  const makeToken=(subject:string)=>new SignJWT({})
+    .setProtectedHeader({alg:"ES256",kid:"tsrfarm-operations-ci"})
+    .setIssuer(issuer).setAudience("tsrfarm-api").setSubject(subject)
+    .setIssuedAt().setExpirationTime("5m").sign(privateKey);
+  const [ownerToken,agronomistToken,fieldWorkerToken,viewerToken,betaOwnerToken]=await Promise.all([
+    makeToken("ci|alpha-owner"),makeToken("ci|alpha-agronomist"),
+    makeToken("ci|alpha-field-worker"),makeToken("ci|alpha-viewer"),makeToken("ci|beta-owner")
+  ]);
+  const tenantId="10000000-0000-4000-8000-000000000001";
+  const betaTenantId="20000000-0000-4000-8000-000000000002";
+  const plotId="10000000-0000-4000-8000-000000000033";
+  const betaPlotId="20000000-0000-4000-8000-000000000033";
+  const pool=new Pool({connectionString:databaseUrl,max:2});
+  const app=buildApp(pool);
+  const headers=(token:string)=>({authorization:`Bearer ${token}`});
+  try {
+    const crop=(await pool.query("SELECT id FROM crops WHERE code='rice'")).rows[0]?.id as string;
+    assert.ok(crop);
+    const cycleResponse=await app.inject({
+      method:"POST",url:`/api/v1/tenants/${tenantId}/plots/${plotId}/planting-cycles`,
+      headers:headers(ownerToken),payload:{cropId, name:"CI Operations Rice Cycle",plantedOn:"2026-12-01"}
+    });
+    assert.equal(cycleResponse.statusCode,201);
+    const cycleId=cycleResponse.json().data.id as string;
+
+    const betaCycleResponse=await app.inject({
+      method:"POST",url:`/api/v1/tenants/${betaTenantId}/plots/${betaPlotId}/planting-cycles`,
+      headers:headers(betaOwnerToken),payload:{cropId,name:"CI Operations Beta Cycle",plantedOn:"2026-12-02"}
+    });
+    assert.equal(betaCycleResponse.statusCode,201);
+    const betaCycleId=betaCycleResponse.json().data.id as string;
+
+    const taskPayload={
+      clientMutationId:"40000000-0000-4000-8000-000000000001",
+      taskType:"watering",title:"Water rice seedlings",priority:"high",
+      assignedMembershipId:"10000000-0000-4000-8000-000000000116"
+    };
+    const taskUrl=`/api/v1/tenants/${tenantId}/planting-cycles/${cycleId}/care-tasks`;
+    const taskCreated=await app.inject({method:"POST",url:taskUrl,headers:headers(ownerToken),payload:taskPayload});
+    assert.equal(taskCreated.statusCode,201);
+    const taskId=taskCreated.json().data.id as string;
+
+    const replay=await app.inject({method:"POST",url:taskUrl,headers:headers(ownerToken),payload:taskPayload});
+    assert.equal(replay.statusCode,200);
+    assert.equal(replay.json().replayed,true);
+    const changedReplay=await app.inject({
+      method:"POST",url:taskUrl,headers:headers(ownerToken),
+      payload:{...taskPayload,title:"Different payload with same mutation ID"}
+    });
+    assert.equal(changedReplay.statusCode,409);
+
+    const fieldTaskList=await app.inject({method:"GET",url:taskUrl,headers:headers(fieldWorkerToken)});
+    assert.equal(fieldTaskList.statusCode,200);
+    assert.ok(fieldTaskList.json().data.some((item:{id:string})=>item.id===taskId));
+
+    const started=await app.inject({
+      method:"POST",url:`/api/v1/tenants/${tenantId}/care-tasks/${taskId}/start`,
+      headers:headers(fieldWorkerToken),payload:{}
+    });
+    assert.equal(started.statusCode,200);
+    assert.equal(started.json().data.status,"in_progress");
+
+    const completed=await app.inject({
+      method:"POST",url:`/api/v1/tenants/${tenantId}/care-tasks/${taskId}/complete`,
+      headers:headers(fieldWorkerToken),payload:{completionSummary:"Irrigation completed and checked."}
+    });
+    assert.equal(completed.statusCode,200);
+    assert.equal(completed.json().data.status,"completed");
+
+    const unassignedAttempt=await app.inject({
+      method:"POST",url:`/api/v1/tenants/${tenantId}/care-tasks/${taskId}/start`,
+      headers:headers(viewerToken),payload:{}
+    });
+    assert.equal(unassignedAttempt.statusCode,403);
+
+    const treatmentPayload={
+      clientMutationId:"40000000-0000-4000-8000-000000000002",
+      careTaskId:taskId,treatmentClass:"nutrient",materialName:"Compost",
+      appliedAt:"2026-12-05T08:00:00+07:00",doseValue:2,doseUnit:"kg"
+    };
+    const treatmentUrl=`/api/v1/tenants/${tenantId}/planting-cycles/${cycleId}/treatments`;
+    const treatment=await app.inject({method:"POST",url:treatmentUrl,headers:headers(agronomistToken),payload:treatmentPayload});
+    assert.equal(treatment.statusCode,201);
+    const treatmentId=treatment.json().data.id as string;
+    const treatmentReplay=await app.inject({method:"POST",url:treatmentUrl,headers:headers(agronomistToken),payload:treatmentPayload});
+    assert.equal(treatmentReplay.statusCode,200);
+    const treatmentConflict=await app.inject({
+      method:"POST",url:treatmentUrl,headers:headers(agronomistToken),
+      payload:{...treatmentPayload,materialName:"Different material"}
+    });
+    assert.equal(treatmentConflict.statusCode,409);
+
+    const harvestPayload={
+      clientMutationId:"40000000-0000-4000-8000-000000000003",
+      harvestedAt:"2026-12-10T09:00:00+07:00",quantityGross:12,quantityNet:10,
+      rejectedQuantity:2,quantityUnit:"kg",grade:"A"
+    };
+    const harvestUrl=`/api/v1/tenants/${tenantId}/planting-cycles/${cycleId}/harvests`;
+    const harvest=await app.inject({method:"POST",url:harvestUrl,headers:headers(fieldWorkerToken),payload:harvestPayload});
+    assert.equal(harvest.statusCode,201);
+    const harvestId=harvest.json().data.id as string;
+    const harvestReplay=await app.inject({method:"POST",url:harvestUrl,headers:headers(fieldWorkerToken),payload:harvestPayload});
+    assert.equal(harvestReplay.statusCode,200);
+    const invalidHarvest=await app.inject({
+      method:"POST",url:harvestUrl,headers:headers(fieldWorkerToken),
+      payload:{...harvestPayload,clientMutationId:"40000000-0000-4000-8000-000000000004",quantityNet:99}
+    });
+    assert.equal(invalidHarvest.statusCode,400);
+
+    const ledgerPayload={
+      clientMutationId:"40000000-0000-4000-8000-000000000005",
+      entryType:"revenue",category:"harvest-sale",amount:250000,currency:"IDR",
+      occurredAt:"2026-12-10T10:00:00+07:00",harvestRecordId:harvestId
+    };
+    const ledgerUrl=`/api/v1/tenants/${tenantId}/planting-cycles/${cycleId}/ledger`;
+    const ledger=await app.inject({method:"POST",url:ledgerUrl,headers:headers(ownerToken),payload:ledgerPayload});
+    assert.equal(ledger.statusCode,201);
+    const economics=await app.inject({
+      method:"GET",url:`/api/v1/tenants/${tenantId}/planting-cycles/${cycleId}/economics`,
+      headers:headers(viewerToken)
+    });
+    assert.equal(economics.statusCode,200);
+    assert.equal(economics.json().data[0].currency,"IDR");
+    assert.equal(Number(economics.json().data[0].totalRevenue),250000);
+
+    const foreignCycle=await app.inject({
+      method:"GET",url:`/api/v1/tenants/${tenantId}/planting-cycles/${betaCycleId}/treatments`,
+      headers:headers(ownerToken)
+    });
+    assert.equal(foreignCycle.statusCode,404);
+
+    const deniedLedger=await app.inject({
+      method:"POST",url:ledgerUrl,headers:headers(viewerToken),
+      payload:{...ledgerPayload,clientMutationId:"40000000-0000-4000-8000-000000000006"}
+    });
+    assert.equal(deniedLedger.statusCode,403);
+
+    const auditCount=await pool.query(
+      "SELECT count(*)::integer AS count FROM audit_logs WHERE tenant_id=$1 AND resource_type IN ('care_task','treatment_record','farm_ledger_entry')",
+      [tenantId]
+    );
+    assert.ok(auditCount.rows[0].count>=3);
+    assert.ok(treatmentId);
+  } finally {
+    await app.close();
+    await pool.end();
+    await new Promise<void>(resolve=>jwksServer.close(()=>resolve()));
+    for(const [key,value] of Object.entries({AUTH_ISSUER:previous.issuer,AUTH_AUDIENCE:previous.audience,AUTH_JWKS_URL:previous.jwks})){
+      if(value===undefined) delete process.env[key]; else process.env[key]=value;
+    }
+  }
+});
