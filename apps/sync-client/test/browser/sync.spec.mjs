@@ -32,7 +32,7 @@ test("renders an accessible panel and completes bootstrap then change-feed pull 
   expect(result.changes["tenant-a"]).toBe(1);
 
   const persisted = await page.evaluate(() => new Promise((resolve, reject) => {
-    const request = indexedDB.open("tsrfarm-offline-sync", 2);
+    const request = indexedDB.open("tsrfarm-offline-sync");
     request.onsuccess = () => {
       const db = request.result;
       const tx = db.transaction("meta", "readonly");
