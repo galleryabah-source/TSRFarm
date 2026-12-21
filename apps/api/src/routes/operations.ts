@@ -40,7 +40,15 @@ const invalid = (code: string, message: string, statusCode = 400): TenantResult 
 const audit = (client: PoolClient, actor: { userId: string; tenantId: string }, action: string, type: string, id: string, requestId: string) =>
   client.query("INSERT INTO audit_logs (tenant_id,actor_user_id,action,resource_type,resource_id,request_id) VALUES ($1,$2,$3,$4,$5,$6)",
     [actor.tenantId,actor.userId,action,type,id,requestId]);
-const digest = (value: unknown) => createHash("sha256").update(JSON.stringify(value)).digest("hex");
+function canonicalJson(value: unknown): string {
+  if (Array.isArray(value)) return `[${value.map(item=>canonicalJson(item)).join(",")}`;
+  if (value !== null && typeof value === "object") {
+    const entries=Object.entries(value as Record<string,unknown>).sort(([left],[right])=>left.localeCompare(right));
+    return `{${entries.map(([key,item])=>`${JSON.stringify(key)}:${canonicalJson(item)}`).join(",")}}`;
+  }
+  return JSON.stringify(value) ?? "null";
+}
+const digest = (value: unknown) => createHash("sha256").update(canonicalJson(value)).digest("hex");
 const cycleState = async (client: PoolClient, tenantId: string, cycleId: string) =>
   client.query<{id:string;status:string}>("SELECT id,status FROM planting_cycles WHERE tenant_id=$1 AND id=$2 FOR SHARE",[tenantId,cycleId]);
 
