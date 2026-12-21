@@ -99,7 +99,7 @@ for migration in \
   0020_serialize_tenant_lifecycle_authorization.sql \
   0021_use_transaction_advisory_locks_for_sync_order.sql \
   0022_isolate_published_encyclopedia_view_owner.sql \
-  0023_cime_lease_metadata_and_transactional_outbox.sql \\
+  0023_cime_lease_metadata_and_transactional_outbox.sql \
   0024_cime_monitor_claim_and_lease_fencing.sql; do
   psql_file "database/migrations/$migration"
 done
