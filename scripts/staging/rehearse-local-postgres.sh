@@ -100,7 +100,8 @@ for migration in \
   0021_use_transaction_advisory_locks_for_sync_order.sql \
   0022_isolate_published_encyclopedia_view_owner.sql \
   0023_cime_lease_metadata_and_transactional_outbox.sql \
-  0024_cime_monitor_claim_and_lease_fencing.sql; do
+  0024_cime_monitor_claim_and_lease_fencing.sql\
+  0025_cime_cancellation_recovery.sql; do
   psql_file "database/migrations/$migration"
 done
 
