@@ -159,6 +159,8 @@ LANGUAGE plpgsql
 SECURITY DEFINER
 SET search_path = pg_catalog, tsrfarm, pg_temp
 AS $function$
+DECLARE
+  v_job tsrfarm.maintenance_jobs%ROWTYPE;
 BEGIN
   IF p_lease_seconds IS NULL OR p_lease_seconds NOT BETWEEN 30 AND 900 THEN
     RAISE EXCEPTION 'lease_seconds must be between 30 and 900' USING ERRCODE = '22023';
