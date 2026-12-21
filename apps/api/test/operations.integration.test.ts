@@ -182,6 +182,31 @@ test("agricultural operations enforce role, assignment, cycle integrity and offl
     assert.equal(cancelActivities.json().data[1].fromStatus,"assigned");
     assert.equal(cancelActivities.json().data[1].toStatus,"cancelled");
 
+    const betaTaskUrl=`/api/v1/tenants/${betaTenantId}/planting-cycles/${betaCycleId}/care-tasks`;
+    const betaTaskCreated=await app.inject({
+      method:"POST",url:betaTaskUrl,headers:headers(betaOwnerToken),
+      payload:{clientMutationId:"40000000-0000-4000-8000-00000000000a",taskType:"scouting",
+        title:"Beta tenant task",assignedMembershipId:"20000000-0000-4000-8000-000000000216"}
+    });
+    assert.equal(betaTaskCreated.statusCode,201);
+    const betaTaskId=betaTaskCreated.json().data.id as string;
+    const crossTenantCancel=await app.inject({
+      method:"POST",url:`/api/v1/tenants/${tenantId}/care-tasks/${betaTaskId}/cancel`,
+      headers:headers(ownerToken),payload:{reason:"Cross-tenant cancellation probe"}
+    });
+    assert.equal(crossTenantCancel.statusCode,404);
+    const betaTaskState=await app.inject({
+      method:"GET",url:betaTaskUrl,headers:headers(betaOwnerToken)
+    });
+    assert.equal(betaTaskState.json().data.find((item:{id:string})=>item.id===betaTaskId).status,"assigned");
+    const betaTaskActivities=await app.inject({
+      method:"GET",url:`/api/v1/tenants/${betaTenantId}/care-tasks/${betaTaskId}/activities`,
+      headers:headers(betaOwnerToken)
+    });
+    assert.equal(betaTaskActivities.statusCode,200);
+    assert.equal(betaTaskActivities.json().data.length,1);
+    assert.equal(betaTaskActivities.json().data[0].eventType,"created");
+
     const treatmentPayload={
       clientMutationId:"40000000-0000-4000-8000-000000000002",
       careTaskId:taskId,treatmentClass:"nutrient",materialName:"Compost",
