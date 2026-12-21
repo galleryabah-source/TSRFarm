@@ -10,11 +10,17 @@ type Harvest={id:string;harvestedAt:string;quantityGross:string|number;quantityN
 type Economy={currency:string;totalCost:string|number;totalRevenue:string|number;net:string;entryCount:number};
 const uid=()=>crypto.randomUUID();
 
-export function FarmOperations({tenantId,cycleId,cycleStatus}:{tenantId:string;cycleId:string;cycleStatus:string}){
+export function FarmOperations({tenantId,cycleId,cycleStatus,role}:{tenantId:string;cycleId:string;cycleStatus:string;role:string}){
  const [tasks,setTasks]=useState<Task[]>([]);
  const [treatments,setTreatments]=useState<Treatment[]>([]);
  const [harvests,setHarvests]=useState<Harvest[]>([]);
  const [economics,setEconomics]=useState<Economy[]>([]);
+ const canTaskWrite=["owner","admin","farm_manager","agronomist"].includes(role);
+ const canTaskComplete=["owner","admin","farm_manager","agronomist","field_worker"].includes(role);
+ const canTreatmentWrite=["owner","admin","farm_manager","agronomist"].includes(role);
+ const canHarvestWrite=["owner","admin","farm_manager","field_worker"].includes(role);
+ const canLedgerRead=["owner","admin","farm_manager","agronomist","viewer"].includes(role);
+ const canLedgerWrite=["owner","admin","farm_manager"].includes(role);
  const [busy,setBusy]=useState(false);
  const [error,setError]=useState("");
  const [notice,setNotice]=useState("");
@@ -31,13 +37,17 @@ export function FarmOperations({tenantId,cycleId,cycleStatus}:{tenantId:string;c
  },[]);
  const refresh=useCallback(async()=>{
   const base=`/api/v1/tenants/${tenantId}/planting-cycles/${cycleId}`;
-  const [t,tx,h,e]=await Promise.all([
+  const results=await Promise.allSettled([
    request<Envelope<Task[]>>(`${base}/care-tasks`),
    request<Envelope<Treatment[]>>(`${base}/treatments`),
    request<Envelope<Harvest[]>>(`${base}/harvests`),
-   request<Envelope<Economy[]>>(`${base}/economics`)
+   canLedgerRead?request<Envelope<Economy[]>>(`${base}/economics`):Promise.resolve({data:[]} as Envelope<Economy[]>)
   ]);
-  setTasks(t.data);setTreatments(tx.data);setHarvests(h.data);setEconomics(e.data);
+  if(results[0].status==="fulfilled")setTasks(results[0].value.data);
+  if(results[1].status==="fulfilled")setTreatments(results[1].value.data);
+  if(results[2].status==="fulfilled")setHarvests(results[2].value.data);
+  if(results[3].status==="fulfilled")setEconomics(results[3].value.data);
+  if(results.some(result=>result.status==="rejected"))setError("Sebagian data operasional tidak dapat dimuat dengan hak akses peran ini.");
  },[tenantId,cycleId,request]);
  useEffect(()=>{let active=true;refresh().catch(e=>{if(active)setError(e instanceof Error?e.message:"Gagal memuat operasional siklus.");});return()=>{active=false;};},[refresh]);
  async function submit(event:FormEvent<HTMLFormElement>,action:(data:FormData)=>Promise<void>,message:string){
@@ -64,10 +74,10 @@ export function FarmOperations({tenantId,cycleId,cycleStatus}:{tenantId:string;c
     <h4>Tugas perawatan <span>{tasks.length}</span></h4>
     {tasks.length===0?<p className="muted">Belum ada tugas pada siklus ini.</p>:<div className="operations-list">{tasks.map(task=><article key={task.id} className="operation-row">
       <div><strong>{task.title}</strong><small>{task.taskType.replaceAll("_"," ")} · {task.priority} · {task.status}</small>{task.dueAt&&<small>Batas: {new Date(task.dueAt).toLocaleString("id-ID",{timeZone:"Asia/Jakarta"})}</small>}</div>
-      {task.status==="assigned"&&<button type="button" disabled={busy} onClick={()=>taskAction(task,"start")}>Mulai</button>}
-      {task.status==="in_progress"&&<button type="button" disabled={busy} onClick={()=>taskAction(task,"complete")}>Selesaikan</button>}
+      {canTaskComplete&&task.status==="assigned"&&<button type="button" disabled={busy} onClick={()=>taskAction(task,"start")}>Mulai</button>}
+      {canTaskComplete&&task.status==="in_progress"&&<button type="button" disabled={busy} onClick={()=>taskAction(task,"complete")}>Selesaikan</button>}
     </article>)}</div>}
-    {cycleOpen&&<form className="operations-form" onSubmit={e=>submit(e,async d=>{
+    {cycleOpen&&canTaskWrite&&<form className="operations-form" onSubmit={e=>submit(e,async d=>{
       await request(`/api/v1/tenants/${tenantId}/planting-cycles/${cycleId}/care-tasks`,{method:"POST",body:JSON.stringify({
        clientMutationId:uid(),taskType:String(d.get("taskType")),title:String(d.get("title")).trim(),
        priority:String(d.get("priority")),dueAt:d.get("dueAt")?new Date(String(d.get("dueAt"))).toISOString():undefined,
@@ -84,7 +94,7 @@ export function FarmOperations({tenantId,cycleId,cycleStatus}:{tenantId:string;c
    <section className="operations-card">
     <h4>Perlakuan tercatat <span>{treatments.length}</span></h4>
     {treatments.length===0?<p className="muted">Belum ada perlakuan.</p>:<div className="operations-list">{treatments.map(t=><article key={t.id}><strong>{t.materialName}</strong><small>{t.treatmentClass} · {new Date(t.appliedAt).toLocaleString("id-ID",{timeZone:"Asia/Jakarta"})}</small></article>)}</div>}
-    {cycleOpen&&<form className="operations-form" onSubmit={e=>submit(e,async d=>{
+    {cycleOpen&&canTreatmentWrite&&<form className="operations-form" onSubmit={e=>submit(e,async d=>{
       await request(`/api/v1/tenants/${tenantId}/planting-cycles/${cycleId}/treatments`,{method:"POST",body:JSON.stringify({
        clientMutationId:uid(),treatmentClass:String(d.get("treatmentClass")),materialName:String(d.get("materialName")).trim(),
        appliedAt:new Date(String(d.get("appliedAt"))).toISOString(),doseValue:d.get("doseValue")?Number(d.get("doseValue")):undefined,
@@ -102,7 +112,7 @@ export function FarmOperations({tenantId,cycleId,cycleStatus}:{tenantId:string;c
    <section className="operations-card">
     <h4>Hasil panen <span>{harvests.length}</span></h4>
     {harvests.length===0?<p className="muted">Belum ada catatan panen.</p>:<div className="operations-list">{harvests.map(h=><article key={h.id}><strong>{h.quantityNet??h.quantityGross} {h.quantityUnit} · {h.grade??"Tanpa grade"}</strong><small>{new Date(h.harvestedAt).toLocaleString("id-ID",{timeZone:"Asia/Jakarta"})}</small></article>)}</div>}
-    {["active","harvested"].includes(cycleStatus)&&<form className="operations-form" onSubmit={e=>submit(e,async d=>{
+    {["active","harvested"].includes(cycleStatus)&&canHarvestWrite&&<form className="operations-form" onSubmit={e=>submit(e,async d=>{
       await request(`/api/v1/tenants/${tenantId}/planting-cycles/${cycleId}/harvests`,{method:"POST",body:JSON.stringify({
        clientMutationId:uid(),harvestedAt:new Date(String(d.get("harvestedAt"))).toISOString(),
        quantityGross:Number(d.get("quantityGross")),quantityNet:d.get("quantityNet")?Number(d.get("quantityNet")):undefined,
@@ -118,7 +128,7 @@ export function FarmOperations({tenantId,cycleId,cycleStatus}:{tenantId:string;c
    <section className="operations-card">
     <h4>Ekonomi budidaya</h4>
     {economics.length===0?<p className="muted">Belum ada biaya atau pendapatan.</p>:<div className="operations-list">{economics.map(e=><article key={e.currency}><strong>{e.currency} · {Number(e.net).toLocaleString("id-ID")}</strong><small>Biaya {Number(e.totalCost).toLocaleString("id-ID")} · Pendapatan {Number(e.totalRevenue).toLocaleString("id-ID")} · {e.entryCount} transaksi</small></article>)}</div>}
-    {cycleOpen&&<form className="operations-form" onSubmit={e=>submit(e,async d=>{
+    {cycleOpen&&canLedgerWrite&&<form className="operations-form" onSubmit={e=>submit(e,async d=>{
       const harvestId=String(d.get("harvestRecordId")||"");
       await request(`/api/v1/tenants/${tenantId}/planting-cycles/${cycleId}/ledger`,{method:"POST",body:JSON.stringify({
        clientMutationId:uid(),entryType:String(d.get("entryType")),category:String(d.get("category")).trim(),
