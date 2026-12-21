@@ -73,6 +73,16 @@ CREATE TABLE treatment_records (
   notes text CHECK (notes IS NULL OR length(notes) <= 4000),
   evidence jsonb NOT NULL DEFAULT '{}'::jsonb CHECK (octet_length(evidence::text) <= 16384),
   client_mutation_id uuid,
+  request_hash char(64) CHECK (request_hash IS NULL OR request_hash ~ '^[0-9a-f]{64}
+  UNIQUE (tenant_id,id),
+  UNIQUE (tenant_id,client_mutation_id),
+  FOREIGN KEY (tenant_id,planting_cycle_id)
+    REFERENCES planting_cycles(tenant_id,id) ON DELETE RESTRICT,
+  FOREIGN KEY (tenant_id,planting_cycle_id,care_task_id)
+    REFERENCES care_tasks(tenant_id,planting_cycle_id,id) ON DELETE RESTRICT,
+  FOREIGN KEY (tenant_id,applied_by_membership_id)
+    REFERENCES tenant_memberships(tenant_id,id) ON DELETE RESTRICT,
+  CHECK (withholding_until IS NULL OR withholding_until >= applied_at)),
   created_at timestamptz NOT NULL DEFAULT now(),
   UNIQUE (tenant_id,id),
   UNIQUE (tenant_id,client_mutation_id),
@@ -100,6 +110,13 @@ CREATE TABLE harvest_records (
   recorded_by_membership_id uuid NOT NULL,
   evidence jsonb NOT NULL DEFAULT '{}'::jsonb CHECK (octet_length(evidence::text) <= 16384),
   client_mutation_id uuid,
+  request_hash char(64) CHECK (request_hash IS NULL OR request_hash ~ '^[0-9a-f]{64}
+  UNIQUE (tenant_id,id),
+  UNIQUE (tenant_id,client_mutation_id),
+  FOREIGN KEY (tenant_id,planting_cycle_id)
+    REFERENCES planting_cycles(tenant_id,id) ON DELETE RESTRICT,
+  FOREIGN KEY (tenant_id,recorded_by_membership_id)
+    REFERENCES tenant_memberships(tenant_id,id) ON DELETE RESTRICT),
   created_at timestamptz NOT NULL DEFAULT now(),
   UNIQUE (tenant_id,id),
   UNIQUE (tenant_id,client_mutation_id),
@@ -125,6 +142,20 @@ CREATE TABLE farm_ledger_entries (
   recorded_by_membership_id uuid NOT NULL,
   evidence jsonb NOT NULL DEFAULT '{}'::jsonb CHECK (octet_length(evidence::text) <= 16384),
   client_mutation_id uuid,
+  request_hash char(64) CHECK (request_hash IS NULL OR request_hash ~ '^[0-9a-f]{64}
+  UNIQUE (tenant_id,id),
+  UNIQUE (tenant_id,client_mutation_id),
+  FOREIGN KEY (tenant_id,planting_cycle_id)
+    REFERENCES planting_cycles(tenant_id,id) ON DELETE RESTRICT,
+  FOREIGN KEY (tenant_id,planting_cycle_id,care_task_id)
+    REFERENCES care_tasks(tenant_id,planting_cycle_id,id) ON DELETE RESTRICT,
+  FOREIGN KEY (tenant_id,planting_cycle_id,treatment_record_id)
+    REFERENCES treatment_records(tenant_id,planting_cycle_id,id) ON DELETE RESTRICT,
+  FOREIGN KEY (tenant_id,planting_cycle_id,harvest_record_id)
+    REFERENCES harvest_records(tenant_id,planting_cycle_id,id) ON DELETE RESTRICT,
+  FOREIGN KEY (tenant_id,recorded_by_membership_id)
+    REFERENCES tenant_memberships(tenant_id,id) ON DELETE RESTRICT,
+  CHECK (num_nonnulls(care_task_id,treatment_record_id,harvest_record_id) <= 1)),
   created_at timestamptz NOT NULL DEFAULT now(),
   UNIQUE (tenant_id,id),
   UNIQUE (tenant_id,client_mutation_id),
