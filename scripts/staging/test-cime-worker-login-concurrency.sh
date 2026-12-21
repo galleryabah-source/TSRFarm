@@ -108,7 +108,7 @@ heartbeat_result="$(psql_worker "$worker_one" -Atqc "SELECT tsrfarm.cime_monitor
   echo "The owning LOGIN worker could not renew its fenced lease" >&2
   exit 1
 }
-complete_result="$(psql_worker "$worker_one" -Atqc "SELECT tsrfarm.cime_monitor_complete('$job_id'::uuid,$lease_generation::bigint,'{"source":"login-smoke"}'::jsonb)")"
+complete_result="$(psql_worker "$worker_one" -Atqc "SELECT tsrfarm.cime_monitor_complete('$job_id'::uuid,$lease_generation::bigint,'{}'::jsonb)")"
 [[ "$complete_result" == "t" ]] || {
   echo "The owning LOGIN worker could not complete its fenced lease" >&2
   exit 1
