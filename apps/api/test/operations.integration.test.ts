@@ -51,6 +51,12 @@ test("agricultural operations enforce role, assignment, cycle integrity and offl
     assert.equal(cycleResponse.statusCode,201);
     const cycleId=cycleResponse.json().data.id as string;
 
+    const activated=await app.inject({
+      method:"POST",url:`/api/v1/tenants/${tenantId}/planting-cycles/${cycleId}/status`,
+      headers:headers(ownerToken),payload:{status:"active"}
+    });
+    assert.equal(activated.statusCode,200);
+
     const betaCycleResponse=await app.inject({
       method:"POST",url:`/api/v1/tenants/${betaTenantId}/plots/${betaPlotId}/planting-cycles`,
       headers:headers(betaOwnerToken),payload:{cropId,name:"CI Operations Beta Cycle",plantedOn:"2026-12-02"}
@@ -163,11 +169,21 @@ test("agricultural operations enforce role, assignment, cycle integrity and offl
     });
     assert.equal(deniedLedger.statusCode,403);
 
-    const auditCount=await pool.query(
-      "SELECT count(*)::integer AS count FROM audit_logs WHERE tenant_id=$1 AND resource_type IN ('care_task','treatment_record','farm_ledger_entry')",
-      [tenantId]
-    );
-    assert.ok(auditCount.rows[0].count>=3);
+    const auditClient=await pool.connect();
+    let auditCount:number;
+    try {
+      await auditClient.query("BEGIN");
+      await auditClient.query("SELECT set_config('app.tenant_id',$1,true)",[tenantId]);
+      const result=await auditClient.query(
+        "SELECT count(*)::integer AS count FROM audit_logs WHERE tenant_id=$1 AND resource_type IN ('care_task','treatment_record','farm_ledger_entry')",
+        [tenantId]
+      );
+      auditCount=result.rows[0].count;
+      await auditClient.query("COMMIT");
+    } finally {
+      auditClient.release();
+    }
+    assert.ok(auditCount>=3);
     assert.ok(treatmentId);
   } finally {
     await app.close();
