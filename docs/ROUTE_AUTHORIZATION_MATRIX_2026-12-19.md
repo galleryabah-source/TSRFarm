@@ -365,4 +365,11 @@ The API exposes:
 - `POST /api/v1/tenants/:tenantId/care-tasks/:taskId/cancel`: locks the task, accepts only open/assigned/in_progress, requires a reason, writes cancellation metadata, an activity row and an audit row in one transaction.
 - `GET /api/v1/tenants/:tenantId/care-tasks/:taskId/activities`: reads bounded tenant-scoped task history.
 
-Cancellation is terminal. Reopen is intentionally not exposed until a separate product transition policy, compensating-event behavior and authorization model are approved. The route-registration guard and database smoke test were updated to cover the two new routes and cancellation-history RLS/immutability contract. Exact-head CI is pending; do not count this slice as accepted until API, database, web and disposable staging checks pass on the same head.
+Cancellation is terminal. Reopen is intentionally not exposed until a separate product transition policy, compensating-event behavior and authorization model are approved. The route-registration guard and database smoke test were updated to cover the two new routes and cancellation-history RLS/immutability contract. Exact-head API, database, web and disposable staging checks passed for the cancellation/API slice. The broader six-role × route × method × object matrix remains OPEN.
+
+
+## Care-task UI authorization boundary — 2026-12-22
+
+The Web workspace conditionally renders cancellation only for owner, admin, farm_manager and agronomist roles, and only while the planting cycle is active and task status is open/assigned/in_progress. The reason is mandatory. This is presentation-layer filtering only; the API remains authoritative and enforces `care_task:write`, tenant scope, row lock and terminal-state transition.
+
+The activity timeline uses `GET /api/v1/tenants/:tenantId/care-tasks/:taskId/activities` and remains available as a read action to the roles permitted by `care_task:read`. UI build validation is pending on the latest UI head. This is not evidence of exhaustive role × route authorization closure.
