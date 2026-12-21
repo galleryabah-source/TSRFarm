@@ -90,4 +90,11 @@ Implemented on the same isolated core-agriculture branch:
 - Route inventory now expects 45 API route patterns; database smoke verifies cancellation constraints, forced RLS and tenant isolation.
 - CI and disposable staging entry points explicitly apply migration 0028 after 0026.
 
-This implementation is pending exact-head CI. It is not yet accepted for merge or release. No production database, deployment or main-branch change was performed.
+### Exact-head validation
+
+- API build/unit, PostgreSQL integration and browser sync E2E: PASS on functional code head `b7663bad087009a35927d8c33f02918704e998ab` (workflow run 50828169907).
+- Disposable PostgreSQL staging rehearsal: PASS on the same functional code head (workflow run 50828169864).
+- Database migration, forced-RLS and restricted runtime ACL checks: PASS on documentation-only follow-up head `dc2798e06b6decc8a2a49e3374302dcac3550878` (workflow run 50828197802); no database code changed after the functional head.
+- Web lint/build: PASS on the same documentation-only follow-up head (workflow run 50828207170).
+
+The initial API integration run exposed a cycle-ID alias mismatch in the cancellation activity insert. The route was corrected to use the selected `cycle_id`; the subsequent API integration and staging workflows passed. This is disposable CI evidence, not production ACL certification. No production database, deployment or main-branch change was performed.
