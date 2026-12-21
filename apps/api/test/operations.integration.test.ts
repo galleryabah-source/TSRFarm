@@ -148,6 +148,11 @@ test("agricultural operations enforce role, assignment, cycle integrity and offl
       method:"POST",url:cancelUrl,headers:headers(viewerToken),payload:{reason:"Not authorized"}
     });
     assert.equal(deniedCancel.statusCode,403);
+    const fieldWorkerDeniedCancel=await app.inject({
+      method:"POST",url:cancelUrl,headers:headers(fieldWorkerToken),
+      payload:{reason:"Field worker cannot cancel"}
+    });
+    assert.equal(fieldWorkerDeniedCancel.statusCode,403);
     const unchangedAfterDeniedCancel=await app.inject({
       method:"GET",url:taskUrl,headers:headers(ownerToken)
     });
@@ -206,6 +211,16 @@ test("agricultural operations enforce role, assignment, cycle integrity and offl
     assert.equal(betaTaskActivities.statusCode,200);
     assert.equal(betaTaskActivities.json().data.length,1);
     assert.equal(betaTaskActivities.json().data[0].eventType,"created");
+    const crossTenantActivityRead=await app.inject({
+      method:"GET",url:`/api/v1/tenants/${tenantId}/care-tasks/${betaTaskId}/activities`,
+      headers:headers(ownerToken)
+    });
+    assert.equal(crossTenantActivityRead.statusCode,404);
+    const betaActivityAfterForeignRead=await app.inject({
+      method:"GET",url:`/api/v1/tenants/${betaTenantId}/care-tasks/${betaTaskId}/activities`,
+      headers:headers(betaOwnerToken)
+    });
+    assert.equal(betaActivityAfterForeignRead.json().data.length,1);
 
     const treatmentPayload={
       clientMutationId:"40000000-0000-4000-8000-000000000002",
