@@ -109,6 +109,14 @@ test("agricultural operations enforce role, assignment, cycle integrity and offl
     assert.equal(started.statusCode,200);
     assert.equal(started.json().data.status,"in_progress");
 
+    const reassignmentDuringWork=await app.inject({
+      method:"PATCH",url:`/api/v1/tenants/${tenantId}/care-tasks/${taskId}/assignment`,
+      headers:headers(ownerToken),payload:{assignedMembershipId:"10000000-0000-4000-8000-000000000115"}
+    });
+    assert.equal(reassignmentDuringWork.statusCode,409);
+    const startedTaskList=await app.inject({method:"GET",url:taskUrl,headers:headers(ownerToken)});
+    assert.ok(startedTaskList.json().data.find((item:{id:string;startedAt?:string})=>item.id===taskId).startedAt);
+
     const completed=await app.inject({
       method:"POST",url:`/api/v1/tenants/${tenantId}/care-tasks/${taskId}/complete`,
       headers:headers(fieldWorkerToken),payload:{completionSummary:"Irrigation completed and checked."}
