@@ -247,3 +247,99 @@ END;
 $retry_and_allowlist_assertions$;
 
 SELECT 'cime_monitor_claim_fencing_retry_and_allowlist_checks_passed' AS result;
+
+
+-- Cancellation is terminal for queued work and cannot consume a worker attempt.
+INSERT INTO tsrfarm.maintenance_jobs(
+  job_type, scope, status, autonomy_level, idempotency_key, policy_version,
+  attempt, max_attempts, scheduled_at, available_at, cancel_requested_at
+)
+VALUES (
+  'health_check', '{"probe":"cime-cancel-before-claim"}'::jsonb, 'queued',
+  'automatic', 'ci-cime-cancel-queued-' || gen_random_uuid()::text,
+  'ci-cime-v1', 0, 4, clock_timestamp(), clock_timestamp(), clock_timestamp()
+)
+RETURNING id AS cime_cancel_queued_id \gset
+SELECT set_config('cime.test_cancel_queued_id', :'cime_cancel_queued_id', false);
+
+SET ROLE cime_monitor_worker;
+SELECT count(*) AS cime_cancel_claim_count
+FROM tsrfarm.cime_claim_monitor_jobs(5, 60)
+\gset
+SELECT set_config('cime.test_cancel_claim_count', :'cime_cancel_claim_count', false);
+RESET ROLE;
+
+DO $queued_cancel_assertion$
+DECLARE
+  v_status text;
+  v_attempt integer;
+BEGIN
+  SELECT status, attempt INTO v_status, v_attempt
+  FROM tsrfarm.maintenance_jobs
+  WHERE id = current_setting('cime.test_cancel_queued_id')::uuid;
+  IF v_status <> 'cancelled' OR v_attempt <> 0
+     OR current_setting('cime.test_cancel_claim_count')::integer <> 0 THEN
+    RAISE EXCEPTION 'Cancellation-requested queued job was claimed or not cancelled';
+  END IF;
+  IF NOT EXISTS (
+    SELECT 1 FROM tsrfarm.maintenance_audit_events
+    WHERE target_id = current_setting('cime.test_cancel_queued_id')
+      AND action = 'cime.monitor_job.cancelled'
+  ) THEN
+    RAISE EXCEPTION 'Queued cancellation recovery did not write an audit event';
+  END IF;
+END;
+$queued_cancel_assertion$;
+
+-- An active worker acknowledges cancellation with the current fenced lease.
+INSERT INTO tsrfarm.maintenance_jobs(
+  job_type, scope, status, autonomy_level, idempotency_key, policy_version,
+  attempt, max_attempts, scheduled_at, available_at
+)
+VALUES (
+  'health_check', '{"probe":"cime-cancel-ack"}'::jsonb, 'queued',
+  'automatic', 'ci-cime-cancel-ack-' || gen_random_uuid()::text,
+  'ci-cime-v1', 0, 4, clock_timestamp(), clock_timestamp()
+)
+RETURNING id AS cime_cancel_active_id \gset
+SELECT set_config('cime.test_cancel_active_id', :'cime_cancel_active_id', false);
+
+SET ROLE cime_monitor_worker;
+SELECT job_id AS cime_cancel_claimed_id, lease_generation AS cime_cancel_generation
+FROM tsrfarm.cime_claim_monitor_jobs(1, 60)
+WHERE job_id = :'cime_cancel_active_id'::uuid
+\gset
+RESET ROLE;
+
+UPDATE tsrfarm.maintenance_jobs
+SET cancel_requested_at = clock_timestamp()
+WHERE id = current_setting('cime.test_cancel_active_id')::uuid;
+
+SET ROLE cime_monitor_worker;
+SELECT tsrfarm.cime_monitor_heartbeat(
+  :'cime_cancel_claimed_id'::uuid, :'cime_cancel_generation'::bigint, 60
+) AS cime_cancel_heartbeat \gset
+SELECT tsrfarm.cime_monitor_acknowledge_cancel(
+  :'cime_cancel_claimed_id'::uuid, :'cime_cancel_generation'::bigint
+) AS cime_cancel_ack \gset
+SELECT set_config('cime.test_cancel_heartbeat', :'cime_cancel_heartbeat', false);
+SELECT set_config('cime.test_cancel_ack', :'cime_cancel_ack', false);
+RESET ROLE;
+
+DO $active_cancel_assertion$
+DECLARE
+  v_status text;
+  v_lease_owner text;
+BEGIN
+  SELECT status, lease_owner INTO v_status, v_lease_owner
+  FROM tsrfarm.maintenance_jobs
+  WHERE id = current_setting('cime.test_cancel_active_id')::uuid;
+  IF current_setting('cime.test_cancel_heartbeat')::boolean IS DISTINCT FROM false
+     OR current_setting('cime.test_cancel_ack')::boolean IS DISTINCT FROM true
+     OR v_status <> 'cancelled' OR v_lease_owner IS NOT NULL THEN
+    RAISE EXCEPTION 'Active cancellation was not fenced and acknowledged correctly';
+  END IF;
+END;
+$active_cancel_assertion$;
+
+SELECT 'cime_cancellation_recovery_and_acknowledgement_checks_passed' AS result;
