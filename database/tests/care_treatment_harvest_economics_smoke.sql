@@ -63,6 +63,56 @@ INSERT INTO tsrfarm.farm_ledger_entries(
  '26000000-0000-0000-0000-000000000020','26000000-0000-0000-0000-000000000101'
 );
 
+
+-- A cancellation is a terminal, reason-bearing transition with immutable history.
+UPDATE tsrfarm.care_tasks
+SET status='cancelled',cancelled_at=clock_timestamp(),
+    cancelled_by_membership_id='26000000-0000-0000-0000-000000000020',
+    cancellation_reason='Weather conditions changed; task no longer required.'
+WHERE id='26000000-0000-0000-0000-000000000070';
+INSERT INTO tsrfarm.care_task_activities(
+ tenant_id,planting_cycle_id,care_task_id,event_type,from_status,to_status,reason,actor_membership_id
+) VALUES (
+ '26000000-0000-0000-0000-000000000001',
+ '26000000-0000-0000-0000-000000000060',
+ '26000000-0000-0000-0000-000000000070',
+ 'cancelled','open','cancelled',
+ 'Weather conditions changed; task no longer required.',
+ '26000000-0000-0000-0000-000000000020'
+);
+
+DO $cancellation_constraints$
+BEGIN
+  BEGIN
+    INSERT INTO tsrfarm.care_tasks(
+      tenant_id,planting_cycle_id,task_type,title,status,created_by_membership_id
+    ) VALUES (
+      '26000000-0000-0000-0000-000000000001',
+      '26000000-0000-0000-0000-000000000060',
+      'watering','Cancelled without reason','cancelled',
+      '26000000-0000-0000-0000-000000000020'
+    );
+    RAISE EXCEPTION 'Cancelled task without actor, timestamp and reason was accepted';
+  EXCEPTION WHEN check_violation THEN
+    NULL;
+  END;
+  BEGIN
+    INSERT INTO tsrfarm.care_task_activities(
+      tenant_id,planting_cycle_id,care_task_id,event_type,from_status,to_status,actor_membership_id
+    ) VALUES (
+      '26000000-0000-0000-0000-000000000001',
+      '26000000-0000-0000-0000-000000000060',
+      '26000000-0000-0000-0000-000000000070',
+      'cancelled','open','cancelled',
+      '26000000-0000-0000-0000-000000000020'
+    );
+    RAISE EXCEPTION 'Cancellation activity without reason was accepted';
+  EXCEPTION WHEN check_violation THEN
+    NULL;
+  END;
+END;
+$cancellation_constraints$;
+
 DO $cross_cycle_guards$
 BEGIN
   BEGIN
@@ -140,12 +190,19 @@ BEGIN
     WHERE n.nspname='tsrfarm' AND c.relname='farm_ledger_entries'
       AND c.relrowsecurity AND c.relforcerowsecurity
   ) THEN RAISE EXCEPTION 'farm_ledger_entries must have ENABLE and FORCE RLS'; END IF;
+  IF NOT EXISTS (
+    SELECT 1 FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace
+    WHERE n.nspname='tsrfarm' AND c.relname='care_task_activities'
+      AND c.relrowsecurity AND c.relforcerowsecurity
+  ) THEN RAISE EXCEPTION 'care_task_activities must have ENABLE and FORCE RLS'; END IF;
   IF has_table_privilege('app_runtime','treatment_records','UPDATE')
     OR has_table_privilege('app_runtime','harvest_records','UPDATE')
     OR has_table_privilege('app_runtime','farm_ledger_entries','UPDATE')
     OR has_table_privilege('app_runtime','treatment_records','DELETE')
     OR has_table_privilege('app_runtime','harvest_records','DELETE')
-    OR has_table_privilege('app_runtime','farm_ledger_entries','DELETE') THEN
+    OR has_table_privilege('app_runtime','farm_ledger_entries','DELETE')
+    OR has_table_privilege('app_runtime','care_task_activities','UPDATE')
+    OR has_table_privilege('app_runtime','care_task_activities','DELETE') THEN
     RAISE EXCEPTION 'Append-only operational records are mutable by app_runtime';
   END IF;
 END;
@@ -161,6 +218,12 @@ BEGIN
   PERFORM set_config('app.tenant_id','26000000-0000-0000-0000-000000000002',true);
   SELECT count(*) INTO v_count FROM tsrfarm.care_tasks;
   IF v_count <> 0 THEN RAISE EXCEPTION 'Runtime can see another tenant care task'; END IF;
+  PERFORM set_config('app.tenant_id','26000000-0000-0000-0000-000000000001',true);
+  SELECT count(*) INTO v_count FROM tsrfarm.care_task_activities;
+  IF v_count <> 1 THEN RAISE EXCEPTION 'Runtime cannot see tenant A care-task activity'; END IF;
+  PERFORM set_config('app.tenant_id','26000000-0000-0000-0000-000000000002',true);
+  SELECT count(*) INTO v_count FROM tsrfarm.care_task_activities;
+  IF v_count <> 0 THEN RAISE EXCEPTION 'Runtime can see another tenant care-task activity'; END IF;
 END;
 $runtime_scope$;
 RESET ROLE;
