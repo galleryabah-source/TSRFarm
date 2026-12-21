@@ -387,3 +387,21 @@ The current core-agriculture PR head `55526fbd8cec13080a31ad60552ebbdd1025cb4a` 
 - Web dependency audit, offline sync client tests, lint and production build: [run 50859940403](https://github.com/galleryabah-source/TSRFarm/actions/runs/50859940403).
 
 These results establish passing disposable CI evidence for the exact head above. They do not certify production database ACLs, production data, deployment topology, or the full route × role × method × object matrix. The matrix remains OPEN; route-specific probes for task cancellation/activity are not a substitute for six-role coverage across all 45 registered routes.
+
+### Exact-head six-role care-task cancellation verification — 2026-12-22
+
+Commit `c07e4966d1013d046285b252c9497162ab67dd51` expands PostgreSQL-backed operations integration coverage for the cancellation/activity routes:
+
+- `GET /api/v1/tenants/:tenantId/care-tasks/:taskId/activities`: owner, admin, farm_manager, agronomist, field_worker and viewer each receive 200 and the same tenant-scoped activity count.
+- `POST /api/v1/tenants/:tenantId/care-tasks/:taskId/cancel`: owner, admin, farm_manager and agronomist each cancel a separate task successfully.
+- field_worker and viewer are denied with 403; task state remains assigned and activity history remains at the creation event.
+- Every successful role-specific cancellation creates exactly one `care_task.cancelled` audit record.
+- Existing cross-tenant cancellation and activity-read probes continue to assert 404 and unchanged foreign-tenant state/history.
+
+Exact-head CI on `c07e496` completed successfully:
+- [API checks](https://github.com/galleryabah-source/TSRFarm/actions/runs/50862937412): build/unit, PostgreSQL integration and browser sync E2E PASS.
+- [Database checks](https://github.com/galleryabah-source/TSRFarm/actions/runs/50862937358): migration/RLS PASS.
+- [Web checks](https://github.com/galleryabah-source/TSRFarm/actions/runs/50862937338): lint/build PASS.
+- [Disposable staging rehearsal](https://github.com/galleryabah-source/TSRFarm/actions/runs/50862937373): PASS.
+
+This closes the six-role matrix only for care-task activity read and cancellation write. It does not close the full 45-route authorization matrix, nor certify production ACLs or production data.
