@@ -111,3 +111,17 @@ All required workflows passed on this exact functional head:
 - Web lint/build — run 50828548418: PASS.
 
 This closes only the tested cross-tenant cancellation object probe. The broader six-role × route × method × object matrix remains open. Evidence remains limited to CI and disposable PostgreSQL.
+
+
+## Care-task operations UI — 22 December 2026
+
+The planting-cycle operational workspace now exposes the cancellation and activity-history API:
+
+- Each task row has a **Riwayat** control that loads the bounded tenant-scoped activity feed on demand.
+- The timeline displays event type, status transition, timestamp in Asia/Jakarta and cancellation reason when present.
+- Authorized task writers see **Batalkan** only for open, assigned or in-progress tasks in an active planting cycle.
+- Cancellation requires an inline reason of at least eight characters; the UI does not optimistically mutate task state and refreshes from the server after success.
+- The API remains authoritative for role, tenant, object and state validation. UI role filtering is only a usability boundary, not a security control.
+- Offline queuing remains disabled for cancellation and all new operational writes.
+
+Web lint/build validation for this UI addition is pending on its exact branch head. Do not count this UI slice as accepted until the workflow passes.
