@@ -1,0 +1,286 @@
+import { createHash } from "node:crypto";
+import type { FastifyInstance } from "fastify";
+import type { Pool, PoolClient } from "pg";
+import { withTenantContext, type TenantResult } from "../auth/tenant-context.js";
+
+type TenantCycleParams = { tenantId: string; cycleId: string };
+type TenantTaskParams = { tenantId: string; taskId: string };
+type CareTaskBody = {
+  clientMutationId: string; taskType: string; title: string; description?: string;
+  priority?: string; scheduledFor?: string; dueAt?: string;
+  assignedMembershipId?: string; sourceObservationId?: string;
+};
+type AssignmentBody = { assignedMembershipId: string | null };
+type CompletionBody = { completionSummary?: string };
+type TreatmentBody = {
+  clientMutationId: string; careTaskId?: string; treatmentClass: string;
+  materialName: string; activeIngredient?: string; doseValue?: number;
+  doseUnit?: string; applicationMethod?: string; appliedAt: string;
+  safetyIntervalHours?: number; reentryIntervalHours?: number;
+  withholdingUntil?: string; notes?: string; evidence?: Record<string, unknown>;
+};
+type HarvestBody = {
+  clientMutationId: string; harvestedAt: string; quantityGross: number;
+  quantityNet?: number; rejectedQuantity?: number; quantityUnit: string;
+  grade?: string; qualityNotes?: string; destination?: string;
+  evidence?: Record<string, unknown>;
+};
+type LedgerBody = {
+  clientMutationId: string; entryType: "cost" | "revenue"; category: string;
+  description?: string; amount: number; currency?: string; occurredAt: string;
+  careTaskId?: string; treatmentRecordId?: string; harvestRecordId?: string;
+  evidence?: Record<string, unknown>;
+};
+
+const uuid = { type: "string", format: "uuid" };
+const tenantCycleParams = { type: "object", required: ["tenantId","cycleId"], additionalProperties: false, properties: { tenantId: uuid, cycleId: uuid } };
+const tenantTaskParams = { type: "object", required: ["tenantId","taskId"], additionalProperties: false, properties: { tenantId: uuid, taskId: uuid } };
+const missing = (resource: string): TenantResult => ({ statusCode: 404, body: { error: { code: "RESOURCE_NOT_FOUND", message: resource + " tidak ditemukan." } } });
+const invalid = (code: string, message: string, statusCode = 400): TenantResult => ({ statusCode, body: { error: { code, message } } });
+const audit = (client: PoolClient, actor: { userId: string; tenantId: string }, action: string, type: string, id: string, requestId: string) =>
+  client.query("INSERT INTO audit_logs (tenant_id,actor_user_id,action,resource_type,resource_id,request_id) VALUES ($1,$2,$3,$4,$5,$6)",
+    [actor.tenantId,actor.userId,action,type,id,requestId]);
+const digest = (value: unknown) => createHash("sha256").update(JSON.stringify(value)).digest("hex");
+const cycleState = async (client: PoolClient, tenantId: string, cycleId: string) =>
+  client.query<{id:string;status:string}>("SELECT id,status FROM planting_cycles WHERE tenant_id=$1 AND id=$2 FOR SHARE",[tenantId,cycleId]);
+
+const careTaskSchema = { body: { type:"object", required:["clientMutationId","taskType","title"], additionalProperties:false, properties:{
+  clientMutationId:uuid, taskType:{type:"string",enum:["watering","fertilizing","pruning","weeding","scouting","pest_control","disease_control","soil_preparation","transplanting","harvest","other"]},
+  title:{type:"string",minLength:2,maxLength:180}, description:{type:"string",maxLength:4000},
+  priority:{type:"string",enum:["low","normal","high","urgent"]}, scheduledFor:{type:"string",format:"date-time"},
+  dueAt:{type:"string",format:"date-time"}, assignedMembershipId:uuid, sourceObservationId:uuid
+}}};
+const treatmentSchema = { body:{type:"object",required:["clientMutationId","treatmentClass","materialName","appliedAt"],additionalProperties:false,properties:{
+  clientMutationId:uuid,careTaskId:uuid,treatmentClass:{type:"string",enum:["nutrient","irrigation","biological","mechanical","chemical","cultural","other"]},
+  materialName:{type:"string",minLength:1,maxLength:180},activeIngredient:{type:"string",maxLength:180},
+  doseValue:{type:"number",exclusiveMinimum:0},doseUnit:{type:"string",maxLength:40},
+  applicationMethod:{type:"string",maxLength:120},appliedAt:{type:"string",format:"date-time"},
+  safetyIntervalHours:{type:"integer",minimum:0,maximum:8760},reentryIntervalHours:{type:"integer",minimum:0,maximum:8760},
+  withholdingUntil:{type:"string",format:"date-time"},notes:{type:"string",maxLength:4000},evidence:{type:"object",maxProperties:40}
+}}};
+const harvestSchema = { body:{type:"object",required:["clientMutationId","harvestedAt","quantityGross","quantityUnit"],additionalProperties:false,properties:{
+  clientMutationId:uuid,harvestedAt:{type:"string",format:"date-time"},quantityGross:{type:"number",exclusiveMinimum:0},
+  quantityNet:{type:"number",minimum:0},rejectedQuantity:{type:"number",minimum:0},quantityUnit:{type:"string",minLength:1,maxLength:32},
+  grade:{type:"string",maxLength:80},qualityNotes:{type:"string",maxLength:4000},destination:{type:"string",maxLength:180},evidence:{type:"object",maxProperties:40}
+}}};
+const ledgerSchema = { body:{type:"object",required:["clientMutationId","entryType","category","amount","occurredAt"],additionalProperties:false,properties:{
+  clientMutationId:uuid,entryType:{type:"string",enum:["cost","revenue"]},category:{type:"string",minLength:2,maxLength:80},
+  description:{type:"string",maxLength:1000},amount:{type:"number",exclusiveMinimum:0},currency:{type:"string",pattern:"^[A-Z]{3}$"},
+  occurredAt:{type:"string",format:"date-time"},careTaskId:uuid,treatmentRecordId:uuid,harvestRecordId:uuid,evidence:{type:"object",maxProperties:40}
+}}};
+
+export async function registerOperationsRoutes(app: FastifyInstance, pool: Pool): Promise<void> {
+  app.get<{Params:TenantCycleParams}>("/api/v1/tenants/:tenantId/planting-cycles/:cycleId/care-tasks",
+    {schema:{params:tenantCycleParams}},(req,reply)=>withTenantContext(req,reply,pool,req.params.tenantId,"care_task:read",async(client,actor)=>{
+      const cycle=await cycleState(client,actor.tenantId,req.params.cycleId); if(!cycle.rows[0]) return missing("Siklus tanam");
+      const rows=await client.query(`SELECT id,planting_cycle_id AS "plantingCycleId",task_type AS "taskType",title,description,priority,status,
+        scheduled_for AS "scheduledFor",due_at AS "dueAt",assigned_membership_id AS "assignedMembershipId",
+        source_observation_id AS "sourceObservationId",completion_summary AS "completionSummary",
+        completed_at AS "completedAt",created_at AS "createdAt",updated_at AS "updatedAt"
+        FROM care_tasks WHERE tenant_id=$1 AND planting_cycle_id=$2 ORDER BY due_at NULLS LAST,created_at DESC LIMIT 200`,
+        [actor.tenantId,req.params.cycleId]);
+      return {body:{data:rows.rows}};
+    }));
+
+  app.post<{Params:TenantCycleParams;Body:CareTaskBody}>("/api/v1/tenants/:tenantId/planting-cycles/:cycleId/care-tasks",
+    {schema:{params:tenantCycleParams,...careTaskSchema}},(req,reply)=>withTenantContext(req,reply,pool,req.params.tenantId,"care_task:write",async(client,actor)=>{
+      const cycle=await cycleState(client,actor.tenantId,req.params.cycleId);
+      if(!cycle.rows[0]) return missing("Siklus tanam");
+      if(!["planned","active"].includes(cycle.rows[0].status)) return invalid("CYCLE_CLOSED","Tugas baru hanya dapat dibuat pada siklus yang belum ditutup.",409);
+      const b=req.body;
+      if(b.dueAt&&b.scheduledFor&&Date.parse(b.dueAt)<Date.parse(b.scheduledFor)) return invalid("INVALID_TASK_WINDOW","Batas waktu tidak boleh mendahului jadwal.");
+      if(b.assignedMembershipId){
+        const membership=await client.query("SELECT id FROM tenant_memberships WHERE tenant_id=$1 AND id=$2 AND status='active'",[actor.tenantId,b.assignedMembershipId]);
+        if(!membership.rows[0]) return invalid("INVALID_ASSIGNEE","Penugasan harus ditujukan kepada anggota tenant yang aktif.");
+      }
+      if(b.sourceObservationId){
+        const observation=await client.query("SELECT id FROM observations WHERE tenant_id=$1 AND planting_cycle_id=$2 AND id=$3",[actor.tenantId,req.params.cycleId,b.sourceObservationId]);
+        if(!observation.rows[0]) return invalid("INVALID_SOURCE_OBSERVATION","Observasi sumber tidak ditemukan pada siklus ini.");
+      }
+      const hash=digest({cycleId:req.params.cycleId,...b});
+      const inserted=await client.query(`INSERT INTO care_tasks
+        (tenant_id,planting_cycle_id,task_type,title,description,priority,status,scheduled_for,due_at,
+         assigned_membership_id,source_observation_id,client_mutation_id,request_hash,created_by_membership_id)
+        VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14)
+        ON CONFLICT (tenant_id,client_mutation_id) DO NOTHING
+        RETURNING id,title,status,priority,task_type AS "taskType",scheduled_for AS "scheduledFor",due_at AS "dueAt",
+          assigned_membership_id AS "assignedMembershipId",created_at AS "createdAt"`,
+        [actor.tenantId,req.params.cycleId,b.taskType,b.title.trim(),b.description??null,b.priority??"normal",
+         b.assignedMembershipId?"assigned":"open",b.scheduledFor??null,b.dueAt??null,b.assignedMembershipId??null,
+         b.sourceObservationId??null,b.clientMutationId,hash,actor.membershipId]);
+      if(!inserted.rows[0]){
+        const existing=await client.query("SELECT id,request_hash FROM care_tasks WHERE tenant_id=$1 AND client_mutation_id=$2",[actor.tenantId,b.clientMutationId]);
+        if(!existing.rows[0]||existing.rows[0].request_hash!==hash) return invalid("IDEMPOTENCY_KEY_REUSED","clientMutationId telah digunakan untuk payload berbeda.",409);
+        const replay=await client.query(`SELECT id,title,status,priority,task_type AS "taskType",scheduled_for AS "scheduledFor",due_at AS "dueAt",
+          assigned_membership_id AS "assignedMembershipId",created_at AS "createdAt" FROM care_tasks WHERE tenant_id=$1 AND id=$2`,[actor.tenantId,existing.rows[0].id]);
+        return {body:{data:replay.rows[0],replayed:true}};
+      }
+      const task=inserted.rows[0];
+      await audit(client,actor,"care_task.created","care_task",task.id,req.id);
+      return {statusCode:201,body:{data:task,replayed:false}};
+    }));
+
+  app.patch<{Params:TenantTaskParams;Body:AssignmentBody}>("/api/v1/tenants/:tenantId/care-tasks/:taskId/assignment",
+    {schema:{params:tenantTaskParams,body:{type:"object",required:["assignedMembershipId"],additionalProperties:false,properties:{assignedMembershipId:{anyOf:[uuid,{type:"null"}]}}}}},
+    (req,reply)=>withTenantContext(req,reply,pool,req.params.tenantId,"care_task:write",async(client,actor)=>{
+      const taskResult=await client.query("SELECT id,status FROM care_tasks WHERE tenant_id=$1 AND id=$2 FOR UPDATE",[actor.tenantId,req.params.taskId]);
+      const task=taskResult.rows[0]; if(!task) return missing("Tugas perawatan");
+      if(["completed","cancelled"].includes(task.status)) return invalid("TASK_TERMINAL","Tugas yang telah selesai atau dibatalkan tidak dapat ditugaskan ulang.",409);
+      if(req.body.assignedMembershipId){
+        const member=await client.query("SELECT id FROM tenant_memberships WHERE tenant_id=$1 AND id=$2 AND status='active'",[actor.tenantId,req.body.assignedMembershipId]);
+        if(!member.rows[0]) return invalid("INVALID_ASSIGNEE","Anggota tenant tidak aktif atau tidak ditemukan.");
+      }
+      const status=req.body.assignedMembershipId?"assigned":"open";
+      await client.query("UPDATE care_tasks SET assigned_membership_id=$1,status=$2,updated_at=now() WHERE tenant_id=$3 AND id=$4",
+        [req.body.assignedMembershipId,status,actor.tenantId,task.id]);
+      await audit(client,actor,"care_task.assignment_changed","care_task",task.id,req.id);
+      return {body:{data:{id:task.id,status,assignedMembershipId:req.body.assignedMembershipId}}};
+    }));
+
+  app.post<{Params:TenantTaskParams;Body:CompletionBody}>("/api/v1/tenants/:tenantId/care-tasks/:taskId/complete",
+    {schema:{params:tenantTaskParams,body:{type:"object",additionalProperties:false,properties:{completionSummary:{type:"string",maxLength:4000}}}}},
+    (req,reply)=>withTenantContext(req,reply,pool,req.params.tenantId,"care_task:complete",async(client,actor)=>{
+      const result=await client.query("SELECT id,status,assigned_membership_id AS assignee FROM care_tasks WHERE tenant_id=$1 AND id=$2 FOR UPDATE",[actor.tenantId,req.params.taskId]);
+      const task=result.rows[0]; if(!task) return missing("Tugas perawatan");
+      if(actor.role==="field_worker"&&task.assignee!==actor.membershipId) return invalid("TASK_NOT_ASSIGNED_TO_ACTOR","Petugas hanya dapat menyelesaikan tugas yang ditugaskan kepadanya.",403);
+      if(!["assigned","in_progress"].includes(task.status)) return invalid("INVALID_TASK_TRANSITION","Hanya tugas yang ditugaskan atau sedang dikerjakan yang dapat diselesaikan.",409);
+      const updated=await client.query(`UPDATE care_tasks SET status='completed',completion_summary=$1,completed_at=clock_timestamp(),
+        completed_by_membership_id=$2,updated_at=clock_timestamp() WHERE tenant_id=$3 AND id=$4
+        RETURNING id,status,completion_summary AS "completionSummary",completed_at AS "completedAt"`,
+        [req.body.completionSummary??null,actor.membershipId,actor.tenantId,task.id]);
+      await audit(client,actor,"care_task.completed","care_task",task.id,req.id);
+      return {body:{data:updated.rows[0]}};
+    }));
+
+  app.get<{Params:TenantCycleParams}>("/api/v1/tenants/:tenantId/planting-cycles/:cycleId/treatments",
+    {schema:{params:tenantCycleParams}},(req,reply)=>withTenantContext(req,reply,pool,req.params.tenantId,"treatment:read",async(client,actor)=>{
+      const cycle=await cycleState(client,actor.tenantId,req.params.cycleId); if(!cycle.rows[0]) return missing("Siklus tanam");
+      const rows=await client.query(`SELECT id,planting_cycle_id AS "plantingCycleId",care_task_id AS "careTaskId",
+        treatment_class AS "treatmentClass",material_name AS "materialName",active_ingredient AS "activeIngredient",
+        dose_value AS "doseValue",dose_unit AS "doseUnit",application_method AS "applicationMethod",
+        applied_at AS "appliedAt",safety_interval_hours AS "safetyIntervalHours",
+        reentry_interval_hours AS "reentryIntervalHours",withholding_until AS "withholdingUntil",notes,evidence,
+        created_at AS "createdAt" FROM treatment_records WHERE tenant_id=$1 AND planting_cycle_id=$2
+        ORDER BY applied_at DESC LIMIT 200`,[actor.tenantId,req.params.cycleId]);
+      return {body:{data:rows.rows}};
+    }));
+
+  app.post<{Params:TenantCycleParams;Body:TreatmentBody}>("/api/v1/tenants/:tenantId/planting-cycles/:cycleId/treatments",
+    {schema:{params:tenantCycleParams,...treatmentSchema}},(req,reply)=>withTenantContext(req,reply,pool,req.params.tenantId,"treatment:write",async(client,actor)=>{
+      const cycle=await cycleState(client,actor.tenantId,req.params.cycleId); if(!cycle.rows[0]) return missing("Siklus tanam");
+      if(cycle.rows[0].status!=="active") return invalid("CYCLE_NOT_ACTIVE","Perlakuan hanya dapat dicatat pada siklus aktif.",409);
+      const b=req.body;
+      if(b.withholdingUntil&&Date.parse(b.withholdingUntil)<Date.parse(b.appliedAt)) return invalid("INVALID_WITHHOLDING_WINDOW","Tanggal akhir masa tunggu tidak boleh mendahului aplikasi.");
+      if(b.careTaskId){
+        const task=await client.query("SELECT id,status FROM care_tasks WHERE tenant_id=$1 AND planting_cycle_id=$2 AND id=$3",[actor.tenantId,req.params.cycleId,b.careTaskId]);
+        if(!task.rows[0]||task.rows[0].status==="cancelled") return invalid("INVALID_CARE_TASK","Tugas terkait tidak ditemukan atau telah dibatalkan.");
+      }
+      const inserted=await client.query(`INSERT INTO treatment_records
+        (tenant_id,planting_cycle_id,care_task_id,treatment_class,material_name,active_ingredient,dose_value,dose_unit,
+         application_method,applied_at,applied_by_membership_id,safety_interval_hours,reentry_interval_hours,
+         withholding_until,notes,evidence,client_mutation_id)
+        VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16::jsonb,$17)
+        ON CONFLICT (tenant_id,client_mutation_id) DO NOTHING
+        RETURNING id,treatment_class AS "treatmentClass",material_name AS "materialName",applied_at AS "appliedAt",created_at AS "createdAt"`,
+        [actor.tenantId,req.params.cycleId,b.careTaskId??null,b.treatmentClass,b.materialName.trim(),b.activeIngredient??null,
+         b.doseValue??null,b.doseUnit??null,b.applicationMethod??null,b.appliedAt,actor.membershipId,
+         b.safetyIntervalHours??null,b.reentryIntervalHours??null,b.withholdingUntil??null,b.notes??null,
+         JSON.stringify(b.evidence??{}),b.clientMutationId]);
+      if(!inserted.rows[0]){
+        const existing=await client.query("SELECT id FROM treatment_records WHERE tenant_id=$1 AND client_mutation_id=$2",[actor.tenantId,b.clientMutationId]);
+        if(!existing.rows[0]) return invalid("IDEMPOTENCY_CONFLICT","Pencatatan perlakuan tidak dapat dipastikan.",409);
+        return {body:{data:{id:existing.rows[0].id},replayed:true}};
+      }
+      await audit(client,actor,"treatment_record.created","treatment_record",inserted.rows[0].id,req.id);
+      return {statusCode:201,body:{data:inserted.rows[0],replayed:false}};
+    }));
+
+  app.get<{Params:TenantCycleParams}>("/api/v1/tenants/:tenantId/planting-cycles/:cycleId/harvests",
+    {schema:{params:tenantCycleParams}},(req,reply)=>withTenantContext(req,reply,pool,req.params.tenantId,"harvest:read",async(client,actor)=>{
+      const cycle=await cycleState(client,actor.tenantId,req.params.cycleId); if(!cycle.rows[0]) return missing("Siklus tanam");
+      const rows=await client.query(`SELECT id,harvested_at AS "harvestedAt",quantity_gross AS "quantityGross",
+        quantity_net AS "quantityNet",rejected_quantity AS "rejectedQuantity",quantity_unit AS "quantityUnit",
+        grade,quality_notes AS "qualityNotes",destination,evidence,created_at AS "createdAt"
+        FROM harvest_records WHERE tenant_id=$1 AND planting_cycle_id=$2 ORDER BY harvested_at DESC LIMIT 200`,
+        [actor.tenantId,req.params.cycleId]);
+      return {body:{data:rows.rows}};
+    }));
+
+  app.post<{Params:TenantCycleParams;Body:HarvestBody}>("/api/v1/tenants/:tenantId/planting-cycles/:cycleId/harvests",
+    {schema:{params:tenantCycleParams,...harvestSchema}},(req,reply)=>withTenantContext(req,reply,pool,req.params.tenantId,"harvest:write",async(client,actor)=>{
+      const cycle=await cycleState(client,actor.tenantId,req.params.cycleId); if(!cycle.rows[0]) return missing("Siklus tanam");
+      if(!["active","harvested"].includes(cycle.rows[0].status)) return invalid("CYCLE_NOT_HARVESTABLE","Panen hanya dapat dicatat pada siklus aktif atau telah memasuki fase panen.",409);
+      const b=req.body;
+      if(b.quantityNet!==undefined&&b.quantityNet>b.quantityGross) return invalid("INVALID_HARVEST_QUANTITY","Berat bersih tidak boleh melebihi berat kotor.");
+      if(b.rejectedQuantity!==undefined&&b.rejectedQuantity>b.quantityGross) return invalid("INVALID_REJECTED_QUANTITY","Jumlah hasil ditolak tidak boleh melebihi berat kotor.");
+      const inserted=await client.query(`INSERT INTO harvest_records
+        (tenant_id,planting_cycle_id,harvested_at,quantity_gross,quantity_net,rejected_quantity,quantity_unit,grade,
+         quality_notes,destination,recorded_by_membership_id,evidence,client_mutation_id)
+        VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12::jsonb,$13)
+        ON CONFLICT (tenant_id,client_mutation_id) DO NOTHING
+        RETURNING id,harvested_at AS "harvestedAt",quantity_gross AS "quantityGross",quantity_net AS "quantityNet",
+          rejected_quantity AS "rejectedQuantity",quantity_unit AS "quantityUnit",grade,destination,created_at AS "createdAt"`,
+        [actor.tenantId,req.params.cycleId,b.harvestedAt,b.quantityGross,b.quantityNet??null,b.rejectedQuantity??null,
+         b.quantityUnit,b.grade??null,b.qualityNotes??null,b.destination??null,actor.membershipId,JSON.stringify(b.evidence??{}),b.clientMutationId]);
+      if(!inserted.rows[0]){
+        const existing=await client.query("SELECT id FROM harvest_records WHERE tenant_id=$1 AND client_mutation_id=$2",[actor.tenantId,b.clientMutationId]);
+        if(!existing.rows[0]) return invalid("IDEMPOTENCY_CONFLICT","Pencatatan panen tidak dapat dipastikan.",409);
+        return {body:{data:{id:existing.rows[0].id},replayed:true}};
+      }
+      await audit(client,actor,"harvest_record.created","harvest_record",inserted.rows[0].id,req.id);
+      return {statusCode:201,body:{data:inserted.rows[0],replayed:false}};
+    }));
+
+  app.get<{Params:TenantCycleParams}>("/api/v1/tenants/:tenantId/planting-cycles/:cycleId/ledger",
+    {schema:{params:tenantCycleParams}},(req,reply)=>withTenantContext(req,reply,pool,req.params.tenantId,"ledger:read",async(client,actor)=>{
+      const cycle=await cycleState(client,actor.tenantId,req.params.cycleId); if(!cycle.rows[0]) return missing("Siklus tanam");
+      const rows=await client.query(`SELECT id,entry_type AS "entryType",category,description,amount,currency,
+        occurred_at AS "occurredAt",care_task_id AS "careTaskId",treatment_record_id AS "treatmentRecordId",
+        harvest_record_id AS "harvestRecordId",evidence,created_at AS "createdAt"
+        FROM farm_ledger_entries WHERE tenant_id=$1 AND planting_cycle_id=$2 ORDER BY occurred_at DESC LIMIT 500`,
+        [actor.tenantId,req.params.cycleId]);
+      return {body:{data:rows.rows}};
+    }));
+
+  app.post<{Params:TenantCycleParams;Body:LedgerBody}>("/api/v1/tenants/:tenantId/planting-cycles/:cycleId/ledger",
+    {schema:{params:tenantCycleParams,...ledgerSchema}},(req,reply)=>withTenantContext(req,reply,pool,req.params.tenantId,"ledger:write",async(client,actor)=>{
+      const cycle=await cycleState(client,actor.tenantId,req.params.cycleId); if(!cycle.rows[0]) return missing("Siklus tanam");
+      if(!["active","harvested","failed"].includes(cycle.rows[0].status)) return invalid("CYCLE_NOT_ACCOUNTABLE","Pencatatan ekonomi belum tersedia untuk siklus yang belum berjalan.",409);
+      const b=req.body;
+      const sourceCount=[b.careTaskId,b.treatmentRecordId,b.harvestRecordId].filter(Boolean).length;
+      if(sourceCount>1) return invalid("MULTIPLE_LEDGER_SOURCES","Satu transaksi hanya boleh terkait dengan satu sumber operasional.");
+      if(b.harvestRecordId&&b.entryType!=="revenue") return invalid("INVALID_LEDGER_SOURCE_TYPE","Hasil panen hanya dapat menjadi sumber pendapatan.");
+      if((b.careTaskId||b.treatmentRecordId)&&b.entryType!=="cost") return invalid("INVALID_LEDGER_SOURCE_TYPE","Tugas atau perlakuan hanya dapat menjadi sumber biaya.");
+      const inserted=await client.query(`INSERT INTO farm_ledger_entries
+        (tenant_id,planting_cycle_id,entry_type,category,description,amount,currency,occurred_at,care_task_id,
+         treatment_record_id,harvest_record_id,recorded_by_membership_id,evidence,client_mutation_id)
+        VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13::jsonb,$14)
+        ON CONFLICT (tenant_id,client_mutation_id) DO NOTHING
+        RETURNING id,entry_type AS "entryType",category,amount,currency,occurred_at AS "occurredAt",created_at AS "createdAt"`,
+        [actor.tenantId,req.params.cycleId,b.entryType,b.category.trim(),b.description??null,b.amount,b.currency??"IDR",
+         b.occurredAt,b.careTaskId??null,b.treatmentRecordId??null,b.harvestRecordId??null,actor.membershipId,
+         JSON.stringify(b.evidence??{}),b.clientMutationId]);
+      if(!inserted.rows[0]){
+        const existing=await client.query("SELECT id FROM farm_ledger_entries WHERE tenant_id=$1 AND client_mutation_id=$2",[actor.tenantId,b.clientMutationId]);
+        if(!existing.rows[0]) return invalid("IDEMPOTENCY_CONFLICT","Transaksi ekonomi tidak dapat dipastikan.",409);
+        return {body:{data:{id:existing.rows[0].id},replayed:true}};
+      }
+      await audit(client,actor,"farm_ledger_entry.created","farm_ledger_entry",inserted.rows[0].id,req.id);
+      return {statusCode:201,body:{data:inserted.rows[0],replayed:false}};
+    }));
+
+  app.get<{Params:TenantCycleParams}>("/api/v1/tenants/:tenantId/planting-cycles/:cycleId/economics",
+    {schema:{params:tenantCycleParams}},(req,reply)=>withTenantContext(req,reply,pool,req.params.tenantId,"ledger:read",async(client,actor)=>{
+      const cycle=await cycleState(client,actor.tenantId,req.params.cycleId); if(!cycle.rows[0]) return missing("Siklus tanam");
+      const rows=await client.query(`SELECT currency,
+        COALESCE(sum(amount) FILTER (WHERE entry_type='cost'),0) AS total_cost,
+        COALESCE(sum(amount) FILTER (WHERE entry_type='revenue'),0) AS total_revenue,
+        count(*)::integer AS entry_count
+        FROM farm_ledger_entries WHERE tenant_id=$1 AND planting_cycle_id=$2 GROUP BY currency ORDER BY currency`,
+        [actor.tenantId,req.params.cycleId]);
+      return {body:{data:rows.rows.map(row=>({
+        currency:row.currency,totalCost:row.total_cost,totalRevenue:row.total_revenue,
+        net: (Number(row.total_revenue)-Number(row.total_cost)).toFixed(2),entryCount:row.entry_count
+      }))}};
+    }));
+}
