@@ -151,7 +151,8 @@ test("agricultural operations enforce role, assignment, cycle integrity and offl
       headers:headers(ownerToken)
     });
     assert.equal(cancelActivitiesBefore.statusCode,200);
-    assert.equal(cancelActivitiesBefore.json().data.length,0);
+    assert.equal(cancelActivitiesBefore.json().data.length,1);
+    assert.equal(cancelActivitiesBefore.json().data[0].eventType,"created");
 
     const cancelled=await app.inject({
       method:"POST",url:cancelUrl,headers:headers(ownerToken),
@@ -170,10 +171,10 @@ test("agricultural operations enforce role, assignment, cycle integrity and offl
       headers:headers(ownerToken)
     });
     assert.equal(cancelActivities.statusCode,200);
-    assert.equal(cancelActivities.json().data.length,1);
-    assert.equal(cancelActivities.json().data[0].eventType,"cancelled");
-    assert.equal(cancelActivities.json().data[0].fromStatus,"assigned");
-    assert.equal(cancelActivities.json().data[0].toStatus,"cancelled");
+    assert.equal(cancelActivities.json().data.length,2);
+    assert.equal(cancelActivities.json().data[1].eventType,"cancelled");
+    assert.equal(cancelActivities.json().data[1].fromStatus,"assigned");
+    assert.equal(cancelActivities.json().data[1].toStatus,"cancelled");
 
     const treatmentPayload={
       clientMutationId:"40000000-0000-4000-8000-000000000002",
