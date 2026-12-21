@@ -1,0 +1,154 @@
+\set ON_ERROR_STOP on
+
+-- Capability grants are function-only; ordinary runtime and worker roles do
+-- not receive direct access to platform control-plane tables.
+DO $capability_acl$
+BEGIN
+  IF NOT has_schema_privilege('cime_monitor_worker', 'tsrfarm', 'USAGE')
+     OR has_schema_privilege('cime_monitor_worker', 'tsrfarm', 'CREATE') THEN
+    RAISE EXCEPTION 'Monitor worker schema privileges are not least-privilege';
+  END IF;
+  IF has_table_privilege('cime_monitor_worker', 'tsrfarm.maintenance_jobs', 'SELECT')
+     OR has_table_privilege('cime_monitor_worker', 'tsrfarm.maintenance_jobs', 'UPDATE')
+     OR has_table_privilege('cime_monitor_worker', 'tsrfarm.maintenance_audit_events', 'INSERT') THEN
+    RAISE EXCEPTION 'Monitor worker received direct control-plane table access';
+  END IF;
+  IF NOT has_function_privilege(
+       'cime_monitor_worker',
+       'tsrfarm.cime_claim_monitor_jobs(integer,integer)',
+       'EXECUTE'
+     )
+     OR NOT has_function_privilege(
+       'cime_monitor_worker',
+       'tsrfarm.cime_monitor_heartbeat(uuid,bigint,integer)',
+       'EXECUTE'
+     )
+     OR NOT has_function_privilege(
+       'cime_monitor_worker',
+       'tsrfarm.cime_monitor_complete(uuid,bigint,jsonb)',
+       'EXECUTE'
+     )
+     OR NOT has_function_privilege(
+       'cime_monitor_worker',
+       'tsrfarm.cime_monitor_fail(uuid,bigint,text,text,boolean)',
+       'EXECUTE'
+     ) THEN
+    RAISE EXCEPTION 'Monitor worker function capability grants are incomplete';
+  END IF;
+  IF NOT EXISTS (
+    SELECT 1 FROM pg_roles
+    WHERE rolname = 'cime_control_owner'
+      AND NOT rolcanlogin AND NOT rolsuper AND NOT rolbypassrls
+      AND NOT rolcreatedb AND NOT rolcreaterole AND NOT rolinherit
+  ) OR NOT EXISTS (
+    SELECT 1 FROM pg_roles
+    WHERE rolname = 'cime_monitor_worker'
+      AND NOT rolcanlogin AND NOT rolsuper AND NOT rolbypassrls
+      AND NOT rolcreatedb AND NOT rolcreaterole AND NOT rolinherit
+  ) THEN
+    RAISE EXCEPTION 'CIME owner/capability roles have unsafe attributes';
+  END IF;
+END;
+$capability_acl$;
+
+INSERT INTO tsrfarm.maintenance_jobs(
+  job_type, scope, status, autonomy_level, idempotency_key, policy_version,
+  attempt, max_attempts, scheduled_at, available_at, correlation_id
+)
+VALUES (
+  'health_check', '{"probe":"cime-lease-fencing"}'::jsonb, 'queued',
+  'automatic', 'ci-cime-monitor-fencing-' || gen_random_uuid()::text,
+  'ci-cime-v1', 0, 4, clock_timestamp(), clock_timestamp(), 'ci-cime-fencing'
+)
+RETURNING id AS cime_test_job_id \gset
+
+SET ROLE cime_monitor_worker;
+
+DO $no_direct_read$
+BEGIN
+  BEGIN
+    PERFORM count(*) FROM tsrfarm.maintenance_jobs;
+    RAISE EXCEPTION 'Monitor worker unexpectedly read maintenance_jobs directly';
+  EXCEPTION WHEN insufficient_privilege THEN
+    NULL;
+  END;
+END;
+$no_direct_read$;
+
+SELECT job_id AS cime_first_job_id, lease_generation AS cime_first_generation
+FROM tsrfarm.cime_claim_monitor_jobs(1, 60)
+WHERE job_id = :'cime_test_job_id'::uuid
+\gset
+
+SELECT tsrfarm.cime_monitor_heartbeat(
+  :'cime_first_job_id'::uuid, :'cime_first_generation'::bigint, 60
+) AS cime_first_heartbeat \gset
+
+\if :{?cime_first_heartbeat}
+\else
+  \echo 'First heartbeat result missing'
+  \quit 1
+\endif
+
+RESET ROLE;
+
+-- Simulate worker death after lease expiry. The next claim must increment the
+-- fencing generation; the previous generation must no longer be accepted.
+UPDATE tsrfarm.maintenance_jobs
+SET lease_until = clock_timestamp() - interval '1 second'
+WHERE id = :'cime_test_job_id'::uuid;
+
+SET ROLE cime_monitor_worker;
+
+SELECT job_id AS cime_second_job_id, lease_generation AS cime_second_generation
+FROM tsrfarm.cime_claim_monitor_jobs(1, 60)
+WHERE job_id = :'cime_test_job_id'::uuid
+\gset
+
+SELECT tsrfarm.cime_monitor_heartbeat(
+  :'cime_second_job_id'::uuid, :'cime_first_generation'::bigint, 60
+) AS cime_stale_heartbeat \gset
+
+SELECT tsrfarm.cime_monitor_heartbeat(
+  :'cime_second_job_id'::uuid, :'cime_second_generation'::bigint, 60
+) AS cime_current_heartbeat \gset
+
+SELECT tsrfarm.cime_monitor_complete(
+  :'cime_second_job_id'::uuid,
+  :'cime_second_generation'::bigint,
+  '{"probe":"completed"}'::jsonb
+) AS cime_completion \gset
+
+RESET ROLE;
+
+DO $fencing_assertions$
+DECLARE
+  v_generation bigint;
+  v_status text;
+BEGIN
+  SELECT lease_generation, status
+  INTO v_generation, v_status
+  FROM tsrfarm.maintenance_jobs
+  WHERE id = :'cime_test_job_id'::uuid;
+
+  IF :'cime_first_heartbeat'::boolean IS DISTINCT FROM true THEN
+    RAISE EXCEPTION 'Current first lease heartbeat was rejected';
+  END IF;
+  IF :'cime_stale_heartbeat'::boolean IS DISTINCT FROM false THEN
+    RAISE EXCEPTION 'Stale lease generation was accepted';
+  END IF;
+  IF :'cime_current_heartbeat'::boolean IS DISTINCT FROM true THEN
+    RAISE EXCEPTION 'Current reclaimed lease heartbeat was rejected';
+  END IF;
+  IF :'cime_completion'::boolean IS DISTINCT FROM true THEN
+    RAISE EXCEPTION 'Current lease completion was rejected';
+  END IF;
+  IF v_generation <> :'cime_second_generation'::bigint
+     OR v_status <> 'succeeded' THEN
+    RAISE EXCEPTION 'Expected fenced generation and succeeded state; got %, %',
+      v_generation, v_status;
+  END IF;
+END;
+$fencing_assertions$;
+
+SELECT 'cime_monitor_claim_and_fencing_checks_passed' AS result;
