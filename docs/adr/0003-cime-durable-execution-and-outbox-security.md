@@ -198,3 +198,20 @@ Migration `0025_cime_cancellation_recovery.sql` closes the cancellation gap in t
 The disposable smoke suite covers queued cancellation without attempt consumption, audit evidence, active-worker acknowledgement, heartbeat rejection and lease clearing. Runtime security smoke explicitly inventories the new privileged function and its grants.
 
 This migration does not create a public cancellation-request API or grant tenant runtime access to CIME control-plane tables. A separately authenticated administrative cancellation workflow remains a distinct authorization decision. LOGIN worker identity and true concurrent multi-session claim race remain open.
+
+
+## 13. Actual LOGIN worker and concurrent claim evidence
+
+A disposable-only validation script, `scripts/staging/test-cime-worker-login-concurrency.sh`, provisions two ephemeral LOGIN principals as members of `cime_monitor_worker`. It does not provision or alter production credentials.
+
+The script verifies:
+- effective inherited privileges expose the monitor functions but not direct SELECT/UPDATE access to CIME control-plane tables;
+- two separate PostgreSQL LOGIN sessions claim ten queued monitor jobs in parallel, five per session;
+- each job is claimed once, with attempt=1 and lease_generation=1;
+- `lease_owner` records the actual `session_user` login principal;
+- a second principal cannot heartbeat another principal's lease;
+- the owning principal can heartbeat and complete its lease.
+
+Exact-head CI on `2639bc51ee2dce7c6bf8d0f24c91304110fe54d8` passed Database checks, API checks, Web Application Checks and disposable PostgreSQL staging rehearsal.
+
+This closes the previous test gap where `SET ROLE` was used to simulate worker privileges but did not prove PostgreSQL `session_user` binding or concurrent claim behavior. It does not certify production ACLs or deploy a worker runtime.
