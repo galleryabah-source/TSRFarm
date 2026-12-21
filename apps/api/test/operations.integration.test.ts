@@ -30,9 +30,10 @@ test("agricultural operations enforce role, assignment, cycle integrity and offl
     .setProtectedHeader({alg:"ES256",kid:"tsrfarm-operations-ci"})
     .setIssuer(issuer).setAudience("tsrfarm-api").setSubject(subject)
     .setIssuedAt().setExpirationTime("5m").sign(privateKey);
-  const [ownerToken,agronomistToken,fieldWorkerToken,viewerToken,betaOwnerToken]=await Promise.all([
-    makeToken("ci|alpha-owner"),makeToken("ci|alpha-agronomist"),
-    makeToken("ci|alpha-field-worker"),makeToken("ci|alpha-viewer"),makeToken("ci|beta-owner")
+  const [ownerToken,adminToken,farmManagerToken,agronomistToken,fieldWorkerToken,viewerToken,betaOwnerToken]=await Promise.all([
+    makeToken("ci|alpha-owner"),makeToken("ci|alpha-admin"),makeToken("ci|alpha-farm-manager"),
+    makeToken("ci|alpha-agronomist"),makeToken("ci|alpha-field-worker"),makeToken("ci|alpha-viewer"),
+    makeToken("ci|beta-owner")
   ]);
   const tenantId="10000000-0000-4000-8000-000000000001";
   const betaTenantId="20000000-0000-4000-8000-000000000002";
@@ -170,6 +171,18 @@ test("agricultural operations enforce role, assignment, cycle integrity and offl
     } finally {
       deniedCancelAuditClient.release();
     }
+    const cancelReadRoles=[
+      ["owner",ownerToken],["admin",adminToken],["farm_manager",farmManagerToken],
+      ["agronomist",agronomistToken],["field_worker",fieldWorkerToken],["viewer",viewerToken]
+    ] as const;
+    for(const [role,token] of cancelReadRoles){
+      const history=await app.inject({
+        method:"GET",url:`/api/v1/tenants/${tenantId}/care-tasks/${cancellationTaskId}/activities`,
+        headers:headers(token)
+      });
+      assert.equal(history.statusCode,200,`${role} must have care_task:read access`);
+      assert.equal(history.json().data.length,1);
+    }
     const cancelActivitiesBefore=await app.inject({
       method:"GET",url:`/api/v1/tenants/${tenantId}/care-tasks/${cancellationTaskId}/activities`,
       headers:headers(ownerToken)
@@ -177,6 +190,44 @@ test("agricultural operations enforce role, assignment, cycle integrity and offl
     assert.equal(cancelActivitiesBefore.statusCode,200);
     assert.equal(cancelActivitiesBefore.json().data.length,1);
     assert.equal(cancelActivitiesBefore.json().data[0].eventType,"created");
+
+    const cancellationWriters=[
+      ["admin",adminToken,"40000000-0000-4000-8000-00000000000b"],
+      ["farm_manager",farmManagerToken,"40000000-0000-4000-8000-00000000000c"],
+      ["agronomist",agronomistToken,"40000000-0000-4000-8000-00000000000d"]
+    ] as const;
+    for(const [role,token,mutationId] of cancellationWriters){
+      const createdForRole=await app.inject({
+        method:"POST",url:taskUrl,headers:headers(ownerToken),
+        payload:{clientMutationId:mutationId,taskType:"inspection",title:`Cancellation role probe ${role}`}
+      });
+      assert.equal(createdForRole.statusCode,201);
+      const roleTaskId=createdForRole.json().data.id as string;
+      const roleCancel=await app.inject({
+        method:"POST",url:`/api/v1/tenants/${tenantId}/care-tasks/${roleTaskId}/cancel`,
+        headers:headers(token),payload:{reason:`Authorized cancellation by ${role} role.`}
+      });
+      assert.equal(roleCancel.statusCode,200,`${role} must have care_task:write access`);
+      assert.equal(roleCancel.json().data.status,"cancelled");
+      const roleHistory=await app.inject({
+        method:"GET",url:`/api/v1/tenants/${tenantId}/care-tasks/${roleTaskId}/activities`,
+        headers:headers(ownerToken)
+      });
+      assert.deepEqual(roleHistory.json().data.map((event:{eventType:string})=>event.eventType),["created","cancelled"]);
+      const roleAuditClient=await pool.connect();
+      try{
+        await roleAuditClient.query("BEGIN");
+        await roleAuditClient.query("SELECT set_config('app.tenant_id',$1,true)",[tenantId]);
+        const auditCount=await roleAuditClient.query(
+          "SELECT count(*)::integer AS count FROM audit_logs WHERE tenant_id=$1 AND resource_type='care_task' AND resource_id=$2 AND action='care_task.cancelled'",
+          [tenantId,roleTaskId]
+        );
+        assert.equal(auditCount.rows[0].count,1,`${role} cancellation must produce one audit event`);
+        await roleAuditClient.query("COMMIT");
+      }finally{
+        roleAuditClient.release();
+      }
+    }
 
     const cancelled=await app.inject({
       method:"POST",url:cancelUrl,headers:headers(ownerToken),
