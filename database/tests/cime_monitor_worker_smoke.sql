@@ -20,7 +20,8 @@ BEGIN
   IF NOT has_function_privilege('cime_monitor_worker', 'tsrfarm.cime_claim_monitor_jobs(integer,integer)', 'EXECUTE')
      OR NOT has_function_privilege('cime_monitor_worker', 'tsrfarm.cime_monitor_heartbeat(uuid,bigint,integer)', 'EXECUTE')
      OR NOT has_function_privilege('cime_monitor_worker', 'tsrfarm.cime_monitor_complete(uuid,bigint,jsonb)', 'EXECUTE')
-     OR NOT has_function_privilege('cime_monitor_worker', 'tsrfarm.cime_monitor_fail(uuid,bigint,text,text,boolean)', 'EXECUTE') THEN
+     OR NOT has_function_privilege('cime_monitor_worker', 'tsrfarm.cime_monitor_fail(uuid,bigint,text,text,boolean)', 'EXECUTE')
+     OR NOT has_function_privilege('cime_monitor_worker', 'tsrfarm.cime_monitor_acknowledge_cancel(uuid,bigint)', 'EXECUTE') THEN
     RAISE EXCEPTION 'Monitor worker function capability grants are incomplete';
   END IF;
   IF NOT EXISTS (
