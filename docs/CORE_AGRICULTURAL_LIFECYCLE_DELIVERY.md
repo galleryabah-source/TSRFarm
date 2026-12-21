@@ -146,3 +146,9 @@ Latest branch head: `e8cacfded49554f96b58f632445b21cd4de55fc5`.
 - A new API workflow result for this exact head was not returned in the current GitHub Actions query. The field-worker denial and cross-tenant activity-read probes therefore remain unaccepted until API PostgreSQL integration completes.
 
 Do not treat the UI or these latest authorization probes as fully CI-accepted yet. The previous cancellation API implementation remains validated on its earlier exact head. No merge, production database mutation or deployment was performed.
+
+### Six-role cancellation/activity acceptance — 2026-12-22
+
+The operations integration suite now verifies all six tenant roles against care-task activity reads and cancellation writes. Read access is allowed for all six roles. Cancellation is allowed for owner, admin, farm_manager and agronomist, while field_worker and viewer are denied. Denied attempts leave task state and activity history unchanged. Each successful role-specific cancellation produces exactly one audit record.
+
+The first CI attempt exposed an invalid test fixture task type (`inspection`, not in the schema enum); the fixture was corrected to `scouting`. Exact-head commit `c07e4966d1013d046285b252c9497162ab67dd51` then passed API build/unit, PostgreSQL integration, browser sync E2E, database migration/RLS, web checks and disposable staging. These results are CI/disposable evidence only, not production certification.
