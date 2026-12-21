@@ -700,7 +700,8 @@ BEGIN
          'cime_claim_monitor_jobs',
          'cime_monitor_heartbeat',
          'cime_monitor_complete',
-         'cime_monitor_fail'
+         'cime_monitor_fail',
+         'cime_monitor_acknowledge_cancel'
        )
        AND (NOT function_record.prosecdef
          OR function_record.owner_name <> 'cime_control_owner') THEN
@@ -714,7 +715,8 @@ BEGIN
          'cime_claim_monitor_jobs',
          'cime_monitor_heartbeat',
          'cime_monitor_complete',
-         'cime_monitor_fail'
+         'cime_monitor_fail',
+         'cime_monitor_acknowledge_cancel'
        )
        AND function_record.prosecdef THEN
       RAISE EXCEPTION 'Trigger helper must not be SECURITY DEFINER: %',
