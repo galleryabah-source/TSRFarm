@@ -12,7 +12,7 @@ import {
   type ChangeFeedStore,
   type ChangeFeedTransport
 } from "./change-feed.js";
-import { IndexedDbOutbox, flushOutbox, openSyncDatabase, type OfflineOutbox, type SyncTransport } from "./outbox.js";
+import { IndexedDbOutbox, flushOutbox, openSyncDatabase, META_STORE, type OfflineOutbox, type SyncTransport } from "./outbox.js";
 import { IndexedDbSyncLeaseStorage, SyncLeaseCoordinator, type SyncLeaseStorage } from "./lease.js";
 import { runSyncRuntime, type SyncRuntimeResult } from "./runtime.js";
 
