@@ -299,3 +299,32 @@ workflows completed successfully on that exact head:
 This evidence validates the exact code at `827177d`; it does not validate migration
 `0023` or certify a live target database. The PR remains Draft/Open, and no merge,
 production database mutation or deployment is authorized.
+
+
+## CIME schema foundation — exact-head CI evidence (2026-12-21)
+
+Functional branch head `7d33a49b584fd77992c48e6a354cc35bc6447787` adds migration
+`0023_cime_lease_metadata_and_transactional_outbox.sql` to all relevant database
+validation entry points: database migration/RLS CI, API PostgreSQL integration,
+and disposable local PostgreSQL rehearsal. It also updates the ADR and database
+workspace documentation.
+
+All applicable workflows passed on this exact functional head:
+
+- PostgreSQL migration/RLS checks — run `50797365762`: PASS.
+- Web Application Checks — run `50797365855`: PASS.
+- API checks — run `50797365767`: API build/unit, PostgreSQL integration and
+  browser sync E2E all PASS.
+- Disposable PostgreSQL rehearsal — run `50797365845`: PASS.
+
+The failure preceding this validation was caused by migration 0023 being absent
+from the explicit migration lists in CI/rehearsal scripts. Those entry points now
+apply 0023 after migration 0022. The passing evidence above confirms the migration
+is applied and the CIME schema smoke plus runtime privilege isolation checks pass
+in CI/disposable PostgreSQL. It does not certify a live target database or a
+production deployment.
+
+The schema foundation does not implement atomic claim, lease fencing functions,
+heartbeat/recovery runtime, retries/dead-letter processing, worker capability
+roles, or outbox dispatch. Those remain separate acceptance gates. PR #29 remains
+Draft/Open; no merge, production database mutation or deployment was performed.
