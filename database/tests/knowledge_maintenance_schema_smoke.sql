@@ -7,7 +7,8 @@ DECLARE
     'knowledge_topics', 'knowledge_claims', 'knowledge_claim_sources',
     'knowledge_revisions', 'knowledge_revision_claims', 'knowledge_reviews',
     'knowledge_ingestion_runs', 'knowledge_chunks', 'maintenance_jobs',
-    'maintenance_findings', 'maintenance_approvals', 'maintenance_audit_events'
+    'maintenance_findings', 'maintenance_approvals', 'maintenance_audit_events',
+    'maintenance_outbox_events'
   ];
   missing text[];
 BEGIN
@@ -204,3 +205,76 @@ BEGIN
   WHERE id = revision_id;
 END;
 $high_risk_gate$;
+
+
+-- CIME schema foundation: the durable outbox is separate from offline sync.
+DO $cime_schema$
+DECLARE
+  required_columns text[] := ARRAY[
+    'lease_owner', 'lease_generation', 'lease_heartbeat_at', 'available_at',
+    'input_hash', 'last_error_code', 'last_error_summary',
+    'cancel_requested_at', 'replay_of_job_id'
+  ];
+  missing_columns text[];
+BEGIN
+  SELECT array_agg(required_column)
+  INTO missing_columns
+  FROM unnest(required_columns) AS required_column
+  WHERE NOT EXISTS (
+    SELECT 1
+    FROM information_schema.columns c
+    WHERE c.table_schema = 'tsrfarm'
+      AND c.table_name = 'maintenance_jobs'
+      AND c.column_name = required_column
+  );
+
+  IF missing_columns IS NOT NULL THEN
+    RAISE EXCEPTION 'CIME maintenance_jobs metadata missing: %', missing_columns;
+  END IF;
+
+  IF to_regclass('tsrfarm.maintenance_outbox_events') IS NULL THEN
+    RAISE EXCEPTION 'Dedicated CIME transactional outbox table is missing';
+  END IF;
+
+  IF to_regclass('tsrfarm.idx_maintenance_jobs_available') IS NULL
+     OR to_regclass('tsrfarm.idx_maintenance_jobs_expired_lease') IS NULL
+     OR to_regclass('tsrfarm.idx_maintenance_outbox_claimable') IS NULL
+     OR to_regclass('tsrfarm.idx_maintenance_outbox_expired_lease') IS NULL THEN
+    RAISE EXCEPTION 'CIME claim/recovery indexes are incomplete';
+  END IF;
+END;
+$cime_schema$;
+
+-- Outbox payloads are bounded and delivery lifecycle constraints reject
+-- impossible lease/delivery combinations.
+DO $cime_constraints$
+BEGIN
+  BEGIN
+    INSERT INTO tsrfarm.maintenance_outbox_events(
+      event_type, aggregate_type, aggregate_id, idempotency_key,
+      status, lease_owner, lease_until
+    )
+    VALUES (
+      'ci.invalid.lease', 'test', 'test-aggregate',
+      'ci-invalid-outbox-lease', 'leased', NULL, now() + interval '1 minute'
+    );
+    RAISE EXCEPTION 'Outbox accepted a lease without an owner';
+  EXCEPTION
+    WHEN check_violation THEN NULL;
+  END;
+
+  BEGIN
+    INSERT INTO tsrfarm.maintenance_outbox_events(
+      event_type, aggregate_type, aggregate_id, idempotency_key,
+      status, delivered_at
+    )
+    VALUES (
+      'ci.invalid.delivery', 'test', 'test-aggregate',
+      'ci-invalid-outbox-delivery', 'queued', now()
+    );
+    RAISE EXCEPTION 'Outbox accepted delivered_at for a queued event';
+  EXCEPTION
+    WHEN check_violation THEN NULL;
+  END;
+END;
+$cime_constraints$;
