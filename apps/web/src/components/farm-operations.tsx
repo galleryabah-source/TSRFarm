@@ -5,6 +5,7 @@ import { createSupabaseBrowserClient } from "@/lib/supabase/client";
 
 type Envelope<T>={data:T;replayed?:boolean;error?:{message?:string}};
 type Task={id:string;title:string;taskType:string;status:string;priority:string;dueAt?:string|null;assignedMembershipId?:string|null};
+type TaskActivity={id:string;eventType:string;fromStatus?:string|null;toStatus:string;reason?:string|null;actorMembershipId:string;createdAt:string};
 type Treatment={id:string;materialName:string;treatmentClass:string;appliedAt:string};
 type Harvest={id:string;harvestedAt:string;quantityGross:string|number;quantityNet?:string|number|null;quantityUnit:string;grade?:string|null};
 type Economy={currency:string;totalCost:string|number;totalRevenue:string|number;net:string;entryCount:number};
@@ -15,6 +16,10 @@ export function FarmOperations({tenantId,cycleId,cycleStatus,role}:{tenantId:str
  const [treatments,setTreatments]=useState<Treatment[]>([]);
  const [harvests,setHarvests]=useState<Harvest[]>([]);
  const [economics,setEconomics]=useState<Economy[]>([]);
+ const [expandedTaskId,setExpandedTaskId]=useState<string|null>(null);
+ const [taskActivities,setTaskActivities]=useState<Record<string,TaskActivity[]>>({});
+ const [cancelTargetId,setCancelTargetId]=useState<string|null>(null);
+ const [cancelReason,setCancelReason]=useState("");
  const canTaskWrite=["owner","admin","farm_manager","agronomist"].includes(role);
  const canTaskComplete=["owner","admin","farm_manager","agronomist","field_worker"].includes(role);
  const canTreatmentWrite=["owner","admin","farm_manager","agronomist"].includes(role);
@@ -63,6 +68,32 @@ export function FarmOperations({tenantId,cycleId,cycleStatus,role}:{tenantId:str
    await refresh();setNotice(action==="start"?"Tugas mulai dikerjakan.":"Tugas berhasil diselesaikan.");
   }catch(e){setError(e instanceof Error?e.message:"Perubahan tugas gagal.");}finally{setBusy(false);}
  }
+
+ async function toggleTaskActivities(taskId:string){
+  if(expandedTaskId===taskId){setExpandedTaskId(null);return;}
+  setExpandedTaskId(taskId);
+  try{
+   const result=await request<Envelope<TaskActivity[]>>(`/api/v1/tenants/${tenantId}/care-tasks/${taskId}/activities`);
+   setTaskActivities(current=>({...current,[taskId]:result.data}));
+  }catch(e){setError(e instanceof Error?e.message:"Riwayat tugas gagal dimuat.");}
+ }
+ async function cancelTask(task:Task){
+  const reason=cancelReason.trim();
+  if(reason.length<8){setError("Alasan pembatalan minimal 8 karakter.");return;}
+  setBusy(true);setError("");setNotice("");
+  try{
+   await request(`/api/v1/tenants/${tenantId}/care-tasks/${task.id}/cancel`,{
+    method:"POST",body:JSON.stringify({reason})
+   });
+   setCancelTargetId(null);setCancelReason("");
+   await refresh();
+   const history=await request<Envelope<TaskActivity[]>>(`/api/v1/tenants/${tenantId}/care-tasks/${task.id}/activities`);
+   setTaskActivities(current=>({...current,[task.id]:history.data}));
+   setExpandedTaskId(task.id);
+   setNotice("Tugas dibatalkan dan alasan tersimpan dalam riwayat aktivitas.");
+  }catch(e){setError(e instanceof Error?e.message:"Pembatalan tugas gagal.");}
+  finally{setBusy(false);}
+ }
  const cycleOpen=cycleStatus==="active";
  return <section className="operations-panel" aria-labelledby="operations-heading">
   <div className="operations-heading"><div><p className="eyebrow">SIKLUS OPERASIONAL</p><h3 id="operations-heading">Perawatan, perlakuan, panen & ekonomi</h3><p className="muted">Catat pekerjaan dan hasil aktual. Sistem tidak menerbitkan resep agronomi otomatis.</p></div>
@@ -72,10 +103,26 @@ export function FarmOperations({tenantId,cycleId,cycleStatus,role}:{tenantId:str
   <div className="operations-grid">
    <section className="operations-card">
     <h4>Tugas perawatan <span>{tasks.length}</span></h4>
-    {tasks.length===0?<p className="muted">Belum ada tugas pada siklus ini.</p>:<div className="operations-list">{tasks.map(task=><article key={task.id} className="operation-row">
-      <div><strong>{task.title}</strong><small>{task.taskType.replaceAll("_"," ")} · {task.priority} · {task.status}</small>{task.dueAt&&<small>Batas: {new Date(task.dueAt).toLocaleString("id-ID",{timeZone:"Asia/Jakarta"})}</small>}</div>
-      {canTaskComplete&&task.status==="assigned"&&<button type="button" disabled={busy} onClick={()=>taskAction(task,"start")}>Mulai</button>}
-      {canTaskComplete&&task.status==="in_progress"&&<button type="button" disabled={busy} onClick={()=>taskAction(task,"complete")}>Selesaikan</button>}
+    {tasks.length===0?<p className="muted">Belum ada tugas pada siklus ini.</p>:<div className="operations-list">{tasks.map(task=><article key={task.id} className="operation-row operation-task">
+      <div className="operation-task-main"><strong>{task.title}</strong><small>{task.taskType.replaceAll("_"," ")} · {task.priority} · {task.status}</small>{task.dueAt&&<small>Batas: {new Date(task.dueAt).toLocaleString("id-ID",{timeZone:"Asia/Jakarta"})}</small>}
+       <div className="operation-task-actions">
+        {canTaskComplete&&task.status==="assigned"&&<button type="button" disabled={busy} onClick={()=>taskAction(task,"start")}>Mulai</button>}
+        {canTaskComplete&&task.status==="in_progress"&&<button type="button" disabled={busy} onClick={()=>taskAction(task,"complete")}>Selesaikan</button>}
+        {cycleOpen&&canTaskWrite&&["open","assigned","in_progress"].includes(task.status)&&<button type="button" className="button-quiet" disabled={busy} onClick={()=>{setCancelTargetId(cancelTargetId===task.id?null:task.id);setCancelReason("");}}>Batalkan</button>}
+        <button type="button" className="button-quiet" disabled={busy} onClick={()=>toggleTaskActivities(task.id)}>{expandedTaskId===task.id?"Tutup riwayat":"Riwayat"}</button>
+       </div>
+       {cancelTargetId===task.id&&<form className="task-cancel-form" onSubmit={e=>{e.preventDefault();void cancelTask(task);}}>
+        <label htmlFor={`cancel-reason-${task.id}`}>Alasan pembatalan (minimal 8 karakter)</label>
+        <textarea id={`cancel-reason-${task.id}`} value={cancelReason} onChange={e=>setCancelReason(e.target.value)} minLength={8} maxLength={1000} required placeholder="Jelaskan alasan tugas dibatalkan."/>
+        <div className="operation-task-actions"><button type="submit" disabled={busy||cancelReason.trim().length<8}>Konfirmasi pembatalan</button><button type="button" className="button-quiet" disabled={busy} onClick={()=>setCancelTargetId(null)}>Tutup</button></div>
+       </form>}
+       {expandedTaskId===task.id&&<div className="task-activity-timeline" aria-live="polite">
+        {(taskActivities[task.id]??[]).length===0?<small>Belum ada riwayat aktivitas.</small>:(taskActivities[task.id]??[]).map(activity=><div key={activity.id} className="task-activity-item">
+         <strong>{activity.eventType.replaceAll("_"," ")}</strong><small>{activity.fromStatus?activity.fromStatus+" → ":""}{activity.toStatus} · {new Date(activity.createdAt).toLocaleString("id-ID",{timeZone:"Asia/Jakarta"})}</small>
+         {activity.reason&&<small>Alasan: {activity.reason}</small>}
+        </div>)}
+       </div>}
+      </div>
     </article>)}</div>}
     {cycleOpen&&canTaskWrite&&<form className="operations-form" onSubmit={e=>submit(e,async d=>{
       await request(`/api/v1/tenants/${tenantId}/planting-cycles/${cycleId}/care-tasks`,{method:"POST",body:JSON.stringify({
