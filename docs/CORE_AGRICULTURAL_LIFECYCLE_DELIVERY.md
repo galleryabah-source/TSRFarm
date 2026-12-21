@@ -125,3 +125,13 @@ The planting-cycle operational workspace now exposes the cancellation and activi
 - Offline queuing remains disabled for cancellation and all new operational writes.
 
 Web lint/build validation for this UI addition is pending on its exact branch head. Do not count this UI slice as accepted until the workflow passes.
+
+
+### Additional authorization probes — 22 December 2026
+
+The operations integration test now also verifies:
+- field_worker cannot cancel a task (403), complementing viewer denial;
+- an Alpha owner cannot read the activity feed for a known Beta task through the Alpha tenant route (404);
+- the Beta activity history remains unchanged after the foreign-tenant read attempt.
+
+These are route-specific adversarial probes. They do not replace the full six-role × route × method × object matrix. Exact-head CI for this follow-up is pending.
