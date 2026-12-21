@@ -93,3 +93,7 @@ The database CI and disposable PostgreSQL rehearsal explicitly apply migration 0
 - `tests/cime_monitor_worker_smoke.sql` checks capability ACLs, claim/reclaim, stale-generation rejection, completion, retry/dead-letter and job-type isolation.
 
 Migration 0024 is wired into database CI, API PostgreSQL integration and disposable local PostgreSQL rehearsal. These are test-environment gates only. The current smoke uses `SET ROLE`; a separately provisioned worker LOGIN identity, multi-session concurrency race, worker process, outbox dispatcher and target-database certification remain open. No production database has been modified.
+
+
+- `0025_cime_cancellation_recovery.sql`: makes monitor claims cancellation-aware. Queued jobs with a cancellation request and expired leased/running jobs transition to `cancelled` during claim recovery, with an audit event and no additional attempt. An active worker can acknowledge cancellation only with its current session-bound lease generation through `cime_monitor_acknowledge_cancel`. A cancellation request prevents heartbeat and successful completion; the worker must stop work and acknowledge cancellation. This remains a monitor-only capability.
+- `tests/cime_monitor_worker_smoke.sql`: additionally verifies queued cancellation recovery, zero claim-attempt consumption, audit evidence, active-worker acknowledgement and lease-fenced cancellation.
