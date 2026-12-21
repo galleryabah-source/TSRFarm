@@ -238,3 +238,8 @@ Commit `04eec029bcee688c55dd238cc05ead8ffa6f750f` passed all three required CI w
 - Disposable local staging rehearsal (run `50706040911`): PASS.
 
 The farm PATCH adversarial test is therefore validated on that exact head. A follow-up cross-tenant plot PATCH test was added afterward in commit `60590f0f73afcceb84964a9cbea2ccaa44df0591`; it probes Beta's known plot and parent farm IDs as an Alpha owner and asserts 404 plus unchanged Beta plot name, `updated_at`, and `plot.updated` audit count. That follow-up is pending exact-head CI and must not be counted as passed until its own workflows complete.
+
+
+### Tenant denial cache-safety coverage — follow-up
+
+The tenant integration denial matrix now additionally asserts `Cache-Control: no-store` and `Pragma: no-cache` for cross-tenant planting-cycle reads/writes/status probes and cross-tenant device revocation, in addition to the existing farm and plot PATCH probes. This guards against shared/proxy cache retention of tenant-scoped denial responses. Added in commit `202e7aee95542213f8bd9ee359e17c650f275387`; exact-head API, database and staging workflows are pending. The prior commit `6b137dd78c415ac076e74ae4bd04d1265ca53224` passed all three workflows, but that result does not certify this follow-up commit.
