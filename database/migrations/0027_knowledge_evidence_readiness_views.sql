@@ -28,7 +28,8 @@ LEFT JOIN LATERAL (
   SELECT count(*) AS source_count
   FROM knowledge_claim_sources kcs
   JOIN knowledge_document_versions kdv ON kdv.id=kcs.document_version_id
-  JOIN knowledge_sources ks ON ks.id=kdv.document_id::uuid
+  JOIN knowledge_documents kd ON kd.id=kdv.document_id
+  JOIN knowledge_sources ks ON ks.id=kd.source_id
   WHERE kcs.claim_id=kc.id
     AND ks.status='active'
 ) source_stats ON true
