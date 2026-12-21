@@ -1,7 +1,7 @@
 # TSRFARM — Route Authorization Matrix
 
 **Snapshot:** `security/tenant-authorization-rls-audit`, 2026-12-19  
-**Status:** All 31 route patterns have at least one executable integration exercise; complete route × role × method × object acceptance remains OPEN.  
+**Status:** 43 route patterns are registered after the operations slice; the new operations routes have registration and role-matrix checks, while full route × role × method × object integration acceptance remains OPEN.  
 **Purpose:** Enumerate every registered API route in the current API composition and bind it to its authentication, permission and object-scope requirements.
 
 This matrix is derived from route registration in `apps/api/src/app.ts` and route modules. It is not proof that every authorization branch has passing adversarial integration coverage. Update this inventory whenever a route is added, removed or changes its permission contract.
@@ -37,6 +37,19 @@ This matrix is derived from route registration in `apps/api/src/app.ts` and rout
 | POST | `/api/v1/tenants/:tenantId/planting-cycles/:cycleId/observations` | OIDC + active membership | `observation:write` | Cycle ID + actor tenant; client mutation idempotency |
 | GET | `/api/v1/tenants/:tenantId/planting-cycles/:cycleId/field-guide` | OIDC + active membership | `cycle:read` | Cycle ID + actor tenant; published knowledge only |
 | GET | `/api/v1/tenants/:tenantId/planting-cycles/:cycleId/events` | OIDC + active membership | `cycle:read` | Cycle ID + actor tenant |
+| GET | `/api/v1/tenants/:tenantId/planting-cycles/:cycleId/care-tasks` | OIDC + active membership | `care_task:read` | Cycle ID + actor tenant |
+| POST | `/api/v1/tenants/:tenantId/planting-cycles/:cycleId/care-tasks` | OIDC + active membership | `care_task:write` | Cycle active/planned; assignee and source observation verified in same tenant/cycle; idempotency hash |
+| PATCH | `/api/v1/tenants/:tenantId/care-tasks/:taskId/assignment` | OIDC + active membership | `care_task:write` | Task locked in actor tenant; assignee must be active tenant membership |
+| POST | `/api/v1/tenants/:tenantId/care-tasks/:taskId/start` | OIDC + active membership | `care_task:complete` | Assigned task locked; field worker must be assignee |
+| POST | `/api/v1/tenants/:tenantId/care-tasks/:taskId/complete` | OIDC + active membership | `care_task:complete` | Assigned/in-progress task locked; field worker must be assignee; completion audit atomic |
+| GET | `/api/v1/tenants/:tenantId/planting-cycles/:cycleId/treatments` | OIDC + active membership | `treatment:read` | Cycle ID + actor tenant |
+| POST | `/api/v1/tenants/:tenantId/planting-cycles/:cycleId/treatments` | OIDC + active membership | `treatment:write` | Active cycle; optional care task must belong to same cycle; append-only; idempotency hash |
+| GET | `/api/v1/tenants/:tenantId/planting-cycles/:cycleId/harvests` | OIDC + active membership | `harvest:read` | Cycle ID + actor tenant |
+| POST | `/api/v1/tenants/:tenantId/planting-cycles/:cycleId/harvests` | OIDC + active membership | `harvest:write` | Active/harvested cycle; quantity validation; append-only; idempotency hash |
+| GET | `/api/v1/tenants/:tenantId/planting-cycles/:cycleId/ledger` | OIDC + active membership | `ledger:read` | Cycle ID + actor tenant |
+| POST | `/api/v1/tenants/:tenantId/planting-cycles/:cycleId/ledger` | OIDC + active membership | `ledger:write` | Cycle ID + actor tenant; source resource must match same cycle; append-only; idempotency hash |
+| GET | `/api/v1/tenants/:tenantId/planting-cycles/:cycleId/economics` | OIDC + active membership | `ledger:read` | Aggregated cost/revenue by currency; no cross-currency netting |
+
 | GET | `/api/v1/tenants/:tenantId/sync/devices` | OIDC + active membership | `device:manage` + owner/admin | Tenant-owned device rows |
 | POST | `/api/v1/tenants/:tenantId/sync/devices` | OIDC + active membership | `device:manage` + owner/admin | Device created under actor tenant |
 | POST | `/api/v1/tenants/:tenantId/sync/devices/:deviceId/enrollment/reissue` | OIDC + active membership | `device:manage` + owner/admin | Device ID + actor tenant; row lock |
@@ -51,7 +64,7 @@ This matrix is derived from route registration in `apps/api/src/app.ts` and rout
 | POST | `/api/v1/tenants/:tenantId/sync/bootstrap/:sessionId/invalidate` | OIDC + active membership | `device:manage` + owner/admin | Session + actor tenant; administrative recovery action, independent of device credential |
 | GET | `/api/v1/tenants/:tenantId/sync/bootstrap/:sessionId/items` | OIDC + active membership + device credential | `sync:pull` | Session + tenant + verified creating device |
 
-**Count:** 31 routes: 2 public published-catalog reads, 1 identity discovery route, and 28 tenant routes. Recount from route registration whenever the API composition changes.
+**Count:** 43 routes: 2 public published-catalog reads, 1 identity discovery route, and 40 tenant routes. Recount from route registration whenever the API composition changes.
 
 ## 3. Role permission matrix
 
@@ -328,3 +341,17 @@ The schema foundation does not implement atomic claim, lease fencing functions,
 heartbeat/recovery runtime, retries/dead-letter processing, worker capability
 roles, or outbox dispatch. Those remain separate acceptance gates. PR #29 remains
 Draft/Open; no merge, production database mutation or deployment was performed.
+
+
+## 3.1 Agricultural operations permission matrix
+
+| Role | care_task:read | care_task:write | care_task:complete | treatment:read | treatment:write | harvest:read | harvest:write | ledger:read | ledger:write |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| owner | Y | Y | Y | Y | Y | Y | Y | Y | Y |
+| admin | Y | Y | Y | Y | Y | Y | Y | Y | Y |
+| farm_manager | Y | Y | Y | Y | Y | Y | Y | Y | Y |
+| agronomist | Y | Y | Y | Y | Y | Y | N | Y | N |
+| field_worker | Y | N | Y | Y | N | Y | Y | N | N |
+| viewer | Y | N | N | Y | N | Y | N | Y | N |
+
+Field workers may start/complete only tasks assigned to their own active membership. The API does not publish agronomic prescriptions; treatment endpoints record actual interventions. High-risk advice remains subject to the separate evidence and human-review publication policy.
