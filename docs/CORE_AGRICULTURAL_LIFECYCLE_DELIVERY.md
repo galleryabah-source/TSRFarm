@@ -86,7 +86,7 @@ Implemented on the same isolated core-agriculture branch:
 - `POST /api/v1/tenants/:tenantId/care-tasks/:taskId/cancel` locks the row and allows only open, assigned or in-progress tasks to transition to cancelled. Reason, actor, timestamp, activity and audit are persisted atomically.
 - `GET /api/v1/tenants/:tenantId/care-tasks/:taskId/activities` returns bounded activity history.
 - Cancellation is terminal. Reopen is intentionally withheld pending an explicit transition policy and compensating-event semantics.
-- API integration tests cover viewer denial with unchanged task state and zero activity rows, successful owner cancellation, activity metadata and rejection of repeat cancellation.
+- API integration tests cover the ordered create → start → complete timeline, viewer cancellation denial with unchanged state/history, successful owner cancellation, cancellation metadata and rejection of repeat cancellation.
 - Route inventory now expects 45 API route patterns; database smoke verifies cancellation constraints, forced RLS and tenant isolation.
 - CI and disposable staging entry points explicitly apply migration 0028 after 0026.
 
