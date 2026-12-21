@@ -98,3 +98,16 @@ Implemented on the same isolated core-agriculture branch:
 - Web lint/build: PASS on the same documentation-only follow-up head (workflow run 50828207170).
 
 The initial API integration run exposed a cycle-ID alias mismatch in the cancellation activity insert. The route was corrected to use the selected `cycle_id`; the subsequent API integration and staging workflows passed. This is disposable CI evidence, not production ACL certification. No production database, deployment or main-branch change was performed.
+
+
+### Cross-tenant cancellation denial — exact-head validation
+
+Functional head `d4a3c1194ec185214adc9295a1520ba36ee01329` adds a cross-tenant task-object probe: an Alpha owner attempts to cancel a known Beta task through the Alpha tenant route. The request returns 404; the Beta task remains open and its activity history remains unchanged.
+
+All required workflows passed on this exact functional head:
+- API build/unit, PostgreSQL integration and browser sync E2E — run 50828536963: PASS.
+- Database migration, forced-RLS and restricted runtime ACL — run 50828537080: PASS.
+- Disposable PostgreSQL staging rehearsal — run 50828536980: PASS.
+- Web lint/build — run 50828548418: PASS.
+
+This closes only the tested cross-tenant cancellation object probe. The broader six-role × route × method × object matrix remains open. Evidence remains limited to CI and disposable PostgreSQL.
