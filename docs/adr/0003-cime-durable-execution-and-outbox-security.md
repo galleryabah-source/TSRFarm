@@ -154,3 +154,16 @@ Production deployment, migration, data repair/deletion, security changes, retent
 8. Enable branch/PR repair proposals only after review; keep production adapters approval-gated.
 
 **Current gate:** design only. No migration, worker service, production credential or deployment adapter is introduced by this ADR.
+
+
+## 10. Implemented schema foundation — migration 0023
+
+Migration `0023_cime_lease_metadata_and_transactional_outbox.sql` introduces the first additive schema stage:
+
+- Extends the existing canonical `maintenance_jobs` registry with lease owner/generation, heartbeat, retry availability, canonical input hash, bounded failure metadata, cooperative cancellation timestamp and replay lineage.
+- Adds partial indexes for queued work and expired-lease recovery.
+- Adds a dedicated `maintenance_outbox_events` table with event schema version, idempotency key, bounded JSON payload, delivery attempts, availability, lease generation and delivery/error metadata.
+- Adds database constraints for valid outbox lease and delivered-state combinations.
+- Explicitly revokes outbox table access from PUBLIC and tenant API runtime principals.
+
+This is schema groundwork only. It does not yet implement atomic claim, heartbeat/fencing functions, worker capability roles, dispatcher, retries, or worker processes. No application runtime access is granted. CI/disposable PostgreSQL validation is required before this migration is considered accepted; no production database was changed.
