@@ -82,7 +82,7 @@ export async function registerOperationsRoutes(app: FastifyInstance, pool: Pool)
     {schema:{params:tenantCycleParams}},(req,reply)=>withTenantContext(req,reply,pool,req.params.tenantId,"care_task:read",async(client,actor)=>{
       const cycle=await cycleState(client,actor.tenantId,req.params.cycleId); if(!cycle.rows[0]) return missing("Siklus tanam");
       const rows=await client.query(`SELECT id,planting_cycle_id AS "plantingCycleId",task_type AS "taskType",title,description,priority,status,
-        scheduled_for AS "scheduledFor",due_at AS "dueAt",assigned_membership_id AS "assignedMembershipId",
+        scheduled_for AS "scheduledFor",due_at AS "dueAt",started_at AS "startedAt",assigned_membership_id AS "assignedMembershipId",
         source_observation_id AS "sourceObservationId",completion_summary AS "completionSummary",
         completed_at AS "completedAt",created_at AS "createdAt",updated_at AS "updatedAt"
         FROM care_tasks WHERE tenant_id=$1 AND planting_cycle_id=$2 ORDER BY due_at NULLS LAST,created_at DESC LIMIT 200`,
@@ -133,7 +133,7 @@ export async function registerOperationsRoutes(app: FastifyInstance, pool: Pool)
     (req,reply)=>withTenantContext(req,reply,pool,req.params.tenantId,"care_task:write",async(client,actor)=>{
       const taskResult=await client.query("SELECT id,status FROM care_tasks WHERE tenant_id=$1 AND id=$2 FOR UPDATE",[actor.tenantId,req.params.taskId]);
       const task=taskResult.rows[0]; if(!task) return missing("Tugas perawatan");
-      if(["completed","cancelled"].includes(task.status)) return invalid("TASK_TERMINAL","Tugas yang telah selesai atau dibatalkan tidak dapat ditugaskan ulang.",409);
+      if(["in_progress","completed","cancelled"].includes(task.status)) return invalid("TASK_NOT_REASSIGNABLE","Tugas yang sedang dikerjakan, selesai atau dibatalkan tidak dapat ditugaskan ulang.",409);
       if(req.body.assignedMembershipId){
         const member=await client.query("SELECT id FROM tenant_memberships WHERE tenant_id=$1 AND id=$2 AND status='active'",[actor.tenantId,req.body.assignedMembershipId]);
         if(!member.rows[0]) return invalid("INVALID_ASSIGNEE","Anggota tenant tidak aktif atau tidak ditemukan.");
@@ -151,7 +151,7 @@ export async function registerOperationsRoutes(app: FastifyInstance, pool: Pool)
       const task=result.rows[0]; if(!task) return missing("Tugas perawatan");
       if(actor.role==="field_worker"&&task.assignee!==actor.membershipId) return invalid("TASK_NOT_ASSIGNED_TO_ACTOR","Petugas hanya dapat memulai tugas yang ditugaskan kepadanya.",403);
       if(task.status!=="assigned") return invalid("INVALID_TASK_TRANSITION","Hanya tugas yang sudah ditugaskan yang dapat dimulai.",409);
-      await client.query("UPDATE care_tasks SET status='in_progress',updated_at=clock_timestamp() WHERE tenant_id=$1 AND id=$2",[actor.tenantId,task.id]);
+      await client.query("UPDATE care_tasks SET status='in_progress',started_at=COALESCE(started_at,clock_timestamp()),updated_at=clock_timestamp() WHERE tenant_id=$1 AND id=$2",[actor.tenantId,task.id]);
       await audit(client,actor,"care_task.started","care_task",task.id,req.id);
       return {body:{data:{id:task.id,status:"in_progress"}}};
     }));
