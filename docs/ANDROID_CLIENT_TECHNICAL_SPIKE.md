@@ -43,3 +43,10 @@ Choose the client with the best verified offline durability, device integration,
 ## Exit evidence
 
 A short comparison report with reproducible tests, APK artifacts, device matrix, measured performance, known limitations and a recommendation. No framework is adopted before this evidence is reviewed.
+
+
+## Shared operational workflow dependency
+
+The web planting-cycle screen now consumes the care-task, treatment, harvest and economics API slice. Android must reuse the same API contract and permission model; it must not implement a second business lifecycle.
+
+The offline extension is specified in `docs/OFFLINE_OPERATIONS_SYNC_CONTRACT.md`. Until operation receipts, dependency ordering, payload-hash enforcement and crash-recovery tests exist on the server, only the currently supported observation operation may enter the offline outbox.
