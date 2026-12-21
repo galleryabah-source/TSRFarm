@@ -12,6 +12,7 @@ type CareTaskBody = {
 };
 type AssignmentBody = { assignedMembershipId: string | null };
 type CompletionBody = { completionSummary?: string };
+type CancellationBody = { reason: string };
 type TreatmentBody = {
   clientMutationId: string; careTaskId?: string; treatmentClass: string;
   materialName: string; activeIngredient?: string; doseValue?: number;
@@ -84,7 +85,8 @@ export async function registerOperationsRoutes(app: FastifyInstance, pool: Pool)
       const rows=await client.query(`SELECT id,planting_cycle_id AS "plantingCycleId",task_type AS "taskType",title,description,priority,status,
         scheduled_for AS "scheduledFor",due_at AS "dueAt",started_at AS "startedAt",assigned_membership_id AS "assignedMembershipId",
         source_observation_id AS "sourceObservationId",completion_summary AS "completionSummary",
-        completed_at AS "completedAt",created_at AS "createdAt",updated_at AS "updatedAt"
+        completed_at AS "completedAt",cancelled_at AS "cancelledAt",cancelled_by_membership_id AS "cancelledByMembershipId",
+        cancellation_reason AS "cancellationReason",created_at AS "createdAt",updated_at AS "updatedAt"
         FROM care_tasks WHERE tenant_id=$1 AND planting_cycle_id=$2 ORDER BY due_at NULLS LAST,created_at DESC LIMIT 200`,
         [actor.tenantId,req.params.cycleId]);
       return {body:{data:rows.rows}};
@@ -169,6 +171,42 @@ export async function registerOperationsRoutes(app: FastifyInstance, pool: Pool)
         [req.body.completionSummary??null,actor.membershipId,actor.tenantId,task.id]);
       await audit(client,actor,"care_task.completed","care_task",task.id,req.id);
       return {body:{data:updated.rows[0]}};
+    }));
+
+
+  app.post<{Params:TenantTaskParams;Body:CancellationBody}>("/api/v1/tenants/:tenantId/care-tasks/:taskId/cancel",
+    {schema:{params:tenantTaskParams,body:{type:"object",required:["reason"],additionalProperties:false,properties:{reason:{type:"string",minLength:8,maxLength:1000}}}}},
+    (req,reply)=>withTenantContext(req,reply,pool,req.params.tenantId,"care_task:write",async(client,actor)=>{
+      const result=await client.query("SELECT id,planting_cycle_id AS cycle_id,status FROM care_tasks WHERE tenant_id=$1 AND id=$2 FOR UPDATE",
+        [actor.tenantId,req.params.taskId]);
+      const task=result.rows[0]; if(!task) return missing("Tugas perawatan");
+      if(!["open","assigned","in_progress"].includes(task.status))
+        return invalid("INVALID_TASK_TRANSITION","Hanya tugas yang belum selesai atau sedang dikerjakan yang dapat dibatalkan.",409);
+      const reason=req.body.reason.trim();
+      if(reason.length<8) return invalid("INVALID_CANCELLATION_REASON","Alasan pembatalan minimal 8 karakter.");
+      const updated=await client.query(`UPDATE care_tasks SET status='cancelled',cancelled_at=clock_timestamp(),
+        cancelled_by_membership_id=$1,cancellation_reason=$2,updated_at=clock_timestamp()
+        WHERE tenant_id=$3 AND id=$4
+        RETURNING id,status,cancelled_at AS "cancelledAt",cancelled_by_membership_id AS "cancelledByMembershipId",
+          cancellation_reason AS "cancellationReason"`,
+        [actor.membershipId,reason,actor.tenantId,task.id]);
+      await client.query(`INSERT INTO care_task_activities
+        (tenant_id,planting_cycle_id,care_task_id,event_type,from_status,to_status,reason,actor_membership_id)
+        VALUES ($1,$2,$3,'cancelled',$4,'cancelled',$5,$6)`,
+        [actor.tenantId,task.planting_cycle_id,task.id,task.status,reason,actor.membershipId]);
+      await audit(client,actor,"care_task.cancelled","care_task",task.id,req.id);
+      return {body:{data:updated.rows[0]}};
+    }));
+
+  app.get<{Params:TenantTaskParams}>("/api/v1/tenants/:tenantId/care-tasks/:taskId/activities",
+    {schema:{params:tenantTaskParams}},(req,reply)=>withTenantContext(req,reply,pool,req.params.tenantId,"care_task:read",async(client,actor)=>{
+      const task=await client.query("SELECT id FROM care_tasks WHERE tenant_id=$1 AND id=$2",[actor.tenantId,req.params.taskId]);
+      if(!task.rows[0]) return missing("Tugas perawatan");
+      const rows=await client.query(`SELECT id,event_type AS "eventType",from_status AS "fromStatus",
+        to_status AS "toStatus",reason,actor_membership_id AS "actorMembershipId",created_at AS "createdAt"
+        FROM care_task_activities WHERE tenant_id=$1 AND care_task_id=$2 ORDER BY created_at,id LIMIT 100`,
+        [actor.tenantId,req.params.taskId]);
+      return {body:{data:rows.rows}};
     }));
 
   app.get<{Params:TenantCycleParams}>("/api/v1/tenants/:tenantId/planting-cycles/:cycleId/treatments",
