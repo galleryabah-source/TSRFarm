@@ -78,10 +78,9 @@ test("shows offline state and resumes automatically after reconnect", async ({ p
   await expect(page.getByRole("status")).toHaveAttribute("data-sync-status", "complete", { timeout: 10_000 });
 });
 
-test("isolates offline outbox records by tenant and device and quarantines legacy rows", async ({ page }) => {
+test("isolates colliding operation IDs by tenant/device and migrates only scoped legacy rows", async ({ page }) => {
   await page.goto("/");
   const result = await page.evaluate(async () => {
-    const { IndexedDbOutbox } = await import("/dist/outbox.js");
     const operation = operationId => ({
       operationId,
       type: "observation.create",
@@ -91,37 +90,47 @@ test("isolates offline outbox records by tenant and device and quarantines legac
       nextAttemptAt: 0,
       createdAt: 1
     });
-    const tenantA = new IndexedDbOutbox("device-a", "tenant-a");
-    const tenantB = new IndexedDbOutbox("device-a", "tenant-b");
-    const otherDevice = new IndexedDbOutbox("device-b", "tenant-a");
-    await tenantA.enqueue(operation("operation-a"));
-    await tenantB.enqueue(operation("operation-b"));
-    await otherDevice.enqueue(operation("operation-c"));
-
-    const db = await new Promise((resolve, reject) => {
+    const legacyDb = await new Promise((resolve, reject) => {
       const request = indexedDB.open("tsrfarm-offline-sync", 2);
+      request.onupgradeneeded = () => {
+        const db = request.result;
+        if (!db.objectStoreNames.contains("outbox")) db.createObjectStore("outbox", { keyPath: "operationId" });
+        if (!db.objectStoreNames.contains("meta")) db.createObjectStore("meta");
+        if (!db.objectStoreNames.contains("snapshotItems")) {
+          db.createObjectStore("snapshotItems", { keyPath: ["tenantId", "entityType", "entityId"] });
+        }
+      };
       request.onsuccess = () => resolve(request.result);
       request.onerror = () => reject(request.error);
     });
     await new Promise((resolve, reject) => {
-      const tx = db.transaction("outbox", "readwrite");
+      const tx = legacyDb.transaction("outbox", "readwrite");
+      tx.objectStore("outbox").put({ ...operation("legacy-scoped"), tenantId: "tenant-a", deviceId: "device-a" });
       tx.objectStore("outbox").put(operation("legacy-unscoped"));
       tx.oncomplete = resolve;
       tx.onerror = () => reject(tx.error);
     });
-    db.close();
+    legacyDb.close();
 
-    await tenantA.acknowledge("operation-b", { operationId: "operation-b", status: "accepted" });
+    const { IndexedDbOutbox } = await import("/dist/outbox.js");
+    const tenantA = new IndexedDbOutbox("device-a", "tenant-a");
+    const tenantB = new IndexedDbOutbox("device-a", "tenant-b");
+    const otherDevice = new IndexedDbOutbox("device-b", "tenant-a");
+    await Promise.all([
+      tenantA.enqueue(operation("shared-operation")),
+      tenantB.enqueue(operation("shared-operation")),
+      otherDevice.enqueue(operation("shared-operation"))
+    ]);
+    await tenantA.acknowledge("shared-operation", { operationId: "shared-operation", status: "accepted" });
     return {
       tenantA: await tenantA.pending(100, 25),
       tenantB: await tenantB.pending(100, 25),
       otherDevice: await otherDevice.pending(100, 25)
     };
   });
-
-  expect(result.tenantA.map(item => item.operationId)).toEqual(["operation-a"]);
-  expect(result.tenantB.map(item => item.operationId)).toEqual(["operation-b"]);
-  expect(result.otherDevice.map(item => item.operationId)).toEqual(["operation-c"]);
+  expect(result.tenantA.map(item => item.operationId)).toEqual(["legacy-scoped"]);
+  expect(result.tenantB.map(item => item.operationId)).toEqual(["shared-operation"]);
+  expect(result.otherDevice.map(item => item.operationId)).toEqual(["shared-operation"]);
   expect(JSON.stringify(result)).not.toContain("tenantId");
 });
 
