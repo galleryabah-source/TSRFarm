@@ -42,8 +42,8 @@ test("agricultural operations enforce role, assignment, cycle integrity and offl
   const app=buildApp(pool);
   const headers=(token:string)=>({authorization:`Bearer ${token}`});
   try {
-    const crop=(await pool.query("SELECT id FROM crops WHERE code='rice'")).rows[0]?.id as string;
-    assert.ok(crop);
+    const cropId=(await pool.query("SELECT id FROM crops WHERE code='rice'")).rows[0]?.id as string;
+    assert.ok(cropId);
     const cycleResponse=await app.inject({
       method:"POST",url:`/api/v1/tenants/${tenantId}/plots/${plotId}/planting-cycles`,
       headers:headers(ownerToken),payload:{cropId, name:"CI Operations Rice Cycle",plantedOn:"2026-12-01"}
