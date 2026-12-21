@@ -39,7 +39,7 @@ const LEGACY_STORE = "outbox";
 const META_STORE = "meta";
 const SNAPSHOT_STORE = "snapshotItems";
 
-function openSyncDatabase(): Promise<IDBDatabase> {
+export function openSyncDatabase(): Promise<IDBDatabase> {
   return new Promise((resolve,reject)=>{
     const request=indexedDB.open(DB_NAME,DB_VERSION);
     request.onupgradeneeded=()=>{
