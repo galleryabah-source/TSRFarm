@@ -1,0 +1,54 @@
+# Core Agricultural Lifecycle — Delivery Contract
+
+## Objective
+
+Complete the operational lifecycle after farm, plot, planting cycle and observation. The MVP must support care work, treatment records, harvest and basic unit economics without depending on AI or IoT.
+
+Canonical lifecycle:
+
+`tenant → farm → plot → planting_cycle → observation → care_task → treatment_record → harvest_record → cost/revenue ledger`
+
+The planting cycle remains the parent aggregate. All operational records are tenant-owned and reference the same `(tenant_id, planting_cycle_id)` pair.
+
+## Scope and sequence
+
+1. **Care tasks** — create, assign, schedule, start, complete, cancel and reopen only under an explicit transition policy. A task has type, priority, due time, assignee, source observation, instructions, completion evidence and audit history.
+2. **Treatment records** — record an applied intervention against a cycle and optionally a care task. Capture treatment class, product/material name, active ingredient when known, dose, unit, application method, applied time, operator, safety interval and evidence. The system records what was applied; it must not autonomously prescribe high-risk treatment.
+3. **Harvest records** — record harvest event, date, gross/net quantity, unit, grade/quality, rejected quantity, destination and evidence. Multiple harvest events may belong to one cycle.
+4. **Economics** — record actual costs and revenue as append-only ledger entries linked to cycle and optional care/treatment/harvest source. Do not derive profitability from incomplete or estimated values without marking the basis.
+
+## Invariants
+
+- Every child row carries `tenant_id`; every parent relationship uses composite tenant foreign keys.
+- RLS is ENABLE + FORCE with tenant-scoped USING and WITH CHECK policies.
+- No hard delete for operational records. Use status transitions and audit events.
+- API validates parent ownership and resource state inside one tenant transaction.
+- Writes append a domain event and audit row in the same transaction.
+- Idempotency keys are mandatory for offline-originated create operations.
+- Date/time values are persisted with explicit timezone semantics; farm timezone defaults to Asia/Jakarta.
+- No AI, weather provider or sensor is required for the core workflow.
+- Treatment advice with material safety implications requires reviewed evidence and human approval.
+
+## Initial API contract
+
+- `GET/POST /api/v1/tenants/:tenantId/planting-cycles/:cycleId/care-tasks`
+- `PATCH /api/v1/tenants/:tenantId/care-tasks/:taskId`
+- `POST /api/v1/tenants/:tenantId/care-tasks/:taskId/complete`
+- `GET/POST /api/v1/tenants/:tenantId/planting-cycles/:cycleId/treatments`
+- `GET/POST /api/v1/tenants/:tenantId/planting-cycles/:cycleId/harvests`
+- `GET /api/v1/tenants/:tenantId/planting-cycles/:cycleId/economics`
+
+Every route must be added to the route authorization inventory and exercised against all six roles, foreign tenant IDs, foreign parent IDs and denied-write side effects.
+
+## Acceptance gates
+
+- Schema migration and disposable PostgreSQL tests pass from an empty database.
+- RLS catalog guard proves all new tenant tables are forced-RLS and tenant-scoped.
+- Composite foreign keys reject cross-tenant and wrong-cycle relationships.
+- API integration proves lifecycle transitions, idempotency, audit atomicity and authorization matrix.
+- Web vertical slice can create a care task, complete it, record treatment and register harvest.
+- Core workflow passes with AI and IoT providers absent.
+
+## Explicitly out of scope for this slice
+
+Android native shell, autonomous agronomy recommendations, IoT actuation, predictive yield, payment/billing and production deployment. Those depend on stable core lifecycle data.
