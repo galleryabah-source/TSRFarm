@@ -109,8 +109,8 @@ BEGIN
           AND j.lease_until <= clock_timestamp())
       )
     ORDER BY j.available_at, j.scheduled_at, j.created_at, j.id
-    FOR UPDATE SKIP LOCKED
     LIMIT p_batch_size
+    FOR UPDATE SKIP LOCKED
   ),
   claimed AS (
     UPDATE tsrfarm.maintenance_jobs j
