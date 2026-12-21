@@ -78,6 +78,17 @@ BEGIN
       )
     RETURNING j.id, j.job_type, j.policy_version, j.correlation_id
   ),
+  exhausted_audit AS (
+    INSERT INTO tsrfarm.maintenance_audit_events(
+      actor_type, actor_id, action, target_type, target_id,
+      policy_version, correlation_id, after_state
+    )
+    SELECT 'system', 'cime.lease_recovery', 'cime.monitor_job.dead_letter',
+      'maintenance_job', e.id::text, e.policy_version, e.correlation_id,
+      jsonb_build_object('status', 'dead_letter', 'reason', 'lease_expired_retry_exhausted')
+    FROM exhausted e
+    RETURNING target_id
+  ),
   candidates AS (
     SELECT j.id, j.status AS prior_status
     FROM tsrfarm.maintenance_jobs j
@@ -87,6 +98,8 @@ BEGIN
         'performance_review', 'maintenance_report'
       )
       AND j.attempt < j.max_attempts
+      AND NOT EXISTS (SELECT 1 FROM exhausted e WHERE e.id = j.id)
+      AND (SELECT count(*) FROM exhausted_audit) >= 0
       AND (
         (j.status = 'queued'
           AND j.scheduled_at <= clock_timestamp()
@@ -151,10 +164,8 @@ BEGIN
     RAISE EXCEPTION 'lease_seconds must be between 30 and 900' USING ERRCODE = '22023';
   END IF;
 
-  UPDATE tsrfarm.maintenance_jobs j
-  SET lease_heartbeat_at = clock_timestamp(),
-      lease_until = clock_timestamp() + make_interval(secs => p_lease_seconds),
-      status = CASE WHEN j.status = 'leased' THEN 'running' ELSE j.status END
+  SELECT j.* INTO v_job
+  FROM tsrfarm.maintenance_jobs j
   WHERE j.id = p_job_id
     AND j.job_type IN (
       'health_check', 'database_integrity', 'backup_verify',
@@ -165,9 +176,32 @@ BEGIN
     AND j.lease_owner = session_user
     AND j.lease_generation = p_lease_generation
     AND j.lease_until > clock_timestamp()
-    AND j.cancel_requested_at IS NULL;
+    AND j.cancel_requested_at IS NULL
+  FOR UPDATE;
 
-  RETURN FOUND;
+  IF NOT FOUND THEN
+    RETURN false;
+  END IF;
+
+  UPDATE tsrfarm.maintenance_jobs j
+  SET lease_heartbeat_at = clock_timestamp(),
+      lease_until = clock_timestamp() + make_interval(secs => p_lease_seconds),
+      status = 'running'
+  WHERE j.id = p_job_id;
+
+  IF v_job.status = 'leased' THEN
+    INSERT INTO tsrfarm.maintenance_audit_events(
+      actor_type, actor_id, action, target_type, target_id,
+      policy_version, correlation_id, before_state, after_state
+    ) VALUES (
+      'service', session_user, 'cime.monitor_job.started',
+      'maintenance_job', v_job.id::text,
+      v_job.policy_version, v_job.correlation_id,
+      jsonb_build_object('status', 'leased'),
+      jsonb_build_object('status', 'running', 'lease_generation', p_lease_generation)
+    );
+  END IF;
+  RETURN true;
 END;
 $function$;
 
@@ -245,6 +279,9 @@ DECLARE
 BEGIN
   IF p_error_code IS NULL OR p_error_code !~ '^[A-Z0-9_.-]{1,120}$' THEN
     RAISE EXCEPTION 'error_code must be a bounded uppercase code' USING ERRCODE = '22023';
+  END IF;
+  IF p_retryable IS NULL THEN
+    RAISE EXCEPTION 'retryable must be explicitly true or false' USING ERRCODE = '22023';
   END IF;
   IF p_error_summary IS NULL OR length(p_error_summary) > 2000 THEN
     RAISE EXCEPTION 'error_summary must be present and no longer than 2000 characters'
