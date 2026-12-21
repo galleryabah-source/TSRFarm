@@ -269,3 +269,17 @@ All five required checks completed successfully on this exact commit:
 - Disposable PostgreSQL rehearsal (workflow run `50792308414`, job `156745338742`): PASS.
 
 This evidence closes only the tested same-tenant wrong-device bootstrap page/complete boundary on the exact commit above. It does not certify every route × role × method × object permutation, production database ACLs, or farm-level delegated authorization. Validation used CI and disposable PostgreSQL; no production database was accessed or modified.
+
+
+### Exact-head validation — same-tenant bootstrap device isolation
+
+Commit `68a1b062600fc05dc2c58102bece013580ab564b` adds a same-tenant adversarial bootstrap-session test. A second active device in the same tenant attempts to page and complete the first device's session using its own valid credential. Both attempts must return `404 BOOTSTRAP_SESSION_NOT_FOUND`, include `Cache-Control: no-store` and `Pragma: no-cache`, and leave the original session completion state and item count unchanged.
+
+All five required checks completed successfully on this exact commit:
+- API build and test (workflow run `50792308503`, job `156745339116`): PASS.
+- API PostgreSQL integration (workflow run `50792308503`, job `156745338627`): PASS.
+- Browser sync E2E (workflow run `50792308503`, job `156745339304`): PASS.
+- PostgreSQL migration and RLS (workflow run `50792308427`, job `156745338198`): PASS.
+- Disposable PostgreSQL rehearsal (workflow run `50792308414`, job `156745338742`): PASS.
+
+This evidence closes only the tested same-tenant wrong-device bootstrap page/complete boundary on the exact commit above. It does not certify every route × role × method × object permutation, production database ACLs, or farm-level delegated authorization. Validation used CI and disposable PostgreSQL; no production database was accessed or modified.
