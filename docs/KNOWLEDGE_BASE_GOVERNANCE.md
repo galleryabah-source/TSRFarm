@@ -64,3 +64,18 @@ Display source citations, review status, applicability, last-reviewed date and u
 
 ## 10. Governance metrics
 Track source coverage, percentage of claims with citations, review backlog, overdue reviews, conflicting claims, withdrawn revisions, reviewer turnaround, high-risk claims lacking approval and broken source links.
+
+
+## 11. Database-enforced publication gate
+
+The PostgreSQL publication guard is the final enforcement boundary, not a replacement for the reviewer workflow:
+
+- A revision must have an approved revision review at or above its declared `required_review_level`.
+- Every claim attached to a published revision must be in `approved` workflow state and have at least one source locator.
+- A claim marked `high` risk must additionally have an approved claim-level R4 review.
+- Empty revisions and direct INSERTs with `published` status are rejected.
+- Publication and the related evidence must be tested against the database trigger in disposable PostgreSQL CI.
+
+The regression contract is maintained in `database/tests/knowledge_maintenance_schema_smoke.sql`. Its high-risk test proves that an R2 revision review cannot publish a high-risk claim without claim-level R4 approval, and that publication succeeds after the R4 evidence is recorded.
+
+This database gate does not certify the substantive correctness of an agronomy recommendation. Qualified review, current jurisdiction-specific source validation, applicability and ongoing freshness checks remain mandatory.
