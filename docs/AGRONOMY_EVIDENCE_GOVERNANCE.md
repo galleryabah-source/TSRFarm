@@ -53,3 +53,13 @@ The current starter catalog contains 26 E1/E2 candidate profiles. They are inten
 - Claim-level R4 evidence and approval are mandatory.
 - Search works with AI provider disabled.
 - Every AI-assisted answer can be traced to a published revision and source locator.
+
+
+## Evidence readiness read models — migration 0027
+
+Two database views provide an auditable editorial work queue without changing publication state:
+
+- `knowledge_claim_evidence_status`: exposes active source count, approved review level, R4 approval and a computed `publication_ready` flag for each claim.
+- `knowledge_revision_evidence_status`: exposes claim count, evidence gaps, high-risk claims without R4, required revision review and a computed publication readiness flag.
+
+These views are derived from canonical claims, source document versions and review records. They do not grant publication rights and do not replace the INSERT/UPDATE publication guard. Candidate claims remain unpublished until the canonical review workflow changes their status through an authorized path.
