@@ -149,8 +149,8 @@ export async function registerOperationsRoutes(app: FastifyInstance, pool: Pool)
         [req.body.assignedMembershipId,status,actor.tenantId,task.id]);
       await client.query(`INSERT INTO care_task_activities
         (tenant_id,planting_cycle_id,care_task_id,event_type,from_status,to_status,actor_membership_id)
-        SELECT $1,planting_cycle_id,id,$2,status,$3,$4 FROM care_tasks WHERE tenant_id=$1 AND id=$5`,
-        [actor.tenantId,req.body.assignedMembershipId?"assigned":"assignment_cleared",status,actor.membershipId,task.id]);
+        SELECT $1,planting_cycle_id,id,$2,$3,$4,$5 FROM care_tasks WHERE tenant_id=$1 AND id=$6`,
+        [actor.tenantId,req.body.assignedMembershipId?"assigned":"assignment_cleared",task.status,status,actor.membershipId,task.id]);
       await audit(client,actor,"care_task.assignment_changed","care_task",task.id,req.id);
       return {body:{data:{id:task.id,status,assignedMembershipId:req.body.assignedMembershipId}}};
     }));
