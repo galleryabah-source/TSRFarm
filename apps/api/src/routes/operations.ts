@@ -193,7 +193,7 @@ export async function registerOperationsRoutes(app: FastifyInstance, pool: Pool)
       await client.query(`INSERT INTO care_task_activities
         (tenant_id,planting_cycle_id,care_task_id,event_type,from_status,to_status,reason,actor_membership_id)
         VALUES ($1,$2,$3,'cancelled',$4,'cancelled',$5,$6)`,
-        [actor.tenantId,task.planting_cycle_id,task.id,task.status,reason,actor.membershipId]);
+        [actor.tenantId,task.cycle_id,task.id,task.status,reason,actor.membershipId]);
       await audit(client,actor,"care_task.cancelled","care_task",task.id,req.id);
       return {body:{data:updated.rows[0]}};
     }));
