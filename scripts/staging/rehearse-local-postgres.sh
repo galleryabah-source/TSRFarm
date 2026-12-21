@@ -102,7 +102,8 @@ for migration in \
   0023_cime_lease_metadata_and_transactional_outbox.sql \
   0024_cime_monitor_claim_and_lease_fencing.sql \
   0025_cime_cancellation_recovery.sql \
-  0026_care_treatment_harvest_economics.sql; do
+  0026_care_treatment_harvest_economics.sql \
+  0028_care_task_cancellation_activity.sql; do
   psql_file "database/migrations/$migration"
 done
 
