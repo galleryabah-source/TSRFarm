@@ -178,17 +178,17 @@ export async function registerOperationsRoutes(app: FastifyInstance, pool: Pool)
       const inserted=await client.query(`INSERT INTO treatment_records
         (tenant_id,planting_cycle_id,care_task_id,treatment_class,material_name,active_ingredient,dose_value,dose_unit,
          application_method,applied_at,applied_by_membership_id,safety_interval_hours,reentry_interval_hours,
-         withholding_until,notes,evidence,client_mutation_id)
-        VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16::jsonb,$17)
+         withholding_until,notes,evidence,client_mutation_id,request_hash)
+        VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16::jsonb,$17,$18)
         ON CONFLICT (tenant_id,client_mutation_id) DO NOTHING
         RETURNING id,treatment_class AS "treatmentClass",material_name AS "materialName",applied_at AS "appliedAt",created_at AS "createdAt"`,
         [actor.tenantId,req.params.cycleId,b.careTaskId??null,b.treatmentClass,b.materialName.trim(),b.activeIngredient??null,
          b.doseValue??null,b.doseUnit??null,b.applicationMethod??null,b.appliedAt,actor.membershipId,
          b.safetyIntervalHours??null,b.reentryIntervalHours??null,b.withholdingUntil??null,b.notes??null,
-         JSON.stringify(b.evidence??{}),b.clientMutationId]);
+         JSON.stringify(b.evidence??{}),b.clientMutationId,digest({cycleId:req.params.cycleId,...b})]);
       if(!inserted.rows[0]){
-        const existing=await client.query("SELECT id FROM treatment_records WHERE tenant_id=$1 AND client_mutation_id=$2",[actor.tenantId,b.clientMutationId]);
-        if(!existing.rows[0]) return invalid("IDEMPOTENCY_CONFLICT","Pencatatan perlakuan tidak dapat dipastikan.",409);
+        const existing=await client.query("SELECT id,request_hash FROM treatment_records WHERE tenant_id=$1 AND client_mutation_id=$2",[actor.tenantId,b.clientMutationId]);
+        if(!existing.rows[0]||existing.rows[0].request_hash!==digest({cycleId:req.params.cycleId,...b})) return invalid("IDEMPOTENCY_KEY_REUSED","clientMutationId telah digunakan untuk payload perlakuan berbeda.",409);
         return {body:{data:{id:existing.rows[0].id},replayed:true}};
       }
       await audit(client,actor,"treatment_record.created","treatment_record",inserted.rows[0].id,req.id);
@@ -215,16 +215,16 @@ export async function registerOperationsRoutes(app: FastifyInstance, pool: Pool)
       if(b.rejectedQuantity!==undefined&&b.rejectedQuantity>b.quantityGross) return invalid("INVALID_REJECTED_QUANTITY","Jumlah hasil ditolak tidak boleh melebihi berat kotor.");
       const inserted=await client.query(`INSERT INTO harvest_records
         (tenant_id,planting_cycle_id,harvested_at,quantity_gross,quantity_net,rejected_quantity,quantity_unit,grade,
-         quality_notes,destination,recorded_by_membership_id,evidence,client_mutation_id)
-        VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12::jsonb,$13)
+         quality_notes,destination,recorded_by_membership_id,evidence,client_mutation_id,request_hash)
+        VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12::jsonb,$13,$14)
         ON CONFLICT (tenant_id,client_mutation_id) DO NOTHING
         RETURNING id,harvested_at AS "harvestedAt",quantity_gross AS "quantityGross",quantity_net AS "quantityNet",
           rejected_quantity AS "rejectedQuantity",quantity_unit AS "quantityUnit",grade,destination,created_at AS "createdAt"`,
         [actor.tenantId,req.params.cycleId,b.harvestedAt,b.quantityGross,b.quantityNet??null,b.rejectedQuantity??null,
-         b.quantityUnit,b.grade??null,b.qualityNotes??null,b.destination??null,actor.membershipId,JSON.stringify(b.evidence??{}),b.clientMutationId]);
+         b.quantityUnit,b.grade??null,b.qualityNotes??null,b.destination??null,actor.membershipId,JSON.stringify(b.evidence??{}),b.clientMutationId,digest({cycleId:req.params.cycleId,...b})]);
       if(!inserted.rows[0]){
-        const existing=await client.query("SELECT id FROM harvest_records WHERE tenant_id=$1 AND client_mutation_id=$2",[actor.tenantId,b.clientMutationId]);
-        if(!existing.rows[0]) return invalid("IDEMPOTENCY_CONFLICT","Pencatatan panen tidak dapat dipastikan.",409);
+        const existing=await client.query("SELECT id,request_hash FROM harvest_records WHERE tenant_id=$1 AND client_mutation_id=$2",[actor.tenantId,b.clientMutationId]);
+        if(!existing.rows[0]||existing.rows[0].request_hash!==digest({cycleId:req.params.cycleId,...b})) return invalid("IDEMPOTENCY_KEY_REUSED","clientMutationId telah digunakan untuk payload panen berbeda.",409);
         return {body:{data:{id:existing.rows[0].id},replayed:true}};
       }
       await audit(client,actor,"harvest_record.created","harvest_record",inserted.rows[0].id,req.id);
@@ -253,16 +253,16 @@ export async function registerOperationsRoutes(app: FastifyInstance, pool: Pool)
       if((b.careTaskId||b.treatmentRecordId)&&b.entryType!=="cost") return invalid("INVALID_LEDGER_SOURCE_TYPE","Tugas atau perlakuan hanya dapat menjadi sumber biaya.");
       const inserted=await client.query(`INSERT INTO farm_ledger_entries
         (tenant_id,planting_cycle_id,entry_type,category,description,amount,currency,occurred_at,care_task_id,
-         treatment_record_id,harvest_record_id,recorded_by_membership_id,evidence,client_mutation_id)
-        VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13::jsonb,$14)
+         treatment_record_id,harvest_record_id,recorded_by_membership_id,evidence,client_mutation_id,request_hash)
+        VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13::jsonb,$14,$15)
         ON CONFLICT (tenant_id,client_mutation_id) DO NOTHING
         RETURNING id,entry_type AS "entryType",category,amount,currency,occurred_at AS "occurredAt",created_at AS "createdAt"`,
         [actor.tenantId,req.params.cycleId,b.entryType,b.category.trim(),b.description??null,b.amount,b.currency??"IDR",
          b.occurredAt,b.careTaskId??null,b.treatmentRecordId??null,b.harvestRecordId??null,actor.membershipId,
-         JSON.stringify(b.evidence??{}),b.clientMutationId]);
+         JSON.stringify(b.evidence??{}),b.clientMutationId,digest({cycleId:req.params.cycleId,...b})]);
       if(!inserted.rows[0]){
-        const existing=await client.query("SELECT id FROM farm_ledger_entries WHERE tenant_id=$1 AND client_mutation_id=$2",[actor.tenantId,b.clientMutationId]);
-        if(!existing.rows[0]) return invalid("IDEMPOTENCY_CONFLICT","Transaksi ekonomi tidak dapat dipastikan.",409);
+        const existing=await client.query("SELECT id,request_hash FROM farm_ledger_entries WHERE tenant_id=$1 AND client_mutation_id=$2",[actor.tenantId,b.clientMutationId]);
+        if(!existing.rows[0]||existing.rows[0].request_hash!==digest({cycleId:req.params.cycleId,...b})) return invalid("IDEMPOTENCY_KEY_REUSED","clientMutationId telah digunakan untuk transaksi berbeda.",409);
         return {body:{data:{id:existing.rows[0].id},replayed:true}};
       }
       await audit(client,actor,"farm_ledger_entry.created","farm_ledger_entry",inserted.rows[0].id,req.id);
