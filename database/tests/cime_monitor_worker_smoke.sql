@@ -1,7 +1,5 @@
 \set ON_ERROR_STOP on
 
--- Capability grants are function-only; ordinary runtime and worker roles do
--- not receive direct access to platform control-plane tables.
 DO $capability_acl$
 BEGIN
   IF NOT has_schema_privilege('cime_monitor_worker', 'tsrfarm', 'USAGE')
@@ -13,36 +11,18 @@ BEGIN
      OR has_table_privilege('cime_monitor_worker', 'tsrfarm.maintenance_audit_events', 'INSERT') THEN
     RAISE EXCEPTION 'Monitor worker received direct control-plane table access';
   END IF;
-  IF NOT has_function_privilege(
-       'cime_monitor_worker',
-       'tsrfarm.cime_claim_monitor_jobs(integer,integer)',
-       'EXECUTE'
-     )
-     OR NOT has_function_privilege(
-       'cime_monitor_worker',
-       'tsrfarm.cime_monitor_heartbeat(uuid,bigint,integer)',
-       'EXECUTE'
-     )
-     OR NOT has_function_privilege(
-       'cime_monitor_worker',
-       'tsrfarm.cime_monitor_complete(uuid,bigint,jsonb)',
-       'EXECUTE'
-     )
-     OR NOT has_function_privilege(
-       'cime_monitor_worker',
-       'tsrfarm.cime_monitor_fail(uuid,bigint,text,text,boolean)',
-       'EXECUTE'
-     ) THEN
+  IF NOT has_function_privilege('cime_monitor_worker', 'tsrfarm.cime_claim_monitor_jobs(integer,integer)', 'EXECUTE')
+     OR NOT has_function_privilege('cime_monitor_worker', 'tsrfarm.cime_monitor_heartbeat(uuid,bigint,integer)', 'EXECUTE')
+     OR NOT has_function_privilege('cime_monitor_worker', 'tsrfarm.cime_monitor_complete(uuid,bigint,jsonb)', 'EXECUTE')
+     OR NOT has_function_privilege('cime_monitor_worker', 'tsrfarm.cime_monitor_fail(uuid,bigint,text,text,boolean)', 'EXECUTE') THEN
     RAISE EXCEPTION 'Monitor worker function capability grants are incomplete';
   END IF;
   IF NOT EXISTS (
-    SELECT 1 FROM pg_roles
-    WHERE rolname = 'cime_control_owner'
+    SELECT 1 FROM pg_roles WHERE rolname = 'cime_control_owner'
       AND NOT rolcanlogin AND NOT rolsuper AND NOT rolbypassrls
       AND NOT rolcreatedb AND NOT rolcreaterole AND NOT rolinherit
   ) OR NOT EXISTS (
-    SELECT 1 FROM pg_roles
-    WHERE rolname = 'cime_monitor_worker'
+    SELECT 1 FROM pg_roles WHERE rolname = 'cime_monitor_worker'
       AND NOT rolcanlogin AND NOT rolsuper AND NOT rolbypassrls
       AND NOT rolcreatedb AND NOT rolcreaterole AND NOT rolinherit
   ) THEN
@@ -61,6 +41,7 @@ VALUES (
   'ci-cime-v1', 0, 4, clock_timestamp(), clock_timestamp(), 'ci-cime-fencing'
 )
 RETURNING id AS cime_test_job_id \gset
+SELECT set_config('cime.test_job_id', :'cime_test_job_id', false);
 
 SET ROLE cime_monitor_worker;
 
@@ -83,17 +64,11 @@ WHERE job_id = :'cime_test_job_id'::uuid
 SELECT tsrfarm.cime_monitor_heartbeat(
   :'cime_first_job_id'::uuid, :'cime_first_generation'::bigint, 60
 ) AS cime_first_heartbeat \gset
-
-\if :{?cime_first_heartbeat}
-\else
-  \echo 'First heartbeat result missing'
-  \quit 1
-\endif
+SELECT set_config('cime.test_first_heartbeat', :'cime_first_heartbeat', false);
+SELECT set_config('cime.test_first_generation', :'cime_first_generation', false);
 
 RESET ROLE;
 
--- Simulate worker death after lease expiry. The next claim must increment the
--- fencing generation; the previous generation must no longer be accepted.
 UPDATE tsrfarm.maintenance_jobs
 SET lease_until = clock_timestamp() - interval '1 second'
 WHERE id = current_setting('cime.test_job_id')::uuid;
@@ -108,16 +83,20 @@ WHERE job_id = :'cime_test_job_id'::uuid
 SELECT tsrfarm.cime_monitor_heartbeat(
   :'cime_second_job_id'::uuid, :'cime_first_generation'::bigint, 60
 ) AS cime_stale_heartbeat \gset
+SELECT set_config('cime.test_stale_heartbeat', :'cime_stale_heartbeat', false);
 
 SELECT tsrfarm.cime_monitor_heartbeat(
   :'cime_second_job_id'::uuid, :'cime_second_generation'::bigint, 60
 ) AS cime_current_heartbeat \gset
+SELECT set_config('cime.test_current_heartbeat', :'cime_current_heartbeat', false);
 
 SELECT tsrfarm.cime_monitor_complete(
   :'cime_second_job_id'::uuid,
   :'cime_second_generation'::bigint,
   '{"probe":"completed"}'::jsonb
 ) AS cime_completion \gset
+SELECT set_config('cime.test_completion', :'cime_completion', false);
+SELECT set_config('cime.test_second_generation', :'cime_second_generation', false);
 
 RESET ROLE;
 
@@ -129,7 +108,7 @@ BEGIN
   SELECT lease_generation, status
   INTO v_generation, v_status
   FROM tsrfarm.maintenance_jobs
-  WHERE id = :'cime_test_job_id'::uuid;
+  WHERE id = current_setting('cime.test_job_id')::uuid;
 
   IF current_setting('cime.test_first_heartbeat')::boolean IS DISTINCT FROM true THEN
     RAISE EXCEPTION 'Current first lease heartbeat was rejected';
