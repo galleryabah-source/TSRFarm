@@ -11,6 +11,12 @@ BEGIN
      OR has_table_privilege('cime_monitor_worker', 'tsrfarm.maintenance_audit_events', 'INSERT') THEN
     RAISE EXCEPTION 'Monitor worker received direct control-plane table access';
   END IF;
+  IF NOT has_table_privilege('cime_control_owner', 'tsrfarm.maintenance_jobs', 'SELECT')
+     OR NOT has_table_privilege('cime_control_owner', 'tsrfarm.maintenance_jobs', 'UPDATE')
+     OR NOT has_table_privilege('cime_control_owner', 'tsrfarm.maintenance_audit_events', 'SELECT')
+     OR NOT has_table_privilege('cime_control_owner', 'tsrfarm.maintenance_audit_events', 'INSERT') THEN
+    RAISE EXCEPTION 'SECURITY DEFINER owner is missing its narrowly scoped control-plane privileges';
+  END IF;
   IF NOT has_function_privilege('cime_monitor_worker', 'tsrfarm.cime_claim_monitor_jobs(integer,integer)', 'EXECUTE')
      OR NOT has_function_privilege('cime_monitor_worker', 'tsrfarm.cime_monitor_heartbeat(uuid,bigint,integer)', 'EXECUTE')
      OR NOT has_function_privilege('cime_monitor_worker', 'tsrfarm.cime_monitor_complete(uuid,bigint,jsonb)', 'EXECUTE')
