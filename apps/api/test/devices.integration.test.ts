@@ -366,6 +366,69 @@ test("shared sync device enrollment, assignment, credential rotation and revocat
     const betaItemCount = betaBootstrap.json().data.itemCount as number;
     const betaLastCursor = betaBootstrap.json().data.cursorWatermark as string;
 
+    // A second device in the SAME tenant must not read or complete the first
+    // device's bootstrap session merely because tenant membership is shared.
+    const betaSecondDevice = await crossTenantDeviceApp.inject({
+      method: "POST",
+      url: `/api/v1/tenants/${betaTenantId}/sync/devices`,
+      headers: { authorization: `Bearer ${betaOwner}` },
+      payload: {
+        deviceCode: "CI-BETA-SECOND-BOOTSTRAP-DEVICE",
+        displayName: "Beta second bootstrap device",
+        deviceType: "shared_tablet",
+        assignedMembershipId: "20000000-0000-4000-8000-000000000222"
+      }
+    });
+    assert.equal(betaSecondDevice.statusCode, 201);
+    const betaSecondDeviceId = betaSecondDevice.json().data.deviceId as string;
+    const betaSecondActivation = await crossTenantDeviceApp.inject({
+      method: "POST",
+      url: `/api/v1/tenants/${betaTenantId}/sync/devices/${betaSecondDeviceId}/activate`,
+      headers: { authorization: `Bearer ${betaOwner}` },
+      payload: { enrollmentCode: betaSecondDevice.json().data.enrollmentCode }
+    });
+    assert.equal(betaSecondActivation.statusCode, 200);
+    const betaSecondCredential = betaSecondActivation.json().data.credential as string;
+
+    const sameTenantWrongDeviceProbes = [
+      {
+        method: "POST",
+        suffix: "complete",
+        payload: { appliedItemCount: betaItemCount, lastItemCursor: betaLastCursor }
+      },
+      {
+        method: "GET",
+        suffix: "items?after=0&limit=50",
+        payload: undefined
+      }
+    ] as const;
+    for (const probe of sameTenantWrongDeviceProbes) {
+      const response = await crossTenantDeviceApp.inject({
+        method: probe.method,
+        url: `/api/v1/tenants/${betaTenantId}/sync/bootstrap/${betaSessionId}/${probe.suffix}`,
+        headers: { authorization: `Bearer ${betaOwner}`, "x-device-credential": betaSecondCredential },
+        ...(probe.payload ? { payload: probe.payload } : {})
+      });
+      assert.equal(response.statusCode, 404,
+        `same-tenant wrong-device bootstrap ${probe.suffix} must be hidden`);
+      assert.equal(response.json().error.code, "BOOTSTRAP_SESSION_NOT_FOUND");
+      assert.equal(response.headers["cache-control"], "no-store");
+      assert.equal(response.headers.pragma, "no-cache");
+    }
+
+    const sameTenantSessionAfterProbes = await fixturePool.query(
+      `SELECT completed_at, invalidated_at,
+          (SELECT count(*)::int FROM tsrfarm.sync_bootstrap_items
+           WHERE tenant_id=$1 AND session_id=$2) AS item_count
+       FROM tsrfarm.sync_bootstrap_sessions
+       WHERE tenant_id=$1 AND id=$2 AND verified_device_id=$3`,
+      [betaTenantId, betaSessionId, betaDeviceId]
+    );
+    assert.equal(sameTenantSessionAfterProbes.rowCount, 1);
+    assert.equal(sameTenantSessionAfterProbes.rows[0].completed_at, null);
+    assert.equal(sameTenantSessionAfterProbes.rows[0].invalidated_at, null);
+    assert.equal(sameTenantSessionAfterProbes.rows[0].item_count, betaItemCount);
+
     const crossTenantBootstrapProbes = [
       {
         method: "POST",
