@@ -137,3 +137,26 @@ This section supersedes older branch/PR/CI references above where they conflict.
   - [API checks](https://github.com/galleryabah-source/TSRFarm/actions/runs/50457619280)
   - [Database checks](https://github.com/galleryabah-source/TSRFarm/actions/runs/50457619395)
   - [Disposable staging rehearsal](https://github.com/galleryabah-source/TSRFarm/actions/runs/50457619281)
+
+
+## Integrated workstream snapshot — 2026-12-21
+
+This section supersedes earlier status statements where they conflict. Work remains isolated in four Draft PRs; none is merged to `main`.
+
+| Workstream | Current implementation | Latest validation evidence | Open gates |
+|---|---|---|---|
+| A — Security & reliability | Migration 0025 adds cancellation-aware CIME claim recovery and fenced cancellation acknowledgement. Disposable LOGIN-worker test proves actual `session_user` binding, function-only privileges and concurrent two-session claim fencing. | Commit `2639bc51ee2dce7c6bf8d0f24c91304110fe54d8`: Database, API, Web and disposable staging all PASS. Subsequent security-branch commit `e3fac0a` changes documentation only. | Full role × route × method × object matrix; production/target DB ACL certification; distributed rate limit and trusted-proxy topology; CIME worker runtime and outbox dispatcher. |
+| B — Core agriculture | PR #32 adds migration 0026, care tasks, treatment records, harvest records, farm ledger, 12 API route patterns and a role-aware web operations workspace. New tables have forced RLS, same-cycle composite FKs, payload-hash idempotency and append-only financial/treatment/harvest records. | Database + Web PASS at `5e78b651ce09ab14ab83ffade0bc37eaf1f613e8`; API build/unit + PostgreSQL integration PASS at `bd9d3a0684c0cf5ef63efb471d650da444312e02`; disposable staging PASS at `40995bdb149e06ce7f2a0834917a148966bd53de`. Later changes in this workstream are documentation-only. | Full adversarial route matrix; offline queue/sync for new operation entities; field pilot and acceptance; production ACL certification. |
+| C — Web & mobile | PR #33 adds the offline operations sync contract. Web operations UI is implemented in PR #32. Android framework remains deliberately unselected pending measured Capacitor vs React Native proof of concept. | Web build/lint PASS with PR #32. PR #33 changes documentation and contract only. | Real-device Android POC; secure storage/background sync measurements; server receipts and dependency-aware operation outbox before offline operations are enabled. |
+| D — Agronomy intelligence | PR #34 adds migration 0027 with claim/revision evidence-readiness views, explicit security-barrier options, and governance documentation for claim-level provenance and R4 review. | Commit `b009e41f154bcb64a5420f60d07ef267a0c8589a`: Database, API and disposable staging all PASS. | Editorial review UI and authorization; source ingestion provenance; claim-by-claim content curation; agronomy expert review. |
+
+### Repository and release boundary
+
+- PR #29: [Security and RLS](https://github.com/galleryabah-source/TSRFarm/pull/29) — Draft/Open.
+- PR #32: [Core agricultural lifecycle](https://github.com/galleryabah-source/TSRFarm/pull/32) — Draft/Open.
+- PR #33: [Web and Android](https://github.com/galleryabah-source/TSRFarm/pull/33) — Draft/Open.
+- PR #34: [Agronomy intelligence](https://github.com/galleryabah-source/TSRFarm/pull/34) — Draft/Open.
+- `main` remains unchanged. No production database mutation, deployment, DNS/Cloudflare change or credential provisioning was performed.
+- Migration and CI evidence above is disposable/CI evidence only, not production certification.
+
+**Overall roadmap estimate: 36%.** This is a conservative weighted delivery estimate, not a test-pass percentage. The core operations slice and evidence governance are materially advanced, but Android, offline operations sync, worker runtime, IoT, weather, AI inference and commercial billing are not production-ready.
