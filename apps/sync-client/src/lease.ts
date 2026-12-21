@@ -1,3 +1,4 @@
+import { openSyncDatabase } from "./outbox.js";
 export type SyncLease = {
   tenantId: string;
   deviceId: string;
@@ -15,8 +16,6 @@ export interface SyncLeaseStorage {
   ): Promise<T>;
 }
 
-const DB_NAME = "tsrfarm-offline-sync";
-const DB_VERSION = 2;
 const META_STORE = "meta";
 const LEASE_PREFIX = "syncLease:";
 
@@ -51,24 +50,7 @@ function nextFence(current: SyncLease | undefined): string {
  * the same object store are serialized by IndexedDB across same-origin tabs.
  */
 export class IndexedDbSyncLeaseStorage implements SyncLeaseStorage {
-  constructor(private readonly openDatabase: () => Promise<IDBDatabase> = () => {
-    return new Promise((resolve, reject) => {
-      const request = indexedDB.open(DB_NAME, DB_VERSION);
-      request.onupgradeneeded = () => {
-        const db = request.result;
-        if (!db.objectStoreNames.contains("outbox")) {
-          db.createObjectStore("outbox", { keyPath: "operationId" });
-        }
-        if (!db.objectStoreNames.contains(META_STORE)) db.createObjectStore(META_STORE);
-        if (!db.objectStoreNames.contains("snapshotItems")) {
-          db.createObjectStore("snapshotItems", { keyPath: ["tenantId", "entityType", "entityId"] });
-        }
-      };
-      request.onsuccess = () => resolve(request.result);
-      request.onerror = () => reject(request.error ?? new Error("IndexedDB open failed"));
-      request.onblocked = () => reject(new Error("IndexedDB upgrade is blocked by another open tab"));
-    });
-  }) {}
+  constructor(private readonly openDatabase: () => Promise<IDBDatabase> = openSyncDatabase) {}
 
   async transact<T>(
     key: string,
