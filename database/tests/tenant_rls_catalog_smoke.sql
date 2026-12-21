@@ -22,6 +22,7 @@ BEGIN
       ('audit_logs'),
       ('planting_cycle_events'),
       ('care_tasks'),
+      ('care_task_activities'),
       ('treatment_records'),
       ('harvest_records'),
       ('farm_ledger_entries'),
