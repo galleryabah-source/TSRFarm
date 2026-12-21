@@ -96,7 +96,7 @@ RESET ROLE;
 -- fencing generation; the previous generation must no longer be accepted.
 UPDATE tsrfarm.maintenance_jobs
 SET lease_until = clock_timestamp() - interval '1 second'
-WHERE id = :'cime_test_job_id'::uuid;
+WHERE id = current_setting('cime.test_job_id')::uuid;
 
 SET ROLE cime_monitor_worker;
 
@@ -131,19 +131,19 @@ BEGIN
   FROM tsrfarm.maintenance_jobs
   WHERE id = :'cime_test_job_id'::uuid;
 
-  IF :'cime_first_heartbeat'::boolean IS DISTINCT FROM true THEN
+  IF current_setting('cime.test_first_heartbeat')::boolean IS DISTINCT FROM true THEN
     RAISE EXCEPTION 'Current first lease heartbeat was rejected';
   END IF;
-  IF :'cime_stale_heartbeat'::boolean IS DISTINCT FROM false THEN
+  IF current_setting('cime.test_stale_heartbeat')::boolean IS DISTINCT FROM false THEN
     RAISE EXCEPTION 'Stale lease generation was accepted';
   END IF;
-  IF :'cime_current_heartbeat'::boolean IS DISTINCT FROM true THEN
+  IF current_setting('cime.test_current_heartbeat')::boolean IS DISTINCT FROM true THEN
     RAISE EXCEPTION 'Current reclaimed lease heartbeat was rejected';
   END IF;
-  IF :'cime_completion'::boolean IS DISTINCT FROM true THEN
+  IF current_setting('cime.test_completion')::boolean IS DISTINCT FROM true THEN
     RAISE EXCEPTION 'Current lease completion was rejected';
   END IF;
-  IF v_generation <> :'cime_second_generation'::bigint
+  IF v_generation <> current_setting('cime.test_second_generation')::bigint
      OR v_status <> 'succeeded' THEN
     RAISE EXCEPTION 'Expected fenced generation and succeeded state; got %, %',
       v_generation, v_status;
