@@ -199,7 +199,7 @@ test("agricultural operations enforce role, assignment, cycle integrity and offl
     for(const [role,token,mutationId] of cancellationWriters){
       const createdForRole=await app.inject({
         method:"POST",url:taskUrl,headers:headers(ownerToken),
-        payload:{clientMutationId:mutationId,taskType:"inspection",title:`Cancellation role probe ${role}`}
+        payload:{clientMutationId:mutationId,taskType:"scouting",title:`Cancellation role probe ${role}`}
       });
       assert.equal(createdForRole.statusCode,201);
       const roleTaskId=createdForRole.json().data.id as string;
