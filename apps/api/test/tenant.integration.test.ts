@@ -823,6 +823,36 @@ test("tenant farm and plot API enforces membership, role permissions and RLS wit
     assert.deepEqual(betaFarmAfter.rows[0], betaFarmBefore.rows[0],
       "cross-tenant farm PATCH must not mutate Beta state or append an audit event");
 
+    // A valid Alpha owner must not patch a guessed Beta plot UUID, even when
+    // the request supplies Alpha's tenant and Beta's known parent farm ID.
+    const betaPlotId = "20000000-0000-4000-8000-000000000033";
+    const betaFarmIdForPlot = "20000000-0000-4000-8000-000000000022";
+    const betaPlotBefore = await adminPool.query(
+      `SELECT p.name, p.updated_at,
+         (SELECT count(*)::int FROM tsrfarm.audit_logs
+          WHERE tenant_id=$1 AND resource_type='plot' AND resource_id=$2::text AND action='plot.updated') AS audits
+       FROM tsrfarm.plots p WHERE p.tenant_id=$1 AND p.id=$2::uuid AND p.farm_id=$3::uuid`,
+      [betaTenant, betaPlotId, betaFarmIdForPlot]
+    );
+    assert.equal(betaPlotBefore.rows.length, 1, "Beta plot fixture must exist before cross-tenant probe");
+    const crossTenantPlotPatch = await app.inject({
+      method: "PATCH",
+      url: `/api/v1/tenants/${alphaTenant}/farms/${betaFarmIdForPlot}/plots/${betaPlotId}`,
+      headers: { authorization: `Bearer ${alphaOwnerToken}` },
+      payload: { name: "Cross-tenant plot mutation must be rejected" }
+    });
+    assert.equal(crossTenantPlotPatch.statusCode, 404);
+    assert.equal(crossTenantPlotPatch.json().error.code, "RESOURCE_NOT_FOUND");
+    const betaPlotAfter = await adminPool.query(
+      `SELECT p.name, p.updated_at,
+         (SELECT count(*)::int FROM tsrfarm.audit_logs
+          WHERE tenant_id=$1 AND resource_type='plot' AND resource_id=$2::text AND action='plot.updated') AS audits
+       FROM tsrfarm.plots p WHERE p.tenant_id=$1 AND p.id=$2::uuid AND p.farm_id=$3::uuid`,
+      [betaTenant, betaPlotId, betaFarmIdForPlot]
+    );
+    assert.deepEqual(betaPlotAfter.rows[0], betaPlotBefore.rows[0],
+      "cross-tenant plot PATCH must not mutate Beta state or append an audit event");
+
     // Seed Beta-owned lifecycle and device objects through Beta's authenticated
     // API, then probe those identifiers while authenticated as Alpha.
     const rice = await pool.query("SELECT id FROM crops WHERE code='rice' AND is_active=true LIMIT 1");
