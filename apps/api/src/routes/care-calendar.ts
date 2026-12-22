@@ -3,12 +3,12 @@ import type { Pool } from "pg";
 import { withTenantContext } from "../auth/tenant-context.js";
 
 type TenantParams={tenantId:string};
-type CalendarQuery={from:string;to:string;status?:"open"|"assigned"|"in_progress"|"completed"|"cancelled"};
+type CalendarQuery={from:string;to:string;status?:"active"|"open"|"assigned"|"in_progress"|"completed"|"cancelled"};
 const uuid={type:"string",format:"uuid"};
 const paramsSchema={type:"object",required:["tenantId"],additionalProperties:false,properties:{tenantId:uuid}};
 const querySchema={querystring:{type:"object",required:["from","to"],additionalProperties:false,properties:{
  from:{type:"string",format:"date"},to:{type:"string",format:"date"},
- status:{type:"string",enum:["open","assigned","in_progress","completed","cancelled"]}
+ status:{type:"string",enum:["active","open","assigned","in_progress","completed","cancelled"]}
 }}};
 const invalid=(message:string)=>({statusCode:400,body:{error:{code:"INVALID_CALENDAR_RANGE",message}}});
 
@@ -44,7 +44,7 @@ export async function registerCareCalendarRoutes(app:FastifyInstance,pool:Pool):
     WHERE task.tenant_id=$1
       AND COALESCE(task.scheduled_for,task.due_at) >= ($2::date::timestamp AT TIME ZONE 'Asia/Jakarta')
       AND COALESCE(task.scheduled_for,task.due_at) < (($3::date+1)::timestamp AT TIME ZONE 'Asia/Jakarta')
-      AND ($4::text IS NULL OR task.status=$4)
+      AND ($4::text IS NULL OR ($4::text='active' AND task.status IN ('open','assigned','in_progress')) OR task.status=$4)
     ORDER BY COALESCE(task.scheduled_for,task.due_at),farm.name,plot.name,task.created_at
     LIMIT 500`,[actor.tenantId,from,to,status??null]);
    return {body:{data:rows.rows,meta:{from,to,status:status??"all",count:rows.rowCount??rows.rows.length,limit:500}}};
