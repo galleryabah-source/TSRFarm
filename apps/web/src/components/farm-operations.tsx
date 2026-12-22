@@ -58,6 +58,7 @@ export function FarmOperations({tenantId,cycleId,cycleStatus,role,plotAreaValue,
  const [taskTitle,setTaskTitle]=useState("");
  const [taskType,setTaskType]=useState("watering");
  const [taskDescription,setTaskDescription]=useState("");
+ const [calendarWeekOffset,setCalendarWeekOffset]=useState(0);
  const taskTemplates=[
   {id:"field-scouting",label:"Pengamatan kondisi tanaman",type:"scouting",title:"Pengamatan kondisi tanaman",description:"Catat kondisi daun, batang, pertumbuhan, kelembapan media, dan temuan lapangan. Lampirkan observasi aktual."},
   {id:"watering-check",label:"Pemeriksaan kebutuhan air",type:"watering",title:"Pemeriksaan kebutuhan air",description:"Periksa kondisi media dan kebutuhan air tanaman. Catat kondisi aktual sebelum melakukan penyiraman."},
@@ -139,6 +140,23 @@ export function FarmOperations({tenantId,cycleId,cycleStatus,role,plotAreaValue,
  const scheduledTasks=[...tasks].filter(task=>task.scheduledFor||task.dueAt).sort((a,b)=>Date.parse(a.scheduledFor??a.dueAt??"")-Date.parse(b.scheduledFor??b.dueAt??""));
  const overdueTasks=scheduledTasks.filter(task=>!["completed","cancelled"].includes(task.status)&&Date.parse(task.dueAt??task.scheduledFor??"")<Date.now());
  const upcomingTasks=scheduledTasks.filter(task=>!["completed","cancelled"].includes(task.status)&&Date.parse(task.scheduledFor??task.dueAt??"")>=Date.now());
+ const calendarWeekStart=(()=>{
+  const date=new Date();date.setHours(0,0,0,0);
+  date.setDate(date.getDate()-((date.getDay()+6)%7)+(calendarWeekOffset*7));
+  return date;
+ })();
+ const calendarDays=Array.from({length:7},(_,index)=>{
+  const date=new Date(calendarWeekStart);date.setDate(date.getDate()+index);
+  const key=date.toLocaleDateString("en-CA");
+  const dayTasks=tasks.filter(task=>{
+   const value=task.scheduledFor??task.dueAt;
+   return value&&new Date(value).toLocaleDateString("en-CA")===key;
+  }).sort((a,b)=>Date.parse(a.scheduledFor??a.dueAt??"")-Date.parse(b.scheduledFor??b.dueAt??""));
+  return {date,key,tasks:dayTasks};
+ });
+ const calendarWeekEnd=new Date(calendarWeekStart);calendarWeekEnd.setDate(calendarWeekEnd.getDate()+6);
+ const calendarWeekLabel=calendarWeekStart.toLocaleDateString("id-ID",{day:"numeric",month:"short"})+" – "+calendarWeekEnd.toLocaleDateString("id-ID",{day:"numeric",month:"long",year:"numeric"});
+
  const areaHa=normalizedAreaHectares(plotAreaValue,plotAreaUnit);
  const harvestMassKg=(()=>{
   let total=0;
@@ -224,6 +242,8 @@ export function FarmOperations({tenantId,cycleId,cycleStatus,role,plotAreaValue,
    </section>
    <section className="operations-card cultivation-calendar">
     <div className="farm-section-heading"><div><h4>Kalender aktivitas budidaya</h4><p className="muted">Jadwal kegiatan dan tenggat tugas dalam siklus tanam ini.</p></div><span className="state-pill">{upcomingTasks.length} mendatang</span></div>
+    <div className="calendar-week-toolbar"><button type="button" className="button-quiet" onClick={()=>setCalendarWeekOffset(value=>value-1)}>‹ Minggu lalu</button><strong>{calendarWeekLabel}</strong><button type="button" className="button-quiet" onClick={()=>setCalendarWeekOffset(value=>value+1)}>Minggu berikutnya ›</button><button type="button" className="button-quiet" onClick={()=>setCalendarWeekOffset(0)}>Hari ini</button></div>
+    <div className="calendar-week-grid">{calendarDays.map(day=><section key={day.key} className={day.date.toDateString()===new Date().toDateString()?"calendar-day calendar-day-today":"calendar-day"}><header><strong>{day.date.toLocaleDateString("id-ID",{weekday:"short"})}</strong><span>{day.date.toLocaleDateString("id-ID",{day:"2-digit",month:"short"})}</span></header>{day.tasks.length===0?<p className="calendar-empty">—</p>:day.tasks.map(task=><article key={task.id}><strong>{task.title}</strong><small>{task.taskType.replaceAll("_"," ")} · {task.status}</small></article>)}</section>)}</div>
     <div className="calendar-summary"><article><strong>{overdueTasks.length}</strong><small>Terlambat</small></article><article><strong>{upcomingTasks.length}</strong><small>Akan datang</small></article><article><strong>{tasks.filter(task=>task.status==="completed").length}</strong><small>Selesai</small></article></div>
     {overdueTasks.length>0&&<div className="calendar-group calendar-overdue"><h5>Perlu ditindaklanjuti</h5>{overdueTasks.map(task=><article key={task.id}><span className="calendar-date">{new Date(task.dueAt??task.scheduledFor!).toLocaleDateString("id-ID",{day:"2-digit",month:"short",timeZone:"Asia/Jakarta"})}</span><div><strong>{task.title}</strong><small>{task.taskType.replaceAll("_"," ")} · Tenggat terlewati</small></div><span className="state-pill state-cancelled">Terlambat</span></article>)}</div>}
     <div className="calendar-group"><h5>Agenda berikutnya</h5>{upcomingTasks.length===0?<p className="muted">Belum ada aktivitas terjadwal. Tambahkan tugas perawatan dengan tanggal pelaksanaan.</p>:upcomingTasks.slice(0,8).map(task=><article key={task.id}><span className="calendar-date">{new Date(task.scheduledFor??task.dueAt!).toLocaleDateString("id-ID",{day:"2-digit",month:"short",timeZone:"Asia/Jakarta"})}</span><div><strong>{task.title}</strong><small>{task.taskType.replaceAll("_"," ")} · {task.priority} · {task.status}</small></div>{task.dueAt&&<span className="calendar-deadline">Batas {new Date(task.dueAt).toLocaleDateString("id-ID",{day:"2-digit",month:"short",timeZone:"Asia/Jakarta"})}</span>}</article>)}</div>
