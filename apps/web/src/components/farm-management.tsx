@@ -6,6 +6,7 @@ import { IndexedDbDeviceIdentityStore } from "../../../sync-client/src/browser-c
 import { IndexedDbOutbox } from "../../../sync-client/src/outbox";
 import { FarmOperations } from "./farm-operations";
 import { PlantHealthPanel } from "./plant-health-panel";
+import { SoilHealthPanel } from "./soil-health-panel";
 
 type LocalFieldPhoto={id:string;tenantId:string;cycleId:string;observationOperationId:string;createdAt:string;caption:string;blob:Blob;storagePath?:string;metadataRegisteredAt?:string;uploadError?:string};
 function fieldPhotoDb():Promise<IDBDatabase>{return new Promise((resolve,reject)=>{const request=indexedDB.open("tsrfarm-field-evidence",1);request.onupgradeneeded=()=>{const db=request.result;if(!db.objectStoreNames.contains("photos")){const store=db.createObjectStore("photos",{keyPath:"id"});store.createIndex("tenantCycle","tenantId_cycleId",{unique:false});}};request.onsuccess=()=>resolve(request.result);request.onerror=()=>reject(request.error);});}
@@ -297,6 +298,7 @@ export function FarmManagement({ tenantId, role }: { tenantId:string; role:strin
         </section>
         <FarmOperations tenantId={tenantId} cycleId={cycleId} cycleStatus={selectedCycle.status} role={role} plotAreaValue={selectedPlot?.areaValue} plotAreaUnit={selectedPlot?.areaUnit}/>
         <PlantHealthPanel tenantId={tenantId} cycleId={cycleId} role={role} cycleStatus={selectedCycle.status}/>
+        {selectedPlot&&<SoilHealthPanel tenantId={tenantId} plotId={selectedPlot.id} cycleId={cycleId} role={role}/>}
       </div>}
       </section>
     </>}
