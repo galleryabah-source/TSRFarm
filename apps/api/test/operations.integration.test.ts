@@ -174,6 +174,64 @@ test("agricultural operations enforce role, assignment, cycle integrity and offl
     assert.equal(taskCreated.statusCode,201);
     const taskId=taskCreated.json().data.id as string;
 
+    // Field evidence upload is tenant/task scoped, private-storage only and single-use.
+    const previousStorage={url:process.env.SUPABASE_URL,key:process.env.SUPABASE_SERVICE_ROLE_KEY};
+    const originalFetch=globalThis.fetch;
+    process.env.SUPABASE_URL="https://storage.example.test";
+    process.env.SUPABASE_SERVICE_ROLE_KEY="server-only-test-secret";
+    globalThis.fetch=async (input,init) => {
+      const url=String(input);
+      if(url.includes("/storage/v1/object/upload/sign/")){
+        assert.equal(init?.method,"POST");
+        assert.match(String((init?.headers as Record<string,string>)?.authorization),"Bearer server-only-test-secret");
+        return new Response(JSON.stringify({token:"signed-upload-token"}),{
+          status:200,headers:{"content-type":"application/json"}
+        });
+      }
+      if(url.includes("/storage/v1/object/info/")){
+        return new Response(JSON.stringify({metadata:{size:1024,mimetype:"image/jpeg"}}),{
+          status:200,headers:{"content-type":"application/json"}
+        });
+      }
+      return originalFetch(input,init);
+    };
+    try {
+      const uploadIntent=await app.inject({
+        method:"POST",
+        url:`/api/v1/tenants/${tenantId}/care-tasks/${taskId}/media/upload-intents`,
+        headers:headers(fieldWorkerToken),
+        payload:{contentType:"image/jpeg",sizeBytes:1024,caption:"Kondisi tanaman sebelum perawatan"}
+      });
+      assert.equal(uploadIntent.statusCode,201);
+      assert.equal(uploadIntent.json().data.bucket,"tsrfarm-private-evidence");
+      assert.equal(uploadIntent.json().data.uploadMethod,"PUT");
+      assert.match(uploadIntent.json().data.uploadUrl,/signed-upload-token/);
+      const mediaId=uploadIntent.json().data.assetId as string;
+
+      const confirmedMedia=await app.inject({
+        method:"POST",
+        url:`/api/v1/tenants/${tenantId}/care-tasks/${taskId}/media/${mediaId}/confirm`,
+        headers:headers(fieldWorkerToken)
+      });
+      assert.equal(confirmedMedia.statusCode,201);
+      assert.equal(confirmedMedia.json().data.contentType,"image/jpeg");
+      assert.equal(Number(confirmedMedia.json().data.sizeBytes),1024);
+      assert.match(confirmedMedia.json().data.storagePath,new RegExp(taskId));
+
+      const duplicateMediaConfirm=await app.inject({
+        method:"POST",
+        url:`/api/v1/tenants/${tenantId}/care-tasks/${taskId}/media/${mediaId}/confirm`,
+        headers:headers(fieldWorkerToken)
+      });
+      assert.equal(duplicateMediaConfirm.statusCode,409);
+    } finally {
+      globalThis.fetch=originalFetch;
+      if(previousStorage.url===undefined) delete process.env.SUPABASE_URL;
+      else process.env.SUPABASE_URL=previousStorage.url;
+      if(previousStorage.key===undefined) delete process.env.SUPABASE_SERVICE_ROLE_KEY;
+      else process.env.SUPABASE_SERVICE_ROLE_KEY=previousStorage.key;
+    }
+
     const replay=await app.inject({method:"POST",url:taskUrl,headers:headers(ownerToken),payload:taskPayload});
     assert.equal(replay.statusCode,200);
     assert.equal(replay.json().replayed,true);
