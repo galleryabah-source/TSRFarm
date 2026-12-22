@@ -4,8 +4,8 @@ import { useCallback,useEffect,useState,type FormEvent } from "react";
 import { createSupabaseBrowserClient } from "@/lib/supabase/client";
 
 type Observation={id:string;observedAt:string;summary?:string|null};
-type HealthCase={id:string;status:string;severity:string;symptomSummary:string;symptomDetails?:string|null;firstObservedAt:string;resolutionSummary?:string|null};
-type Assessment={id:string;assessmentKind:string;diagnosisMethod:string;candidateCauses:Array<{category:string;label:string;confidence?:number;evidence?:string}>;evidenceSummary:string;confidence?:number|null;createdAt:string};
+type HealthCase={id:string;status:string;severity:string;symptom_summary:string;symptom_details?:string|null;first_observed_at:string;resolution_summary?:string|null};
+type Assessment={id:string;assessment_kind:string;diagnosis_method:string;candidate_causes:Array<{category:string;label:string;confidence?:number;evidence?:string}>;evidence_summary:string;confidence?:number|null;created_at:string};
 type Envelope<T>={data:T;error?:{message?:string}};
 const labels:Record<string,string>={open:"Baru",triaged:"Ditinjau",awaiting_evidence:"Menunggu bukti",monitoring:"Dipantau",resolved:"Selesai",dismissed:"Ditutup"};
 const severityLabels:Record<string,string>={low:"Rendah",moderate:"Sedang",high:"Tinggi",critical:"Kritis",unknown:"Belum diketahui"};
@@ -113,13 +113,13 @@ export function PlantHealthWorkflow({tenantId,cycleId,role}:{tenantId:string;cyc
   </div>
   {loading?<p className="muted">Memuat kasus kesehatan tanaman…</p>:<div className="health-case-list">
    {cases.length===0?<p className="muted">Belum ada kasus. Catat gejala tanaman untuk memulai alur pemeriksaan.</p>:cases.map(item=><article className="health-case-item" key={item.id}>
-    <div className="health-case-heading"><div><strong>{item.symptomSummary}</strong><p className="muted">{severityLabels[item.severity]??item.severity} · {new Date(item.firstObservedAt).toLocaleString("id-ID",{dateStyle:"medium",timeZone:"Asia/Jakarta"})}</p></div><span className={`state-pill state-${item.status}`}>{labels[item.status]??item.status}</span></div>
-    {item.symptomDetails&&<p>{item.symptomDetails}</p>}
-    {item.resolutionSummary&&<p className="muted">Penyelesaian: {item.resolutionSummary}</p>}
+    <div className="health-case-heading"><div><strong>{item.symptom_summary}</strong><p className="muted">{severityLabels[item.severity]??item.severity} · {new Date(item.first_observed_at).toLocaleString("id-ID",{dateStyle:"medium",timeZone:"Asia/Jakarta"})}</p></div><span className={`state-pill state-${item.status}`}>{labels[item.status]??item.status}</span></div>
+    {item.symptom_details&&<p>{item.symptomDetails}</p>}
+    {item.resolution_summary&&<p className="muted">Penyelesaian: {item.resolutionSummary}</p>}
     <div className="health-assessments"><strong>Riwayat pemeriksaan</strong>
      {(assessments[item.id]??[]).length===0?<p className="muted">Belum ada penilaian diagnosis.</p>:(assessments[item.id]??[]).map(assessment=><article key={assessment.id}>
-      <small>{assessment.assessmentKind==="differential"?"Diagnosis banding":assessment.assessmentKind==="confirmed"?"Diagnosis terkonfirmasi":"Belum konklusif"} · {assessment.diagnosisMethod.replaceAll("_"," ")} · {new Date(assessment.createdAt).toLocaleString("id-ID",{dateStyle:"medium",timeStyle:"short"})}</small>
-      <p>{assessment.candidateCauses.map(cause=>cause.label).join(", ")}</p><p className="muted">{assessment.evidenceSummary}</p>
+      <small>{assessment.assessment_kind==="differential"?"Diagnosis banding":assessment.assessmentKind==="confirmed"?"Diagnosis terkonfirmasi":"Belum konklusif"} · {assessment.diagnosis_method.replaceAll("_"," ")} · {new Date(assessment.created_at).toLocaleString("id-ID",{dateStyle:"medium",timeStyle:"short"})}</small>
+      <p>{assessment.candidate_causes.map(cause=>cause.label).join(", ")}</p><p className="muted">{assessment.evidence_summary}</p>
      </article>)}
     </div>
     {!["resolved","dismissed"].includes(item.status)&&<form className="farm-form health-assessment-form" onSubmit={event=>submitAssessment(event,item)}>
