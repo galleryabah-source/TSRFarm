@@ -1,7 +1,7 @@
 # TSRFARM — Route Authorization Matrix
 
 **Snapshot:** `security/tenant-authorization-rls-audit`, 2026-12-19  
-**Status:** 62 route patterns are registered after plant-health effectiveness follow-ups; full route × role × method × object integration acceptance remains OPEN.  
+**Status:** 63 route patterns are registered after farm-wide productivity analytics; full route × role × method × object integration acceptance remains OPEN.  
 **Purpose:** Enumerate every registered API route in the current API composition and bind it to its authentication, permission and object-scope requirements.
 
 This matrix is derived from route registration in `apps/api/src/app.ts` and route modules. It is not proof that every authorization branch has passing adversarial integration coverage. Update this inventory whenever a route is added, removed or changes its permission contract.
@@ -25,6 +25,7 @@ This matrix is derived from route registration in `apps/api/src/app.ts` and rout
 | GET | `/api/v1/tenants/:tenantId/farms` | OIDC + active membership | `farm:read` | RLS tenant context |
 | POST | `/api/v1/tenants/:tenantId/farms` | OIDC + active membership | `farm:write` | Actor tenant ID assigned server-side |
 | PATCH | `/api/v1/tenants/:tenantId/farms/:farmId` | OIDC + active membership | `farm:write` | Farm ID + actor tenant predicate |
+| GET | `/api/v1/tenants/:tenantId/farms/:farmId/planting-cycles/performance` | OIDC + active membership | `cycle:read` | Farm ID verified in actor tenant; cycles joined through tenant-scoped plots and farm; bounded to 50 cycles |
 | GET | `/api/v1/tenants/:tenantId/farms/:farmId/plots` | OIDC + active membership | `plot:read` | Parent farm verified in actor tenant |
 | POST | `/api/v1/tenants/:tenantId/farms/:farmId/plots` | OIDC + active membership | `plot:write` | Parent farm verified in actor tenant |
 | PATCH | `/api/v1/tenants/:tenantId/farms/:farmId/plots/:plotId` | OIDC + active membership | `plot:write` | Plot, parent farm and tenant relationship |

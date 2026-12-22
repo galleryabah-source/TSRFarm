@@ -6,6 +6,7 @@ import { IndexedDbDeviceIdentityStore } from "../../../sync-client/src/browser-c
 import { IndexedDbOutbox } from "../../../sync-client/src/outbox";
 import { FarmOperations } from "./farm-operations";
 import { PlantingCyclePerformanceComparison } from "./planting-cycle-performance-comparison";
+import { FarmProductivityComparison } from "./farm-productivity-comparison";
 import { CareCalendar } from "./care-calendar";
 import { GrowthMonitoringTimeline } from "./growth-monitoring-timeline";
 import { PlantHealthWorkflow } from "./plant-health-workflow";
@@ -145,6 +146,7 @@ export function FarmManagement({ tenantId, role }: { tenantId:string; role:strin
           </form>}
         </section>
       </div>
+      {farmId&&<FarmProductivityComparison tenantId={tenantId} farmId={farmId} role={role}/>}
       <section className="farm-card farm-cycle-card"><div className="farm-section-heading"><div><h3>Siklus tanam</h3><p className="muted">Pilih plot untuk melihat siklus dan progres budidaya.</p></div>
         {plotId&&<form className="inline-form" onSubmit={e=>submit(e,async()=>{const form=e.currentTarget;const data=new FormData(form);await request(`/api/v1/tenants/${tenantId}/plots/${plotId}/planting-cycles`,{method:"POST",body:JSON.stringify({cropId:String(data.get("cropId")),name:String(data.get("name")).trim(),plantedOn:String(data.get("plantedOn"))||undefined})});form.reset();await loadCycles();})}>
           <select name="cropId" required defaultValue=""><option value="" disabled>Pilih tanaman</option>{crops.map(c=><option key={c.crop_id} value={c.crop_id}>{c.name}</option>)}</select><input name="name" placeholder="Nama siklus" required maxLength={160}/><input name="plantedOn" type="date" aria-label="Tanggal tanam"/><button disabled={saving||!activePlots.length}>Buat siklus</button>

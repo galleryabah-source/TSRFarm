@@ -186,3 +186,18 @@ footer { padding: 30px 0; color: #829087; font-size: 12px; }
 .cycle-comparison-table td strong,.cycle-comparison-table td small { display:block; }
 .cycle-comparison-table td small { margin-top:3px; color:var(--muted); }
 @media(max-width:700px) { .cycle-comparison-card { padding:12px; } }
+
+
+/* Cross-plot productivity comparison */
+.farm-productivity-card { display:grid; gap:14px; margin:16px 0; padding:16px; border:1px solid var(--border); border-radius:14px; background:var(--surface); }
+.farm-productivity-groups { display:grid; gap:12px; }
+.farm-productivity-group { display:grid; gap:8px; min-width:0; }
+.farm-productivity-group h5 { margin:0; font-size:14px; }
+.farm-productivity-table-wrap { overflow-x:auto; max-width:100%; }
+.farm-productivity-table { width:100%; min-width:760px; border-collapse:collapse; font-size:12px; }
+.farm-productivity-table th,.farm-productivity-table td { padding:9px 10px; border-bottom:1px solid var(--border); text-align:left; vertical-align:top; }
+.farm-productivity-table th { color:var(--muted); font-weight:600; white-space:nowrap; }
+.farm-productivity-table td strong,.farm-productivity-table td small { display:block; }
+.farm-productivity-table td small { margin-top:3px; color:var(--muted); }
+.farm-productivity-rank { display:inline-flex; min-width:22px; justify-content:center; margin-right:5px; padding:2px 5px; border-radius:5px; background:var(--surface-soft,#f4f7f4); font-weight:700; }
+@media(max-width:700px){.farm-productivity-card{padding:12px}}

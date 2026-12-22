@@ -5,6 +5,7 @@ import { withTenantContext, type TenantResult } from "../auth/tenant-context.js"
 
 type TenantParams = { tenantId: string };
 type PlotParams = TenantParams & { plotId: string };
+type FarmParams = TenantParams & { farmId: string };
 type CycleParams = TenantParams & { cycleId: string };
 type CycleBody = {
   cropId: string; name: string; varietyId?: string; plantedOn?: string;
@@ -23,6 +24,7 @@ type StatusBody = { status: "active" | "harvested" | "failed" | "cancelled" };
 const uuid = { type: "string", format: "uuid" };
 const tenantParams = { type: "object", required: ["tenantId"], properties: { tenantId: uuid }, additionalProperties: false };
 const plotParams = { type: "object", required: ["tenantId", "plotId"], properties: { tenantId: uuid, plotId: uuid }, additionalProperties: false };
+const farmParams = { type: "object", required: ["tenantId", "farmId"], properties: { tenantId: uuid, farmId: uuid }, additionalProperties: false };
 const cycleParams = { type: "object", required: ["tenantId", "cycleId"], properties: { tenantId: uuid, cycleId: uuid }, additionalProperties: false };
 const observationMediaParams = { type: "object", required: ["tenantId","cycleId","clientMutationId"], properties: { tenantId: uuid, cycleId: uuid, clientMutationId: uuid }, additionalProperties: false };
 const observationMediaBody = { body: { type: "object", required: ["mediaId","contentType","sizeBytes"], additionalProperties: false, properties: {
@@ -49,6 +51,27 @@ const audit = (client: import("pg").PoolClient, actor: {userId:string;tenantId:s
 const missing = (resource: string): TenantResult => ({ statusCode: 404, body: { error: { code: "RESOURCE_NOT_FOUND", message: resource + " tidak ditemukan." } } });
 
 export async function registerCultivationRoutes(app: FastifyInstance, pool: Pool): Promise<void> {
+  app.get<{Params:FarmParams}>("/api/v1/tenants/:tenantId/farms/:farmId/planting-cycles/performance",
+    {schema:{params:farmParams}},
+    (req, reply) => withTenantContext(req,reply,pool,req.params.tenantId,"cycle:read",async(client,actor)=>{
+      const farm=await client.query("SELECT id FROM farms WHERE id=$1 AND tenant_id=$2",[req.params.farmId,actor.tenantId]);
+      if(!farm.rows[0])return missing("Farm");
+      const rows=await client.query(`SELECT pc.id,pc.plot_id AS "plotId",p.name AS "plotName",
+        f.id AS "farmId",f.name AS "farmName",pc.crop_id AS "cropId",c.code AS "cropCode",c.name AS "cropName",
+        pc.name,pc.status,pc.planted_on AS "plantedOn",pc.closed_at AS "closedAt",
+        pc.plot_area_value_snapshot AS "plotAreaValueSnapshot",
+        pc.plot_area_unit_snapshot AS "plotAreaUnitSnapshot",pc.created_at AS "createdAt"
+        FROM planting_cycles pc
+        JOIN plots p ON p.id=pc.plot_id AND p.tenant_id=pc.tenant_id
+        JOIN farms f ON f.id=p.farm_id AND f.tenant_id=p.tenant_id
+        JOIN crops c ON c.id=pc.crop_id
+        WHERE pc.tenant_id=$1 AND f.id=$2
+          AND pc.status IN ('active','harvested','failed')
+        ORDER BY pc.planted_on DESC NULLS LAST,pc.created_at DESC
+        LIMIT 50`,[actor.tenantId,req.params.farmId]);
+      return {body:{data:rows.rows}};
+    }));
+
   app.get<{Params:PlotParams}>("/api/v1/tenants/:tenantId/plots/:plotId/planting-cycles", {schema:{params:plotParams}},
     (req, reply) => withTenantContext(req, reply, pool, req.params.tenantId, "cycle:read", async (client, actor) => {
       const plot = await client.query("SELECT id FROM plots WHERE id=$1 AND tenant_id=$2", [req.params.plotId, actor.tenantId]);
