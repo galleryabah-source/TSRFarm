@@ -2,6 +2,7 @@
 set -Eeuo pipefail
 
 # Disposable local PostgreSQL rehearsal. No remote database is contacted.
+# Includes evidence support, validity-window and review-freshness regression checks.
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 API_DIR="$ROOT_DIR/apps/api"
 DB_NAME="tsrfarm_rehearsal"
