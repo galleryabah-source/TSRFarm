@@ -9,7 +9,7 @@ type Envelope<T>={data:T;replayed?:boolean;error?:{message?:string}};
 type Task={id:string;title:string;taskType:string;status:string;priority:string;dueAt?:string|null;assignedMembershipId?:string|null};
 type TaskActivity={id:string;eventType:string;fromStatus?:string|null;toStatus:string;reason?:string|null;actorMembershipId:string;createdAt:string};
 type Treatment={id:string;materialName:string;treatmentClass:string;appliedAt:string};
-type Harvest={id:string;harvestedAt:string;quantityGross:string|number;quantityNet?:string|number|null;rejectedQuantity?:string|number|null;quantityUnit:string;grade?:string|null};
+type Harvest={id:string;harvestedAt:string;quantityGross:string|number;quantityNet?:string|number|null;rejectedQuantity?:string|number|null;quantityUnit:string;grade?:string|null;qualityNotes?:string|null;destination?:string|null};
 type Economy={currency:string;totalCost:string|number;totalRevenue:string|number;net:string;entryCount:number};
 type LedgerEntry={id:string;entryType:"cost"|"revenue";category:string;description?:string|null;amount:string|number;currency:string;occurredAt:string;careTaskId?:string|null;treatmentRecordId?:string|null;harvestRecordId?:string|null};
 type CareTemplate={id:string;cropId:string;cropName:string;name:string;description?:string|null;versionId:string;versionNo:number;items:Array<{id:string;title:string;taskType:string;offsetDays:number;priority:string}>};
@@ -254,17 +254,27 @@ export function FarmOperations({tenantId,cycleId,cycleStatus,role,cropId,planted
     {plotHectares===null&&<p className="muted">Isi luas plot untuk menghitung produktivitas per hektare. Perhitungan memakai luas plot, bukan luas seluruh farm.</p>}
     {harvestGroups.length>1&&<p className="muted">Biaya per satuan belum dihitung karena siklus ini mencatat lebih dari satu satuan hasil panen; sistem tidak membagi total biaya ke satuan yang tidak sebanding.</p>}
     {singleCompleteYield&&economics.length>0&&<div className="unit-economics-list"><strong>Biaya per satuan hasil bersih tercatat</strong>{economics.map(item=><article key={item.currency}><span>{formatMoney(Number(item.totalCost)/singleCompleteYield.netRecorded,item.currency)} / {singleCompleteYield.unit}</span><small>{formatMoney(Number(item.totalCost),item.currency)} biaya ÷ {formatQuantity(singleCompleteYield.netRecorded)} {singleCompleteYield.unit} hasil bersih tercatat</small></article>)}</div>}
-    {harvests.length===0?<p className="muted">Belum ada catatan panen.</p>:<div className="operations-list">{harvests.map(h=><article key={h.id}><strong>{h.quantityNet??h.quantityGross} {h.quantityUnit} · {h.grade??"Tanpa grade"}</strong><small>{new Date(h.harvestedAt).toLocaleString("id-ID",{timeZone:"Asia/Jakarta"})}</small></article>)}</div>}
+    {harvests.length===0?<p className="muted">Belum ada catatan panen.</p>:<div className="operations-list">{harvests.map(h=><article key={h.id}><strong>{h.quantityNet??h.quantityGross} {h.quantityUnit} · {h.grade??"Tanpa grade"}</strong><small>Bruto {h.quantityGross} {h.quantityUnit}{h.rejectedQuantity!==null&&h.rejectedQuantity!==undefined?` · Ditolak ${h.rejectedQuantity} ${h.quantityUnit}`:""}</small><small>{new Date(h.harvestedAt).toLocaleString("id-ID",{timeZone:"Asia/Jakarta"})}{h.destination?` · ${h.destination}`:""}</small>{h.qualityNotes&&<small>{h.qualityNotes}</small>}</article>)}</div>}
     {["active","harvested"].includes(cycleStatus)&&canHarvestWrite&&<form className="operations-form" onSubmit={e=>submit(e,async d=>{
+      const quantityGross=Number(d.get("quantityGross"));
+      const quantityNet=d.get("quantityNet")?Number(d.get("quantityNet")):undefined;
+      const rejectedQuantity=d.get("rejectedQuantity")?Number(d.get("rejectedQuantity")):undefined;
+      if(quantityNet!==undefined&&quantityNet>quantityGross)throw new Error("Berat bersih tidak boleh melebihi berat kotor.");
+      if(rejectedQuantity!==undefined&&rejectedQuantity>quantityGross)throw new Error("Jumlah ditolak tidak boleh melebihi berat kotor.");
+      if(quantityNet!==undefined&&rejectedQuantity!==undefined&&quantityNet+rejectedQuantity>quantityGross)throw new Error("Berat bersih dan jumlah ditolak tidak boleh melebihi berat kotor.");
       await request(`/api/v1/tenants/${tenantId}/planting-cycles/${cycleId}/harvests`,{method:"POST",body:JSON.stringify({
        clientMutationId:uid(),harvestedAt:new Date(String(d.get("harvestedAt"))).toISOString(),
-       quantityGross:Number(d.get("quantityGross")),quantityNet:d.get("quantityNet")?Number(d.get("quantityNet")):undefined,
-       quantityUnit:String(d.get("quantityUnit")),grade:String(d.get("grade")||"")||undefined
+       quantityGross,quantityNet,rejectedQuantity,quantityUnit:String(d.get("quantityUnit")),
+       grade:String(d.get("grade")||"")||undefined,
+       qualityNotes:String(d.get("qualityNotes")||"").trim()||undefined,
+       destination:String(d.get("destination")||"").trim()||undefined
       })});
     },"Hasil panen berhasil dicatat.")}>
       <label>Catat panen</label><label>Waktu panen</label><input name="harvestedAt" type="datetime-local" required/>
       <div className="operations-fields"><input name="quantityGross" type="number" min="0.000001" step="any" required placeholder="Berat kotor"/><input name="quantityNet" type="number" min="0" step="any" placeholder="Berat bersih"/></div>
-      <div className="operations-fields"><input name="quantityUnit" defaultValue="kg" required maxLength={32}/><input name="grade" placeholder="Grade (opsional)" maxLength={80}/></div>
+      <div className="operations-fields"><input name="rejectedQuantity" type="number" min="0" step="any" placeholder="Jumlah ditolak"/><input name="quantityUnit" defaultValue="kg" required maxLength={32}/></div>
+      <div className="operations-fields"><input name="grade" placeholder="Grade (opsional)" maxLength={80}/><input name="destination" placeholder="Tujuan hasil panen" maxLength={180}/></div>
+      <textarea name="qualityNotes" rows={2} maxLength={4000} placeholder="Catatan kualitas, sortasi, kondisi hasil panen (opsional)"/>
       <button disabled={busy}>Simpan panen</button>
     </form>}
    </section>
