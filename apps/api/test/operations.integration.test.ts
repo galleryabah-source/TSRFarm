@@ -183,7 +183,7 @@ test("agricultural operations enforce role, assignment, cycle integrity and offl
       const url=String(input);
       if(url.includes("/storage/v1/object/upload/sign/")){
         assert.equal(init?.method,"POST");
-        assert.match(String((init?.headers as Record<string,string>)?.authorization),"Bearer server-only-test-secret");
+        assert.equal(new Headers(init?.headers).get("authorization"),"Bearer server-only-test-secret");
         return new Response(JSON.stringify({token:"signed-upload-token"}),{
           status:200,headers:{"content-type":"application/json"}
         });
