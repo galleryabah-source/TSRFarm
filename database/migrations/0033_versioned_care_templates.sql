@@ -109,7 +109,5 @@ REVOKE UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER ON care_template_versions,care_
 REVOKE DELETE,TRUNCATE,REFERENCES,TRIGGER ON care_templates FROM app_runtime;
 
 GRANT SELECT ON care_template_versions,care_template_items TO app_runtime;
-REVOKE UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER ON care_tasks FROM app_runtime;
-GRANT UPDATE (source_template_version_id,source_template_item_id) ON care_tasks TO app_runtime;
 
 COMMIT;
