@@ -27,7 +27,7 @@ BEGIN
   IF NOT EXISTS (
     SELECT 1 FROM pg_constraint
     WHERE conrelid='tsrfarm.plant_health_followups'::regclass
-      AND conname='plant_health_followups_tenant_client_mutation_id_key'
+      AND conname='plant_health_followups_tenant_id_client_mutation_id_key'
   ) THEN
     RAISE EXCEPTION 'plant health follow-up idempotency constraint is missing';
   END IF;
