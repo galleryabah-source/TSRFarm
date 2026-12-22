@@ -531,6 +531,10 @@ test("agricultural operations enforce role, assignment, cycle integrity and offl
     const treatment=await app.inject({method:"POST",url:treatmentUrl,headers:headers(agronomistToken),payload:treatmentPayload});
     assert.equal(treatment.statusCode,201);
     const treatmentId=treatment.json().data.id as string;
+    assert.equal(treatment.json().data.plantHealthCaseId,healthCaseId);
+    const linkedTreatments=await app.inject({method:"GET",url:treatmentUrl,headers:headers(ownerToken)});
+    assert.equal(linkedTreatments.statusCode,200);
+    assert.equal(linkedTreatments.json().data.find((item:{id:string})=>item.id===treatmentId).plantHealthCaseId,healthCaseId);
     const treatmentReplay=await app.inject({method:"POST",url:treatmentUrl,headers:headers(agronomistToken),payload:treatmentPayload});
     assert.equal(treatmentReplay.statusCode,200);
     const treatmentConflict=await app.inject({
