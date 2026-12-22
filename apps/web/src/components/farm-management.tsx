@@ -4,6 +4,7 @@ import { FormEvent, useCallback, useEffect, useMemo, useState } from "react";
 import { createSupabaseBrowserClient } from "@/lib/supabase/client";
 import { IndexedDbDeviceIdentityStore } from "../../../sync-client/src/browser-controller";
 import { IndexedDbOutbox } from "../../../sync-client/src/outbox";
+import { FarmOperations } from "./farm-operations";
 
 type Farm = { id:string; name:string; regency?:string|null; areaValue?:number|null; areaUnit?:string|null };
 type Plot = { id:string; farmId:string; name:string; status:string; areaValue?:number|null; areaUnit?:string|null; soilType?:string|null };
@@ -17,7 +18,7 @@ function uid() {
   return typeof crypto !== "undefined" && "randomUUID" in crypto ? crypto.randomUUID() : `${Date.now()}-${Math.random().toString(16).slice(2)}`;
 }
 
-export function FarmManagement({ tenantId }: { tenantId:string }) {
+export function FarmManagement({ tenantId, role }: { tenantId:string; role:string }) {
   const [farms,setFarms]=useState<Farm[]>([]);
   const [plots,setPlots]=useState<Plot[]>([]);
   const [cycles,setCycles]=useState<Cycle[]>([]);
@@ -152,6 +153,7 @@ export function FarmManagement({ tenantId }: { tenantId:string }) {
           <button disabled={saving}>Simpan observasi</button>
         </form>}
         <div className="observation-list"><h4>Riwayat observasi</h4>{observations.length===0?<p className="muted">Belum ada observasi.</p>:observations.map(o=><article key={o.id}><time>{new Date(o.observedAt).toLocaleString("id-ID",{dateStyle:"medium",timeStyle:"short",timeZone:"Asia/Jakarta"})}</time><p>{o.summary||o.notes||"Observasi tanpa catatan"}</p></article>)}</div>
+        <FarmOperations tenantId={tenantId} cycleId={cycleId} cycleStatus={selectedCycle.status} role={role}/>
       </div>}
       </section>
     </>}

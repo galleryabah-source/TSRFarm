@@ -26,6 +26,20 @@ const expectedRoutes: Array<{ method: string; url: string }> = [
   { method: "POST", url: "/api/v1/tenants/:tenantId/planting-cycles/:cycleId/observations" },
   { method: "GET", url: "/api/v1/tenants/:tenantId/planting-cycles/:cycleId/field-guide" },
   { method: "GET", url: "/api/v1/tenants/:tenantId/planting-cycles/:cycleId/events" },
+  { method: "GET", url: "/api/v1/tenants/:tenantId/planting-cycles/:cycleId/care-tasks" },
+  { method: "POST", url: "/api/v1/tenants/:tenantId/planting-cycles/:cycleId/care-tasks" },
+  { method: "PATCH", url: "/api/v1/tenants/:tenantId/care-tasks/:taskId/assignment" },
+  { method: "POST", url: "/api/v1/tenants/:tenantId/care-tasks/:taskId/start" },
+  { method: "POST", url: "/api/v1/tenants/:tenantId/care-tasks/:taskId/complete" },
+  { method: "POST", url: "/api/v1/tenants/:tenantId/care-tasks/:taskId/cancel" },
+  { method: "GET", url: "/api/v1/tenants/:tenantId/care-tasks/:taskId/activities" },
+  { method: "GET", url: "/api/v1/tenants/:tenantId/planting-cycles/:cycleId/treatments" },
+  { method: "POST", url: "/api/v1/tenants/:tenantId/planting-cycles/:cycleId/treatments" },
+  { method: "GET", url: "/api/v1/tenants/:tenantId/planting-cycles/:cycleId/harvests" },
+  { method: "POST", url: "/api/v1/tenants/:tenantId/planting-cycles/:cycleId/harvests" },
+  { method: "GET", url: "/api/v1/tenants/:tenantId/planting-cycles/:cycleId/ledger" },
+  { method: "POST", url: "/api/v1/tenants/:tenantId/planting-cycles/:cycleId/ledger" },
+  { method: "GET", url: "/api/v1/tenants/:tenantId/planting-cycles/:cycleId/economics" },
 
   { method: "GET", url: "/api/v1/tenants/:tenantId/sync/devices" },
   { method: "POST", url: "/api/v1/tenants/:tenantId/sync/devices" },
@@ -70,7 +84,7 @@ test("registered API routes exactly match the reviewed authorization inventory",
     await app.ready();
     const expected = new Set(expectedRoutes.map(route => routeKey(route.method, route.url)));
     assert.equal(expected.size, expectedRoutes.length, "authorization inventory contains duplicate routes");
-    assert.equal(expectedRoutes.length, 31, "reviewed route inventory count changed");
+    assert.equal(expectedRoutes.length, 45, "reviewed route inventory count changed");
 
     const missing = [...expected].filter(route => !registeredRoutes.has(route)).sort();
     const undocumented = [...registeredRoutes].filter(route => !expected.has(route)).sort();

@@ -1,0 +1,198 @@
+"use client";
+
+import { FormEvent, useCallback, useEffect, useState } from "react";
+import { createSupabaseBrowserClient } from "@/lib/supabase/client";
+
+type Envelope<T>={data:T;replayed?:boolean;error?:{message?:string}};
+type Task={id:string;title:string;taskType:string;status:string;priority:string;dueAt?:string|null;assignedMembershipId?:string|null};
+type TaskActivity={id:string;eventType:string;fromStatus?:string|null;toStatus:string;reason?:string|null;actorMembershipId:string;createdAt:string};
+type Treatment={id:string;materialName:string;treatmentClass:string;appliedAt:string};
+type Harvest={id:string;harvestedAt:string;quantityGross:string|number;quantityNet?:string|number|null;quantityUnit:string;grade?:string|null};
+type Economy={currency:string;totalCost:string|number;totalRevenue:string|number;net:string;entryCount:number};
+const uid=()=>crypto.randomUUID();
+
+export function FarmOperations({tenantId,cycleId,cycleStatus,role}:{tenantId:string;cycleId:string;cycleStatus:string;role:string}){
+ const [tasks,setTasks]=useState<Task[]>([]);
+ const [treatments,setTreatments]=useState<Treatment[]>([]);
+ const [harvests,setHarvests]=useState<Harvest[]>([]);
+ const [economics,setEconomics]=useState<Economy[]>([]);
+ const [expandedTaskId,setExpandedTaskId]=useState<string|null>(null);
+ const [taskActivities,setTaskActivities]=useState<Record<string,TaskActivity[]>>({});
+ const [cancelTargetId,setCancelTargetId]=useState<string|null>(null);
+ const [cancelReason,setCancelReason]=useState("");
+ const canTaskWrite=["owner","admin","farm_manager","agronomist"].includes(role);
+ const canTaskComplete=["owner","admin","farm_manager","agronomist","field_worker"].includes(role);
+ const canTreatmentWrite=["owner","admin","farm_manager","agronomist"].includes(role);
+ const canHarvestWrite=["owner","admin","farm_manager","field_worker"].includes(role);
+ const canLedgerRead=["owner","admin","farm_manager","agronomist","viewer"].includes(role);
+ const canLedgerWrite=["owner","admin","farm_manager"].includes(role);
+ const [busy,setBusy]=useState(false);
+ const [error,setError]=useState("");
+ const [notice,setNotice]=useState("");
+ const request=useCallback(async<T,>(path:string,init:RequestInit={}):Promise<T>=>{
+  const supabase=createSupabaseBrowserClient();
+  const {data,error:authError}=await supabase.auth.getSession();
+  if(authError)throw authError;
+  const token=data.session?.access_token;
+  if(!token)throw new Error("Sesi login tidak tersedia.");
+  const response=await fetch(path,{...init,headers:{Authorization:`Bearer ${token}`,...(init.body?{"Content-Type":"application/json"}:{}),...init.headers}});
+  const payload=await response.json().catch(()=>({})) as Envelope<T>;
+  if(!response.ok)throw new Error(payload.error?.message??`Permintaan gagal (HTTP ${response.status}).`);
+  return payload as T;
+ },[]);
+ const refresh=useCallback(async()=>{
+  const base=`/api/v1/tenants/${tenantId}/planting-cycles/${cycleId}`;
+  const results=await Promise.allSettled([
+   request<Envelope<Task[]>>(`${base}/care-tasks`),
+   request<Envelope<Treatment[]>>(`${base}/treatments`),
+   request<Envelope<Harvest[]>>(`${base}/harvests`),
+   canLedgerRead?request<Envelope<Economy[]>>(`${base}/economics`):Promise.resolve({data:[]} as Envelope<Economy[]>)
+  ]);
+  if(results[0].status==="fulfilled")setTasks(results[0].value.data);
+  if(results[1].status==="fulfilled")setTreatments(results[1].value.data);
+  if(results[2].status==="fulfilled")setHarvests(results[2].value.data);
+  if(results[3].status==="fulfilled")setEconomics(results[3].value.data);
+  if(results.some(result=>result.status==="rejected"))setError("Sebagian data operasional tidak dapat dimuat dengan hak akses peran ini.");
+ },[tenantId,cycleId,request,canLedgerRead]);
+ useEffect(()=>{let active=true;refresh().catch(e=>{if(active)setError(e instanceof Error?e.message:"Gagal memuat operasional siklus.");});return()=>{active=false;};},[refresh]);
+ async function submit(event:FormEvent<HTMLFormElement>,action:(data:FormData)=>Promise<void>,message:string){
+  event.preventDefault();const form=event.currentTarget;setBusy(true);setError("");setNotice("");
+  try{await action(new FormData(form));form.reset();await refresh();setNotice(message);}
+  catch(e){setError(e instanceof Error?e.message:"Operasi gagal.");}
+  finally{setBusy(false);}
+ }
+ async function taskAction(task:Task,action:"start"|"complete"){
+  setBusy(true);setError("");setNotice("");
+  try{
+   await request(`/api/v1/tenants/${tenantId}/care-tasks/${task.id}/${action}`,{method:"POST",body:JSON.stringify(action==="complete"?{completionSummary:"Diselesaikan melalui TSRFarm Web"}:{})});
+   await refresh();setNotice(action==="start"?"Tugas mulai dikerjakan.":"Tugas berhasil diselesaikan.");
+  }catch(e){setError(e instanceof Error?e.message:"Perubahan tugas gagal.");}finally{setBusy(false);}
+ }
+
+ async function toggleTaskActivities(taskId:string){
+  if(expandedTaskId===taskId){setExpandedTaskId(null);return;}
+  setExpandedTaskId(taskId);
+  try{
+   const result=await request<Envelope<TaskActivity[]>>(`/api/v1/tenants/${tenantId}/care-tasks/${taskId}/activities`);
+   setTaskActivities(current=>({...current,[taskId]:result.data}));
+  }catch(e){setError(e instanceof Error?e.message:"Riwayat tugas gagal dimuat.");}
+ }
+ async function cancelTask(task:Task){
+  const reason=cancelReason.trim();
+  if(reason.length<8){setError("Alasan pembatalan minimal 8 karakter.");return;}
+  setBusy(true);setError("");setNotice("");
+  try{
+   await request(`/api/v1/tenants/${tenantId}/care-tasks/${task.id}/cancel`,{
+    method:"POST",body:JSON.stringify({reason})
+   });
+   setCancelTargetId(null);setCancelReason("");
+   await refresh();
+   const history=await request<Envelope<TaskActivity[]>>(`/api/v1/tenants/${tenantId}/care-tasks/${task.id}/activities`);
+   setTaskActivities(current=>({...current,[task.id]:history.data}));
+   setExpandedTaskId(task.id);
+   setNotice("Tugas dibatalkan dan alasan tersimpan dalam riwayat aktivitas.");
+  }catch(e){setError(e instanceof Error?e.message:"Pembatalan tugas gagal.");}
+  finally{setBusy(false);}
+ }
+ const cycleOpen=cycleStatus==="active";
+ return <section className="operations-panel" aria-labelledby="operations-heading">
+  <div className="operations-heading"><div><p className="eyebrow">SIKLUS OPERASIONAL</p><h3 id="operations-heading">Perawatan, perlakuan, panen & ekonomi</h3><p className="muted">Catat pekerjaan dan hasil aktual. Sistem tidak menerbitkan resep agronomi otomatis.</p></div>
+   <button type="button" className="button-quiet" disabled={busy} onClick={()=>refresh().catch(e=>setError(e instanceof Error?e.message:"Gagal memuat ulang."))}>Muat ulang</button>
+  </div>
+  {error&&<p className="error" role="alert">{error}</p>}{notice&&<p className="success-note" role="status">{notice}</p>}
+  <div className="operations-grid">
+   <section className="operations-card">
+    <h4>Tugas perawatan <span>{tasks.length}</span></h4>
+    {tasks.length===0?<p className="muted">Belum ada tugas pada siklus ini.</p>:<div className="operations-list">{tasks.map(task=><article key={task.id} className="operation-row operation-task">
+      <div className="operation-task-main"><strong>{task.title}</strong><small>{task.taskType.replaceAll("_"," ")} · {task.priority} · {task.status}</small>{task.dueAt&&<small>Batas: {new Date(task.dueAt).toLocaleString("id-ID",{timeZone:"Asia/Jakarta"})}</small>}
+       <div className="operation-task-actions">
+        {canTaskComplete&&task.status==="assigned"&&<button type="button" disabled={busy} onClick={()=>taskAction(task,"start")}>Mulai</button>}
+        {canTaskComplete&&task.status==="in_progress"&&<button type="button" disabled={busy} onClick={()=>taskAction(task,"complete")}>Selesaikan</button>}
+        {cycleOpen&&canTaskWrite&&["open","assigned","in_progress"].includes(task.status)&&<button type="button" className="button-quiet" disabled={busy} onClick={()=>{setCancelTargetId(cancelTargetId===task.id?null:task.id);setCancelReason("");}}>Batalkan</button>}
+        <button type="button" className="button-quiet" disabled={busy} onClick={()=>toggleTaskActivities(task.id)}>{expandedTaskId===task.id?"Tutup riwayat":"Riwayat"}</button>
+       </div>
+       {cancelTargetId===task.id&&<form className="task-cancel-form" onSubmit={e=>{e.preventDefault();void cancelTask(task);}}>
+        <label htmlFor={`cancel-reason-${task.id}`}>Alasan pembatalan (minimal 8 karakter)</label>
+        <textarea id={`cancel-reason-${task.id}`} value={cancelReason} onChange={e=>setCancelReason(e.target.value)} minLength={8} maxLength={1000} required placeholder="Jelaskan alasan tugas dibatalkan."/>
+        <div className="operation-task-actions"><button type="submit" disabled={busy||cancelReason.trim().length<8}>Konfirmasi pembatalan</button><button type="button" className="button-quiet" disabled={busy} onClick={()=>setCancelTargetId(null)}>Tutup</button></div>
+       </form>}
+       {expandedTaskId===task.id&&<div className="task-activity-timeline" aria-live="polite">
+        {(taskActivities[task.id]??[]).length===0?<small>Belum ada riwayat aktivitas.</small>:(taskActivities[task.id]??[]).map(activity=><div key={activity.id} className="task-activity-item">
+         <strong>{activity.eventType.replaceAll("_"," ")}</strong><small>{activity.fromStatus?activity.fromStatus+" → ":""}{activity.toStatus} · {new Date(activity.createdAt).toLocaleString("id-ID",{timeZone:"Asia/Jakarta"})}</small>
+         {activity.reason&&<small>Alasan: {activity.reason}</small>}
+        </div>)}
+       </div>}
+      </div>
+    </article>)}</div>}
+    {cycleOpen&&canTaskWrite&&<form className="operations-form" onSubmit={e=>submit(e,async d=>{
+      await request(`/api/v1/tenants/${tenantId}/planting-cycles/${cycleId}/care-tasks`,{method:"POST",body:JSON.stringify({
+       clientMutationId:uid(),taskType:String(d.get("taskType")),title:String(d.get("title")).trim(),
+       priority:String(d.get("priority")),dueAt:d.get("dueAt")?new Date(String(d.get("dueAt"))).toISOString():undefined,
+       assignedMembershipId:String(d.get("assignedMembershipId")||"")||undefined
+      })});
+    },"Tugas perawatan berhasil dibuat.")}>
+      <label>Tambah tugas</label><input name="title" required minLength={2} maxLength={180} placeholder="Contoh: Pemupukan susulan"/>
+      <div className="operations-fields"><select name="taskType"><option value="watering">Penyiraman</option><option value="fertilizing">Pemupukan</option><option value="pruning">Pemangkasan</option><option value="weeding">Penyiangan</option><option value="scouting">Pengamatan</option><option value="pest_control">Pengendalian hama</option><option value="disease_control">Pengendalian penyakit</option><option value="harvest">Panen</option><option value="other">Lainnya</option></select><select name="priority"><option value="normal">Normal</option><option value="low">Rendah</option><option value="high">Tinggi</option><option value="urgent">Mendesak</option></select></div>
+      <label>Ditugaskan ke membership ID (opsional)</label><input name="assignedMembershipId" placeholder="UUID keanggotaan tenant"/>
+      <label>Batas waktu (opsional)</label><input name="dueAt" type="datetime-local"/>
+      <button disabled={busy}>Simpan tugas</button>
+    </form>}
+   </section>
+   <section className="operations-card">
+    <h4>Perlakuan tercatat <span>{treatments.length}</span></h4>
+    {treatments.length===0?<p className="muted">Belum ada perlakuan.</p>:<div className="operations-list">{treatments.map(t=><article key={t.id}><strong>{t.materialName}</strong><small>{t.treatmentClass} · {new Date(t.appliedAt).toLocaleString("id-ID",{timeZone:"Asia/Jakarta"})}</small></article>)}</div>}
+    {cycleOpen&&canTreatmentWrite&&<form className="operations-form" onSubmit={e=>submit(e,async d=>{
+      await request(`/api/v1/tenants/${tenantId}/planting-cycles/${cycleId}/treatments`,{method:"POST",body:JSON.stringify({
+       clientMutationId:uid(),treatmentClass:String(d.get("treatmentClass")),materialName:String(d.get("materialName")).trim(),
+       appliedAt:new Date(String(d.get("appliedAt"))).toISOString(),doseValue:d.get("doseValue")?Number(d.get("doseValue")):undefined,
+       doseUnit:String(d.get("doseUnit")||"")||undefined,notes:String(d.get("notes")||"")||undefined
+      })});
+    },"Perlakuan berhasil dicatat.")}>
+      <label>Catat perlakuan aktual</label><select name="treatmentClass"><option value="nutrient">Nutrisi</option><option value="biological">Biologis</option><option value="mechanical">Mekanis</option><option value="chemical">Kimia</option><option value="cultural">Kultur teknis</option><option value="other">Lainnya</option></select>
+      <input name="materialName" required maxLength={180} placeholder="Nama bahan / produk"/>
+      <div className="operations-fields"><input name="doseValue" type="number" min="0.000001" step="any" placeholder="Dosis"/><input name="doseUnit" maxLength={40} placeholder="Satuan"/></div>
+      <label>Waktu aplikasi</label><input name="appliedAt" type="datetime-local" required/>
+      <textarea name="notes" rows={2} maxLength={4000} placeholder="Catatan pelaksanaan dan bukti pendukung"/>
+      <button disabled={busy}>Simpan perlakuan</button>
+    </form>}
+   </section>
+   <section className="operations-card">
+    <h4>Hasil panen <span>{harvests.length}</span></h4>
+    {harvests.length===0?<p className="muted">Belum ada catatan panen.</p>:<div className="operations-list">{harvests.map(h=><article key={h.id}><strong>{h.quantityNet??h.quantityGross} {h.quantityUnit} · {h.grade??"Tanpa grade"}</strong><small>{new Date(h.harvestedAt).toLocaleString("id-ID",{timeZone:"Asia/Jakarta"})}</small></article>)}</div>}
+    {["active","harvested"].includes(cycleStatus)&&canHarvestWrite&&<form className="operations-form" onSubmit={e=>submit(e,async d=>{
+      await request(`/api/v1/tenants/${tenantId}/planting-cycles/${cycleId}/harvests`,{method:"POST",body:JSON.stringify({
+       clientMutationId:uid(),harvestedAt:new Date(String(d.get("harvestedAt"))).toISOString(),
+       quantityGross:Number(d.get("quantityGross")),quantityNet:d.get("quantityNet")?Number(d.get("quantityNet")):undefined,
+       quantityUnit:String(d.get("quantityUnit")),grade:String(d.get("grade")||"")||undefined
+      })});
+    },"Hasil panen berhasil dicatat.")}>
+      <label>Catat panen</label><label>Waktu panen</label><input name="harvestedAt" type="datetime-local" required/>
+      <div className="operations-fields"><input name="quantityGross" type="number" min="0.000001" step="any" required placeholder="Berat kotor"/><input name="quantityNet" type="number" min="0" step="any" placeholder="Berat bersih"/></div>
+      <div className="operations-fields"><input name="quantityUnit" defaultValue="kg" required maxLength={32}/><input name="grade" placeholder="Grade (opsional)" maxLength={80}/></div>
+      <button disabled={busy}>Simpan panen</button>
+    </form>}
+   </section>
+   <section className="operations-card">
+    <h4>Ekonomi budidaya</h4>
+    {!canLedgerRead?<p className="muted">Data ekonomi tidak tersedia untuk peran ini.</p>:economics.length===0?<p className="muted">Belum ada biaya atau pendapatan.</p>:<div className="operations-list">{economics.map(e=><article key={e.currency}><strong>{e.currency} · {Number(e.net).toLocaleString("id-ID")}</strong><small>Biaya {Number(e.totalCost).toLocaleString("id-ID")} · Pendapatan {Number(e.totalRevenue).toLocaleString("id-ID")} · {e.entryCount} transaksi</small></article>)}</div>}
+    {cycleOpen&&canLedgerWrite&&<form className="operations-form" onSubmit={e=>submit(e,async d=>{
+      const harvestId=String(d.get("harvestRecordId")||"");
+      await request(`/api/v1/tenants/${tenantId}/planting-cycles/${cycleId}/ledger`,{method:"POST",body:JSON.stringify({
+       clientMutationId:uid(),entryType:String(d.get("entryType")),category:String(d.get("category")).trim(),
+       amount:Number(d.get("amount")),currency:String(d.get("currency")||"IDR"),
+       occurredAt:new Date(String(d.get("occurredAt"))).toISOString(),
+       harvestRecordId:harvestId||undefined
+      })});
+    },"Transaksi ekonomi berhasil dicatat.")}>
+      <label>Catat biaya / pendapatan</label><div className="operations-fields"><select name="entryType"><option value="cost">Biaya</option><option value="revenue">Pendapatan</option></select><select name="currency"><option>IDR</option><option>USD</option></select></div>
+      <input name="category" required minLength={2} maxLength={80} placeholder="Kategori transaksi"/>
+      <input name="amount" type="number" min="0.01" step="0.01" required placeholder="Nominal"/>
+      <label>Tanggal transaksi</label><input name="occurredAt" type="datetime-local" required/>
+      <label>Panen sumber pendapatan (opsional)</label><select name="harvestRecordId"><option value="">Tidak terkait langsung</option>{harvests.map(h=><option key={h.id} value={h.id}>{h.quantityNet??h.quantityGross} {h.quantityUnit} · {new Date(h.harvestedAt).toLocaleDateString("id-ID")}</option>)}</select>
+      <button disabled={busy}>Simpan transaksi</button>
+    </form>}
+   </section>
+  </div>
+  <p className="operations-footnote">Catatan ini disimpan langsung ke server dengan idempotency key. Dukungan offline untuk transaksi operasional akan ditambahkan setelah kontrak outbox operasi dan rekonsiliasi konflik selesai diuji.</p>
+ </section>;
+}

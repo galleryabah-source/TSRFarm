@@ -101,12 +101,15 @@ for migration in \
   0022_isolate_published_encyclopedia_view_owner.sql \
   0023_cime_lease_metadata_and_transactional_outbox.sql \
   0024_cime_monitor_claim_and_lease_fencing.sql \
-  0025_cime_cancellation_recovery.sql; do
+  0025_cime_cancellation_recovery.sql \
+  0026_care_treatment_harvest_economics.sql \
+  0028_care_task_cancellation_activity.sql; do
   psql_file "database/migrations/$migration"
 done
 
 printf '\n[5/8] Running database, RLS, runtime-role and schema-isolation checks\n'
 for test_file in \
+  care_treatment_harvest_economics_smoke.sql \
   cultivation_lifecycle_smoke.sql \
   offline_sync_schema_smoke.sql \
   bootstrap_quota_lifecycle_smoke.sql \

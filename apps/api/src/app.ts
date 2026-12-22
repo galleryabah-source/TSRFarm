@@ -5,6 +5,7 @@ import { registerCropRoutes } from "./routes/crops.js";
 import { registerIdentityRoutes } from "./routes/identity.js";
 import { registerTenantRoutes } from "./routes/tenants.js";
 import { registerCultivationRoutes } from "./routes/cultivation.js";
+import { registerOperationsRoutes } from "./routes/operations.js";
 import { registerSyncRoutes } from "./routes/sync.js";
 import { registerDeviceRoutes } from "./routes/devices.js";
 import { registerBootstrapRoutes } from "./routes/bootstrap.js";
@@ -91,6 +92,7 @@ export function buildApp(pool: Pool): FastifyInstance {
   app.register(async (instance) => registerIdentityRoutes(instance, pool));
   app.register(async (instance) => registerTenantRoutes(instance, pool));
   app.register(async (instance) => registerCultivationRoutes(instance, pool));
+  app.register(async (instance) => registerOperationsRoutes(instance, pool));
   app.register(async (instance) => registerSyncRoutes(instance, pool));
   app.register(async (instance) => registerDeviceRoutes(instance, pool));
   app.register(async (instance) => registerBootstrapRoutes(instance, pool));

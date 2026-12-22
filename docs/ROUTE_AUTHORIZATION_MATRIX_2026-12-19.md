@@ -1,7 +1,7 @@
 # TSRFARM — Route Authorization Matrix
 
 **Snapshot:** `security/tenant-authorization-rls-audit`, 2026-12-19  
-**Status:** All 31 route patterns have at least one executable integration exercise; complete route × role × method × object acceptance remains OPEN.  
+**Status:** 45 route patterns are registered after the cancellation/activity slice; full route × role × method × object integration acceptance remains OPEN.  
 **Purpose:** Enumerate every registered API route in the current API composition and bind it to its authentication, permission and object-scope requirements.
 
 This matrix is derived from route registration in `apps/api/src/app.ts` and route modules. It is not proof that every authorization branch has passing adversarial integration coverage. Update this inventory whenever a route is added, removed or changes its permission contract.
@@ -37,6 +37,21 @@ This matrix is derived from route registration in `apps/api/src/app.ts` and rout
 | POST | `/api/v1/tenants/:tenantId/planting-cycles/:cycleId/observations` | OIDC + active membership | `observation:write` | Cycle ID + actor tenant; client mutation idempotency |
 | GET | `/api/v1/tenants/:tenantId/planting-cycles/:cycleId/field-guide` | OIDC + active membership | `cycle:read` | Cycle ID + actor tenant; published knowledge only |
 | GET | `/api/v1/tenants/:tenantId/planting-cycles/:cycleId/events` | OIDC + active membership | `cycle:read` | Cycle ID + actor tenant |
+| GET | `/api/v1/tenants/:tenantId/planting-cycles/:cycleId/care-tasks` | OIDC + active membership | `care_task:read` | Cycle ID + actor tenant |
+| POST | `/api/v1/tenants/:tenantId/planting-cycles/:cycleId/care-tasks` | OIDC + active membership | `care_task:write` | Cycle active/planned; assignee and source observation verified in same tenant/cycle; idempotency hash |
+| PATCH | `/api/v1/tenants/:tenantId/care-tasks/:taskId/assignment` | OIDC + active membership | `care_task:write` | Task locked in actor tenant; assignee must be active tenant membership |
+| POST | `/api/v1/tenants/:tenantId/care-tasks/:taskId/start` | OIDC + active membership | `care_task:complete` | Assigned task locked; field worker must be assignee |
+| POST | `/api/v1/tenants/:tenantId/care-tasks/:taskId/complete` | OIDC + active membership | `care_task:complete` | Assigned/in-progress task locked; field worker must be assignee; completion audit atomic |
+| POST | `/api/v1/tenants/:tenantId/care-tasks/:taskId/cancel` | OIDC + active membership | `care_task:write` | Open/assigned/in-progress task locked; reason, actor and timestamp required; activity + audit atomic; terminal state |
+| GET | `/api/v1/tenants/:tenantId/care-tasks/:taskId/activities` | OIDC + active membership | `care_task:read` | Task ID + actor tenant; append-only activity history; bounded result |
+| GET | `/api/v1/tenants/:tenantId/planting-cycles/:cycleId/treatments` | OIDC + active membership | `treatment:read` | Cycle ID + actor tenant |
+| POST | `/api/v1/tenants/:tenantId/planting-cycles/:cycleId/treatments` | OIDC + active membership | `treatment:write` | Active cycle; optional care task must belong to same cycle; append-only; idempotency hash |
+| GET | `/api/v1/tenants/:tenantId/planting-cycles/:cycleId/harvests` | OIDC + active membership | `harvest:read` | Cycle ID + actor tenant |
+| POST | `/api/v1/tenants/:tenantId/planting-cycles/:cycleId/harvests` | OIDC + active membership | `harvest:write` | Active/harvested cycle; quantity validation; append-only; idempotency hash |
+| GET | `/api/v1/tenants/:tenantId/planting-cycles/:cycleId/ledger` | OIDC + active membership | `ledger:read` | Cycle ID + actor tenant |
+| POST | `/api/v1/tenants/:tenantId/planting-cycles/:cycleId/ledger` | OIDC + active membership | `ledger:write` | Cycle ID + actor tenant; source resource must match same cycle; append-only; idempotency hash |
+| GET | `/api/v1/tenants/:tenantId/planting-cycles/:cycleId/economics` | OIDC + active membership | `ledger:read` | Aggregated cost/revenue by currency; no cross-currency netting |
+
 | GET | `/api/v1/tenants/:tenantId/sync/devices` | OIDC + active membership | `device:manage` + owner/admin | Tenant-owned device rows |
 | POST | `/api/v1/tenants/:tenantId/sync/devices` | OIDC + active membership | `device:manage` + owner/admin | Device created under actor tenant |
 | POST | `/api/v1/tenants/:tenantId/sync/devices/:deviceId/enrollment/reissue` | OIDC + active membership | `device:manage` + owner/admin | Device ID + actor tenant; row lock |
@@ -51,7 +66,7 @@ This matrix is derived from route registration in `apps/api/src/app.ts` and rout
 | POST | `/api/v1/tenants/:tenantId/sync/bootstrap/:sessionId/invalidate` | OIDC + active membership | `device:manage` + owner/admin | Session + actor tenant; administrative recovery action, independent of device credential |
 | GET | `/api/v1/tenants/:tenantId/sync/bootstrap/:sessionId/items` | OIDC + active membership + device credential | `sync:pull` | Session + tenant + verified creating device |
 
-**Count:** 31 routes: 2 public published-catalog reads, 1 identity discovery route, and 28 tenant routes. Recount from route registration whenever the API composition changes.
+**Count:** 45 routes: 2 public published-catalog reads, 1 identity discovery route, and 42 tenant routes. Recount from route registration whenever the API composition changes.
 
 ## 3. Role permission matrix
 
@@ -328,3 +343,65 @@ The schema foundation does not implement atomic claim, lease fencing functions,
 heartbeat/recovery runtime, retries/dead-letter processing, worker capability
 roles, or outbox dispatch. Those remain separate acceptance gates. PR #29 remains
 Draft/Open; no merge, production database mutation or deployment was performed.
+
+
+## 3.1 Agricultural operations permission matrix
+
+| Role | care_task:read | care_task:write | care_task:complete | treatment:read | treatment:write | harvest:read | harvest:write | ledger:read | ledger:write |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| owner | Y | Y | Y | Y | Y | Y | Y | Y | Y |
+| admin | Y | Y | Y | Y | Y | Y | Y | Y | Y |
+| farm_manager | Y | Y | Y | Y | Y | Y | Y | Y | Y |
+| agronomist | Y | Y | Y | Y | Y | Y | N | Y | N |
+| field_worker | Y | N | Y | Y | N | Y | Y | N | N |
+| viewer | Y | N | N | Y | N | Y | N | Y | N |
+
+Field workers may start/complete only tasks assigned to their own active membership. The API does not publish agronomic prescriptions; treatment endpoints record actual interventions. High-risk advice remains subject to the separate evidence and human-review publication policy.
+
+
+## 9. Care-task cancellation and activity history — 2026-12-21
+
+Migration `0028_care_task_cancellation_activity.sql` adds cancellation actor, timestamp and mandatory reason fields to `care_tasks`, plus tenant-scoped `care_task_activities`. The activity relation uses ENABLE + FORCE RLS and app_runtime receives SELECT/INSERT only; UPDATE/DELETE/TRUNCATE are revoked.
+
+The API exposes:
+- `POST /api/v1/tenants/:tenantId/care-tasks/:taskId/cancel`: locks the task, accepts only open/assigned/in_progress, requires a reason, writes cancellation metadata, an activity row and an audit row in one transaction.
+- `GET /api/v1/tenants/:tenantId/care-tasks/:taskId/activities`: reads bounded tenant-scoped task history.
+
+Cancellation is terminal. Reopen is intentionally not exposed until a separate product transition policy, compensating-event behavior and authorization model are approved. The route-registration guard and database smoke test were updated to cover the two new routes and cancellation-history RLS/immutability contract. Exact-head API, database, web and disposable staging checks passed for the cancellation/API slice. The broader six-role × route × method × object matrix remains OPEN.
+
+
+## Care-task UI authorization boundary — 2026-12-22
+
+The Web workspace conditionally renders cancellation only for owner, admin, farm_manager and agronomist roles, and only while the planting cycle is active and task status is open/assigned/in_progress. The reason is mandatory. This is presentation-layer filtering only; the API remains authoritative and enforces `care_task:write`, tenant scope, row lock and terminal-state transition.
+
+The activity timeline uses `GET /api/v1/tenants/:tenantId/care-tasks/:taskId/activities` and remains available as a read action to the roles permitted by `care_task:read`. UI build validation is pending on the latest UI head. This is not evidence of exhaustive role × route authorization closure.
+
+
+### Exact-head CI verification — core agricultural lifecycle, 2026-12-22
+
+The current core-agriculture PR head `55526fbd8cec13080a31ad60552ebbdd1025cb4a` completed the following GitHub Actions checks successfully:
+
+- API build and unit tests, PostgreSQL API integration, and browser offline-sync E2E: [run 50859940674](https://github.com/galleryabah-source/TSRFarm/actions/runs/50859940674).
+- Disposable PostgreSQL staging rehearsal: [run 50859940582](https://github.com/galleryabah-source/TSRFarm/actions/runs/50859940582).
+- Database migrations, forced RLS, restricted runtime login, CIME worker fencing, and agricultural lifecycle schema checks: [run 50859940412](https://github.com/galleryabah-source/TSRFarm/actions/runs/50859940412).
+- Web dependency audit, offline sync client tests, lint and production build: [run 50859940403](https://github.com/galleryabah-source/TSRFarm/actions/runs/50859940403).
+
+These results establish passing disposable CI evidence for the exact head above. They do not certify production database ACLs, production data, deployment topology, or the full route × role × method × object matrix. The matrix remains OPEN; route-specific probes for task cancellation/activity are not a substitute for six-role coverage across all 45 registered routes.
+
+### Exact-head six-role care-task cancellation verification — 2026-12-22
+
+Commit `c07e4966d1013d046285b252c9497162ab67dd51` expands PostgreSQL-backed operations integration coverage for the cancellation/activity routes:
+
+- `GET /api/v1/tenants/:tenantId/care-tasks/:taskId/activities`: owner, admin, farm_manager, agronomist, field_worker and viewer each receive 200 and the same tenant-scoped activity count.
+- `POST /api/v1/tenants/:tenantId/care-tasks/:taskId/cancel`: owner, admin, farm_manager and agronomist each cancel a separate task successfully.
+- field_worker and viewer are denied with 403; task state remains assigned and activity history remains at the creation event.
+- Every successful role-specific cancellation creates exactly one `care_task.cancelled` audit record.
+- Existing cross-tenant cancellation and activity-read probes continue to assert 404 and unchanged foreign-tenant state/history.
+
+Exact-head CI on `c07e496` completed successfully:
+- [API checks](https://github.com/galleryabah-source/TSRFarm/actions/runs/50862937412): build/unit, PostgreSQL integration and browser sync E2E PASS.
+- [Database checks](https://github.com/galleryabah-source/TSRFarm/actions/runs/50862937358): migration/RLS PASS.
+- [Web checks](https://github.com/galleryabah-source/TSRFarm/actions/runs/50862937338): lint/build PASS.
+- [Disposable staging rehearsal](https://github.com/galleryabah-source/TSRFarm/actions/runs/50862937373): PASS.
+
+This closes the six-role matrix only for care-task activity read and cancellation write. It does not close the full 45-route authorization matrix, nor certify production ACLs or production data.
