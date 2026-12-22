@@ -4,7 +4,8 @@ import {createSupabaseBrowserClient} from "@/lib/supabase/client";
 type Sample={id:string;sample_code:string;sampled_at:string;sample_status:string;sample_depth_cm:number|null;sampling_method:string;laboratory_name:string|null};
 type Result={id:string;parameter_code:string;parameter_label:string;numeric_value:string|number;unit:string;analytical_method:string;reference_min:string|number|null;reference_max:string|number|null;result_quality:string;reported_at:string};
 type EvidenceClaim={id:string;statement:string;topic_code:string;domain:string;risk_class:string;evidence_class:string;unit_code:string|null;sources:Array<{document:string;source:string;publisher:string|null;url:string|null;locator:string;trustTier:number}>};
-type EvidenceContext={sample:{crop_name:string|null;growth_stage_name:string|null;sample_code:string};measurements:Result[];approvedKnowledge:EvidenceClaim[];interpretationStatus:string;decisionBoundary:string};
+type ClaimEvaluation={measurementId:string;claimId:string;parameterCode:string;status:"below_claimed_range"|"within_claimed_range"|"above_claimed_range";observedValue:number;unit:string;claimedMinimum:number|null;claimedMaximum:number|null;claimStatement:string;riskClass:string;comparisonBasis:"exact_parameter_and_unit_match"};
+type EvidenceContext={sample:{crop_name:string|null;growth_stage_name:string|null;sample_code:string};measurements:Result[];approvedKnowledge:EvidenceClaim[];claimEvaluations:ClaimEvaluation[];ruleEngineVersion:string;interpretationStatus:string;decisionBoundary:string};
 type Envelope<T>={data:T;error?:{message?:string}};
 const date=(v:string)=>new Date(v).toLocaleString("id-ID",{timeZone:"Asia/Jakarta"});
 export function SoilHealthPanel({tenantId,plotId,cycleId,role}:{tenantId:string;plotId:string;cycleId:string;role:string}){
@@ -54,6 +55,15 @@ export function SoilHealthPanel({tenantId,plotId,cycleId,role}:{tenantId:string;
       <p><strong>Status:</strong> {evidence[selected].interpretationStatus.replaceAll("_"," ")}</p>
       <p className="soil-health-disclaimer">{evidence[selected].decisionBoundary}</p>
       {evidence[selected].sample.crop_name&&<p><strong>Komoditas:</strong> {evidence[selected].sample.crop_name}{evidence[selected].sample.growth_stage_name?" · "+evidence[selected].sample.growth_stage_name:""}</p>}
+      <section className="soil-health-evaluations">
+       <strong>Perbandingan rentang berbasis bukti</strong>
+       <small>Mesin aturan {evidence[selected].ruleEngineVersion}. Hanya parameter dan satuan yang cocok persis yang dibandingkan.</small>
+       {evidence[selected].claimEvaluations.length===0?<p className="soil-health-empty">Belum ada aturan rentang yang dapat dibandingkan. Pastikan klaim memiliki applicability.soil_parameter_code dan satuan yang sama dengan hasil laboratorium.</p>:evidence[selected].claimEvaluations.map((evaluation,index)=><article className="soil-health-evaluation" key={evaluation.measurementId+"-"+evaluation.claimId+"-"+index}>
+        <div><strong>{evaluation.parameterCode}</strong><span>{evaluation.status==="below_claimed_range"?"Di bawah rentang klaim":evaluation.status==="above_claimed_range"?"Di atas rentang klaim":"Dalam rentang klaim"}</span></div>
+        <p>Hasil: {evaluation.observedValue} {evaluation.unit} · Rentang: {evaluation.claimedMinimum??"—"} sampai {evaluation.claimedMaximum??"—"} {evaluation.unit}</p>
+        <small>{evaluation.claimStatement}</small>
+       </article>)}
+      </section>
       {evidence[selected].approvedKnowledge.length===0?<p className="soil-health-empty">Belum ditemukan klaim soil/nutrition yang memenuhi persyaratan publikasi, validitas, dan bukti aktif untuk komoditas ini.</p>:evidence[selected].approvedKnowledge.map(claim=><article className="soil-health-claim" key={claim.id}>
        <div><strong>{claim.topic_code}</strong><span>{claim.risk_class} · {claim.evidence_class}</span></div><p>{claim.statement}</p>
        {claim.sources.map((source,index)=><small key={index}>{source.source}{source.publisher?" · "+source.publisher:""} · {source.locator}{source.url?" · "+source.url:""}</small>)}
