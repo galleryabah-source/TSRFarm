@@ -317,8 +317,8 @@ END;
 $published_view_catalog$;
 
 -- Fail closed on every view-like object in the application schema.
--- The published encyclopedia is currently the only approved view; a new view
--- must receive an explicit owner, security-option, dependency and ACL review.
+-- Every view must be explicitly allowlisted with its security mode. Knowledge evidence
+-- views execute as invoker so callers cannot inherit migration-owner privileges.
 DO $view_inventory$
 DECLARE
   actual_view_count integer;
@@ -330,9 +330,9 @@ BEGIN
   WHERE relation_schema.nspname = 'tsrfarm'
     AND relation.relkind = 'v';
 
-  IF actual_view_count <> 1 THEN
+  IF actual_view_count <> 3 THEN
     RAISE EXCEPTION
-      'Expected exactly one reviewed tsrfarm view, found %; review every new view before allowing it',
+      'Expected exactly three reviewed tsrfarm views, found %; review every new view before allowing it',
       actual_view_count;
   END IF;
 
@@ -343,12 +343,19 @@ BEGIN
     JOIN pg_roles owner_role ON owner_role.oid = relation.relowner
     WHERE relation_schema.nspname = 'tsrfarm'
       AND relation.relkind = 'v'
-      AND (
-        relation.relname <> 'published_crop_encyclopedia'
-        OR owner_role.rolname <> 'app_encyclopedia_reader'
-        OR NOT ('security_barrier=true' = ANY(coalesce(relation.reloptions, ARRAY[]::text[])))
-        OR NOT ('security_invoker=false' = ANY(coalesce(relation.reloptions, ARRAY[]::text[])))
-      )
+      AND CASE relation.relname
+        WHEN 'published_crop_encyclopedia' THEN
+          owner_role.rolname <> 'app_encyclopedia_reader'
+          OR NOT ('security_barrier=true' = ANY(coalesce(relation.reloptions, ARRAY[]::text[])))
+          OR NOT ('security_invoker=false' = ANY(coalesce(relation.reloptions, ARRAY[]::text[])))
+        WHEN 'knowledge_claim_evidence_status' THEN
+          NOT ('security_barrier=true' = ANY(coalesce(relation.reloptions, ARRAY[]::text[])))
+          OR NOT ('security_invoker=true' = ANY(coalesce(relation.reloptions, ARRAY[]::text[])))
+        WHEN 'knowledge_revision_evidence_status' THEN
+          NOT ('security_barrier=true' = ANY(coalesce(relation.reloptions, ARRAY[]::text[])))
+          OR NOT ('security_invoker=true' = ANY(coalesce(relation.reloptions, ARRAY[]::text[])))
+        ELSE true
+      END
   ) THEN
     RAISE EXCEPTION
       'Unexpected tsrfarm view name, owner or security options; update the reviewed view allowlist explicitly';
