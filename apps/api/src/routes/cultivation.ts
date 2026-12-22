@@ -129,7 +129,7 @@ export async function registerCultivationRoutes(app: FastifyInstance, pool: Pool
       const cycle=await client.query("SELECT id FROM planting_cycles WHERE id=$1 AND tenant_id=$2",[req.params.cycleId,actor.tenantId]);
       if(!cycle.rows[0]) return missing("Siklus tanam");
       const rows=await client.query(`SELECT o.id,o.planting_cycle_id AS "plantingCycleId",o.observed_at AS "observedAt",
-        o.source,o.summary,o.notes,o.observer_id AS "observerId",o.created_at AS "createdAt",
+        o.source,o.summary,o.notes,o.client_mutation_id AS "clientMutationId",o.observer_id AS "observerId",o.created_at AS "createdAt",
         COALESCE((
           SELECT jsonb_agg(jsonb_build_object(
             'cropMetricId',om.crop_metric_id,
