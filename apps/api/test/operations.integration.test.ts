@@ -736,6 +736,15 @@ test("agricultural operations enforce role, assignment, cycle integrity and offl
     assert.equal(Number(economics.json().data[0].netMarginPercent),60);
     assert.equal(economics.json().data[0].costEntryCount,1);
     assert.equal(economics.json().data[0].revenueEntryCount,1);
+    assert.deepEqual(
+      economics.json().data[0].categoryBreakdown.map((item:{entryType:string;category:string;totalAmount:string|number;entryCount:number})=>({
+        entryType:item.entryType,category:item.category,totalAmount:Number(item.totalAmount),entryCount:item.entryCount
+      })),
+      [
+        {entryType:"cost",category:"seed-purchase",totalAmount:100000,entryCount:1},
+        {entryType:"revenue",category:"harvest-sale",totalAmount:250000,entryCount:1}
+      ]
+    );
 
     // Economics is a tenant-scoped financial read model. Verify the complete
     // role boundary rather than relying on a single viewer-positive probe.
