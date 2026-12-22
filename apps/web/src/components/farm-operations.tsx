@@ -164,7 +164,7 @@ export function FarmOperations({tenantId,cycleId,cycleStatus,role,plotAreaValue,
   for(const treatment of treatments)rows.push(["Perlakuan",treatment.appliedAt,treatment.materialName,treatment.treatmentClass,"","",""]);
   for(const harvest of harvests)rows.push(["Panen",harvest.harvestedAt,"Hasil panen",harvest.grade??"",harvest.quantityNet??harvest.quantityGross,harvest.quantityUnit,"Kotor: "+harvest.quantityGross+"; ditolak: "+(harvest.rejectedQuantity??0)+"; tujuan: "+(harvest.destination??"")]);
   for(const entry of ledgerEntries)rows.push(["Ekonomi",entry.occurredAt,entry.category,entry.entryType,entry.amount,entry.currency,entry.description??""]);
-  const csv="\\uFEFF"+[columns,...rows].map(row=>row.map(csvCell).join(",")).join("\\r\\n");
+  const csv="\uFEFF"+[columns,...rows].map(row=>row.map(csvCell).join(",")).join("\r\n");
   const url=URL.createObjectURL(new Blob([csv],{type:"text/csv;charset=utf-8"}));
   const anchor=document.createElement("a");
   anchor.href=url;
