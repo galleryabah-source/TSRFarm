@@ -86,17 +86,6 @@ test("cultivation lifecycle enforces crop ownership, transitions, observations a
     ).then(() => null).catch(error => error as Error);
     assert.ok(snapshotMutationError, "planting-cycle area snapshot must reject mutation");
     assert.match(snapshotMutationError.message, /immutable/);
-    const activateForFarmPerformance = await app.inject({
-      method:"POST",url:`/api/v1/tenants/${tenantId}/planting-cycles/${cycleId}/status`,headers,
-      payload:{status:"active"}
-    });
-    assert.equal(activateForFarmPerformance.statusCode,200);
-    const farmId = (await tenantQuery("SELECT farm_id FROM plots WHERE id=$1",[plotId])).rows[0].farm_id as string;
-    const farmPerformance = await app.inject({
-      method:"GET",url:`/api/v1/tenants/${tenantId}/farms/${farmId}/planting-cycles/performance`,headers
-    });
-    assert.equal(farmPerformance.statusCode,200);
-    assert.ok(farmPerformance.json().data.some((row:{id:string;plotAreaValueSnapshot?:number|null})=>row.id===cycleId));
 
     // Create a real Beta-tenant cycle, then probe every cycle-scoped route
     // through Alpha credentials. Tenant membership alone must not expose
@@ -228,6 +217,12 @@ test("cultivation lifecycle enforces crop ownership, transitions, observations a
       payload: { status: "active" }
     });
     assert.equal(activate.statusCode, 200);
+    const farmId = (await tenantQuery("SELECT farm_id FROM plots WHERE id=$1",[plotId])).rows[0].farm_id as string;
+    const farmPerformance = await app.inject({
+      method:"GET",url:`/api/v1/tenants/${tenantId}/farms/${farmId}/planting-cycles/performance`,headers
+    });
+    assert.equal(farmPerformance.statusCode,200);
+    assert.ok(farmPerformance.json().data.some((row:{id:string;plotAreaValueSnapshot?:number|null})=>row.id===cycleId));
 
     // Execute the declared cycle:write permission against every tenant role.
     // Denied roles must leave both the cycle event stream and audit log intact.
