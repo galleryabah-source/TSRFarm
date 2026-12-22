@@ -54,6 +54,20 @@ export function FarmOperations({tenantId,cycleId,cycleStatus,role,plotAreaValue,
  const [busy,setBusy]=useState(false);
  const [error,setError]=useState("");
  const [notice,setNotice]=useState("");
+ const [taskTemplate,setTaskTemplate]=useState("");
+ const [taskTitle,setTaskTitle]=useState("");
+ const [taskType,setTaskType]=useState("watering");
+ const [taskDescription,setTaskDescription]=useState("");
+ const taskTemplates=[
+  {id:"field-scouting",label:"Pengamatan kondisi tanaman",type:"scouting",title:"Pengamatan kondisi tanaman",description:"Catat kondisi daun, batang, pertumbuhan, kelembapan media, dan temuan lapangan. Lampirkan observasi aktual."},
+  {id:"watering-check",label:"Pemeriksaan kebutuhan air",type:"watering",title:"Pemeriksaan kebutuhan air",description:"Periksa kondisi media dan kebutuhan air tanaman. Catat kondisi aktual sebelum melakukan penyiraman."},
+  {id:"weed-control",label:"Pemeriksaan gulma",type:"weeding",title:"Pemeriksaan dan penyiangan gulma",description:"Identifikasi gulma di area tanam, catat lokasi dan tindakan penyiangan yang dilakukan."},
+  {id:"pest-monitoring",label:"Pemantauan hama",type:"pest_control",title:"Pemantauan hama tanaman",description:"Amati keberadaan organisme pengganggu, catat gejala, lokasi, tingkat temuan, dan bukti foto bila tersedia."},
+  {id:"disease-monitoring",label:"Pemantauan gejala penyakit",type:"disease_control",title:"Pemantauan gejala penyakit",description:"Catat gejala yang terlihat, bagian tanaman terdampak, sebaran, dan bukti lapangan. Diagnosis perlu verifikasi."},
+  {id:"nutrition-review",label:"Evaluasi kebutuhan nutrisi",type:"fertilizing",title:"Evaluasi kebutuhan nutrisi tanaman",description:"Tinjau catatan pemupukan, kondisi tanaman, dan hasil pengamatan sebelum menetapkan perlakuan."},
+  {id:"pruning",label:"Pemeriksaan pemangkasan",type:"pruning",title:"Pemeriksaan kebutuhan pemangkasan",description:"Periksa bagian tanaman yang perlu dirapikan dan catat tindakan yang benar-benar dilakukan."},
+  {id:"harvest-readiness",label:"Pemeriksaan kesiapan panen",type:"harvest",title:"Pemeriksaan kesiapan panen",description:"Periksa indikator kematangan sesuai komoditas dan catat hasil pemeriksaan sebelum panen."}
+ ];
  const request=useCallback(async<T,>(path:string,init:RequestInit={}):Promise<T>=>{
   const supabase=createSupabaseBrowserClient();
   const {data,error:authError}=await supabase.auth.getSession();
@@ -244,7 +258,11 @@ export function FarmOperations({tenantId,cycleId,cycleStatus,role,plotAreaValue,
        assignedMembershipId:String(d.get("assignedMembershipId")||"")||undefined
       })});
     },"Tugas perawatan berhasil dibuat.")}>
-      <label>Tambah tugas</label><input name="title" required minLength={2} maxLength={180} placeholder="Contoh: Pemupukan susulan"/>
+      <label>Tambah tugas perawatan</label>
+      <label>Gunakan template aktivitas</label><select value={taskTemplate} onChange={e=>{const value=e.target.value;setTaskTemplate(value);const selected=taskTemplates.find(item=>item.id===value);if(selected){setTaskTitle(selected.title);setTaskType(selected.type);setTaskDescription(selected.description);}}}><option value="">Buat tugas kosong</option>{taskTemplates.map(item=><option key={item.id} value={item.id}>{item.label}</option>)}</select>
+      <label>Nama aktivitas</label><input name="title" value={taskTitle} onChange={e=>setTaskTitle(e.target.value)} required minLength={2} maxLength={180} placeholder="Contoh: Pengamatan kondisi tanaman"/>
+      <label>Jenis aktivitas</label><div className="operations-fields"><select name="taskType" value={taskType} onChange={e=>setTaskType(e.target.value)}><option value="watering">Penyiraman</option><option value="fertilizing">Pemupukan</option><option value="pruning">Pemangkasan</option><option value="weeding">Penyiangan</option><option value="scouting">Pengamatan</option><option value="pest_control">Pengendalian hama</option><option value="disease_control">Pengendalian penyakit</option><option value="harvest">Panen</option><option value="other">Lainnya</option></select><select name="priority"><option value="normal">Normal</option><option value="low">Rendah</option><option value="high">Tinggi</option><option value="urgent">Mendesak</option></select></div>
+      <label>Petunjuk / catatan aktivitas</label><textarea name="description" value={taskDescription} onChange={e=>setTaskDescription(e.target.value)} rows={3} maxLength={4000} placeholder="Catatan pelaksanaan dan hal yang perlu diamati."/>
       <div className="operations-fields"><select name="taskType"><option value="watering">Penyiraman</option><option value="fertilizing">Pemupukan</option><option value="pruning">Pemangkasan</option><option value="weeding">Penyiangan</option><option value="scouting">Pengamatan</option><option value="pest_control">Pengendalian hama</option><option value="disease_control">Pengendalian penyakit</option><option value="harvest">Panen</option><option value="other">Lainnya</option></select><select name="priority"><option value="normal">Normal</option><option value="low">Rendah</option><option value="high">Tinggi</option><option value="urgent">Mendesak</option></select></div>
       <label>Ditugaskan ke membership ID (opsional)</label><input name="assignedMembershipId" placeholder="UUID keanggotaan tenant"/>
       <label>Jadwal pelaksanaan</label><input name="scheduledFor" type="datetime-local"/><label>Batas waktu (opsional)</label><input name="dueAt" type="datetime-local"/>
