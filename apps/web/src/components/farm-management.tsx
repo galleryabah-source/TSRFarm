@@ -100,6 +100,7 @@ export function FarmManagement({ tenantId, role }: { tenantId:string; role:strin
 
   const activePlots=useMemo(()=>plots.filter(p=>p.status==="active"),[plots]);
   const selectedCycle=cycles.find(c=>c.id===cycleId)??null;
+  const selectedPlot=plots.find(p=>p.id===plotId)??null;
 
   async function runAction(action:()=>Promise<void>, successMessage="Perubahan berhasil disimpan.") {
     setSaving(true);setError("");setNotice("");
@@ -134,9 +135,12 @@ export function FarmManagement({ tenantId, role }: { tenantId:string; role:strin
           </form>
         </section>
         <section className="farm-card"><h3>Plot / Petak</h3>
-          {!farmId?<p className="muted">Pilih atau buat farm terlebih dahulu.</p>:plots.length===0?<p className="muted">Belum ada plot pada farm ini.</p>:<div className="farm-list">{plots.map(p=><button key={p.id} type="button" className={plotId===p.id?"choice active":"choice"} onClick={()=>setPlotId(p.id)}><strong>{p.name}</strong><small>{p.status} · {p.soilType||"Jenis tanah belum dicatat"}</small></button>)}</div>}
-          {farmId&&<form className="farm-form" onSubmit={e=>submit(e,async()=>{const form=e.currentTarget;const data=new FormData(form);await request(`/api/v1/tenants/${tenantId}/farms/${farmId}/plots`,{method:"POST",body:JSON.stringify({name:String(data.get("name")).trim()})});form.reset();await loadPlots();})}>
-            <label>Tambah plot</label><input name="name" placeholder="Contoh: Bedeng Cabai 01" required maxLength={160}/><button disabled={saving}>Simpan plot</button>
+          {!farmId?<p className="muted">Pilih atau buat farm terlebih dahulu.</p>:plots.length===0?<p className="muted">Belum ada plot pada farm ini.</p>:<div className="farm-list">{plots.map(p=><button key={p.id} type="button" className={plotId===p.id?"choice active":"choice"} onClick={()=>setPlotId(p.id)}><strong>{p.name}</strong><small>{p.status} · {p.areaValue&&p.areaUnit?`${p.areaValue} ${p.areaUnit}`:"Luas belum dicatat"} · {p.soilType||"Jenis tanah belum dicatat"}</small></button>)}</div>}
+          {selectedPlot&&<form className="farm-form plot-area-form" onSubmit={e=>submit(e,async()=>{const form=e.currentTarget;const data=new FormData(form);await request(`/api/v1/tenants/${tenantId}/farms/${farmId}/plots/${selectedPlot.id}`,{method:"PATCH",body:JSON.stringify({areaValue:Number(data.get("areaValue")),areaUnit:String(data.get("areaUnit"))})});await loadPlots();},"Luas plot berhasil diperbarui.")}>
+            <label>Luas plot terpilih · {selectedPlot.name}</label><div className="operations-fields"><input name="areaValue" type="number" min="0.0001" step="any" required defaultValue={selectedPlot.areaValue??""} placeholder="Luas"/><select name="areaUnit" defaultValue={selectedPlot.areaUnit??"m2"}><option value="m2">m²</option><option value="ha">Hektare</option><option value="acre">Acre</option></select></div><button disabled={saving}>Simpan luas plot</button>
+          </form>}
+          {farmId&&<form className="farm-form" onSubmit={e=>submit(e,async()=>{const form=e.currentTarget;const data=new FormData(form);await request(`/api/v1/tenants/${tenantId}/farms/${farmId}/plots`,{method:"POST",body:JSON.stringify({name:String(data.get("name")).trim(),areaValue:data.get("areaValue")?Number(data.get("areaValue")):undefined,areaUnit:data.get("areaValue")?String(data.get("areaUnit")):undefined})});form.reset();await loadPlots();})}>
+            <label>Tambah plot</label><input name="name" placeholder="Contoh: Bedeng Cabai 01" required maxLength={160}/><div className="operations-fields"><input name="areaValue" type="number" min="0.0001" step="any" placeholder="Luas (opsional)"/><select name="areaUnit" defaultValue="m2"><option value="m2">m²</option><option value="ha">Hektare</option><option value="acre">Acre</option></select></div><button disabled={saving}>Simpan plot</button>
           </form>}
         </section>
       </div>
@@ -159,7 +163,7 @@ export function FarmManagement({ tenantId, role }: { tenantId:string; role:strin
         <div className="observation-list"><h4>Riwayat observasi</h4>{observations.length===0?<p className="muted">Belum ada observasi.</p>:observations.map(o=><article key={o.id}><time>{new Date(o.observedAt).toLocaleString("id-ID",{dateStyle:"medium",timeStyle:"short",timeZone:"Asia/Jakarta"})}</time><p>{o.summary||o.notes||"Observasi tanpa catatan"}</p></article>)}</div>
         <GrowthMonitoringTimeline tenantId={tenantId} cycleId={cycleId} />
         <PlantHealthWorkflow tenantId={tenantId} cycleId={cycleId} role={role} />
-        <FarmOperations tenantId={tenantId} cycleId={cycleId} cycleStatus={selectedCycle.status} role={role} cropId={selectedCycle.cropId} plantedOn={selectedCycle.plantedOn} growthStages={fieldGuide?.growthStages??[]}/>
+        <FarmOperations tenantId={tenantId} cycleId={cycleId} cycleStatus={selectedCycle.status} role={role} cropId={selectedCycle.cropId} plantedOn={selectedCycle.plantedOn} plotAreaValue={selectedPlot?.areaValue??null} plotAreaUnit={selectedPlot?.areaUnit??null} growthStages={fieldGuide?.growthStages??[]}/>
       </div>}
       </section>
     </>}
