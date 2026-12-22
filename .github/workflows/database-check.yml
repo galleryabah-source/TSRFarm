@@ -117,6 +117,9 @@ jobs:
       - name: Verify knowledge evidence readiness views
         run: psql -v ON_ERROR_STOP=1 -f database/tests/knowledge_evidence_status_smoke.sql
 
+      - name: Verify evidence support and review freshness semantics
+        run: psql -v ON_ERROR_STOP=1 -f database/tests/knowledge_evidence_semantics_smoke.sql
+
       - name: Verify CIME monitor worker claim and lease fencing
         run: psql -v ON_ERROR_STOP=1 -f database/tests/cime_monitor_worker_smoke.sql
 
