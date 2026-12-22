@@ -58,6 +58,41 @@ test("agricultural operations enforce role, assignment, cycle integrity and offl
     });
     assert.equal(activated.statusCode,200);
 
+    const templateResponse=await app.inject({
+      method:"POST",url:`/api/v1/tenants/${tenantId}/care-templates`,
+      headers:headers(ownerToken),payload:{
+        cropId,name:"CI Rice Care Schedule",description:"Versioned integration fixture",
+        items:[
+          {sequenceNo:1,offsetDays:0,taskType:"watering",title:"Water after planting",priority:"normal",growthStageId:"30000000-0000-4000-8000-000000000001"},
+          {sequenceNo:2,offsetDays:7,taskType:"scouting",title:"Inspect rice seedlings",priority:"high",growthStageId:"30000000-0000-4000-8000-000000000001"}
+        ]
+      }
+    });
+    assert.equal(templateResponse.statusCode,201);
+    const templateVersionId=templateResponse.json().data.versionId as string;
+    const applyTemplateUrl=`/api/v1/tenants/${tenantId}/planting-cycles/${cycleId}/care-tasks/apply-template`;
+    const appliedTemplate=await app.inject({
+      method:"POST",url:applyTemplateUrl,headers:headers(ownerToken),payload:{templateVersionId}
+    });
+    assert.equal(appliedTemplate.statusCode,200);
+    assert.equal(appliedTemplate.json().data.createdCount,2);
+    const repeatedTemplate=await app.inject({
+      method:"POST",url:applyTemplateUrl,headers:headers(ownerToken),payload:{templateVersionId}
+    });
+    assert.equal(repeatedTemplate.statusCode,200);
+    assert.equal(repeatedTemplate.json().data.createdCount,0);
+    const listedTemplates=await app.inject({
+      method:"GET",url:`/api/v1/tenants/${tenantId}/care-templates`,headers:headers(ownerToken)
+    });
+    assert.equal(listedTemplates.statusCode,200);
+    assert.ok(listedTemplates.json().data.some((item:{versionId:string})=>item.versionId===templateVersionId));
+    const generatedTasks=await app.inject({
+      method:"GET",url:`/api/v1/tenants/${tenantId}/planting-cycles/${cycleId}/care-tasks`,headers:headers(ownerToken)
+    });
+    assert.equal(generatedTasks.statusCode,200);
+    assert.ok(generatedTasks.json().data.some((item:{title:string})=>item.title==="Water after planting"));
+    assert.ok(generatedTasks.json().data.some((item:{title:string})=>item.title==="Inspect rice seedlings"));
+
     const betaCycleResponse=await app.inject({
       method:"POST",url:`/api/v1/tenants/${betaTenantId}/plots/${betaPlotId}/planting-cycles`,
       headers:headers(betaOwnerToken),payload:{cropId,name:"CI Operations Beta Cycle",plantedOn:"2026-12-02"}
