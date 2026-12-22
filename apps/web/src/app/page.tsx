@@ -64,7 +64,7 @@ export default async function HomePage({
           </>
         )}
       </section>}
-      <footer>TSRFarm · Farm Management UI · Phase 6.1.11</footer>
+      <footer>TSRFarm · Smart Agriculture Command Center</footer>
     </main>
   );
 }
