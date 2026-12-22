@@ -6,13 +6,19 @@ import { FormEvent, useCallback, useEffect, useState } from "react";
 import { createSupabaseBrowserClient } from "@/lib/supabase/client";
 
 type Envelope<T>={data:T;replayed?:boolean;error?:{message?:string}};
-type Task={id:string;title:string;taskType:string;status:string;priority:string;dueAt?:string|null;assignedMembershipId?:string|null;completionSummary?:string|null};
+type Task={id:string;title:string;taskType:string;status:string;priority:string;dueAt?:string|null;assignedMembershipId?:string|null;completionSummary?:string|null;completionChecklist?:string[]};
 type TaskActivity={id:string;eventType:string;fromStatus?:string|null;toStatus:string;reason?:string|null;actorMembershipId:string;createdAt:string};
 type Treatment={id:string;materialName:string;treatmentClass:string;appliedAt:string};
 type Harvest={id:string;harvestedAt:string;quantityGross:string|number;quantityNet?:string|number|null;quantityUnit:string;grade?:string|null};
 type Economy={currency:string;totalCost:string|number;totalRevenue:string|number;net:string;entryCount:number};
 type CareTemplate={id:string;cropId:string;cropName:string;name:string;description?:string|null;versionId:string;versionNo:number;items:Array<{id:string;title:string;taskType:string;offsetDays:number;priority:string}>};
 const uid=()=>crypto.randomUUID();
+const completionChecks=[
+ {value:"instruction_followed",label:"Pekerjaan dilaksanakan sesuai instruksi tugas"},
+ {value:"crop_or_land_inspected",label:"Kondisi tanaman atau lahan telah diperiksa"},
+ {value:"work_area_cleaned",label:"Area kerja dirapikan setelah pekerjaan"},
+ {value:"result_verified",label:"Hasil pekerjaan telah diverifikasi"}
+];
 
 export function FarmOperations({tenantId,cycleId,cycleStatus,role,cropId,plantedOn,growthStages}:{tenantId:string;cycleId:string;cycleStatus:string;role:string;cropId:string;plantedOn?:string|null;growthStages:Array<{id:string;code:string;name:string;sequenceNo:number}>}){
  const [tasks,setTasks]=useState<Task[]>([]);
@@ -86,14 +92,14 @@ export function FarmOperations({tenantId,cycleId,cycleStatus,role,cropId,planted
   if(checks.length===0){setError("Pilih minimal satu pemeriksaan lapangan sebelum menyelesaikan tugas.");return;}
   const summary=[
    "Pemeriksaan lapangan:",
-   ...checks.map(item=>`- ${item}`),
+   ...checks.map(item=>`- ${completionChecks.find(check=>check.value===item)?.label??item}`),
    notes?`Catatan petugas: ${notes}`:null
   ].filter(Boolean).join("\\n");
   if(summary.length>4000){setError("Ringkasan penyelesaian melebihi 4.000 karakter.");return;}
   setBusy(true);setError("");setNotice("");
   try{
    await request(`/api/v1/tenants/${tenantId}/care-tasks/${task.id}/complete`,{
-    method:"POST",body:JSON.stringify({completionSummary:summary})
+    method:"POST",body:JSON.stringify({completionSummary:summary,completionChecklist:checks})
    });
    setCompletionTargetId(null);
    await refresh();setNotice("Tugas diselesaikan. Checklist dan catatan lapangan tersimpan pada riwayat tugas.");
@@ -157,7 +163,7 @@ export function FarmOperations({tenantId,cycleId,cycleStatus,role,cropId,planted
        {completionTargetId===task.id&&<form className="task-cancel-form" onSubmit={e=>{e.preventDefault();const form=e.currentTarget;void completeTask(task,new FormData(form));}}>
         <strong>Konfirmasi pekerjaan lapangan</strong>
         <small className="muted">Centang pemeriksaan yang benar-benar telah dilakukan. Catatan akan tersimpan pada ringkasan penyelesaian tugas.</small>
-        {["Pekerjaan dilaksanakan sesuai instruksi tugas","Kondisi tanaman atau lahan telah diperiksa","Area kerja telah dirapikan setelah pekerjaan","Hasil pekerjaan telah diverifikasi"].map(item=><label key={item}><input type="checkbox" name="completionCheck" value={item}/> {item}</label>)}
+        {completionChecks.map(check=><label key={check.value}><input type="checkbox" name="completionCheck" value={check.value}/> {check.label}</label>)}
         <label htmlFor={`completion-notes-${task.id}`}>Catatan petugas (opsional)</label>
         <textarea id={`completion-notes-${task.id}`} name="completionNotes" maxLength={3500} placeholder="Contoh: volume air, jumlah tanaman, kondisi sebelum/sesudah, atau kendala lapangan."/>
         <div className="operation-task-actions"><button type="submit" disabled={busy}>Simpan penyelesaian</button><button type="button" className="button-quiet" disabled={busy} onClick={()=>setCompletionTargetId(null)}>Tutup</button></div>
