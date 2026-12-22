@@ -18,6 +18,8 @@ export function FarmOperations({tenantId,cycleId,cycleStatus,role}:{tenantId:str
  const [harvests,setHarvests]=useState<Harvest[]>([]);
  const [economics,setEconomics]=useState<Economy[]>([]);
  const [ledgerEntries,setLedgerEntries]=useState<LedgerEntry[]>([]);
+ const [ledgerTypeFilter,setLedgerTypeFilter]=useState<"all"|"cost"|"revenue">("all");
+ const [ledgerSearch,setLedgerSearch]=useState("");
  const [expandedTaskId,setExpandedTaskId]=useState<string|null>(null);
  const [taskActivities,setTaskActivities]=useState<Record<string,TaskActivity[]>>({});
  const [cancelTargetId,setCancelTargetId]=useState<string|null>(null);
@@ -99,6 +101,7 @@ export function FarmOperations({tenantId,cycleId,cycleStatus,role}:{tenantId:str
   finally{setBusy(false);}
  }
  const cycleOpen=cycleStatus==="active";
+ const filteredLedgerEntries=ledgerEntries.filter(entry=>(ledgerTypeFilter==="all"||entry.entryType===ledgerTypeFilter)&&(!ledgerSearch.trim()||`${entry.category} ${entry.description??""}`.toLocaleLowerCase("id-ID").includes(ledgerSearch.trim().toLocaleLowerCase("id-ID"))));
  const harvestSummary=harvests.reduce((summary,item)=>{
   summary.gross+=Number(item.quantityGross)||0;
   summary.net+=Number(item.quantityNet??item.quantityGross)||0;
@@ -196,7 +199,7 @@ export function FarmOperations({tenantId,cycleId,cycleStatus,role}:{tenantId:str
    <section className="operations-card">
     <h4>Ekonomi budidaya</h4>
     {!canLedgerRead?<p className="muted">Data ekonomi tidak tersedia untuk peran ini.</p>:economics.length===0?<p className="muted">Belum ada biaya atau pendapatan.</p>:<div className="operations-list">{economics.map(e=><article key={e.currency}><strong>{e.currency} · {Number(e.net).toLocaleString("id-ID")}</strong><small>Biaya {Number(e.totalCost).toLocaleString("id-ID")} · Pendapatan {Number(e.totalRevenue).toLocaleString("id-ID")} · {e.entryCount} transaksi</small></article>)}</div>}
-    {canLedgerRead&&<div className="operations-list ledger-entry-list"><h5>Rincian buku kas ({ledgerEntries.length})</h5>{ledgerEntries.length===0?<p className="muted">Belum ada transaksi rinci.</p>:ledgerEntries.map(entry=><article key={entry.id}><strong>{entry.entryType==="cost"?"Biaya":"Pendapatan"} · {entry.currency} {Number(entry.amount).toLocaleString("id-ID")}</strong><small>{entry.category} · {new Date(entry.occurredAt).toLocaleString("id-ID",{dateStyle:"medium",timeStyle:"short",timeZone:"Asia/Jakarta"})}</small>{entry.description&&<small>{entry.description}</small>}{entry.harvestRecordId&&<small>Terhubung ke catatan panen</small>}{entry.careTaskId&&<small>Terhubung ke tugas perawatan</small>}{entry.treatmentRecordId&&<small>Terhubung ke perlakuan</small>}</article>)}</div>}
+    {canLedgerRead&&<div className="operations-list ledger-entry-list"><h5>Rincian buku kas ({filteredLedgerEntries.length} dari {ledgerEntries.length})</h5><div className="operations-fields"><select aria-label="Filter jenis transaksi" value={ledgerTypeFilter} onChange={e=>setLedgerTypeFilter(e.target.value as "all"|"cost"|"revenue")}><option value="all">Semua transaksi</option><option value="cost">Biaya</option><option value="revenue">Pendapatan</option></select><input aria-label="Cari kategori transaksi" value={ledgerSearch} onChange={e=>setLedgerSearch(e.target.value)} placeholder="Cari kategori atau deskripsi"/></div>{ledgerEntries.length===0?<p className="muted">Belum ada transaksi rinci.</p>:filteredLedgerEntries.length===0?<p className="muted">Tidak ada transaksi yang sesuai filter.</p>:filteredLedgerEntries.map(entry=><article key={entry.id}><strong>{entry.entryType==="cost"?"Biaya":"Pendapatan"} · {entry.currency} {Number(entry.amount).toLocaleString("id-ID")}</strong><small>{entry.category} · {new Date(entry.occurredAt).toLocaleString("id-ID",{dateStyle:"medium",timeStyle:"short",timeZone:"Asia/Jakarta"})}</small>{entry.description&&<small>{entry.description}</small>}{entry.harvestRecordId&&<small>Terhubung ke catatan panen</small>}{entry.careTaskId&&<small>Terhubung ke tugas perawatan</small>}{entry.treatmentRecordId&&<small>Terhubung ke perlakuan</small>}</article>)}</div>}
     {cycleOpen&&canLedgerWrite&&<form className="operations-form" onSubmit={e=>submit(e,async d=>{
       const harvestId=String(d.get("harvestRecordId")||"");
       await request(`/api/v1/tenants/${tenantId}/planting-cycles/${cycleId}/ledger`,{method:"POST",body:JSON.stringify({
