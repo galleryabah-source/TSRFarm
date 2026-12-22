@@ -4,7 +4,7 @@ import { FormEvent, useCallback, useEffect, useState } from "react";
 import { createSupabaseBrowserClient } from "@/lib/supabase/client";
 
 type Envelope<T>={data:T;replayed?:boolean;error?:{message?:string}};
-type Task={id:string;title:string;taskType:string;status:string;priority:string;dueAt?:string|null;assignedMembershipId?:string|null};
+type Task={id:string;title:string;taskType:string;status:string;priority:string;scheduledFor?:string|null;dueAt?:string|null;assignedMembershipId?:string|null};
 type TaskActivity={id:string;eventType:string;fromStatus?:string|null;toStatus:string;reason?:string|null;actorMembershipId:string;createdAt:string};
 type Treatment={id:string;materialName:string;treatmentClass:string;appliedAt:string};
 type Harvest={id:string;harvestedAt:string;quantityGross:string|number;quantityNet?:string|number|null;rejectedQuantity?:string|number|null;quantityUnit:string;grade?:string|null;qualityNotes?:string|null;destination?:string|null};
@@ -122,6 +122,9 @@ export function FarmOperations({tenantId,cycleId,cycleStatus,role,plotAreaValue,
   finally{setBusy(false);}
  }
  const cycleOpen=cycleStatus==="active";
+ const scheduledTasks=[...tasks].filter(task=>task.scheduledFor||task.dueAt).sort((a,b)=>Date.parse(a.scheduledFor??a.dueAt??"")-Date.parse(b.scheduledFor??b.dueAt??""));
+ const overdueTasks=scheduledTasks.filter(task=>!["completed","cancelled"].includes(task.status)&&Date.parse(task.dueAt??task.scheduledFor??"")<Date.now());
+ const upcomingTasks=scheduledTasks.filter(task=>!["completed","cancelled"].includes(task.status)&&Date.parse(task.scheduledFor??task.dueAt??"")>=Date.now());
  const areaHa=normalizedAreaHectares(plotAreaValue,plotAreaUnit);
  const harvestMassKg=(()=>{
   let total=0;
@@ -205,6 +208,12 @@ export function FarmOperations({tenantId,cycleId,cycleStatus,role,plotAreaValue,
     </div>
     {harvests.length>0&&(areaHa===null||harvestMassKg===null)&&<p className="muted">Produktivitas kg/ha tidak ditampilkan karena luas plot atau satuan salah satu catatan panen belum dapat dinormalisasi.</p>}
    </section>
+   <section className="operations-card cultivation-calendar">
+    <div className="farm-section-heading"><div><h4>Kalender aktivitas budidaya</h4><p className="muted">Jadwal kegiatan dan tenggat tugas dalam siklus tanam ini.</p></div><span className="state-pill">{upcomingTasks.length} mendatang</span></div>
+    <div className="calendar-summary"><article><strong>{overdueTasks.length}</strong><small>Terlambat</small></article><article><strong>{upcomingTasks.length}</strong><small>Akan datang</small></article><article><strong>{tasks.filter(task=>task.status==="completed").length}</strong><small>Selesai</small></article></div>
+    {overdueTasks.length>0&&<div className="calendar-group calendar-overdue"><h5>Perlu ditindaklanjuti</h5>{overdueTasks.map(task=><article key={task.id}><span className="calendar-date">{new Date(task.dueAt??task.scheduledFor!).toLocaleDateString("id-ID",{day:"2-digit",month:"short",timeZone:"Asia/Jakarta"})}</span><div><strong>{task.title}</strong><small>{task.taskType.replaceAll("_"," ")} · Tenggat terlewati</small></div><span className="state-pill state-cancelled">Terlambat</span></article>)}</div>}
+    <div className="calendar-group"><h5>Agenda berikutnya</h5>{upcomingTasks.length===0?<p className="muted">Belum ada aktivitas terjadwal. Tambahkan tugas perawatan dengan tanggal pelaksanaan.</p>:upcomingTasks.slice(0,8).map(task=><article key={task.id}><span className="calendar-date">{new Date(task.scheduledFor??task.dueAt!).toLocaleDateString("id-ID",{day:"2-digit",month:"short",timeZone:"Asia/Jakarta"})}</span><div><strong>{task.title}</strong><small>{task.taskType.replaceAll("_"," ")} · {task.priority} · {task.status}</small></div>{task.dueAt&&<span className="calendar-deadline">Batas {new Date(task.dueAt).toLocaleDateString("id-ID",{day:"2-digit",month:"short",timeZone:"Asia/Jakarta"})}</span>}</article>)}</div>
+   </section>
    <section className="operations-card">
     <h4>Tugas perawatan <span>{tasks.length}</span></h4>
     {tasks.length===0?<p className="muted">Belum ada tugas pada siklus ini.</p>:<div className="operations-list">{tasks.map(task=><article key={task.id} className="operation-row operation-task">
@@ -231,14 +240,14 @@ export function FarmOperations({tenantId,cycleId,cycleStatus,role,plotAreaValue,
     {cycleOpen&&canTaskWrite&&<form className="operations-form" onSubmit={e=>submit(e,async d=>{
       await request(`/api/v1/tenants/${tenantId}/planting-cycles/${cycleId}/care-tasks`,{method:"POST",body:JSON.stringify({
        clientMutationId:uid(),taskType:String(d.get("taskType")),title:String(d.get("title")).trim(),
-       priority:String(d.get("priority")),dueAt:d.get("dueAt")?new Date(String(d.get("dueAt"))).toISOString():undefined,
+       priority:String(d.get("priority")),scheduledFor:d.get("scheduledFor")?new Date(String(d.get("scheduledFor"))).toISOString():undefined,dueAt:d.get("dueAt")?new Date(String(d.get("dueAt"))).toISOString():undefined,
        assignedMembershipId:String(d.get("assignedMembershipId")||"")||undefined
       })});
     },"Tugas perawatan berhasil dibuat.")}>
       <label>Tambah tugas</label><input name="title" required minLength={2} maxLength={180} placeholder="Contoh: Pemupukan susulan"/>
       <div className="operations-fields"><select name="taskType"><option value="watering">Penyiraman</option><option value="fertilizing">Pemupukan</option><option value="pruning">Pemangkasan</option><option value="weeding">Penyiangan</option><option value="scouting">Pengamatan</option><option value="pest_control">Pengendalian hama</option><option value="disease_control">Pengendalian penyakit</option><option value="harvest">Panen</option><option value="other">Lainnya</option></select><select name="priority"><option value="normal">Normal</option><option value="low">Rendah</option><option value="high">Tinggi</option><option value="urgent">Mendesak</option></select></div>
       <label>Ditugaskan ke membership ID (opsional)</label><input name="assignedMembershipId" placeholder="UUID keanggotaan tenant"/>
-      <label>Batas waktu (opsional)</label><input name="dueAt" type="datetime-local"/>
+      <label>Jadwal pelaksanaan</label><input name="scheduledFor" type="datetime-local"/><label>Batas waktu (opsional)</label><input name="dueAt" type="datetime-local"/>
       <button disabled={busy}>Simpan tugas</button>
     </form>}
    </section>
