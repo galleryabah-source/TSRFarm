@@ -116,6 +116,7 @@ for test_file in \
   observation_media_assets_smoke.sql \
   plant_health_cases_smoke.sql \
   soil_health_samples_smoke.sql \
+  approved_agronomy_evidence_smoke.sql \
   care_treatment_harvest_economics_smoke.sql \
   cultivation_lifecycle_smoke.sql \
   offline_sync_schema_smoke.sql \
