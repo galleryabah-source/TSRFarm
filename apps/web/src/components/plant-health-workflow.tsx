@@ -40,7 +40,7 @@ export function PlantHealthWorkflow({tenantId,cycleId,role}:{tenantId:string;cyc
  },[tenantId,cycleId,revision]);
  useEffect(()=>{void load();},[load]);
  async function submit(event:React.FormEvent<HTMLFormElement>){
-  event.preventDefault();setSaving(true);setError("");setNotice("");
+  event.preventDefault();const formElement=event.currentTarget;setSaving(true);setError("");setNotice("");
   try{
    const form=new FormData(event.currentTarget);
    const supabase=createSupabaseBrowserClient();
@@ -55,7 +55,7 @@ export function PlantHealthWorkflow({tenantId,cycleId,role}:{tenantId:string;cyc
      firstObservedAt:new Date(String(form.get("firstObservedAt"))).toISOString()})
    });
    const payload=await response.json();if(!response.ok)throw new Error(payload.error?.message??"Kasus gagal disimpan.");
-   event.currentTarget.reset();setNotice("Kasus kesehatan tanaman berhasil dicatat.");setRevision(v=>v+1);
+   formElement.reset();setNotice("Kasus kesehatan tanaman berhasil dicatat.");setRevision(v=>v+1);
   }catch(e){setError(e instanceof Error?e.message:"Kasus gagal disimpan.");}
   finally{setSaving(false);}
  }
