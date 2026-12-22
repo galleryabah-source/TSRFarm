@@ -4,7 +4,7 @@ on:
   push:
     branches: [main, "feature/**", "security/**", "workstream/**"]
   pull_request:
-    branches: [main, "feature/**"]
+    branches: [main, "feature/**", "security/**"]
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.event.pull_request.head.ref || github.ref_name }}
@@ -40,6 +40,9 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+
+      - name: Verify canonical migration order across all runners
+        run: bash scripts/db/check-migration-order.sh
 
       - name: Check PostgreSQL readiness
         run: pg_isready -h "$PGHOST" -p "$PGPORT" -U "$PGUSER"
