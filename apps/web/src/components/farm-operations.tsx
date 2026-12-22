@@ -6,7 +6,7 @@ import { createSupabaseBrowserClient } from "@/lib/supabase/client";
 type Envelope<T>={data:T;replayed?:boolean;error?:{message?:string}};
 type Task={id:string;title:string;taskType:string;status:string;priority:string;scheduledFor?:string|null;dueAt?:string|null;assignedMembershipId?:string|null};
 type TaskActivity={id:string;eventType:string;fromStatus?:string|null;toStatus:string;reason?:string|null;actorMembershipId:string;createdAt:string};
-type Treatment={id:string;materialName:string;treatmentClass:string;appliedAt:string};
+type Treatment={id:string;materialName:string;treatmentClass:string;appliedAt:string;activeIngredient?:string|null;doseValue?:string|number|null;doseUnit?:string|null;applicationMethod?:string|null;safetyIntervalHours?:number|null;reentryIntervalHours?:number|null;withholdingUntil?:string|null;notes?:string|null;careTaskId?:string|null};
 type Harvest={id:string;harvestedAt:string;quantityGross:string|number;quantityNet?:string|number|null;rejectedQuantity?:string|number|null;quantityUnit:string;grade?:string|null;qualityNotes?:string|null;destination?:string|null};
 type Economy={currency:string;totalCost:string|number;totalRevenue:string|number;net:string;entryCount:number};
 type LedgerEntry={id:string;entryType:"cost"|"revenue";category:string;description?:string|null;amount:string|number;currency:string;occurredAt:string;harvestRecordId?:string|null;careTaskId?:string|null;treatmentRecordId?:string|null};
@@ -293,18 +293,28 @@ export function FarmOperations({tenantId,cycleId,cycleStatus,role,plotAreaValue,
    </section>
    <section className="operations-card">
     <h4>Perlakuan tercatat <span>{treatments.length}</span></h4>
-    {treatments.length===0?<p className="muted">Belum ada perlakuan.</p>:<div className="operations-list">{treatments.map(t=><article key={t.id}><strong>{t.materialName}</strong><small>{t.treatmentClass} · {new Date(t.appliedAt).toLocaleString("id-ID",{timeZone:"Asia/Jakarta"})}</small></article>)}</div>}
+    {treatments.length===0?<p className="muted">Belum ada perlakuan.</p>:<div className="operations-list">{treatments.map(t=><article key={t.id}><strong>{t.materialName}</strong><small>{t.treatmentClass} · {new Date(t.appliedAt).toLocaleString("id-ID",{timeZone:"Asia/Jakarta"})}</small>{t.activeIngredient&&<small>Bahan aktif: {t.activeIngredient}</small>}{t.doseValue!==null&&t.doseValue!==undefined&&<small>Dosis: {t.doseValue} {t.doseUnit??""}</small>}{t.applicationMethod&&<small>Metode: {t.applicationMethod}</small>}{(t.safetyIntervalHours!==null&&t.safetyIntervalHours!==undefined)&&<small>Interval keamanan: {t.safetyIntervalHours} jam</small>}{(t.reentryIntervalHours!==null&&t.reentryIntervalHours!==undefined)&&<small>Interval masuk kembali: {t.reentryIntervalHours} jam</small>}{t.withholdingUntil&&<small>Masa tunggu sampai: {new Date(t.withholdingUntil).toLocaleString("id-ID",{timeZone:"Asia/Jakarta"})}</small>}{t.notes&&<p>{t.notes}</p>}</article>)}</div>}
     {cycleOpen&&canTreatmentWrite&&<form className="operations-form" onSubmit={e=>submit(e,async d=>{
       await request(`/api/v1/tenants/${tenantId}/planting-cycles/${cycleId}/treatments`,{method:"POST",body:JSON.stringify({
-       clientMutationId:uid(),treatmentClass:String(d.get("treatmentClass")),materialName:String(d.get("materialName")).trim(),
+       clientMutationId:uid(),careTaskId:String(d.get("careTaskId")||"")||undefined,treatmentClass:String(d.get("treatmentClass")),materialName:String(d.get("materialName")).trim(),
+       activeIngredient:String(d.get("activeIngredient")||"").trim()||undefined,
        appliedAt:new Date(String(d.get("appliedAt"))).toISOString(),doseValue:d.get("doseValue")?Number(d.get("doseValue")):undefined,
-       doseUnit:String(d.get("doseUnit")||"")||undefined,notes:String(d.get("notes")||"")||undefined
+       doseUnit:String(d.get("doseUnit")||"")||undefined,applicationMethod:String(d.get("applicationMethod")||"").trim()||undefined,
+       safetyIntervalHours:d.get("safetyIntervalHours")?Number(d.get("safetyIntervalHours")):undefined,
+       reentryIntervalHours:d.get("reentryIntervalHours")?Number(d.get("reentryIntervalHours")):undefined,
+       withholdingUntil:d.get("withholdingUntil")?new Date(String(d.get("withholdingUntil"))).toISOString():undefined,
+       notes:String(d.get("notes")||"")||undefined
       })});
     },"Perlakuan berhasil dicatat.")}>
-      <label>Catat perlakuan aktual</label><select name="treatmentClass"><option value="nutrient">Nutrisi</option><option value="biological">Biologis</option><option value="mechanical">Mekanis</option><option value="chemical">Kimia</option><option value="cultural">Kultur teknis</option><option value="other">Lainnya</option></select>
+      <label>Catat perlakuan aktual</label><select name="treatmentClass"><option value="nutrient">Nutrisi</option><option value="irrigation">Irigasi</option><option value="biological">Biologis</option><option value="mechanical">Mekanis</option><option value="chemical">Kimia</option><option value="cultural">Kultur teknis</option><option value="other">Lainnya</option></select>
       <input name="materialName" required maxLength={180} placeholder="Nama bahan / produk"/>
+      <input name="activeIngredient" maxLength={180} placeholder="Bahan aktif (opsional)"/>
+      <label>Terkait tugas perawatan</label><select name="careTaskId" defaultValue=""><option value="">Tidak terkait tugas tertentu</option>{tasks.filter(task=>task.status!=="cancelled").map(task=><option key={task.id} value={task.id}>{task.title}</option>)}</select>
       <div className="operations-fields"><input name="doseValue" type="number" min="0.000001" step="any" placeholder="Dosis"/><input name="doseUnit" maxLength={40} placeholder="Satuan"/></div>
+      <input name="applicationMethod" maxLength={120} placeholder="Metode aplikasi (opsional)"/>
       <label>Waktu aplikasi</label><input name="appliedAt" type="datetime-local" required/>
+      <div className="operations-fields"><label>Interval keamanan (jam)<input name="safetyIntervalHours" type="number" min="0" max="8760" step="1"/></label><label>Interval masuk kembali (jam)<input name="reentryIntervalHours" type="number" min="0" max="8760" step="1"/></label></div>
+      <label>Masa tunggu sampai (opsional)</label><input name="withholdingUntil" type="datetime-local"/>
       <textarea name="notes" rows={2} maxLength={4000} placeholder="Catatan pelaksanaan dan bukti pendukung"/>
       <button disabled={busy}>Simpan perlakuan</button>
     </form>}
