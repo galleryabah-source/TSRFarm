@@ -15,12 +15,20 @@ type ObservationBody = {
   metrics?: Array<{ cropMetricId: string; numericValue?: number; textValue?: string; booleanValue?: boolean; unit?: string }>;
 };
 type StageBody = { stageId: string };
+type ObservationMediaParams = CycleParams & { clientMutationId: string };
+type ObservationMediaBody = { mediaId: string; contentType: "image/jpeg"|"image/png"|"image/webp"|"image/avif"; sizeBytes: number; caption?: string };
+
 type StatusBody = { status: "active" | "harvested" | "failed" | "cancelled" };
 
 const uuid = { type: "string", format: "uuid" };
 const tenantParams = { type: "object", required: ["tenantId"], properties: { tenantId: uuid }, additionalProperties: false };
 const plotParams = { type: "object", required: ["tenantId", "plotId"], properties: { tenantId: uuid, plotId: uuid }, additionalProperties: false };
 const cycleParams = { type: "object", required: ["tenantId", "cycleId"], properties: { tenantId: uuid, cycleId: uuid }, additionalProperties: false };
+const observationMediaParams = { type: "object", required: ["tenantId","cycleId","clientMutationId"], properties: { tenantId: uuid, cycleId: uuid, clientMutationId: uuid }, additionalProperties: false };
+const observationMediaBody = { body: { type: "object", required: ["mediaId","contentType","sizeBytes"], additionalProperties: false, properties: {
+  mediaId: uuid, contentType: { type: "string", enum: ["image/jpeg","image/png","image/webp","image/avif"] },
+  sizeBytes: { type: "integer", minimum: 1, maximum: 5242880 }, caption: { type: "string", maxLength: 240 }
+} } };
 const cycleBody = { body: { type: "object", required: ["cropId", "name"], additionalProperties: false, properties: {
   cropId: uuid, name: { type: "string", minLength: 1, maxLength: 160 }, varietyId: uuid,
   plantedOn: { type: "string", format: "date" }, expectedHarvestOn: { type: "string", format: "date" },
@@ -183,6 +191,43 @@ export async function registerCultivationRoutes(app: FastifyInstance, pool: Pool
       await audit(client,actor,"observation.created","observation",observation.id,req.id);
       return {statusCode:201,body:{data:observation,replayed:false}};
     }));
+  app.post<{Params:ObservationMediaParams;Body:ObservationMediaBody}>(
+    "/api/v1/tenants/:tenantId/planting-cycles/:cycleId/observations/:clientMutationId/media",
+    {schema:{params:observationMediaParams,...observationMediaBody}},
+    (req,reply)=>withTenantContext(req,reply,pool,req.params.tenantId,"observation:write",async(client,actor)=>{
+      const bucket=process.env.TSRFARM_MEDIA_BUCKET;
+      if(!bucket) return {statusCode:503,body:{error:{code:"MEDIA_STORAGE_NOT_CONFIGURED",message:"Penyimpanan media belum dikonfigurasi pada server."}}};
+      const cycle=await client.query("SELECT id FROM planting_cycles WHERE id=$1 AND tenant_id=$2",[req.params.cycleId,actor.tenantId]);
+      if(!cycle.rows[0]) return missing("Siklus tanam");
+      const observation=await client.query("SELECT id FROM observations WHERE tenant_id=$1 AND planting_cycle_id=$2 AND client_mutation_id=$3",
+        [actor.tenantId,req.params.cycleId,req.params.clientMutationId]);
+      if(!observation.rows[0]) return missing("Observasi");
+      const b=req.body;
+      const storagePath=`tenants/${actor.tenantId}/cycles/${req.params.cycleId}/observations/${req.params.clientMutationId}/${b.mediaId}`;
+      const inserted=await client.query(`INSERT INTO observation_media_assets
+        (id,tenant_id,planting_cycle_id,observation_id,storage_bucket,storage_path,content_type,size_bytes,caption,created_by)
+        VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)
+        ON CONFLICT DO NOTHING
+        RETURNING id,storage_bucket AS "storageBucket",storage_path AS "storagePath",content_type AS "contentType",
+          size_bytes AS "sizeBytes",caption,uploaded_at AS "uploadedAt",created_at AS "createdAt"`,
+        [b.mediaId,actor.tenantId,req.params.cycleId,observation.rows[0].id,bucket,storagePath,b.contentType,b.sizeBytes,b.caption??null,actor.userId]);
+      if(!inserted.rows[0]){
+        const existing=await client.query(`SELECT id,observation_id AS "observationId",storage_bucket AS "storageBucket",
+          storage_path AS "storagePath",content_type AS "contentType",size_bytes AS "sizeBytes",caption,
+          uploaded_at AS "uploadedAt",created_at AS "createdAt"
+          FROM observation_media_assets WHERE tenant_id=$1 AND (id=$2 OR (storage_bucket=$3 AND storage_path=$4))`,
+          [actor.tenantId,b.mediaId,bucket,storagePath]);
+        const row=existing.rows[0];
+        if(!row||row.id!==b.mediaId||row.observationId!==observation.rows[0].id||row.contentType!==b.contentType||
+          Number(row.sizeBytes)!==b.sizeBytes||row.caption!==(b.caption??null))
+          return {statusCode:409,body:{error:{code:"MEDIA_IDEMPOTENCY_CONFLICT",message:"Identitas media telah digunakan dengan metadata berbeda."}}};
+        return {body:{data:row,replayed:true}};
+      }
+      await audit(client,actor,"observation.media_registered","observation_media",b.mediaId,req.id);
+      return {statusCode:201,body:{data:inserted.rows[0],replayed:false}};
+    })
+  );
+
   app.get<{Params:CycleParams}>("/api/v1/tenants/:tenantId/planting-cycles/:cycleId/field-guide",
     {schema:{params:cycleParams}},(req,reply)=>withTenantContext(req,reply,pool,req.params.tenantId,"cycle:read",async(client,actor)=>{
       const cycle=await client.query("SELECT id,crop_id FROM planting_cycles WHERE id=$1 AND tenant_id=$2",[req.params.cycleId,actor.tenantId]);
