@@ -579,6 +579,7 @@ test("agricultural operations enforce role, assignment, cycle integrity and offl
     assert.equal(followupList.json().data.length,1);
     assert.equal(followupList.json().data[0].outcome,"improved");
     assert.equal(followupList.json().data[0].treatmentMaterial,"Compost");
+    assert.equal(followupList.json().data[0].observationSummary,"Leaf color improving after compost treatment");
     const mismatchedFollowupTreatment=await app.inject({
       method:"POST",url:`${healthCaseUrl}/${secondHealthCaseId}/followups`,
       headers:headers(fieldWorkerToken),
