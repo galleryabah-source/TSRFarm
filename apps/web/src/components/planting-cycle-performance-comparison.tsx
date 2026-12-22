@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { createSupabaseBrowserClient } from "@/lib/supabase/client";
 
-type Cycle = { id:string; name:string; cropId:string; cropName:string; cropCode:string; status:string; plantedOn?:string|null };
+type Cycle = { id:string; name:string; cropId:string; cropName:string; cropCode:string; status:string; plantedOn?:string|null; plotAreaValueSnapshot?:number|null; plotAreaUnitSnapshot?:string|null };
 type Harvest = { id:string; harvestedAt:string; quantityGross:string|number; quantityNet?:string|number|null; quantityUnit:string };
 type Economy = { currency:string; totalCost:string|number; totalRevenue:string|number; net:string|number; entryCount:number };
 type Envelope<T> = { data:T; error?:{message?:string} };
@@ -26,12 +26,11 @@ const hectares = (value:number|null|undefined,unit:string|null|undefined) => {
   return null;
 };
 
-export function PlantingCyclePerformanceComparison({tenantId,cycles,plotAreaValue,plotAreaUnit,role}:{tenantId:string;cycles:Cycle[];plotAreaValue?:number|null;plotAreaUnit?:string|null;role:string}) {
+export function PlantingCyclePerformanceComparison({tenantId,cycles,role}:{tenantId:string;cycles:Cycle[];role:string}) {
   const [results,setResults]=useState<CycleResult[]>([]);
   const [loading,setLoading]=useState(false);
   const [error,setError]=useState("");
   const canLedgerRead=["owner","admin","farm_manager","agronomist","viewer"].includes(role);
-  const areaHa=hectares(plotAreaValue,plotAreaUnit);
   const candidates=useMemo(()=>[...cycles]
     .filter(c=>["active","harvested","failed"].includes(c.status))
     .sort((a,b)=>String(b.plantedOn??"").localeCompare(String(a.plantedOn??"")))
@@ -105,14 +104,15 @@ export function PlantingCyclePerformanceComparison({tenantId,cycles,plotAreaValu
     {loading?<p className="muted">Mengambil riwayat panen dan ekonomi siklus…</p>:null}
     {error&&<p className="error" role="status">{error}</p>}
     {!loading&&cohorts.length===0?<p className="muted">Belum tersedia data panen yang dapat dibandingkan.</p>:null}
-    {areaHa===null&&<p className="muted">Produktivitas per hektare memerlukan luas plot dalam m², hektare, atau acre.</p>}
+    {cohorts.some(group=>group.rows.some(row=>hectares(row.result.cycle.plotAreaValueSnapshot,row.result.cycle.plotAreaUnitSnapshot)===null))&&<p className="muted">Sebagian siklus tidak memiliki snapshot luas lahan saat penanaman. Produktivitas per hektare untuk siklus tersebut tidak ditampilkan; luas plot saat ini tidak digunakan sebagai pengganti data historis.</p>}
     {cohorts.map(group=><section className="cycle-comparison-cohort" key={group.cropCode+group.unit}>
       <h5>{group.cropName} · {group.unit}</h5>
       <div className="cycle-comparison-table-wrap"><table className="cycle-comparison-table">
         <thead><tr><th>Siklus</th><th>Panen bruto</th><th>Hasil bersih</th><th>Produktivitas</th><th>Ekonomi</th></tr></thead>
         <tbody>{group.rows.map(row=>{
           const economics=row.result.economics;
-          const grossYield=areaHa?row.gross/areaHa:null;
+          const cycleAreaHa=hectares(row.result.cycle.plotAreaValueSnapshot,row.result.cycle.plotAreaUnitSnapshot);
+          const grossYield=cycleAreaHa?row.gross/cycleAreaHa:null;
           return <tr key={row.result.cycle.id}>
             <td><strong>{row.result.cycle.name}</strong><small>{row.result.cycle.plantedOn??"Tanggal tanam tidak dicatat"} · {row.result.cycle.status}</small></td>
             <td>{quantity(row.gross)} {group.unit}<small>{row.count} catatan</small></td>
@@ -123,6 +123,6 @@ export function PlantingCyclePerformanceComparison({tenantId,cycles,plotAreaValu
         })}</tbody>
       </table></div>
     </section>)}
-    <p className="operations-footnote">Catatan: hasil per hektare menggunakan hasil bruto dan luas plot yang tercatat saat ini (bukan snapshot luas pada tanggal tanam). Nilai ekonomi tetap per mata uang dan merupakan angka sementara dari ledger. Data bersih yang tidak lengkap tidak diperlakukan sebagai nol. Perbandingan ini tidak menyimpan hasil kalkulasi.</p>
+    <p className="operations-footnote">Catatan: hasil per hektare menggunakan hasil bruto dan snapshot luas plot pada saat siklus dibuat. Siklus lama yang belum memiliki snapshot ditampilkan tanpa produktivitas per hektare; luas plot saat ini tidak digunakan untuk merekonstruksi data historis. Nilai ekonomi tetap per mata uang dan merupakan angka sementara dari ledger. Data bersih yang tidak lengkap tidak diperlakukan sebagai nol. Perbandingan ini tidak menyimpan hasil kalkulasi.</p>
   </section>;
 }
