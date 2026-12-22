@@ -110,7 +110,8 @@ for migration in \
   0032_approved_agronomy_evidence_read_model.sql \
   0033_versioned_care_templates.sql \
   0034_structured_care_completion_evidence.sql \
-  0035_care_task_media_assets.sql; do
+  0035_care_task_media_assets.sql \
+  0036_care_task_media_upload_intents.sql; do
   psql_file "database/migrations/$migration"
 done
 
