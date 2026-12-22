@@ -11,6 +11,7 @@ type Plot = { id:string; farmId:string; name:string; status:string; areaValue?:n
 type Cycle = { id:string; plotId:string; cropId:string; cropName:string; cropCode:string; name:string; status:string; plantedOn?:string|null; expectedHarvestOn?:string|null; currentStageId?:string|null; currentStageName?:string|null };
 type Crop = { crop_id:string; code:string; name:string };
 type Observation = { id:string; observedAt:string; summary?:string|null; notes?:string|null };
+type CycleEvent = { id:string; eventType:string; fromValue?:string|null; toValue?:string|null; actorUserId?:string|null; occurredAt:string };
 type FieldGuide = { cycleId:string; growthStages:Array<{id:string;code:string;name:string;sequenceNo:number;description?:string|null}>; metrics:Array<{id:string;code:string;name:string;valueType:"number"|"text"|"boolean";canonicalUnit?:string|null;description?:string|null;measurementMethod?:string|null}>; };
 type ApiEnvelope<T> = { data:T; error?:{code?:string;message?:string} };
 
@@ -25,6 +26,7 @@ export function FarmManagement({ tenantId, role }: { tenantId:string; role:strin
   const [crops,setCrops]=useState<Crop[]>([]);
   const [observations,setObservations]=useState<Observation[]>([]);
   const [fieldGuide,setFieldGuide]=useState<FieldGuide|null>(null);
+  const [cycleEvents,setCycleEvents]=useState<CycleEvent[]>([]);
   const [farmId,setFarmId]=useState("");
   const [plotId,setPlotId]=useState("");
   const [cycleId,setCycleId]=useState("");
@@ -78,7 +80,7 @@ export function FarmManagement({ tenantId, role }: { tenantId:string; role:strin
     const result=await request<ApiEnvelope<Observation[]>>(`/api/v1/tenants/${tenantId}/planting-cycles/${cycleId}/observations`);
     setObservations(result.data);
   },[cycleId,request,tenantId]);
-  const loadFieldGuide=useCallback(async()=>{
+  const loadCycleEvents=useCallback(async()=>{\n    if(!cycleId){setCycleEvents([]);return;}\n    const result=await request<ApiEnvelope<CycleEvent[]>>(`/api/v1/tenants/${tenantId}/planting-cycles/${cycleId}/events`);\n    setCycleEvents(result.data);\n  },[cycleId,request,tenantId]);\n  const loadFieldGuide=useCallback(async()=>{
     if(!cycleId){setFieldGuide(null);return;}
     const result=await request<ApiEnvelope<FieldGuide>>(`/api/v1/tenants/${tenantId}/planting-cycles/${cycleId}/field-guide`);
     setFieldGuide(result.data);
@@ -92,7 +94,7 @@ export function FarmManagement({ tenantId, role }: { tenantId:string; role:strin
   useEffect(()=>{let live=true;loadPlots().catch(e=>{if(live)setError(e instanceof Error?e.message:"Gagal memuat plot.");});return()=>{live=false;};},[loadPlots]);
   useEffect(()=>{let live=true;loadCycles().catch(e=>{if(live)setError(e instanceof Error?e.message:"Gagal memuat siklus.");});return()=>{live=false;};},[loadCycles]);
   useEffect(()=>{let live=true;loadObservations().catch(e=>{if(live)setError(e instanceof Error?e.message:"Gagal memuat observasi.");});return()=>{live=false;};},[loadObservations]);
-  useEffect(()=>{let live=true;loadFieldGuide().catch(e=>{if(live)setError(e instanceof Error?e.message:"Gagal memuat panduan tanaman.");});return()=>{live=false;};},[loadFieldGuide]);
+  useEffect(()=>{let live=true;loadCycleEvents().catch(e=>{if(live)setError(e instanceof Error?e.message:"Gagal memuat riwayat siklus.");});return()=>{live=false;};},[loadCycleEvents]);\n  useEffect(()=>{let live=true;loadFieldGuide().catch(e=>{if(live)setError(e instanceof Error?e.message:"Gagal memuat panduan tanaman.");});return()=>{live=false;};},[loadFieldGuide]);
   useEffect(()=>{let live=true;const refresh=()=>refreshPendingCount().catch(()=>{if(live)setPendingCount(null);});refresh();window.addEventListener("focus",refresh);window.addEventListener("tsrfarm:sync-complete",refresh);return()=>{live=false;window.removeEventListener("focus",refresh);window.removeEventListener("tsrfarm:sync-complete",refresh);};},[refreshPendingCount]);
 
   const activePlots=useMemo(()=>plots.filter(p=>p.status==="active"),[plots]);
@@ -153,6 +155,10 @@ export function FarmManagement({ tenantId, role }: { tenantId:string; role:strin
           <button disabled={saving}>Simpan observasi</button>
         </form>}
         <div className="observation-list"><h4>Riwayat observasi</h4>{observations.length===0?<p className="muted">Belum ada observasi.</p>:observations.map(o=><article key={o.id}><time>{new Date(o.observedAt).toLocaleString("id-ID",{dateStyle:"medium",timeStyle:"short",timeZone:"Asia/Jakarta"})}</time><p>{o.summary||o.notes||"Observasi tanpa catatan"}</p></article>)}</div>
+        <section className="cycle-timeline" aria-labelledby="cycle-timeline-heading">
+          <div><h4 id="cycle-timeline-heading">Riwayat siklus</h4><p className="muted">Perubahan status dan tahapan yang tercatat pada server.</p></div>
+          {cycleEvents.length===0?<p className="muted">Belum ada peristiwa siklus.</p>:<ol>{cycleEvents.map(event=><li key={event.id}><time>{new Date(event.occurredAt).toLocaleString("id-ID",{dateStyle:"medium",timeStyle:"short",timeZone:"Asia/Jakarta"})}</time><strong>{event.eventType.replaceAll("_"," ")}</strong>{(event.fromValue||event.toValue)&&<small>{event.fromValue??"—"} → {event.toValue??"—"}</small>}</li>)}</ol>}
+        </section>
         <FarmOperations tenantId={tenantId} cycleId={cycleId} cycleStatus={selectedCycle.status} role={role}/>
       </div>}
       </section>
