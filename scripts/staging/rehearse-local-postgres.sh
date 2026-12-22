@@ -105,6 +105,7 @@ for migration in \
   0026_care_treatment_harvest_economics.sql \
   0028_care_task_cancellation_activity.sql \
   0029_observation_media_assets.sql; do
+  psql_file "database/migrations/$migration"
 done
 
 printf '\n[5/8] Running database, RLS, runtime-role and schema-isolation checks\n'
