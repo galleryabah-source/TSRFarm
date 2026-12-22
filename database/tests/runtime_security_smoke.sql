@@ -526,7 +526,7 @@ DECLARE
     'tenants', 'tenant_memberships', 'farms', 'plots', 'planting_cycles',
     'observations', 'observation_metrics', 'audit_logs', 'app_users',
     'observation_media_assets', 'plant_health_cases', 'plant_health_assessments', 'soil_samples', 'soil_test_results',
-    'planting_cycle_events', 'care_tasks', 'care_task_activities', 'treatment_records',
+    'planting_cycle_events', 'care_tasks', 'care_task_activities', 'care_templates',\n    'care_template_versions', 'care_template_items', 'treatment_records',
     'harvest_records', 'farm_ledger_entries', 'sync_operations', 'sync_changes',
     'sync_bootstrap_sessions', 'sync_bootstrap_items', 'sync_devices',
     'sync_device_credentials', 'sync_device_enrollment_challenges',
