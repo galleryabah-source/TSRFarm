@@ -21,7 +21,9 @@
 - Separate migration owner and runtime roles.
 - Runtime role must not own protected tables or have BYPASSRLS.
 - Apply RLS to tenant-owned tables.
-- Set tenant context transaction-locally.
+- Resolve active memberships before selecting a tenant using a trusted, transaction-local authenticated subject context; then set tenant context transaction-locally.
+- Restrict user-profile reads to the authenticated subject and deny ordinary runtime writes to identity records.
+- Keep audit logs append-only for application runtime roles (SELECT/INSERT only).
 - Use composite foreign keys.
 - Test missing context, pooled connections, joins, exports, jobs and admin paths.
 - Audit privileged support access.
@@ -91,3 +93,15 @@ Record actor, tenant, action, target, timestamp, request/correlation ID and mate
 - Upload validation tested.
 - Webhook authentication/idempotency tested.
 - Backup restore demonstrated.
+## 12. Tenant API implementation status
+
+The first authenticated farm/plot API vertical slice implements:
+- OIDC/JWT signature, issuer, audience, expiry and subject verification.
+- Local active-user mapping and active tenant-membership resolution.
+- A fixed, fail-closed role permission matrix for farm and plot operations.
+- Transaction-local `app.auth_subject` and `app.tenant_id` on the same PostgreSQL connection as protected queries.
+- RLS-backed tenant reads/writes and append-only audit inserts.
+- Plot archival rather than destructive deletion.
+- CI integration against a restricted, non-owner runtime login role, including a one-connection pool reuse check across different tenants.
+
+Remaining production release gates include external auth-provider configuration, MFA policy, invitation/provisioning workflows, rate limiting, secure CORS/headers, request tracing, secret/dependency scanning, backup/restore evidence and operational monitoring. The CI login role and its password are test-only fixtures and must never be reused in any deployed environment.

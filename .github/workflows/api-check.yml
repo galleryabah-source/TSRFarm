@@ -1,0 +1,174 @@
+name: API checks
+
+on:
+  push:
+    branches: [main, "feature/**", "security/**", "workstream/**", "integration/**"]
+    paths:
+      - "apps/api/**"
+      - "apps/sync-client/**"
+      - "database/**"
+      - ".github/workflows/api-check.yml"
+  pull_request:
+    branches: [main, "feature/**", "security/**"]
+    paths:
+      - "apps/api/**"
+      - "apps/sync-client/**"
+      - "database/**"
+      - ".github/workflows/api-check.yml"
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.head.ref || github.ref_name }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  api-build-and-test:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: apps/api
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Verify canonical migration numbering and runner parity
+        run: bash ../../scripts/db/check-migration-order.sh
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Install dependencies
+        run: npm install --no-package-lock --ignore-scripts
+
+      - name: TypeScript build
+        run: npm run build
+
+      - name: API unit tests
+        run: npm test
+
+  api-postgres-integration:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: tsrfarm_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d tsrfarm_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      PGHOST: localhost
+      PGPORT: 5432
+      PGUSER: postgres
+      PGPASSWORD: postgres
+      PGDATABASE: tsrfarm_test
+      PGOPTIONS: "-c search_path=tsrfarm"
+      DATABASE_URL: postgresql://postgres:postgres@localhost:5432/tsrfarm_test
+      DATABASE_URL_RUNTIME: postgresql://app_runtime_ci:ci-only-not-for-production@localhost:5432/tsrfarm_test
+      NODE_ENV: test
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Check PostgreSQL readiness
+        run: pg_isready -h "$PGHOST" -p "$PGPORT" -U "$PGUSER"
+
+      - name: Create isolated application schema
+        run: psql -v ON_ERROR_STOP=1 -c 'CREATE ROLE anon NOLOGIN; CREATE ROLE authenticated NOLOGIN; CREATE ROLE service_role NOLOGIN; CREATE SCHEMA tsrfarm AUTHORIZATION postgres; REVOKE ALL ON SCHEMA tsrfarm FROM PUBLIC;'
+
+      - name: Apply database migrations
+        run: |
+          psql -v ON_ERROR_STOP=1 -f database/migrations/0001_core_foundation.sql
+          psql -v ON_ERROR_STOP=1 -f database/migrations/0002_agricultural_knowledge_foundation.sql
+          psql -v ON_ERROR_STOP=1 -f database/migrations/0003_knowledge_publication_guard.sql
+          psql -v ON_ERROR_STOP=1 -f database/migrations/0004_close_knowledge_publication_insert_bypass.sql
+          psql -v ON_ERROR_STOP=1 -f database/migrations/0005_offline_crop_encyclopedia.sql
+          psql -v ON_ERROR_STOP=1 -f database/migrations/0006_published_encyclopedia_source_citations.sql
+          psql -v ON_ERROR_STOP=1 -f database/tests/prepare_runtime_role.sql
+          psql -v ON_ERROR_STOP=1 -f database/migrations/0007_tenant_identity_bootstrap_and_audit_hardening.sql
+          psql -v ON_ERROR_STOP=1 -f database/migrations/0008_cultivation_lifecycle_events_and_observation_idempotency.sql
+          psql -v ON_ERROR_STOP=1 -f database/migrations/0009_offline_sync_receipts_and_change_feed.sql
+          psql -v ON_ERROR_STOP=1 -f database/migrations/0010_offline_bootstrap_snapshots.sql
+          psql -v ON_ERROR_STOP=1 -f database/migrations/0011_oidc_issuer_aware_identity.sql
+          psql -v ON_ERROR_STOP=1 -f database/migrations/0012_bootstrap_quota_lifecycle.sql
+          psql -v ON_ERROR_STOP=1 -f database/migrations/0013_protect_core_cultivation_records.sql
+          psql -v ON_ERROR_STOP=1 -f database/migrations/0014_shared_sync_device_identity.sql
+          psql -v ON_ERROR_STOP=1 -f database/migrations/0015_sync_device_enrollment_and_verified_receipts.sql
+          psql -v ON_ERROR_STOP=1 -f database/migrations/0016_bind_bootstrap_sessions_to_verified_device.sql
+          psql -v ON_ERROR_STOP=1 -f database/migrations/0017_restricted_identity_row_lock.sql
+          psql -v ON_ERROR_STOP=1 -f database/migrations/0018_harden_function_search_paths.sql
+          psql -v ON_ERROR_STOP=1 -f database/migrations/0019_restrict_function_execute.sql
+          psql -v ON_ERROR_STOP=1 -f database/migrations/0020_serialize_tenant_lifecycle_authorization.sql
+          psql -v ON_ERROR_STOP=1 -f database/migrations/0021_use_transaction_advisory_locks_for_sync_order.sql
+          psql -v ON_ERROR_STOP=1 -f database/migrations/0022_isolate_published_encyclopedia_view_owner.sql
+          psql -v ON_ERROR_STOP=1 -f database/migrations/0023_cime_lease_metadata_and_transactional_outbox.sql
+          psql -v ON_ERROR_STOP=1 -f database/migrations/0024_cime_monitor_claim_and_lease_fencing.sql
+          psql -v ON_ERROR_STOP=1 -f database/migrations/0025_cime_cancellation_recovery.sql
+          psql -v ON_ERROR_STOP=1 -f database/migrations/0026_care_treatment_harvest_economics.sql
+          psql -v ON_ERROR_STOP=1 -f database/migrations/0027_knowledge_evidence_readiness_views.sql
+          psql -v ON_ERROR_STOP=1 -f database/migrations/0028_care_task_cancellation_activity.sql
+          psql -v ON_ERROR_STOP=1 -f database/migrations/0029_cime_outbox_dispatcher_fenced.sql
+          psql -v ON_ERROR_STOP=1 -f database/tests/bootstrap_quota_lifecycle_smoke.sql
+          psql -v ON_ERROR_STOP=1 -f database/tests/cime_monitor_worker_smoke.sql
+          psql -v ON_ERROR_STOP=1 -f database/tests/cime_outbox_dispatcher_smoke.sql
+          psql -v ON_ERROR_STOP=1 -f database/tests/care_treatment_harvest_economics_smoke.sql
+          bash scripts/staging/test-cime-worker-login-concurrency.sh
+
+      - name: Load encyclopedia candidate data
+        run: |
+          psql -v ON_ERROR_STOP=1 -f database/seeds/0001_indonesia_horticulture_starter.sql
+          psql -v ON_ERROR_STOP=1 -f database/seeds/0002_staple_crops_and_legumes.sql
+          psql -v ON_ERROR_STOP=1 -f database/tests/seed_api_integration_fixture.sql
+          psql -v ON_ERROR_STOP=1 -f database/tests/seed_tenant_api_integration_fixture.sql
+          psql -v ON_ERROR_STOP=1 -f database/tests/seed_cultivation_api_integration_fixture.sql
+
+      - name: Install API dependencies
+        run: npm install --prefix apps/api --no-package-lock --ignore-scripts
+
+      - name: Run API against PostgreSQL with no AI provider configured
+        run: npm --prefix apps/api test
+
+      - name: Build browser offline sync client
+        run: |
+          npm install --prefix apps/sync-client --no-package-lock --ignore-scripts
+          npm --prefix apps/sync-client test
+
+  browser-sync-e2e:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: apps/sync-client
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Install sync client and Playwright
+        run: npm install --no-package-lock --ignore-scripts
+
+      - name: Install Chromium
+        run: npx playwright install --with-deps chromium
+
+      - name: Run browser sync E2E
+        run: npm run test:e2e

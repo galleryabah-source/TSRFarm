@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="id">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>TSRFarm Browser Sync Test Harness</title>
+  <style>
+    body { font: 16px/1.5 system-ui, sans-serif; margin: 2rem auto; max-width: 42rem; padding: 0 1rem; color: #18212f; }
+    .tsrfarm-sync-panel { border: 1px solid #cbd5e1; border-radius: 12px; padding: 1rem; margin-top: 1rem; }
+    .tsrfarm-sync-panel__heading { font-size: 1.1rem; margin: 0 0 .5rem; }
+    .tsrfarm-sync-panel__button { min-height: 44px; padding: .6rem 1rem; border-radius: 8px; border: 1px solid #64748b; background: #f8fafc; cursor: pointer; }
+    .tsrfarm-sync-panel__button:disabled { opacity: .55; cursor: wait; }
+    [role="status"] { min-height: 1.5em; }
+    label { display: block; margin-bottom: .5rem; }
+    select { min-height: 40px; }
+  </style>
+</head>
+<body>
+  <h1>TSRFarm — Browser Sync</h1>
+  <label for="tenant">Tenant aktif</label>
+  <select id="tenant">
+    <option value="tenant-a">Kebun A</option>
+    <option value="tenant-b">Kebun B</option>
+  </select>
+  <div id="sync-root"></div>
+  <script type="module" src="/test/browser/app.js"></script>
+</body>
+</html>

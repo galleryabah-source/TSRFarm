@@ -1,0 +1,407 @@
+# TSRFARM — Route Authorization Matrix
+
+**Snapshot:** `security/tenant-authorization-rls-audit`, 2026-12-19  
+**Status:** 45 route patterns are registered after the cancellation/activity slice; full route × role × method × object integration acceptance remains OPEN.  
+**Purpose:** Enumerate every registered API route in the current API composition and bind it to its authentication, permission and object-scope requirements.
+
+This matrix is derived from route registration in `apps/api/src/app.ts` and route modules. It is not proof that every authorization branch has passing adversarial integration coverage. Update this inventory whenever a route is added, removed or changes its permission contract.
+
+## 1. Global enforcement model
+
+- Tenant routes use `withTenantContext`: verified OIDC token → active local user → locked active tenant membership → role permission → transaction-local tenant context → route work → commit.
+- Tenant-scoped database work and its audit writes execute on the same checked-out connection and transaction.
+- Device-gated sync/bootstrap routes additionally call `authenticateSyncDevice`; device identity is resolved from the credential header, not trusted from a JSON `deviceId`. The bootstrap `invalidate` route is intentionally excluded: it is an administrative recovery control requiring an active owner/admin identity and `device:manage`, but not a device credential, so an administrator can invalidate a session when its device is unavailable, compromised or revoked.
+- Device administration routes require `device:manage` and the additional `adminOnly(actor.role)` guard (owner/admin only).
+- Public crop encyclopedia routes read only the published view and do not use tenant identity.
+- `GET /api/v1/identity/me` verifies OIDC identity and discovers active memberships in its own pre-tenant transaction.
+
+## 2. Exact route inventory
+
+| Method | Route | Authentication | Permission / extra guard | Object and tenant boundary |
+|---|---|---|---|---|
+| GET | `/api/v1/crops` | Public | Published catalog only | Published read view; bounded query/pagination |
+| GET | `/api/v1/crops/:code` | Public | Published catalog only | Exact published crop code |
+| GET | `/api/v1/identity/me` | OIDC bearer | Active local identity; no tenant selected yet | Issuer + subject; active memberships and tenants only; no-store |
+| GET | `/api/v1/tenants/:tenantId/farms` | OIDC + active membership | `farm:read` | RLS tenant context |
+| POST | `/api/v1/tenants/:tenantId/farms` | OIDC + active membership | `farm:write` | Actor tenant ID assigned server-side |
+| PATCH | `/api/v1/tenants/:tenantId/farms/:farmId` | OIDC + active membership | `farm:write` | Farm ID + actor tenant predicate |
+| GET | `/api/v1/tenants/:tenantId/farms/:farmId/plots` | OIDC + active membership | `plot:read` | Parent farm verified in actor tenant |
+| POST | `/api/v1/tenants/:tenantId/farms/:farmId/plots` | OIDC + active membership | `plot:write` | Parent farm verified in actor tenant |
+| PATCH | `/api/v1/tenants/:tenantId/farms/:farmId/plots/:plotId` | OIDC + active membership | `plot:write` | Plot, parent farm and tenant relationship |
+| POST | `/api/v1/tenants/:tenantId/farms/:farmId/plots/:plotId/archive` | OIDC + active membership | `plot:archive` | Plot, parent farm and tenant relationship |
+| GET | `/api/v1/tenants/:tenantId/plots/:plotId/planting-cycles` | OIDC + active membership | `cycle:read` | Plot ID + actor tenant |
+| POST | `/api/v1/tenants/:tenantId/plots/:plotId/planting-cycles` | OIDC + active membership | `cycle:write` | Active plot + actor tenant; crop/variety relation checked |
+| POST | `/api/v1/tenants/:tenantId/planting-cycles/:cycleId/stage` | OIDC + active membership | `cycle:write` | Cycle locked by ID + actor tenant; stage must belong to cycle crop |
+| POST | `/api/v1/tenants/:tenantId/planting-cycles/:cycleId/status` | OIDC + active membership | `cycle:write` | Cycle locked by ID + actor tenant; lifecycle transition validated |
+| GET | `/api/v1/tenants/:tenantId/planting-cycles/:cycleId/observations` | OIDC + active membership | `observation:read` | Cycle ID + actor tenant |
+| POST | `/api/v1/tenants/:tenantId/planting-cycles/:cycleId/observations` | OIDC + active membership | `observation:write` | Cycle ID + actor tenant; client mutation idempotency |
+| GET | `/api/v1/tenants/:tenantId/planting-cycles/:cycleId/field-guide` | OIDC + active membership | `cycle:read` | Cycle ID + actor tenant; published knowledge only |
+| GET | `/api/v1/tenants/:tenantId/planting-cycles/:cycleId/events` | OIDC + active membership | `cycle:read` | Cycle ID + actor tenant |
+| GET | `/api/v1/tenants/:tenantId/planting-cycles/:cycleId/care-tasks` | OIDC + active membership | `care_task:read` | Cycle ID + actor tenant |
+| POST | `/api/v1/tenants/:tenantId/planting-cycles/:cycleId/care-tasks` | OIDC + active membership | `care_task:write` | Cycle active/planned; assignee and source observation verified in same tenant/cycle; idempotency hash |
+| PATCH | `/api/v1/tenants/:tenantId/care-tasks/:taskId/assignment` | OIDC + active membership | `care_task:write` | Task locked in actor tenant; assignee must be active tenant membership |
+| POST | `/api/v1/tenants/:tenantId/care-tasks/:taskId/start` | OIDC + active membership | `care_task:complete` | Assigned task locked; field worker must be assignee |
+| POST | `/api/v1/tenants/:tenantId/care-tasks/:taskId/complete` | OIDC + active membership | `care_task:complete` | Assigned/in-progress task locked; field worker must be assignee; completion audit atomic |
+| POST | `/api/v1/tenants/:tenantId/care-tasks/:taskId/cancel` | OIDC + active membership | `care_task:write` | Open/assigned/in-progress task locked; reason, actor and timestamp required; activity + audit atomic; terminal state |
+| GET | `/api/v1/tenants/:tenantId/care-tasks/:taskId/activities` | OIDC + active membership | `care_task:read` | Task ID + actor tenant; append-only activity history; bounded result |
+| GET | `/api/v1/tenants/:tenantId/planting-cycles/:cycleId/treatments` | OIDC + active membership | `treatment:read` | Cycle ID + actor tenant |
+| POST | `/api/v1/tenants/:tenantId/planting-cycles/:cycleId/treatments` | OIDC + active membership | `treatment:write` | Active cycle; optional care task must belong to same cycle; append-only; idempotency hash |
+| GET | `/api/v1/tenants/:tenantId/planting-cycles/:cycleId/harvests` | OIDC + active membership | `harvest:read` | Cycle ID + actor tenant |
+| POST | `/api/v1/tenants/:tenantId/planting-cycles/:cycleId/harvests` | OIDC + active membership | `harvest:write` | Active/harvested cycle; quantity validation; append-only; idempotency hash |
+| GET | `/api/v1/tenants/:tenantId/planting-cycles/:cycleId/ledger` | OIDC + active membership | `ledger:read` | Cycle ID + actor tenant |
+| POST | `/api/v1/tenants/:tenantId/planting-cycles/:cycleId/ledger` | OIDC + active membership | `ledger:write` | Cycle ID + actor tenant; source resource must match same cycle; append-only; idempotency hash |
+| GET | `/api/v1/tenants/:tenantId/planting-cycles/:cycleId/economics` | OIDC + active membership | `ledger:read` | Aggregated cost/revenue by currency; no cross-currency netting |
+
+| GET | `/api/v1/tenants/:tenantId/sync/devices` | OIDC + active membership | `device:manage` + owner/admin | Tenant-owned device rows |
+| POST | `/api/v1/tenants/:tenantId/sync/devices` | OIDC + active membership | `device:manage` + owner/admin | Device created under actor tenant |
+| POST | `/api/v1/tenants/:tenantId/sync/devices/:deviceId/enrollment/reissue` | OIDC + active membership | `device:manage` + owner/admin | Device ID + actor tenant; row lock |
+| POST | `/api/v1/tenants/:tenantId/sync/devices/:deviceId/activate` | OIDC + active membership | `device:manage` + owner/admin | Device ID + actor tenant; enrollment challenge |
+| POST | `/api/v1/tenants/:tenantId/sync/devices/:deviceId/credentials/rotate` | OIDC + active membership | `device:manage` + owner/admin | Device ID + actor tenant; credential lifecycle lock |
+| PATCH | `/api/v1/tenants/:tenantId/sync/devices/:deviceId/assignment` | OIDC + active membership | `device:manage` + owner/admin | Device + membership both scoped to actor tenant |
+| POST | `/api/v1/tenants/:tenantId/sync/devices/:deviceId/revoke` | OIDC + active membership | `device:manage` + owner/admin | Device ID + actor tenant; revoke/audit atomic |
+| POST | `/api/v1/tenants/:tenantId/sync/batches` | OIDC + active membership + device credential | `sync:push` | Verified device, tenant, cycle and idempotent operation receipts |
+| GET | `/api/v1/tenants/:tenantId/sync/changes` | OIDC + active membership + device credential | `sync:pull` | Verified device + tenant-scoped cursor/change feed |
+| POST | `/api/v1/tenants/:tenantId/sync/bootstrap` | OIDC + active membership + device credential | `sync:pull` | Snapshot rows tenant-scoped; session bound to verified device |
+| POST | `/api/v1/tenants/:tenantId/sync/bootstrap/:sessionId/complete` | OIDC + active membership + device credential | `sync:pull` | Session + tenant + verified creating device |
+| POST | `/api/v1/tenants/:tenantId/sync/bootstrap/:sessionId/invalidate` | OIDC + active membership | `device:manage` + owner/admin | Session + actor tenant; administrative recovery action, independent of device credential |
+| GET | `/api/v1/tenants/:tenantId/sync/bootstrap/:sessionId/items` | OIDC + active membership + device credential | `sync:pull` | Session + tenant + verified creating device |
+
+**Count:** 45 routes: 2 public published-catalog reads, 1 identity discovery route, and 42 tenant routes. Recount from route registration whenever the API composition changes.
+
+## 3. Role permission matrix
+
+| Role | farm:read | farm:write | plot:read | plot:write | plot:archive | cycle:read | cycle:write | observation:read | observation:write | sync:pull | sync:push | device:manage |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| owner | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y |
+| admin | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y |
+| farm_manager | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | N |
+| agronomist | Y | N | Y | Y | N | Y | Y | Y | Y | Y | Y | N |
+| field_worker | Y | N | Y | N | N | Y | N | Y | Y | Y | Y | N |
+| viewer | Y | N | Y | N | N | Y | N | Y | N | Y | N | N |
+
+The device routes apply an additional owner/admin-only check even after the generic permission check. Unknown roles deny all permissions.
+
+## 4. Required route-level adversarial tests
+
+For each tenant route, test:
+
+- Missing/invalid bearer, unknown identity, disabled identity, no membership, suspended/removed membership, suspended tenant and unknown role.
+- Every role against the route's declared permission, including the additional owner/admin restriction for device management.
+- Same-tenant object, foreign-tenant guessed object, missing object and mismatched nested parent IDs.
+- For every denied write: no domain mutation, no lifecycle event, no audit success record, no outbox/receipt side effect.
+- Device-gated routes: missing, malformed, invalid, revoked, rotated, wrong-tenant, wrong-membership and wrong-device credentials.
+- Bootstrap: another device cannot complete, invalidate or page a session created by a different device.
+- Sync: duplicate idempotency key with same payload replays; same key with different payload conflicts; out-of-order/stale lifecycle mutation cannot overwrite newer state.
+- Membership/user role changes concurrent with a request: behavior must match the explicitly chosen in-flight authorization policy.
+- Pool reuse after commit and rollback must not retain issuer, subject or tenant GUC values.
+
+## 5. Known policy boundary and open decision
+
+Farm assignment semantics remain a product-owner decision. Current role permissions are tenant-wide; do not describe them as farm-level delegated authorization. Do not add farm assignment schema or silently narrow existing behavior without explicit policy approval.
+
+## 6. Closure criteria
+
+This inventory closes only when:
+1. Every route above has an executable route × role × method integration test (or a documented, justified public/identity exception).
+2. All object/parent checks are covered by adversarial tests.
+3. Denied writes prove zero mutation and zero success-side effects.
+4. Membership/device concurrency tests prove the chosen serialization/revocation semantics.
+5. The route list is generated or checked against Fastify's registered route table in CI so new routes cannot silently bypass this inventory.
+6. Database/RLS tests pass under the actual non-owner runtime login.
+
+No merge, production migration, target database mutation or deployment is authorized by this document.
+
+
+## 7. Automated route coverage snapshot — 2026-12-19
+
+The current test suite exercises every route pattern in the 31-route inventory at least once:
+
+| Route family | Executable coverage |
+|---|---|
+| Public crop list/detail | `apps/api/test/crops.test.ts`, `apps/api/test/postgres.integration.test.ts` |
+| OIDC identity discovery | `apps/api/test/identity.integration.test.ts` |
+| Farms and plots, including nested object and cross-tenant probes | `apps/api/test/tenant.integration.test.ts` |
+| Planting-cycle list/create, stage/status, observations, events and field guide | `apps/api/test/cultivation.integration.test.ts`, `apps/api/test/tenant.integration.test.ts` |
+| Device list/create, enrollment, credential rotation, assignment and revocation | `apps/api/test/devices.integration.test.ts`, `apps/api/test/tenant.integration.test.ts` |
+| Sync push/pull and bootstrap create/page/complete/invalidate | `apps/api/test/cultivation.integration.test.ts`, `apps/api/test/devices.integration.test.ts` |
+| Authorization lifecycle and lock serialization | `apps/api/test/identity.integration.test.ts`, `apps/api/test/tenant.integration.test.ts`, `apps/api/test/bootstrap-concurrency.integration.test.ts` |
+
+Additional coverage added in this review:
+- `PATCH /api/v1/tenants/:tenantId/sync/devices/:deviceId/assignment`: valid same-tenant assignment, cross-tenant membership rejection, viewer denial, unchanged assignment after denial, no audit side effect on denied writes, and unknown-device handling.
+- `GET /api/v1/tenants/:tenantId/plots/:plotId/planting-cycles`: owner and viewer read access; viewer cannot mutate cycle status.
+- Route-registration drift remains guarded by `apps/api/test/route-inventory.test.ts`.
+- Device assignment mismatch now has an explicit negative sync test: a valid device credential presented by a different active tenant member receives 403 `DEVICE_ASSIGNMENT_MISMATCH`, `Cache-Control: no-store`, and leaves both device `last_seen_at` and credential `last_used_at` unchanged.
+
+Latest functional verification: commit `4bc9146182b5310e689182973587869328bf546f` passed [API checks](https://github.com/galleryabah-source/TSRFarm/actions/runs/50457619280), [Database checks](https://github.com/galleryabah-source/TSRFarm/actions/runs/50457619395) and [disposable staging rehearsal](https://github.com/galleryabah-source/TSRFarm/actions/runs/50457619281).
+
+### Six-role route verification — 2026-12-19
+
+The PostgreSQL integration fixture now contains all six tenant roles. The tenant integration test invokes the actual farm and plot routes with each role and verifies:
+- All six roles can read the farm collection and a farm's plot collection.
+- Farm mutation is accepted only for owner, admin and farm_manager.
+- Plot creation is accepted only for owner, admin, farm_manager and agronomist.
+- field_worker and viewer receive authorization denial for plot creation.
+- Every denied plot creation is checked against before/after tenant plot and audit counts; both must remain unchanged.
+
+This executable matrix passed on commit `779953186f1b8dc8902935205354cfbc771e52f1`: API build/unit tests, PostgreSQL integration, browser sync E2E, Database checks and disposable Local Staging Rehearsal all succeeded.
+
+### Plot PATCH six-role authorization matrix — 2026-12-19
+
+The tenant integration suite now exercises `PATCH /api/v1/tenants/:tenantId/farms/:farmId/plots/:plotId` with all six tenant roles:
+
+| Role | Expected result | Side-effect assertion |
+|---|---:|---|
+| owner | 200 | Updated plot name returned |
+| admin | 200 | Updated plot name returned |
+| farm_manager | 200 | Updated plot name returned |
+| agronomist | 200 | Updated plot name returned |
+| field_worker | 403 | Plot name, `updated_at` and `plot.updated` audit count unchanged |
+| viewer | 403 | Plot name, `updated_at` and `plot.updated` audit count unchanged |
+
+The test uses a separate Fastify instance to isolate the role matrix from the rate-limit budget of unrelated tenant concurrency tests. This is route-specific evidence; it does not close the full route × role × method × object matrix.
+
+Exact-head verification for commit `2c0d1d9306b9cc9e734fa4b74949f7004c9cc916` completed successfully:
+
+- [API checks](https://github.com/galleryabah-source/TSRFarm/actions/runs/50486670382): build/unit, browser sync E2E and PostgreSQL API integration all passed.
+- [Database checks](https://github.com/galleryabah-source/TSRFarm/actions/runs/50486670375): PostgreSQL migration/RLS passed.
+- [Disposable PostgreSQL rehearsal](https://github.com/galleryabah-source/TSRFarm/actions/runs/50486670384): passed.
+
+These CI results are disposable test-environment evidence, not production database certification.
+
+### Planting-cycle creation six-role authorization matrix — 2026-12-19
+
+The cultivation integration suite now exercises `POST /api/v1/tenants/:tenantId/plots/:plotId/planting-cycles` for all six tenant roles:
+
+| Role | Expected result | Side-effect assertion |
+|---|---:|---|
+| owner | 201 | Exactly one cycle and one audit event created |
+| admin | 201 | Exactly one cycle and one audit event created |
+| farm_manager | 201 | Exactly one cycle and one audit event created |
+| agronomist | 201 | Exactly one cycle and one audit event created |
+| field_worker | 403 | Cycle and audit counts unchanged |
+| viewer | 403 | Cycle and audit counts unchanged |
+
+The matrix uses a separate Fastify instance to isolate rate-limit state. It verifies both authorization outcome and persistence/audit effects. This covers the cycle-creation route only; stage, status, observation and other route matrices remain separate evidence.
+
+Exact-head CI for commit `7b9ac9ab69935849b09f77d54370210c85a1ef6e` completed successfully:
+
+- [API checks](https://github.com/galleryabah-source/TSRFarm/actions/runs/50487050724): API build/unit, browser sync E2E and PostgreSQL API integration passed.
+- [Database checks](https://github.com/galleryabah-source/TSRFarm/actions/runs/50487050778): PostgreSQL migration/RLS passed.
+- [Disposable PostgreSQL rehearsal](https://github.com/galleryabah-source/TSRFarm/actions/runs/50487050708): passed.
+
+These results are CI/disposable-environment evidence and do not certify the production database.
+
+### Farm creation six-role authorization matrix — 2026-12-19
+
+The tenant integration suite now exercises `POST /api/v1/tenants/:tenantId/farms` for all six tenant roles:
+
+| Role | Expected result | Side-effect assertion |
+|---|---:|---|
+| owner | 201 | Exactly one farm and one audit event created |
+| admin | 201 | Exactly one farm and one audit event created |
+| farm_manager | 201 | Exactly one farm and one audit event created |
+| agronomist | 403 | Farm and audit counts unchanged |
+| field_worker | 403 | Farm and audit counts unchanged |
+| viewer | 403 | Farm and audit counts unchanged |
+
+The matrix uses an isolated Fastify instance and checks persisted farm/audit counts before and after each request. The existing concurrent tenant-isolation fixture count was updated to account for the three newly created authorized role-matrix farms; no authorization expectation was relaxed.
+
+Exact-head CI for commit `26363c4992173d9c3fae32c05baaf84f86759eb6` passed:
+
+- [API checks](https://github.com/galleryabah-source/TSRFarm/actions/runs/50487738293): API build/unit, PostgreSQL API integration and browser sync E2E all passed.
+- [Database checks](https://github.com/galleryabah-source/TSRFarm/actions/runs/50487738299): PostgreSQL migration/RLS passed.
+- [Disposable PostgreSQL rehearsal](https://github.com/galleryabah-source/TSRFarm/actions/runs/50487738304): passed.
+
+The preceding commit `9923347` exposed a stale expected fixture count (actual 5, expected 2) after adding the three authorized farm-create cases. The test fixture expectation was corrected to reflect the new deterministic fixture state, then all exact-head checks passed on `26363c4`. This is a test-fixture accounting correction, not a change to application authorization behavior.
+
+### Remaining closure work
+
+Route presence is not equivalent to exhaustive authorization closure. Still required:
+1. Systematic role × route testing for every tenant endpoint, including each role that should be denied.
+2. Adversarial object-scope coverage for every nested resource ID and parent mismatch, not only representative endpoints.
+3. For every denied write, verify no domain mutation, audit event, outbox event, receipt, credential or snapshot side effect.
+4. Device-gated routes need a uniform negative matrix for wrong tenant, wrong device, revoked/rotated credential and membership mismatch.
+5. Farm-level assignment remains a product-owner decision; current access is tenant-wide and must not be misrepresented as farm-scoped authorization.
+
+### Cultivation route six-role authorization verification — exact-head validation
+
+The cultivation integration suite exercises the full six-role matrix for the following route permissions:
+- cycle:write: planting-cycle creation, stage transition and status transition. owner, admin, farm_manager and agronomist are allowed; field_worker and viewer are denied.
+- observation:write: owner, admin, farm_manager, agronomist and field_worker are allowed; viewer is denied.
+- cycle:read and observation:read: all six roles are allowed on the cycle collection, observations, field guide and events routes.
+
+Denied cycle writes are checked for unchanged lifecycle-event and audit counts. Denied observation writes are checked for unchanged observation and audit counts. Allowed status transitions assert exactly one lifecycle event and one audit event. This adds route-specific role evidence; foreign-object, device-credential and all remaining write-side-effect cases remain independently required.
+
+Exact-head CI for 0f3f150892e2b428e80a8cc0fb36c3299627c9f7:
+- [API checks](https://github.com/galleryabah-source/TSRFarm/actions/runs/50488782617): build/unit, PostgreSQL integration and browser sync E2E PASS.
+- [Database checks](https://github.com/galleryabah-source/TSRFarm/actions/runs/50488782630): migration, forced-RLS, catalog and runtime privilege checks PASS.
+- [Disposable PostgreSQL rehearsal](https://github.com/galleryabah-source/TSRFarm/actions/runs/50488782606): PASS.
+
+These results are limited to CI and disposable PostgreSQL. They do not certify the production database or close the entire route × role × method × object matrix.
+
+
+### Cross-tenant farm PATCH — adversarial no-side-effect probe
+
+The tenant integration suite now attempts to PATCH the known Beta farm UUID while authenticated as an Alpha owner and scoped to the Alpha tenant route. The request must return `404 RESOURCE_NOT_FOUND`. A privileged CI fixture connection snapshots the Beta farm name, `updated_at`, and matching `farm.updated` audit count before and after; all values must remain identical. This proves the route's tenant predicate rejects the guessed foreign object without a domain or audit side effect. The test is in `apps/api/test/tenant.integration.test.ts` and awaits exact-head API/PostgreSQL CI validation on the commit that introduced it. This closes only the farm PATCH cross-tenant object probe, not the complete route × role × method × object matrix.
+
+
+### Exact-head validation — cross-tenant farm PATCH probe
+
+Commit `04eec029bcee688c55dd238cc05ead8ffa6f750f` passed all three required CI workflows:
+- API checks (run `50706040895`): TypeScript build, API unit tests, PostgreSQL API integration and browser sync E2E all PASS.
+- Database checks (run `50706040913`): migration, forced-RLS, restricted runtime login, knowledge/maintenance schema and schema-isolation checks all PASS.
+- Disposable local staging rehearsal (run `50706040911`): PASS.
+
+The farm PATCH adversarial test is therefore validated on that exact head. A follow-up cross-tenant plot PATCH test was added afterward in commit `60590f0f73afcceb84964a9cbea2ccaa44df0591`; it probes Beta's known plot and parent farm IDs as an Alpha owner and asserts 404 plus unchanged Beta plot name, `updated_at`, and `plot.updated` audit count. That follow-up is pending exact-head CI and must not be counted as passed until its own workflows complete.
+
+
+### Tenant denial cache-safety coverage — follow-up
+
+The tenant integration denial matrix now additionally asserts `Cache-Control: no-store` and `Pragma: no-cache` for cross-tenant planting-cycle reads/writes/status probes and cross-tenant device revocation, in addition to the existing farm and plot PATCH probes. This guards against shared/proxy cache retention of tenant-scoped denial responses. Added in commit `202e7aee95542213f8bd9ee359e17c650f275387`; exact-head API, database and staging workflows are pending. The prior commit `6b137dd78c415ac076e74ae4bd04d1265ca53224` passed all three workflows, but that result does not certify this follow-up commit.
+
+
+### Exact-head validation — cross-tenant plot archive probe
+
+Functional commit `231562db27474d1795d66f6fb30fe67ff79bba64` adds an adversarial request against the archive endpoint using an Alpha owner token with Beta's known plot UUID and parent farm UUID. The request must return `404 RESOURCE_NOT_FOUND`, include `Cache-Control: no-store` and `Pragma: no-cache`, and leave Beta's plot status, `updated_at` and `plot.archived` audit count unchanged.
+
+All required workflows completed successfully on this exact commit:
+- API checks (run `50709573681`): TypeScript build/unit, PostgreSQL API integration and browser sync E2E PASS.
+- Database checks (run `50709573688`): migrations, forced RLS, catalog and runtime privilege checks PASS.
+- Disposable local staging rehearsal (run `50709573627`): PASS.
+
+This closes only the cross-tenant plot archive object probe. It does not close the full route × role × method × object matrix, the remaining device credential permutations, farm-level assignment policy, or live target-database ACL certification. Evidence is limited to CI and disposable PostgreSQL; no production database was accessed or certified.
+
+
+### Exact-head validation — same-tenant bootstrap device isolation
+
+Commit `68a1b062600fc05dc2c58102bece013580ab564b` adds a same-tenant adversarial bootstrap-session test. A second active device in the same tenant attempts to page and complete the first device's session using its own valid credential. Both attempts must return `404 BOOTSTRAP_SESSION_NOT_FOUND`, include `Cache-Control: no-store` and `Pragma: no-cache`, and leave the original session completion state and item count unchanged.
+
+All five required checks completed successfully on this exact commit:
+- API build and test (workflow run `50792308503`, job `156745339116`): PASS.
+- API PostgreSQL integration (workflow run `50792308503`, job `156745338627`): PASS.
+- Browser sync E2E (workflow run `50792308503`, job `156745339304`): PASS.
+- PostgreSQL migration and RLS (workflow run `50792308427`, job `156745338198`): PASS.
+- Disposable PostgreSQL rehearsal (workflow run `50792308414`, job `156745338742`): PASS.
+
+This evidence closes only the tested same-tenant wrong-device bootstrap page/complete boundary on the exact commit above. It does not certify every route × role × method × object permutation, production database ACLs, or farm-level delegated authorization. Validation used CI and disposable PostgreSQL; no production database was accessed or modified.
+
+
+### Exact-head validation — same-tenant bootstrap device isolation
+
+Commit `68a1b062600fc05dc2c58102bece013580ab564b` adds a same-tenant adversarial bootstrap-session test. A second active device in the same tenant attempts to page and complete the first device's session using its own valid credential. Both attempts must return `404 BOOTSTRAP_SESSION_NOT_FOUND`, include `Cache-Control: no-store` and `Pragma: no-cache`, and leave the original session completion state and item count unchanged.
+
+All five required checks completed successfully on this exact commit:
+- API build and test (workflow run `50792308503`, job `156745339116`): PASS.
+- API PostgreSQL integration (workflow run `50792308503`, job `156745338627`): PASS.
+- Browser sync E2E (workflow run `50792308503`, job `156745339304`): PASS.
+- PostgreSQL migration and RLS (workflow run `50792308427`, job `156745338198`): PASS.
+- Disposable PostgreSQL rehearsal (workflow run `50792308414`, job `156745338742`): PASS.
+
+This evidence closes only the tested same-tenant wrong-device bootstrap page/complete boundary on the exact commit above. It does not certify every route × role × method × object permutation, production database ACLs, or farm-level delegated authorization. Validation used CI and disposable PostgreSQL; no production database was accessed or modified.
+
+
+## 8. Exact-head verification — 2026-12-21
+
+The latest validated branch head before the next CIME schema change was
+`827177db396f4f49ff4f982eef7cbf9156d8d119`. All applicable GitHub Actions
+workflows completed successfully on that exact head:
+
+- Web Application Checks — run `50795766687`: PASS.
+- API checks — run `50795766692`: API build/unit, PostgreSQL integration and browser sync E2E all PASS.
+- Database checks — run `50795766836`: PostgreSQL migration/RLS PASS.
+- Disposable PostgreSQL staging rehearsal — run `50795766794`: PASS.
+
+This evidence validates the exact code at `827177d`; it does not validate migration
+`0023` or certify a live target database. The PR remains Draft/Open, and no merge,
+production database mutation or deployment is authorized.
+
+
+## CIME schema foundation — exact-head CI evidence (2026-12-21)
+
+Functional branch head `7d33a49b584fd77992c48e6a354cc35bc6447787` adds migration
+`0023_cime_lease_metadata_and_transactional_outbox.sql` to all relevant database
+validation entry points: database migration/RLS CI, API PostgreSQL integration,
+and disposable local PostgreSQL rehearsal. It also updates the ADR and database
+workspace documentation.
+
+All applicable workflows passed on this exact functional head:
+
+- PostgreSQL migration/RLS checks — run `50797365762`: PASS.
+- Web Application Checks — run `50797365855`: PASS.
+- API checks — run `50797365767`: API build/unit, PostgreSQL integration and
+  browser sync E2E all PASS.
+- Disposable PostgreSQL rehearsal — run `50797365845`: PASS.
+
+The failure preceding this validation was caused by migration 0023 being absent
+from the explicit migration lists in CI/rehearsal scripts. Those entry points now
+apply 0023 after migration 0022. The passing evidence above confirms the migration
+is applied and the CIME schema smoke plus runtime privilege isolation checks pass
+in CI/disposable PostgreSQL. It does not certify a live target database or a
+production deployment.
+
+The schema foundation does not implement atomic claim, lease fencing functions,
+heartbeat/recovery runtime, retries/dead-letter processing, worker capability
+roles, or outbox dispatch. Those remain separate acceptance gates. PR #29 remains
+Draft/Open; no merge, production database mutation or deployment was performed.
+
+
+## 3.1 Agricultural operations permission matrix
+
+| Role | care_task:read | care_task:write | care_task:complete | treatment:read | treatment:write | harvest:read | harvest:write | ledger:read | ledger:write |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| owner | Y | Y | Y | Y | Y | Y | Y | Y | Y |
+| admin | Y | Y | Y | Y | Y | Y | Y | Y | Y |
+| farm_manager | Y | Y | Y | Y | Y | Y | Y | Y | Y |
+| agronomist | Y | Y | Y | Y | Y | Y | N | Y | N |
+| field_worker | Y | N | Y | Y | N | Y | Y | N | N |
+| viewer | Y | N | N | Y | N | Y | N | Y | N |
+
+Field workers may start/complete only tasks assigned to their own active membership. The API does not publish agronomic prescriptions; treatment endpoints record actual interventions. High-risk advice remains subject to the separate evidence and human-review publication policy.
+
+
+## 9. Care-task cancellation and activity history — 2026-12-21
+
+Migration `0028_care_task_cancellation_activity.sql` adds cancellation actor, timestamp and mandatory reason fields to `care_tasks`, plus tenant-scoped `care_task_activities`. The activity relation uses ENABLE + FORCE RLS and app_runtime receives SELECT/INSERT only; UPDATE/DELETE/TRUNCATE are revoked.
+
+The API exposes:
+- `POST /api/v1/tenants/:tenantId/care-tasks/:taskId/cancel`: locks the task, accepts only open/assigned/in_progress, requires a reason, writes cancellation metadata, an activity row and an audit row in one transaction.
+- `GET /api/v1/tenants/:tenantId/care-tasks/:taskId/activities`: reads bounded tenant-scoped task history.
+
+Cancellation is terminal. Reopen is intentionally not exposed until a separate product transition policy, compensating-event behavior and authorization model are approved. The route-registration guard and database smoke test were updated to cover the two new routes and cancellation-history RLS/immutability contract. Exact-head API, database, web and disposable staging checks passed for the cancellation/API slice. The broader six-role × route × method × object matrix remains OPEN.
+
+
+## Care-task UI authorization boundary — 2026-12-22
+
+The Web workspace conditionally renders cancellation only for owner, admin, farm_manager and agronomist roles, and only while the planting cycle is active and task status is open/assigned/in_progress. The reason is mandatory. This is presentation-layer filtering only; the API remains authoritative and enforces `care_task:write`, tenant scope, row lock and terminal-state transition.
+
+The activity timeline uses `GET /api/v1/tenants/:tenantId/care-tasks/:taskId/activities` and remains available as a read action to the roles permitted by `care_task:read`. UI build validation is pending on the latest UI head. This is not evidence of exhaustive role × route authorization closure.
+
+
+### Exact-head CI verification — core agricultural lifecycle, 2026-12-22
+
+The current core-agriculture PR head `55526fbd8cec13080a31ad60552ebbdd1025cb4a` completed the following GitHub Actions checks successfully:
+
+- API build and unit tests, PostgreSQL API integration, and browser offline-sync E2E: [run 50859940674](https://github.com/galleryabah-source/TSRFarm/actions/runs/50859940674).
+- Disposable PostgreSQL staging rehearsal: [run 50859940582](https://github.com/galleryabah-source/TSRFarm/actions/runs/50859940582).
+- Database migrations, forced RLS, restricted runtime login, CIME worker fencing, and agricultural lifecycle schema checks: [run 50859940412](https://github.com/galleryabah-source/TSRFarm/actions/runs/50859940412).
+- Web dependency audit, offline sync client tests, lint and production build: [run 50859940403](https://github.com/galleryabah-source/TSRFarm/actions/runs/50859940403).
+
+These results establish passing disposable CI evidence for the exact head above. They do not certify production database ACLs, production data, deployment topology, or the full route × role × method × object matrix. The matrix remains OPEN; route-specific probes for task cancellation/activity are not a substitute for six-role coverage across all 45 registered routes.
+
+### Exact-head six-role care-task cancellation verification — 2026-12-22
+
+Commit `c07e4966d1013d046285b252c9497162ab67dd51` expands PostgreSQL-backed operations integration coverage for the cancellation/activity routes:
+
+- `GET /api/v1/tenants/:tenantId/care-tasks/:taskId/activities`: owner, admin, farm_manager, agronomist, field_worker and viewer each receive 200 and the same tenant-scoped activity count.
+- `POST /api/v1/tenants/:tenantId/care-tasks/:taskId/cancel`: owner, admin, farm_manager and agronomist each cancel a separate task successfully.
+- field_worker and viewer are denied with 403; task state remains assigned and activity history remains at the creation event.
+- Every successful role-specific cancellation creates exactly one `care_task.cancelled` audit record.
+- Existing cross-tenant cancellation and activity-read probes continue to assert 404 and unchanged foreign-tenant state/history.
+
+Exact-head CI on `c07e496` completed successfully:
+- [API checks](https://github.com/galleryabah-source/TSRFarm/actions/runs/50862937412): build/unit, PostgreSQL integration and browser sync E2E PASS.
+- [Database checks](https://github.com/galleryabah-source/TSRFarm/actions/runs/50862937358): migration/RLS PASS.
+- [Web checks](https://github.com/galleryabah-source/TSRFarm/actions/runs/50862937338): lint/build PASS.
+- [Disposable staging rehearsal](https://github.com/galleryabah-source/TSRFarm/actions/runs/50862937373): PASS.
+
+This closes the six-role matrix only for care-task activity read and cancellation write. It does not close the full 45-route authorization matrix, nor certify production ACLs or production data.

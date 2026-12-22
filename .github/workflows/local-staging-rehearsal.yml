@@ -1,0 +1,40 @@
+name: Local staging rehearsal
+
+on:
+  push:
+    branches: [main, "feature/**", "security/**", "workstream/**"]
+    paths:
+      - "scripts/staging/**"
+      - "database/**"
+      - "apps/api/**"
+      - ".github/workflows/local-staging-rehearsal.yml"
+  pull_request:
+    branches: [main, "feature/**", "security/**"]
+    paths:
+      - "scripts/staging/**"
+      - "database/**"
+      - "apps/api/**"
+      - ".github/workflows/local-staging-rehearsal.yml"
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.head.ref || github.ref_name }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  disposable-postgres-rehearsal:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Run isolated local staging rehearsal
+        run: bash scripts/staging/rehearse-local-postgres.sh

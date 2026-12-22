@@ -1,0 +1,572 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { createServer } from "node:http";
+import { Pool } from "pg";
+import { exportJWK, generateKeyPair, SignJWT } from "jose";
+import { buildApp } from "../src/app.js";
+
+const databaseUrl = process.env.DATABASE_URL_RUNTIME;
+
+test("cultivation lifecycle enforces crop ownership, transitions, observations and idempotent retries", {
+  skip: !databaseUrl
+}, async () => {
+  const { publicKey, privateKey } = await generateKeyPair("ES256");
+  const jwk = await exportJWK(publicKey);
+  Object.assign(jwk, { kid: "tsrfarm-cultivation-ci", alg: "ES256", use: "sig" });
+  const jwksServer = createServer((_request, response) => {
+    response.writeHead(200, { "content-type": "application/json" });
+    response.end(JSON.stringify({ keys: [jwk] }));
+  });
+  await new Promise<void>((resolve) => jwksServer.listen(0, "127.0.0.1", resolve));
+  const address = jwksServer.address();
+  assert.ok(address && typeof address === "object");
+  const issuer = "https://issuer-one.example.test";
+  const jwksUrl = `http://127.0.0.1:${address.port}/.well-known/jwks.json`;
+  const previous = { issuer: process.env.AUTH_ISSUER, audience: process.env.AUTH_AUDIENCE, jwks: process.env.AUTH_JWKS_URL };
+  process.env.AUTH_ISSUER = issuer;
+  process.env.AUTH_AUDIENCE = "tsrfarm-api";
+  process.env.AUTH_JWKS_URL = jwksUrl;
+  const token = await new SignJWT({})
+    .setProtectedHeader({ alg: "ES256", kid: "tsrfarm-cultivation-ci" })
+    .setIssuer(issuer).setAudience("tsrfarm-api").setSubject("ci|alpha-owner")
+    .setIssuedAt().setExpirationTime("5m").sign(privateKey);
+  const viewerToken = await new SignJWT({})
+    .setProtectedHeader({ alg: "ES256", kid: "tsrfarm-cultivation-ci" })
+    .setIssuer(issuer).setAudience("tsrfarm-api").setSubject("ci|alpha-viewer")
+    .setIssuedAt().setExpirationTime("5m").sign(privateKey);
+  const roleTokens = {
+    owner: token,
+    admin: await new SignJWT({}).setProtectedHeader({ alg: "ES256", kid: "tsrfarm-cultivation-ci" })
+      .setIssuer(issuer).setAudience("tsrfarm-api").setSubject("ci|alpha-admin").setIssuedAt().setExpirationTime("5m").sign(privateKey),
+    farm_manager: await new SignJWT({}).setProtectedHeader({ alg: "ES256", kid: "tsrfarm-cultivation-ci" })
+      .setIssuer(issuer).setAudience("tsrfarm-api").setSubject("ci|alpha-farm-manager").setIssuedAt().setExpirationTime("5m").sign(privateKey),
+    agronomist: await new SignJWT({}).setProtectedHeader({ alg: "ES256", kid: "tsrfarm-cultivation-ci" })
+      .setIssuer(issuer).setAudience("tsrfarm-api").setSubject("ci|alpha-agronomist").setIssuedAt().setExpirationTime("5m").sign(privateKey),
+    field_worker: await new SignJWT({}).setProtectedHeader({ alg: "ES256", kid: "tsrfarm-cultivation-ci" })
+      .setIssuer(issuer).setAudience("tsrfarm-api").setSubject("ci|alpha-field-worker").setIssuedAt().setExpirationTime("5m").sign(privateKey),
+    viewer: viewerToken
+  } as const;
+  const betaOwnerToken = await new SignJWT({})
+    .setProtectedHeader({ alg: "ES256", kid: "tsrfarm-cultivation-ci" })
+    .setIssuer(issuer).setAudience("tsrfarm-api").setSubject("ci|beta-owner")
+    .setIssuedAt().setExpirationTime("5m").sign(privateKey);
+  const tenantId = "10000000-0000-4000-8000-000000000001";
+  const plotId = "10000000-0000-4000-8000-000000000033";
+  const pool = new Pool({ connectionString: databaseUrl, max: 1 });
+  const tenantQuery = async (sql: string, values: unknown[] = []) => {
+    const client = await pool.connect();
+    try {
+      await client.query("BEGIN");
+      await client.query("SELECT set_config('app.tenant_id',$1,true)", [tenantId]);
+      const result = await client.query(sql, values);
+      await client.query("COMMIT");
+      return result;
+    } catch (error) {
+      await client.query("ROLLBACK").catch(() => undefined);
+      throw error;
+    } finally {
+      client.release();
+    }
+  };
+  const app = buildApp(pool);
+  const headers = { authorization: `Bearer ${token}` };
+  try {
+    const created = await app.inject({
+      method: "POST", url: `/api/v1/tenants/${tenantId}/plots/${plotId}/planting-cycles`, headers,
+      payload: { cropId: (await pool.query("SELECT id FROM crops WHERE code='rice'")).rows[0].id, name: "CI Rice Cycle", plantedOn: "2026-12-01" }
+    });
+    assert.equal(created.statusCode, 201);
+    const cycleId = created.json().data.id as string;
+
+    // Create a real Beta-tenant cycle, then probe every cycle-scoped route
+    // through Alpha credentials. Tenant membership alone must not expose
+    // another tenant's cycle, even when the caller guesses its UUID.
+    const betaTenantId = "20000000-0000-4000-8000-000000000002";
+    const betaPlotId = "20000000-0000-4000-8000-000000000033";
+    const cropId = (await pool.query("SELECT id FROM crops WHERE code='rice'")).rows[0].id as string;
+    const betaCycleResponse = await app.inject({
+      method: "POST",
+      url: `/api/v1/tenants/${betaTenantId}/plots/${betaPlotId}/planting-cycles`,
+      headers: { authorization: `Bearer ${betaOwnerToken}` },
+      payload: { cropId, name: "CI Beta Private Cycle", plantedOn: "2026-12-02" }
+    });
+    assert.equal(betaCycleResponse.statusCode, 201);
+    const betaCycleId = betaCycleResponse.json().data.id as string;
+
+    const crossTenantPlotRead = await app.inject({
+      method: "GET",
+      url: `/api/v1/tenants/${tenantId}/plots/${betaPlotId}/planting-cycles`,
+      headers
+    });
+    assert.equal(crossTenantPlotRead.statusCode, 404);
+
+    const crossTenantPlotCreate = await app.inject({
+      method: "POST",
+      url: `/api/v1/tenants/${tenantId}/plots/${betaPlotId}/planting-cycles`,
+      headers,
+      payload: { cropId, name: "Must Not Create In Beta Plot" }
+    });
+    assert.equal(crossTenantPlotCreate.statusCode, 404);
+
+    for (const probe of [
+      { method: "GET", suffix: "observations" },
+      { method: "GET", suffix: "field-guide" },
+      { method: "GET", suffix: "events" }
+    ] as const) {
+      const response = await app.inject({
+        method: probe.method,
+        url: `/api/v1/tenants/${tenantId}/planting-cycles/${betaCycleId}/${probe.suffix}`,
+        headers
+      });
+      assert.equal(response.statusCode, 404, `Alpha must not read Beta cycle ${probe.suffix}`);
+    }
+
+    const crossTenantStageWrite = await app.inject({
+      method: "POST",
+      url: `/api/v1/tenants/${tenantId}/planting-cycles/${betaCycleId}/stage`,
+      headers,
+      payload: { stageId: "30000000-0000-4000-8000-000000000001" }
+    });
+    assert.equal(crossTenantStageWrite.statusCode, 404);
+
+    const crossTenantStatusWrite = await app.inject({
+      method: "POST",
+      url: `/api/v1/tenants/${tenantId}/planting-cycles/${betaCycleId}/status`,
+      headers,
+      payload: { status: "active" }
+    });
+    assert.equal(crossTenantStatusWrite.statusCode, 404);
+
+    const betaCycleAfterProbes = await app.inject({
+      method: "GET",
+      url: `/api/v1/tenants/${betaTenantId}/plots/${betaPlotId}/planting-cycles`,
+      headers: { authorization: `Bearer ${betaOwnerToken}` }
+    });
+    assert.equal(betaCycleAfterProbes.statusCode, 200);
+    assert.ok(betaCycleAfterProbes.json().data.some((cycle: { id: string; status: string }) =>
+      cycle.id === betaCycleId && cycle.status === "planned"
+    ));
+
+    const cycleList = await app.inject({
+      method: "GET",
+      url: `/api/v1/tenants/${tenantId}/plots/${plotId}/planting-cycles`,
+      headers
+    });
+    assert.equal(cycleList.statusCode, 200);
+    assert.ok(cycleList.json().data.some((cycle: { id: string }) => cycle.id === cycleId));
+
+    const viewerCycleList = await app.inject({
+      method: "GET",
+      url: `/api/v1/tenants/${tenantId}/plots/${plotId}/planting-cycles`,
+      headers: { authorization: `Bearer ${viewerToken}` }
+    });
+    assert.equal(viewerCycleList.statusCode, 200);
+    assert.ok(viewerCycleList.json().data.some((cycle: { id: string }) => cycle.id === cycleId));
+
+    // cycle:read and observation:read are intentionally available to all six
+    // tenant roles. Exercise every read endpoint with isolated rate-limit state.
+    const readMatrixApp = buildApp(pool);
+    try {
+      for (const [role, roleToken] of Object.entries(roleTokens)) {
+        const roleHeaders = { authorization: `Bearer ${roleToken}` };
+        const cycleCollection = await readMatrixApp.inject({
+          method: "GET",
+          url: `/api/v1/tenants/${tenantId}/plots/${plotId}/planting-cycles`,
+          headers: roleHeaders
+        });
+        assert.equal(cycleCollection.statusCode, 200, `${role} cycle:read collection`);
+
+        for (const suffix of ["observations", "field-guide", "events"] as const) {
+          const response = await readMatrixApp.inject({
+            method: "GET",
+            url: `/api/v1/tenants/${tenantId}/planting-cycles/${cycleId}/${suffix}`,
+            headers: roleHeaders
+          });
+          assert.equal(response.statusCode, 200, `${role} cycle:read ${suffix}`);
+        }
+      }
+    } finally {
+      await readMatrixApp.close();
+    }
+
+    const viewerCannotChangeCycleStatus = await app.inject({
+      method: "POST",
+      url: `/api/v1/tenants/${tenantId}/planting-cycles/${cycleId}/status`,
+      headers: { authorization: `Bearer ${viewerToken}` },
+      payload: { status: "active" }
+    });
+    assert.equal(viewerCannotChangeCycleStatus.statusCode, 403);
+    assert.equal(viewerCannotChangeCycleStatus.json().error.code, "PERMISSION_DENIED");
+
+    const activate = await app.inject({
+      method: "POST", url: `/api/v1/tenants/${tenantId}/planting-cycles/${cycleId}/status`, headers,
+      payload: { status: "active" }
+    });
+    assert.equal(activate.statusCode, 200);
+
+    // Execute the declared cycle:write permission against every tenant role.
+    // Denied roles must leave both the cycle event stream and audit log intact.
+    const cycleWriteCases = [
+      { role: "owner", allowed: true },
+      { role: "admin", allowed: true },
+      { role: "farm_manager", allowed: true },
+      { role: "agronomist", allowed: true },
+      { role: "field_worker", allowed: false },
+      { role: "viewer", allowed: false }
+    ] as const;
+
+    // Cycle creation is also a cycle:write operation. Use a fresh app to
+    // isolate this six-role matrix from the shared rate-limit budget.
+    const cycleCreateMatrixApp = buildApp(pool);
+    try {
+      for (const roleCase of cycleWriteCases) {
+        const before = await tenantQuery(
+          "SELECT (SELECT count(*)::int FROM planting_cycles WHERE tenant_id=$1 AND plot_id=$2) AS cycles, (SELECT count(*)::int FROM audit_logs WHERE tenant_id=$1 AND resource_type='planting_cycle') AS audits",
+          [tenantId, plotId]
+        );
+        const response = await cycleCreateMatrixApp.inject({
+          method: "POST",
+          url: `/api/v1/tenants/${tenantId}/plots/${plotId}/planting-cycles`,
+          headers: { authorization: `Bearer ${roleTokens[roleCase.role]}` },
+          payload: {
+            cropId,
+            name: `CI create authorization matrix ${roleCase.role}`,
+            plantedOn: "2026-12-19"
+          }
+        });
+        assert.equal(response.statusCode, roleCase.allowed ? 201 : 403,
+          `${roleCase.role} planting-cycle create authorization mismatch`);
+        const after = await tenantQuery(
+          "SELECT (SELECT count(*)::int FROM planting_cycles WHERE tenant_id=$1 AND plot_id=$2) AS cycles, (SELECT count(*)::int FROM audit_logs WHERE tenant_id=$1 AND resource_type='planting_cycle') AS audits",
+          [tenantId, plotId]
+        );
+        if (roleCase.allowed) {
+          assert.equal(response.json().data.name, `CI create authorization matrix ${roleCase.role}`);
+          assert.equal(after.rows[0].cycles, before.rows[0].cycles + 1,
+            `${roleCase.role} cycle create must persist exactly one cycle`);
+          assert.equal(after.rows[0].audits, before.rows[0].audits + 1,
+            `${roleCase.role} cycle create must persist exactly one audit event`);
+        } else {
+          assert.deepEqual(after.rows[0], before.rows[0],
+            `${roleCase.role} denied cycle create must not mutate cycle or audit state`);
+        }
+      }
+    } finally {
+      await cycleCreateMatrixApp.close();
+    }
+    for (const roleCase of cycleWriteCases) {
+      const before = await tenantQuery(
+        "SELECT (SELECT count(*)::int FROM planting_cycle_events WHERE tenant_id=$1 AND planting_cycle_id=$2) AS events, (SELECT count(*)::int FROM audit_logs WHERE tenant_id=$1 AND resource_type='planting_cycle' AND resource_id=$2::text) AS audits",
+        [tenantId, cycleId]
+      );
+      const response = await app.inject({
+        method: "POST",
+        url: `/api/v1/tenants/${tenantId}/planting-cycles/${cycleId}/stage`,
+        headers: { authorization: `Bearer ${roleTokens[roleCase.role]}` },
+        payload: { stageId: "30000000-0000-4000-8000-000000000001" }
+      });
+      assert.equal(response.statusCode, roleCase.allowed ? 200 : 403,
+        `${roleCase.role} cycle:write authorization mismatch`);
+      if (!roleCase.allowed) {
+        const after = await tenantQuery(
+          "SELECT (SELECT count(*)::int FROM planting_cycle_events WHERE tenant_id=$1 AND planting_cycle_id=$2) AS events, (SELECT count(*)::int FROM audit_logs WHERE tenant_id=$1 AND resource_type='planting_cycle' AND resource_id=$2::text) AS audits",
+          [tenantId, cycleId]
+        );
+        assert.deepEqual(after.rows[0], before.rows[0],
+          `${roleCase.role} denied cycle write must not create lifecycle or audit side effects`);
+      }
+    }
+
+    // Exercise the status route independently for every role. Each role gets
+    // its own planned cycle so an allowed transition cannot mask a later case.
+    for (const roleCase of cycleWriteCases) {
+      const roleCycle = await app.inject({
+        method: "POST",
+        url: `/api/v1/tenants/${tenantId}/plots/${plotId}/planting-cycles`,
+        headers,
+        payload: { cropId, name: `CI status matrix ${roleCase.role}`, plantedOn: "2026-12-19" }
+      });
+      assert.equal(roleCycle.statusCode, 201, "owner fixture creation for status matrix");
+      const roleCycleId = roleCycle.json().data.id as string;
+      const before = await tenantQuery(
+        "SELECT status, (SELECT count(*)::int FROM planting_cycle_events WHERE tenant_id=$1 AND planting_cycle_id=$2) AS events, (SELECT count(*)::int FROM audit_logs WHERE tenant_id=$1 AND resource_type='planting_cycle' AND resource_id=$2::text) AS audits FROM planting_cycles WHERE tenant_id=$1 AND id=$2",
+        [tenantId, roleCycleId]
+      );
+      const response = await app.inject({
+        method: "POST",
+        url: `/api/v1/tenants/${tenantId}/planting-cycles/${roleCycleId}/status`,
+        headers: { authorization: `Bearer ${roleTokens[roleCase.role]}` },
+        payload: { status: "active" }
+      });
+      assert.equal(response.statusCode, roleCase.allowed ? 200 : 403,
+        `${roleCase.role} cycle status authorization mismatch`);
+      const after = await tenantQuery(
+        "SELECT status, (SELECT count(*)::int FROM planting_cycle_events WHERE tenant_id=$1 AND planting_cycle_id=$2) AS events, (SELECT count(*)::int FROM audit_logs WHERE tenant_id=$1 AND resource_type='planting_cycle' AND resource_id=$2::text) AS audits FROM planting_cycles WHERE tenant_id=$1 AND id=$2",
+        [tenantId, roleCycleId]
+      );
+      if (roleCase.allowed) {
+        assert.equal(after.rows[0].status, "active", `${roleCase.role} must activate its cycle`);
+        assert.equal(after.rows[0].events, before.rows[0].events + 1);
+        assert.equal(after.rows[0].audits, before.rows[0].audits + 1);
+      } else {
+        assert.deepEqual(after.rows[0], before.rows[0],
+          `${roleCase.role} denied cycle status write must not mutate lifecycle or audit state`);
+      }
+    }
+
+    const observationWriteCases = [
+      { role: "owner", allowed: true },
+      { role: "admin", allowed: true },
+      { role: "farm_manager", allowed: true },
+      { role: "agronomist", allowed: true },
+      { role: "field_worker", allowed: true },
+      { role: "viewer", allowed: false }
+    ] as const;
+    for (let index = 0; index < observationWriteCases.length; index += 1) {
+      const roleCase = observationWriteCases[index]!;
+      const before = await tenantQuery(
+        "SELECT (SELECT count(*)::int FROM observations WHERE tenant_id=$1 AND planting_cycle_id=$2) AS observations, (SELECT count(*)::int FROM audit_logs WHERE tenant_id=$1 AND resource_type='observation') AS audits",
+        [tenantId, cycleId]
+      );
+      const response = await app.inject({
+        method: "POST",
+        url: `/api/v1/tenants/${tenantId}/planting-cycles/${cycleId}/observations`,
+        headers: { authorization: `Bearer ${roleTokens[roleCase.role]}` },
+        payload: {
+          clientMutationId: `50000000-0000-4000-8000-${String(index + 1).padStart(12, "0")}`,
+          observedAt: "2026-12-19T05:00:00.000Z",
+          summary: `Role matrix observation ${roleCase.role}`
+        }
+      });
+      assert.equal(response.statusCode, roleCase.allowed ? 201 : 403,
+        `${roleCase.role} observation:write authorization mismatch`);
+      if (!roleCase.allowed) {
+        const after = await tenantQuery(
+          "SELECT (SELECT count(*)::int FROM observations WHERE tenant_id=$1 AND planting_cycle_id=$2) AS observations, (SELECT count(*)::int FROM audit_logs WHERE tenant_id=$1 AND resource_type='observation') AS audits",
+          [tenantId, cycleId]
+        );
+        assert.deepEqual(after.rows[0], before.rows[0],
+          "denied observation write must not create observation or audit side effects");
+      }
+    }
+
+    const stage = await app.inject({
+      method: "POST", url: `/api/v1/tenants/${tenantId}/planting-cycles/${cycleId}/stage`, headers,
+      payload: { stageId: "30000000-0000-4000-8000-000000000001" }
+    });
+    assert.equal(stage.statusCode, 200);
+
+    const fieldGuide = await app.inject({
+      method: "GET", url: `/api/v1/tenants/${tenantId}/planting-cycles/${cycleId}/field-guide`, headers
+    });
+    assert.equal(fieldGuide.statusCode, 200);
+    assert.ok(Array.isArray(fieldGuide.json().data.growthStages));
+    assert.ok(Array.isArray(fieldGuide.json().data.metrics));
+    assert.ok(fieldGuide.json().data.growthStages.some((item: {id:string}) => item.id === "30000000-0000-4000-8000-000000000001"));
+    assert.ok(fieldGuide.json().data.metrics.some((item: {id:string}) => item.id === "30000000-0000-4000-8000-000000000002"));
+
+    const payload = {
+      clientMutationId: "40000000-0000-4000-8000-000000000001",
+      observedAt: "2026-12-09T03:00:00.000Z",
+      summary: "CI field observation",
+      metrics: [{ cropMetricId: "30000000-0000-4000-8000-000000000002", numericValue: 18.5, unit: "cm" }]
+    };
+    const first = await app.inject({
+      method: "POST", url: `/api/v1/tenants/${tenantId}/planting-cycles/${cycleId}/observations`, headers, payload
+    });
+    assert.equal(first.statusCode, 201);
+    assert.equal(first.json().replayed, false);
+
+    const replay = await app.inject({
+      method: "POST", url: `/api/v1/tenants/${tenantId}/planting-cycles/${cycleId}/observations`, headers, payload
+    });
+    assert.equal(replay.statusCode, 200);
+    assert.equal(replay.json().replayed, true);
+    assert.equal(replay.json().data.id, first.json().data.id);
+
+    const conflicting = await app.inject({
+      method: "POST", url: `/api/v1/tenants/${tenantId}/planting-cycles/${cycleId}/observations`, headers,
+      payload: { ...payload, summary: "Different payload" }
+    });
+    assert.equal(conflicting.statusCode, 409);
+    assert.equal(conflicting.json().error.code, "IDEMPOTENCY_KEY_REUSED");
+
+    // A metric belonging to maize must not be attached to a rice cycle.
+    // Rejection must leave no observation, metric row or observation audit event.
+    const onlineCrossCropBefore = await tenantQuery(
+      `SELECT
+        (SELECT count(*)::int FROM observations WHERE tenant_id=$1 AND planting_cycle_id=$2) AS observations,
+        (SELECT count(*)::int FROM observation_metrics om JOIN observations o ON o.id=om.observation_id AND o.tenant_id=om.tenant_id WHERE o.tenant_id=$1 AND o.planting_cycle_id=$2) AS metrics,
+        (SELECT count(*)::int FROM audit_logs WHERE tenant_id=$1 AND resource_type='observation') AS audits`,
+      [tenantId, cycleId]
+    );
+    const onlineCrossCrop = await app.inject({
+      method: "POST",
+      url: `/api/v1/tenants/${tenantId}/planting-cycles/${cycleId}/observations`,
+      headers,
+      payload: {
+        clientMutationId: "40000000-0000-4000-8000-000000000003",
+        observedAt: "2026-12-09T03:30:00.000Z",
+        summary: "Cross-crop metric must be rejected",
+        metrics: [{ cropMetricId: "30000000-0000-4000-8000-000000000003", numericValue: 12, unit: "cm" }]
+      }
+    });
+    assert.equal(onlineCrossCrop.statusCode, 400);
+    assert.equal(onlineCrossCrop.json().error.code, "INVALID_CROP_METRIC");
+    const onlineCrossCropAfter = await tenantQuery(
+      `SELECT
+        (SELECT count(*)::int FROM observations WHERE tenant_id=$1 AND planting_cycle_id=$2) AS observations,
+        (SELECT count(*)::int FROM observation_metrics om JOIN observations o ON o.id=om.observation_id AND o.tenant_id=om.tenant_id WHERE o.tenant_id=$1 AND o.planting_cycle_id=$2) AS metrics,
+        (SELECT count(*)::int FROM audit_logs WHERE tenant_id=$1 AND resource_type='observation') AS audits`,
+      [tenantId, cycleId]
+    );
+    assert.deepEqual(onlineCrossCropAfter.rows[0], onlineCrossCropBefore.rows[0],
+      "cross-crop online observation rejection must not persist observation, metrics or audit rows");
+
+    const syncDevice = await app.inject({
+      method: "POST", url: `/api/v1/tenants/${tenantId}/sync/devices`, headers,
+      payload: {
+        deviceCode: "CI-CULTIVATION-SYNC-DEVICE",
+        displayName: "CI Cultivation Sync Device",
+        deviceType: "shared_mobile",
+        assignedMembershipId: "10000000-0000-4000-8000-000000000111"
+      }
+    });
+    assert.equal(syncDevice.statusCode, 201);
+    const syncDeviceId = syncDevice.json().data.deviceId as string;
+    const syncActivation = await app.inject({
+      method: "POST", url: `/api/v1/tenants/${tenantId}/sync/devices/${syncDeviceId}/activate`, headers,
+      payload: { enrollmentCode: syncDevice.json().data.enrollmentCode }
+    });
+    assert.equal(syncActivation.statusCode, 200);
+    const syncCredential = syncActivation.json().data.credential as string;
+    const syncHeaders = { ...headers, "x-device-credential": syncCredential };
+
+    const syncPayload = {
+      operations: [{
+        operationId: "60000000-0000-4000-8000-000000000001",
+        type: "observation.create",
+        payload: {
+          cycleId, observedAt: "2026-12-09T04:00:00.000Z", summary: "Offline sync observation",
+          metrics: [{ cropMetricId: "30000000-0000-4000-8000-000000000002", numericValue: 21, unit: "cm" }]
+        }
+      }]
+    };
+    const syncFirst = await app.inject({
+      method: "POST", url: `/api/v1/tenants/${tenantId}/sync/batches`, headers: syncHeaders, payload: syncPayload
+    });
+    assert.equal(syncFirst.statusCode, 200);
+    assert.equal(syncFirst.json().data.counts.accepted, 1);
+    const syncReplay = await app.inject({
+      method: "POST", url: `/api/v1/tenants/${tenantId}/sync/batches`, headers: syncHeaders, payload: syncPayload
+    });
+    assert.equal(syncReplay.statusCode, 200);
+    assert.equal(syncReplay.json().data.results[0].replayed, true);
+    const syncConflict = await app.inject({
+      method: "POST", url: `/api/v1/tenants/${tenantId}/sync/batches`, headers: syncHeaders,
+      payload: { ...syncPayload, operations: [{ ...syncPayload.operations[0], payload: { ...syncPayload.operations[0].payload, summary: "Changed offline payload" } }] }
+    });
+    assert.equal(syncConflict.json().data.counts.conflict, 1);
+    // Offline sync must enforce the same crop-metric ownership rule and
+    // roll back domain writes to the operation savepoint before recording rejection.
+    const offlineCrossCropBefore = await tenantQuery(
+      `SELECT
+        (SELECT count(*)::int FROM observations WHERE tenant_id=$1 AND planting_cycle_id=$2) AS observations,
+        (SELECT count(*)::int FROM observation_metrics om JOIN observations o ON o.id=om.observation_id AND o.tenant_id=om.tenant_id WHERE o.tenant_id=$1 AND o.planting_cycle_id=$2) AS metrics,
+        (SELECT count(*)::int FROM audit_logs WHERE tenant_id=$1 AND resource_type='observation') AS audits`,
+      [tenantId, cycleId]
+    );
+    const offlineCrossCrop = await app.inject({
+      method: "POST",
+      url: `/api/v1/tenants/${tenantId}/sync/batches`,
+      headers: syncHeaders,
+      payload: {
+        operations: [{
+          operationId: "60000000-0000-4000-8000-000000000003",
+          type: "observation.create",
+          payload: {
+            cycleId,
+            observedAt: "2026-12-09T04:30:00.000Z",
+            summary: "Offline cross-crop metric must be rejected",
+            metrics: [{ cropMetricId: "30000000-0000-4000-8000-000000000003", numericValue: 13, unit: "cm" }]
+          }
+        }]
+      }
+    });
+    assert.equal(offlineCrossCrop.statusCode, 200);
+    assert.equal(offlineCrossCrop.json().data.counts.rejected, 1);
+    assert.equal(offlineCrossCrop.json().data.results[0].code, "INVALID_CROP_METRIC");
+    const offlineCrossCropAfter = await tenantQuery(
+      `SELECT
+        (SELECT count(*)::int FROM observations WHERE tenant_id=$1 AND planting_cycle_id=$2) AS observations,
+        (SELECT count(*)::int FROM observation_metrics om JOIN observations o ON o.id=om.observation_id AND o.tenant_id=om.tenant_id WHERE o.tenant_id=$1 AND o.planting_cycle_id=$2) AS metrics,
+        (SELECT count(*)::int FROM audit_logs WHERE tenant_id=$1 AND resource_type='observation') AS audits`,
+      [tenantId, cycleId]
+    );
+    assert.deepEqual(offlineCrossCropAfter.rows[0], offlineCrossCropBefore.rows[0],
+      "cross-crop offline sync rejection must not persist observation, metrics or audit rows");
+
+    const pulled = await app.inject({
+      method: "GET", url: `/api/v1/tenants/${tenantId}/sync/changes?after=0&limit=200`, headers: syncHeaders
+    });
+    assert.equal(pulled.statusCode, 200);
+    assert.ok(pulled.json().data.length >= 5);
+    assert.ok(pulled.json().data.some((change: {entityType:string}) => change.entityType === "observation"));
+
+    const bootstrap = await app.inject({
+      method: "POST", url: `/api/v1/tenants/${tenantId}/sync/bootstrap`, headers: syncHeaders
+    });
+    assert.equal(bootstrap.statusCode, 201);
+    const bootstrapData = bootstrap.json().data as {sessionId:string;cursorWatermark:string;itemCount:number};
+    assert.ok(bootstrapData.sessionId);
+    assert.ok(bootstrapData.itemCount >= 6);
+    const snapshotPage = await app.inject({
+      method: "GET", url: `/api/v1/tenants/${tenantId}/sync/bootstrap/${bootstrapData.sessionId}/items?after=0&limit=200`, headers: syncHeaders
+    });
+    assert.equal(snapshotPage.statusCode, 200);
+    assert.equal(snapshotPage.json().data.length, bootstrapData.itemCount);
+    const snapshotTypes = new Set(snapshotPage.json().data.map((item:{entityType:string})=>item.entityType));
+    assert.ok(snapshotTypes.has("farm"));
+    assert.ok(snapshotTypes.has("plot"));
+    assert.ok(snapshotTypes.has("planting_cycle"));
+    assert.ok(snapshotTypes.has("planting_cycle_event"));
+    assert.ok(snapshotTypes.has("observation"));
+    assert.ok(snapshotTypes.has("observation_metric"));
+    const postSnapshot = await app.inject({
+      method: "POST", url: `/api/v1/tenants/${tenantId}/sync/batches`, headers: syncHeaders,
+      payload: { ...syncPayload, operations: [{ ...syncPayload.operations[0], operationId: "60000000-0000-4000-8000-000000000002", payload: { ...syncPayload.operations[0].payload, summary: "Created after bootstrap watermark" } }] }
+    });
+    assert.equal(postSnapshot.statusCode, 200);
+    const delta = await app.inject({
+      method: "GET", url: `/api/v1/tenants/${tenantId}/sync/changes?after=${bootstrapData.cursorWatermark}&limit=200`, headers: syncHeaders
+    });
+    assert.equal(delta.statusCode, 200);
+    assert.ok(delta.json().data.some((change:{entityType:string})=>change.entityType==="observation"));
+
+    const events = await app.inject({
+      method: "GET", url: `/api/v1/tenants/${tenantId}/planting-cycles/${cycleId}/events`, headers
+    });
+    assert.equal(events.statusCode, 200);
+    // Four successful cycle:write role-matrix calls each append a lifecycle event.
+    assert.equal(events.json().data.length, 7);
+
+    const harvest = await app.inject({
+      method: "POST", url: `/api/v1/tenants/${tenantId}/planting-cycles/${cycleId}/status`, headers,
+      payload: { status: "harvested" }
+    });
+    assert.equal(harvest.statusCode, 200);
+    const onlineAfterClosure = await app.inject({
+      method: "POST", url: `/api/v1/tenants/${tenantId}/planting-cycles/${cycleId}/observations`, headers,
+      payload: { ...payload, clientMutationId: "40000000-0000-4000-8000-000000000002", summary: "Must be rejected after harvest" }
+    });
+    assert.equal(onlineAfterClosure.statusCode, 409);
+    assert.equal(onlineAfterClosure.json().error.code, "CYCLE_NOT_ACTIVE");
+  } finally {
+    await app.close();
+    await pool.end();
+    if (previous.issuer === undefined) delete process.env.AUTH_ISSUER; else process.env.AUTH_ISSUER = previous.issuer;
+    if (previous.audience === undefined) delete process.env.AUTH_AUDIENCE; else process.env.AUTH_AUDIENCE = previous.audience;
+    if (previous.jwks === undefined) delete process.env.AUTH_JWKS_URL; else process.env.AUTH_JWKS_URL = previous.jwks;
+    await new Promise<void>((resolve, reject) => jwksServer.close(error => error ? reject(error) : resolve()));
+  }
+});
