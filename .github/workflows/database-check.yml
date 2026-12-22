@@ -82,6 +82,7 @@ jobs:
           psql -v ON_ERROR_STOP=1 -f database/migrations/0025_cime_cancellation_recovery.sql
           psql -v ON_ERROR_STOP=1 -f database/migrations/0026_care_treatment_harvest_economics.sql
           psql -v ON_ERROR_STOP=1 -f database/migrations/0028_care_task_cancellation_activity.sql
+          psql -v ON_ERROR_STOP=1 -f database/migrations/0029_observation_media_assets.sql
 
       - name: Run cultivation lifecycle schema checks
         run: psql -v ON_ERROR_STOP=1 -f database/tests/cultivation_lifecycle_smoke.sql
