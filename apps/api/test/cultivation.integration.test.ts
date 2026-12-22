@@ -479,47 +479,49 @@ test("cultivation lifecycle enforces crop ownership, transitions, observations a
     });
     assert.equal(crossTenantCase.statusCode,404);
 
+    const soilApp=buildApp(pool);
     const soilSamplesUrl=`/api/v1/tenants/${tenantId}/plots/${plotId}/soil-samples`;
     const soilSamplePayload={
       clientMutationId:"81000000-0000-4000-8000-000000000001",sampleCode:"CI-SOIL-RICE-01",
       plantingCycleId:cycleId,sampledAt:"2026-12-09T02:00:00.000Z",sampleDepthCm:20,
       samplingMethod:"composite",sampleNotes:"Five-point composite sample."
     };
-    const soilSampleDenied=await app.inject({
+    const soilSampleDenied=await soilApp.inject({
       method:"POST",url:soilSamplesUrl,headers:{authorization:`Bearer ${viewerToken}`},payload:soilSamplePayload
     });
     assert.equal(soilSampleDenied.statusCode,403);
-    const soilSampleCreated=await app.inject({
+    const soilSampleCreated=await soilApp.inject({
       method:"POST",url:soilSamplesUrl,headers:{authorization:`Bearer ${roleTokens.field_worker}`},payload:soilSamplePayload
     });
     assert.equal(soilSampleCreated.statusCode,201);
     const soilSampleId=soilSampleCreated.json().data.id as string;
-    const soilSampleReplay=await app.inject({
+    const soilSampleReplay=await soilApp.inject({
       method:"POST",url:soilSamplesUrl,headers:{authorization:`Bearer ${roleTokens.field_worker}`},payload:soilSamplePayload
     });
     assert.equal(soilSampleReplay.statusCode,200);
     assert.equal(soilSampleReplay.json().replayed,true);
     const soilResultUrl=soilSamplesUrl+`/${soilSampleId}/results`;
-    const soilResultDenied=await app.inject({
+    const soilResultDenied=await soilApp.inject({
       method:"POST",url:soilResultUrl,headers:{authorization:`Bearer ${roleTokens.field_worker}`},
       payload:{parameterCode:"ph_water",parameterLabel:"pH H2O",numericValue:6.2,unit:"pH",analyticalMethod:"Glass electrode"}
     });
     assert.equal(soilResultDenied.statusCode,403);
-    const soilResult=await app.inject({
+    const soilResult=await soilApp.inject({
       method:"POST",url:soilResultUrl,headers:{authorization:`Bearer ${roleTokens.agronomist}`},
       payload:{parameterCode:"ph_water",parameterLabel:"pH H2O",numericValue:6.2,unit:"pH",analyticalMethod:"Glass electrode",referenceMin:5.5,referenceMax:7}
     });
     assert.equal(soilResult.statusCode,201);
     assert.equal(Number(soilResult.json().data.numeric_value),6.2);
-    const soilHistory=await app.inject({method:"GET",url:soilResultUrl,headers});
+    const soilHistory=await soilApp.inject({method:"GET",url:soilResultUrl,headers});
     assert.equal(soilHistory.statusCode,200);
     assert.equal(soilHistory.json().data.length,1);
-    const soilSampleList=await app.inject({method:"GET",url:soilSamplesUrl,headers});
+    const soilSampleList=await soilApp.inject({method:"GET",url:soilSamplesUrl,headers});
     assert.ok(soilSampleList.json().data.some((item:{id:string;sample_status:string})=>item.id===soilSampleId&&item.sample_status==="analyzed"));
-    const soilCrossTenant=await app.inject({
+    const soilCrossTenant=await soilApp.inject({
       method:"GET",url:`/api/v1/tenants/${tenantId}/plots/${betaPlotId}/soil-samples`,headers
     });
     assert.equal(soilCrossTenant.statusCode,404);
+    await soilApp.close();
 
 
 
