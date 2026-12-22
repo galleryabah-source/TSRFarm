@@ -420,6 +420,7 @@ test("cultivation lifecycle enforces crop ownership, transitions, observations a
     const mediaObservation = observationHistory.json().data.find((item:{id:string})=>item.id===first.json().data.id);
     assert.equal(mediaObservation.media.length,1);
     assert.equal(mediaObservation.media[0].id,mediaPayload.mediaId);
+    assert.equal(mediaObservation.clientMutationId,payload.clientMutationId);
 
     const replay = await app.inject({
       method: "POST", url: `/api/v1/tenants/${tenantId}/planting-cycles/${cycleId}/observations`, headers, payload
