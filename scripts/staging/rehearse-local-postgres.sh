@@ -103,8 +103,8 @@ for migration in \
   0024_cime_monitor_claim_and_lease_fencing.sql \
   0025_cime_cancellation_recovery.sql \
   0026_care_treatment_harvest_economics.sql \
-  0028_care_task_cancellation_activity.sql \\\n  0029_observation_media_assets.sql; do
-  psql_file "database/migrations/$migration"
+  0028_care_task_cancellation_activity.sql \
+  0029_observation_media_assets.sql; do
 done
 
 printf '\n[5/8] Running database, RLS, runtime-role and schema-isolation checks\n'
