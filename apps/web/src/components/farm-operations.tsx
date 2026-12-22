@@ -1,5 +1,7 @@
 "use client";
 
+// Care schedules are cycle-scoped; generated tasks remain ordinary operational records.
+
 import { FormEvent, useCallback, useEffect, useState } from "react";
 import { createSupabaseBrowserClient } from "@/lib/supabase/client";
 
