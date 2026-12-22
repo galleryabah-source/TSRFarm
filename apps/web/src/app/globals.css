@@ -217,3 +217,7 @@ html,body { background:var(--canvas); }
  .app-workspace { padding:15px; }
  .workspace-heading h2 { font-size:16px; }
 }
+
+/* Keyboard and reduced-motion accessibility for the shared shell. */
+:where(a,button,input,select,textarea):focus-visible { outline:3px solid #79bd91; outline-offset:2px; }
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{scroll-behavior:auto!important;transition-duration:.01ms!important;animation-duration:.01ms!important;animation-iteration-count:1!important}}
