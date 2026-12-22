@@ -14,7 +14,8 @@ const uid=()=>crypto.randomUUID();
 
 function csvCell(value:unknown):string {
  const text=String(value??"");
- const first=text.charCodeAt(0);\n const safe=[61,43,45,64,9,13].includes(first)?"'"+text:text;
+ const first=text.charCodeAt(0);
+ const safe=[61,43,45,64,9,13].includes(first)?"'"+text:text;
  return `"${safe.replaceAll('"','""')}"`;
 }
 
