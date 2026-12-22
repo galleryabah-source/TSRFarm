@@ -67,6 +67,20 @@ async function storageRequest(
   });
 }
 
+function sniffImageType(bytes: Uint8Array): string | null {
+  if (bytes.length >= 3 && bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff) return "image/jpeg";
+  if (bytes.length >= 8 &&
+      bytes[0] === 0x89 && bytes[1] === 0x50 && bytes[2] === 0x4e && bytes[3] === 0x47 &&
+      bytes[4] === 0x0d && bytes[5] === 0x0a && bytes[6] === 0x1a && bytes[7] === 0x0a) return "image/png";
+  if (bytes.length >= 12 &&
+      String.fromCharCode(...bytes.slice(0,4)) === "RIFF" &&
+      String.fromCharCode(...bytes.slice(8,12)) === "WEBP") return "image/webp";
+  if (bytes.length >= 16 &&
+      String.fromCharCode(...bytes.slice(4,8)) === "ftyp" &&
+      /avif|avis/.test(String.fromCharCode(...bytes.slice(8,32)))) return "image/avif";
+  return null;
+}
+
 function storageErrorMessage(): TenantResult {
   return invalid("EVIDENCE_STORAGE_UNAVAILABLE",
     "Penyimpanan bukti lapangan belum tersedia atau gagal dihubungi.", 503);
@@ -265,6 +279,26 @@ export async function registerCareTaskMediaRoutes(app: FastifyInstance, pool: Po
             actualSize !== Number(intent.expected_size_bytes) || actualType !== intent.content_type) {
           return invalid("UPLOADED_OBJECT_MISMATCH",
             "Ukuran atau tipe file tidak sesuai dengan izin unggah.", 422);
+        }
+
+        let objectResponse: Response;
+        try {
+          objectResponse = await storageRequest(
+            config,
+            `/object/${intent.storage_bucket}/${storagePathSegment(intent.storage_path)}`,
+            { method: "GET" }
+          );
+        } catch {
+          return storageErrorMessage();
+        }
+        if (!objectResponse.ok) return storageErrorMessage();
+        let objectBytes: Uint8Array;
+        try { objectBytes = new Uint8Array(await objectResponse.arrayBuffer()); }
+        catch { return storageErrorMessage(); }
+        if (objectBytes.byteLength !== actualSize ||
+            sniffImageType(objectBytes) !== intent.content_type) {
+          return invalid("UPLOADED_OBJECT_CONTENT_MISMATCH",
+            "Isi file tidak cocok dengan format gambar yang dinyatakan.", 422);
         }
 
         const inserted = await client.query(
