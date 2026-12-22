@@ -422,6 +422,64 @@ test("cultivation lifecycle enforces crop ownership, transitions, observations a
     assert.equal(mediaObservation.media[0].id,mediaPayload.mediaId);
     assert.equal(mediaObservation.clientMutationId,payload.clientMutationId);
 
+    const plantHealthUrl=`/api/v1/tenants/${tenantId}/planting-cycles/${cycleId}/plant-health-cases`;
+    const plantHealthPayload={
+      clientMutationId:"80000000-0000-4000-8000-000000000001",
+      sourceObservationId:first.json().data.id,
+      severity:"moderate",affectedPlantPart:"leaf",
+      symptomSummary:"Bercak cokelat pada daun bagian bawah",
+      symptomDetails:"Gejala diamati pada beberapa daun; penyebab belum dipastikan.",
+      firstObservedAt:"2026-12-09T03:00:00.000Z"
+    };
+    const viewerCaseDenied=await app.inject({
+      method:"POST",url:plantHealthUrl,headers:{authorization:`Bearer ${viewerToken}`},payload:plantHealthPayload
+    });
+    assert.equal(viewerCaseDenied.statusCode,403);
+    const plantHealthCreated=await app.inject({method:"POST",url:plantHealthUrl,headers,payload:plantHealthPayload});
+    assert.equal(plantHealthCreated.statusCode,201);
+    const plantHealthCaseId=plantHealthCreated.json().data.id as string;
+    const plantHealthReplay=await app.inject({method:"POST",url:plantHealthUrl,headers,payload:plantHealthPayload});
+    assert.equal(plantHealthReplay.statusCode,200);
+    assert.equal(plantHealthReplay.json().replayed,true);
+    const plantHealthConflict=await app.inject({
+      method:"POST",url:plantHealthUrl,headers,payload:{...plantHealthPayload,symptomSummary:"Different case with reused key"}
+    });
+    assert.equal(plantHealthConflict.statusCode,409);
+
+    const assessmentUrl=`${plantHealthUrl}/${plantHealthCaseId}/assessments`;
+    const preliminaryAssessment=await app.inject({
+      method:"POST",url:assessmentUrl,headers:{authorization:`Bearer ${roleTokens.field_worker}`},
+      payload:{assessmentKind:"differential",diagnosisMethod:"ai_assisted",
+        candidateCauses:[{category:"pathogen",label:"Possible fungal leaf spot",confidence:0.55}],
+        evidenceSummary:"Image and field symptoms suggest a fungal cause; confirmation is pending.",
+        confidence:0.55,uncertaintyNotes:"Needs expert review and possibly laboratory confirmation."}
+    });
+    assert.equal(preliminaryAssessment.statusCode,201);
+    const unreviewedConfirmation=await app.inject({
+      method:"POST",url:assessmentUrl,headers,payload:{assessmentKind:"confirmed",diagnosisMethod:"ai_assisted",
+        candidateCauses:[{category:"pathogen",label:"Confirmed fungal disease"}],evidenceSummary:"Must be rejected."}
+    });
+    assert.equal(unreviewedConfirmation.statusCode,400);
+    const expertAssessment=await app.inject({
+      method:"POST",url:assessmentUrl,headers:{authorization:`Bearer ${roleTokens.agronomist}`},
+      payload:{assessmentKind:"confirmed",diagnosisMethod:"expert_review",
+        candidateCauses:[{category:"pathogen",label:"Expert-reviewed candidate",confidence:0.9}],
+        evidenceSummary:"Agronomist reviewed the supplied symptoms and evidence.",confidence:0.9}
+    });
+    assert.equal(expertAssessment.statusCode,201);
+    assert.ok(expertAssessment.json().data.reviewedAt);
+    const assessmentHistory=await app.inject({method:"GET",url:assessmentUrl,headers});
+    assert.equal(assessmentHistory.statusCode,200);
+    assert.equal(assessmentHistory.json().data.length,2);
+    const caseHistory=await app.inject({method:"GET",url:plantHealthUrl,headers});
+    assert.equal(caseHistory.statusCode,200);
+    assert.ok(caseHistory.json().data.some((item:{id:string;status:string})=>item.id===plantHealthCaseId&&item.status==="triaged"));
+    const crossTenantCase=await app.inject({
+      method:"GET",url:`/api/v1/tenants/${tenantId}/planting-cycles/${betaCycleId}/plant-health-cases`,headers
+    });
+    assert.equal(crossTenantCase.statusCode,404);
+
+
     const replay = await app.inject({
       method: "POST", url: `/api/v1/tenants/${tenantId}/planting-cycles/${cycleId}/observations`, headers, payload
     });
