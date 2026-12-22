@@ -159,9 +159,6 @@ export async function registerOperationsRoutes(app: FastifyInstance, pool: Pool)
 
   app.post<{Params:TenantTaskParams}>("/api/v1/tenants/:tenantId/care-tasks/:taskId/start",
     {schema:{params:tenantTaskParams}},(req,reply)=>withTenantContext(req,reply,pool,req.params.tenantId,"care_task:complete",async(client,actor)=>{
-      const submittedChecklist=req.body.completionChecklist??[];
-      if(submittedChecklist.some(code=>!COMPLETION_CHECKLIST_CODES.has(code)))
-        return invalid("INVALID_COMPLETION_CHECKLIST","Bukti penyelesaian harus menggunakan kode checklist yang diizinkan.");
       const result=await client.query("SELECT id,status,assigned_membership_id AS assignee FROM care_tasks WHERE tenant_id=$1 AND id=$2 FOR UPDATE",[actor.tenantId,req.params.taskId]);
       const task=result.rows[0]; if(!task) return missing("Tugas perawatan");
       if(actor.role==="field_worker"&&task.assignee!==actor.membershipId) return invalid("TASK_NOT_ASSIGNED_TO_ACTOR","Petugas hanya dapat memulai tugas yang ditugaskan kepadanya.",403);
@@ -178,6 +175,9 @@ export async function registerOperationsRoutes(app: FastifyInstance, pool: Pool)
   app.post<{Params:TenantTaskParams;Body:CompletionBody}>("/api/v1/tenants/:tenantId/care-tasks/:taskId/complete",
     {schema:{params:tenantTaskParams,body:{type:"object",additionalProperties:false,properties:{completionSummary:{type:"string",maxLength:4000},completionChecklist:{type:"array",minItems:1,maxItems:4,uniqueItems:true,items:{type:"string",minLength:1,maxLength:64}}}}}},
     (req,reply)=>withTenantContext(req,reply,pool,req.params.tenantId,"care_task:complete",async(client,actor)=>{
+      const submittedChecklist: string[] = req.body.completionChecklist??[];
+      if(submittedChecklist.some((code: string)=>!COMPLETION_CHECKLIST_CODES.has(code)))
+        return invalid("INVALID_COMPLETION_CHECKLIST","Bukti penyelesaian harus menggunakan kode checklist yang diizinkan.");
       const result=await client.query("SELECT id,status,assigned_membership_id AS assignee FROM care_tasks WHERE tenant_id=$1 AND id=$2 FOR UPDATE",[actor.tenantId,req.params.taskId]);
       const task=result.rows[0]; if(!task) return missing("Tugas perawatan");
       if(actor.role==="field_worker"&&task.assignee!==actor.membershipId) return invalid("TASK_NOT_ASSIGNED_TO_ACTOR","Petugas hanya dapat menyelesaikan tugas yang ditugaskan kepadanya.",403);
