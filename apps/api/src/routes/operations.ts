@@ -388,6 +388,7 @@ export async function registerOperationsRoutes(app: FastifyInstance, pool: Pool)
       if(!["active","harvested"].includes(cycle.rows[0].status))
         return invalid("CYCLE_NOT_INVENTORY_ELIGIBLE","Koreksi stok hanya dapat dilakukan pada siklus aktif atau panen.",409);
       const b=req.body;
+      if(b.notes.trim().length<5) return invalid("INVENTORY_NOTE_REQUIRED","Alasan koreksi atau susut minimal 5 karakter.");
       const requestHash=digest({cycleId:req.params.cycleId,lotId:req.params.lotId,...b});
       await client.query("SELECT pg_advisory_xact_lock(hashtextextended($1::uuid::text || ':' || $2::uuid::text,0))",
         [actor.tenantId,b.clientMutationId]);
@@ -404,13 +405,13 @@ export async function registerOperationsRoutes(app: FastifyInstance, pool: Pool)
       const referenceType=b.movementType==="waste"?"waste":"manual_adjustment";
       const inserted=await client.query(`INSERT INTO inventory_movements
         (tenant_id,planting_cycle_id,inventory_lot_id,movement_type,quantity,quantity_unit,occurred_at,
-         reference_type,notes,recorded_by_membership_id,client_mutation_id)
-        VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)
+         reference_type,notes,recorded_by_membership_id,client_mutation_id,request_hash)
+        VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)
         ON CONFLICT (tenant_id,client_mutation_id) DO NOTHING
         RETURNING id,movement_type AS "movementType",quantity,quantity_unit AS "quantityUnit",
           occurred_at AS "occurredAt",notes`,
         [actor.tenantId,req.params.cycleId,req.params.lotId,b.movementType,b.quantity,lot.rows[0].quantityUnit,
-         b.occurredAt,referenceType,b.notes.trim(),actor.membershipId,b.clientMutationId]);
+         b.occurredAt,referenceType,b.notes.trim(),actor.membershipId,b.clientMutationId,requestHash]);
       if(!inserted.rows[0]){
         const old=await client.query("SELECT id,request_hash FROM inventory_movements WHERE tenant_id=$1 AND client_mutation_id=$2",
           [actor.tenantId,b.clientMutationId]);
