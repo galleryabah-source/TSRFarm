@@ -8,9 +8,9 @@ This checkpoint records verified repository evidence after the latest parallel w
 |---|---|---|
 | Security / PR #29 | `755bdbd7147221eb58d29ad50ca7f06560aff4a7` | Database #1543, Web #287, staging #705, API #1024 — all PASS |
 | Core Agriculture / PR #32 | `729cd2c3d69945e6b20457daa7f9c71215ec6883` | Database #1549, Web #289, staging #711, API #1030 — all PASS |
-| Web & Mobile / PR #33 | `13495471b6bc732fd11b4ffbe138e251d0eaf41b` | No exact-head PR workflow evidence returned |
+| Web & Mobile / PR #33 | `70afeffa2747a28d67763a9179c4ea52394b1ac7` | Android spike measurement protocol updated; no exact-head workflow evidence returned |
 | Agronomy / PR #34 | `b345872d2be99f70efc886e9db7c6d35b4a6af20` | Database push #1541 — PASS; other exact-head workflows not established |
-| Migration ledger / PR #35 | `ce5eb4bc3c12cecb7de27d5abe4563ba035da373` | Database #1545, API #1026, staging #707 — PASS; Web workflow not verified |
+| Migration ledger / PR #35 | `2d581e175d225c7ebee6549266c9648459bc26cd` | Database #1550, API #1031, staging #712 — PASS; Web workflow not verified |
 | Dashboard UI / PR #36 | `9074e72d94e501deace8391086d5c73bed2db499` | Web #283 — PASS; database workflow not verified |
 | CIME additive source / PR #30 | `1a4cbc3a3b45ef990c51485d462bb93670ef1b35` | No exact-head PR workflow evidence returned |
 
@@ -57,3 +57,7 @@ Migration allocation remains:
 4. Start matched Android vertical-slice measurements; preserve observation-only offline writes.
 5. Port PR #30 features one at a time to the canonical CIME contract and run concurrency/failure-injection tests.
 6. Run empty-database and upgrade rehearsals on a single integration branch before any merge decision.
+
+## Web & Mobile spike measurement update
+
+PR #33 now defines a reproducible, matched-device comparison protocol for Capacitor and React Native. It requires the same API, fixture, account, Android device and network profile; three cold-start and offline-recovery trials; release-build comparisons; and evidence for queue durability after force-stop/reboot, idempotency, device revocation, camera/GPS, startup, memory, storage, battery/network and implementation effort. Unmeasured capabilities must remain explicitly not measured. No framework is selected by this document. Exact-head CI evidence has not been returned for the documentation-only commit.
