@@ -326,6 +326,22 @@ test("agricultural operations enforce role, assignment, cycle integrity and offl
     assert.equal(secondCycleActivated.statusCode,200);
 
     const wrongParentMutationId="40000000-0000-4000-8000-00000000000e";
+    const auditCountForTreatment=async()=>{
+      const client=await pool.connect();
+      try {
+        await client.query("BEGIN");
+        await client.query("SELECT set_config('app.tenant_id',$1,true)",[tenantId]);
+        const result=await client.query(
+          "SELECT count(*)::integer AS count FROM audit_logs WHERE tenant_id=$1 AND resource_type='treatment_record' AND action='treatment_record.created'",
+          [tenantId]
+        );
+        await client.query("COMMIT");
+        return result.rows[0].count as number;
+      } finally {
+        client.release();
+      }
+    };
+    const auditCountBeforeWrongParent=await auditCountForTreatment();
     const wrongParentTreatment=await app.inject({
       method:"POST",url:`/api/v1/tenants/${tenantId}/planting-cycles/${secondCycleId}/treatments`,
       headers:headers(agronomistToken),
@@ -341,16 +357,13 @@ test("agricultural operations enforce role, assignment, cycle integrity and offl
         "SELECT count(*)::integer AS count FROM treatment_records WHERE tenant_id=$1 AND client_mutation_id=$2",
         [tenantId,wrongParentMutationId]
       );
-      const noAudit=await wrongParentCheck.query(
-        "SELECT count(*)::integer AS count FROM audit_logs WHERE tenant_id=$1 AND resource_type='treatment_record' AND action='treatment_record.created' AND request_id IS NOT NULL AND resource_id IN (SELECT id FROM treatment_records WHERE tenant_id=$1 AND client_mutation_id=$2)",
-        [tenantId,wrongParentMutationId]
-      );
       assert.equal(noTreatment.rows[0].count,0,"wrong-parent treatment must not persist");
-      assert.equal(noAudit.rows[0].count,0,"wrong-parent treatment must not emit a creation audit");
       await wrongParentCheck.query("COMMIT");
     } finally {
       wrongParentCheck.release();
     }
+    assert.equal(await auditCountForTreatment(),auditCountBeforeWrongParent,
+      "wrong-parent treatment must not emit a creation audit");
 
     const treatment=await app.inject({method:"POST",url:treatmentUrl,headers:headers(agronomistToken),payload:treatmentPayload});
     assert.equal(treatment.statusCode,201);
