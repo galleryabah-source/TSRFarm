@@ -624,37 +624,42 @@ test("agricultural operations enforce role, assignment, cycle integrity and offl
 
     const inventoryUrl=`/api/v1/tenants/${tenantId}/planting-cycles/${cycleId}/inventory`;
     const inventoryReceiptUrl=`/api/v1/tenants/${tenantId}/planting-cycles/${cycleId}/harvests/${harvestId}/inventory-receipt`;
-    // Use a fresh Fastify instance so the role-denial assertion is isolated
-    // from the shared rate-limit budget consumed by the long lifecycle test.
+    // Run the inventory route matrix in its own Fastify instance. The
+    // operations lifecycle test intentionally exercises many endpoints and
+    // should not consume the inventory authorization checks' rate-limit budget.
     const inventoryAuthorizationApp=buildApp(pool);
     await inventoryAuthorizationApp.ready();
+    let inventoryLotId:string;
     try {
       const deniedInventoryReceipt=await inventoryAuthorizationApp.inject({
         method:"POST",url:inventoryReceiptUrl,headers:headers(fieldWorkerToken),
         payload:{clientMutationId:"40000000-0000-4000-8000-000000000018"}
       });
       assert.equal(deniedInventoryReceipt.statusCode,403,"field worker must not create inventory receipts");
+
+      const inventoryReceiptPayload={clientMutationId:"40000000-0000-4000-8000-000000000019"};
+      const inventoryReceipt=await inventoryAuthorizationApp.inject({
+        method:"POST",url:inventoryReceiptUrl,headers:headers(ownerToken),payload:inventoryReceiptPayload
+      });
+      assert.equal(inventoryReceipt.statusCode,201);
+      assert.equal(Number(inventoryReceipt.json().data.availableQuantity),10);
+      inventoryLotId=inventoryReceipt.json().data.id as string;
+
+      const inventoryReceiptReplay=await inventoryAuthorizationApp.inject({
+        method:"POST",url:inventoryReceiptUrl,headers:headers(ownerToken),payload:inventoryReceiptPayload
+      });
+      assert.equal(inventoryReceiptReplay.statusCode,200);
+      assert.equal(inventoryReceiptReplay.json().data.id,inventoryLotId);
+
+      const inventoryList=await inventoryAuthorizationApp.inject({
+        method:"GET",url:inventoryUrl,headers:headers(fieldWorkerToken)
+      });
+      assert.equal(inventoryList.statusCode,200);
+      assert.equal(inventoryList.json().data.length,1);
+      assert.equal(Number(inventoryList.json().data[0].availableQuantity),10);
     } finally {
       await inventoryAuthorizationApp.close();
     }
-    const inventoryReceiptPayload={clientMutationId:"40000000-0000-4000-8000-000000000019"};
-    const inventoryReceipt=await app.inject({
-      method:"POST",url:inventoryReceiptUrl,headers:headers(ownerToken),payload:inventoryReceiptPayload
-    });
-    assert.equal(inventoryReceipt.statusCode,201);
-    assert.equal(Number(inventoryReceipt.json().data.availableQuantity),10);
-    const inventoryLotId=inventoryReceipt.json().data.id as string;
-    const inventoryReceiptReplay=await app.inject({
-      method:"POST",url:inventoryReceiptUrl,headers:headers(ownerToken),payload:inventoryReceiptPayload
-    });
-    assert.equal(inventoryReceiptReplay.statusCode,200);
-    assert.equal(inventoryReceiptReplay.json().data.id,inventoryLotId);
-    const inventoryList=await app.inject({
-      method:"GET",url:inventoryUrl,headers:headers(fieldWorkerToken)
-    });
-    assert.equal(inventoryList.statusCode,200);
-    assert.equal(inventoryList.json().data.length,1);
-    assert.equal(Number(inventoryList.json().data[0].availableQuantity),10);
 
     // A runtime SQL caller cannot manufacture inventory beyond the canonical
     // net harvest quantity, even though INSERT on inventory_lots is granted.
