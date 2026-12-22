@@ -178,12 +178,26 @@ export async function registerPlantHealthRoutes(app:FastifyInstance,pool:Pool):P
      return invalid("IDEMPOTENCY_KEY_REUSED","clientMutationId telah digunakan untuk payload tindak lanjut berbeda.",409);
     return {body:{data:{id:prior.rows[0].id},replayed:true}};
    }
+   let treatmentRow:{id:string;applied_at:string}|undefined;
+   if(b.treatmentRecordId){
+    const treatment=await client.query(
+     "SELECT id,applied_at FROM treatment_records WHERE tenant_id=$1 AND planting_cycle_id=$2 AND id=$3 AND plant_health_case_id=$4",
+     [actor.tenantId,req.params.cycleId,b.treatmentRecordId,req.params.caseId]
+    );
+    if(!treatment.rows[0])return invalid("INVALID_FOLLOWUP_TREATMENT","Treatment tidak terhubung ke kasus kesehatan tanaman ini.");
+    treatmentRow=treatment.rows[0];
+   }
    let observationRow:{id:string;observed_at:string}|undefined;
    if(b.observation){
     const cycle=await client.query("SELECT id,status FROM planting_cycles WHERE tenant_id=$1 AND id=$2 FOR SHARE",
      [actor.tenantId,req.params.cycleId]);
     if(!cycle.rows[0])return missing("Siklus tanam");
     if(cycle.rows[0].status!=="active")return invalid("CYCLE_NOT_ACTIVE","Observasi tindak lanjut hanya dapat dibuat pada siklus aktif.",409);
+    const newObservedAt=new Date(b.observation.observedAt).getTime();
+    if(newObservedAt<=new Date(healthCase.rows[0].first_observed_at).getTime())
+     return invalid("FOLLOWUP_OBSERVATION_NOT_LATER","Observasi tindak lanjut harus lebih baru daripada temuan awal.");
+    if(treatmentRow&&newObservedAt<new Date(treatmentRow.applied_at).getTime())
+     return invalid("FOLLOWUP_PRECEDES_TREATMENT","Observasi tindak lanjut tidak boleh mendahului pelaksanaan treatment.");
     const observationHash=digest({cycleId:req.params.cycleId,observedAt:b.observation.observedAt,summary:b.observation.summary,notes:b.observation.notes??null,metrics:[]});
     const createdObservation=await client.query(
      `INSERT INTO observations
@@ -215,15 +229,8 @@ export async function registerPlantHealthRoutes(app:FastifyInstance,pool:Pool):P
    if(observationRow.id===healthCase.rows[0].source_observation_id ||
       new Date(observationRow.observed_at).getTime()<=new Date(healthCase.rows[0].first_observed_at).getTime())
     return invalid("FOLLOWUP_OBSERVATION_NOT_LATER","Observasi tindak lanjut harus lebih baru daripada temuan awal.");
-   if(b.treatmentRecordId){
-    const treatment=await client.query(
-     "SELECT id,applied_at FROM treatment_records WHERE tenant_id=$1 AND planting_cycle_id=$2 AND id=$3 AND plant_health_case_id=$4",
-     [actor.tenantId,req.params.cycleId,b.treatmentRecordId,req.params.caseId]
-    );
-    if(!treatment.rows[0])return invalid("INVALID_FOLLOWUP_TREATMENT","Treatment tidak terhubung ke kasus kesehatan tanaman ini.");
-    if(new Date(observationRow.observed_at).getTime()<new Date(treatment.rows[0].applied_at).getTime())
-     return invalid("FOLLOWUP_PRECEDES_TREATMENT","Observasi tindak lanjut tidak boleh mendahului pelaksanaan treatment.");
-   }
+   if(treatmentRow&&new Date(observationRow.observed_at).getTime()<new Date(treatmentRow.applied_at).getTime())
+    return invalid("FOLLOWUP_PRECEDES_TREATMENT","Observasi tindak lanjut tidak boleh mendahului pelaksanaan treatment.");
    const inserted=await client.query(`
     INSERT INTO plant_health_followups
      (tenant_id,planting_cycle_id,plant_health_case_id,observation_id,treatment_record_id,outcome,severity_after,
