@@ -117,6 +117,7 @@ printf '\n[5/8] Running database, RLS, runtime-role and schema-isolation checks\
 for test_file in \
   observation_media_assets_smoke.sql \
   plant_health_cases_smoke.sql \
+  plant_health_execution_links_smoke.sql \
   soil_health_samples_smoke.sql \
   approved_agronomy_evidence_smoke.sql \
   care_treatment_harvest_economics_smoke.sql \
