@@ -302,12 +302,22 @@ export function FarmOperations({tenantId,cycleId,cycleStatus,role,cropId,planted
       await request(`/api/v1/tenants/${tenantId}/planting-cycles/${cycleId}/ledger`,{method:"POST",body:JSON.stringify({
        clientMutationId:uid(),entryType:String(d.get("entryType")),category:String(d.get("category")).trim(),
        amount:Number(d.get("amount")),currency:String(d.get("currency")||"IDR"),
+       description:String(d.get("description")||"").trim()||undefined,
        occurredAt:new Date(String(d.get("occurredAt"))).toISOString(),
        harvestRecordId:harvestId||undefined
       })});
     },"Transaksi ekonomi berhasil dicatat.")}>
       <label>Catat biaya / pendapatan</label><div className="operations-fields"><select name="entryType"><option value="cost">Biaya</option><option value="revenue">Pendapatan</option></select><select name="currency"><option>IDR</option><option>USD</option></select></div>
-      <input name="category" required minLength={2} maxLength={80} placeholder="Kategori transaksi"/>
+      <label>Kategori transaksi</label>
+      <input name="category" list="farm-ledger-categories" required minLength={2} maxLength={80} placeholder="Pilih atau ketik kategori"/>
+      <datalist id="farm-ledger-categories">
+       <option value="seed_purchase"/><option value="growing_media"/><option value="fertilizer"/>
+       <option value="pesticide"/><option value="labor"/><option value="irrigation_water"/>
+       <option value="energy_fuel"/><option value="land_rent"/><option value="tools_equipment"/>
+       <option value="transportation"/><option value="post_harvest"/><option value="packaging"/>
+       <option value="harvest_sale"/><option value="processed_product_sale"/><option value="other"/>
+      </datalist>
+      <input name="description" maxLength={1000} placeholder="Keterangan transaksi (opsional)"/>
       <input name="amount" type="number" min="0.01" step="0.01" required placeholder="Nominal"/>
       <label>Tanggal transaksi</label><input name="occurredAt" type="datetime-local" required/>
       <label>Panen sumber pendapatan (opsional)</label><select name="harvestRecordId"><option value="">Tidak terkait langsung</option>{harvests.map(h=><option key={h.id} value={h.id}>{h.quantityNet??h.quantityGross} {h.quantityUnit} · {new Date(h.harvestedAt).toLocaleDateString("id-ID")}</option>)}</select>
