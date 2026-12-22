@@ -906,7 +906,8 @@ test("agricultural operations enforce role, assignment, cycle integrity and offl
       })),
       [
         {entryType:"cost",category:"seed-purchase",totalAmount:100000,entryCount:1},
-        {entryType:"revenue",category:"harvest-sale",totalAmount:250000,entryCount:1},\n        {entryType:"revenue",category:"sales",totalAmount:80000,entryCount:1}
+        {entryType:"revenue",category:"harvest-sale",totalAmount:250000,entryCount:1},
+        {entryType:"revenue",category:"sales",totalAmount:80000,entryCount:1}
       ]
     );
 
