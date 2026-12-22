@@ -80,7 +80,7 @@ for migration in \
   psql_file "database/migrations/$migration"
 done
 
-printf '\n[4/8] Provisioning restricted runtime test identity and applying migrations 0007–0040\n'
+printf '\n[4/8] Provisioning restricted runtime test identity and applying migrations 0007–0041\n'
 psql_file "database/tests/prepare_runtime_role.sql"
 for migration in \
   0007_tenant_identity_bootstrap_and_audit_hardening.sql \
@@ -115,7 +115,8 @@ for migration in \
   0037_harvest_quantity_breakdown_integrity.sql \
   0038_harvest_inventory_foundation.sql \
   0039_sales_receivables_foundation.sql \
-  0040_inventory_movement_request_hash.sql; do
+  0040_inventory_movement_request_hash.sql \\
+  0041_inventory_stocktake_foundation.sql; do
   psql_file "database/migrations/$migration"
 done
 
