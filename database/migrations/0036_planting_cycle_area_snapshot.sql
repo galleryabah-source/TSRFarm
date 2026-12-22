@@ -10,7 +10,9 @@ ALTER TABLE planting_cycles
   ADD CONSTRAINT planting_cycles_area_snapshot_pair_check CHECK (
     (plot_area_value_snapshot IS NULL AND plot_area_unit_snapshot IS NULL)
     OR (
-      plot_area_value_snapshot > 0
+      plot_area_value_snapshot IS NOT NULL
+      AND plot_area_value_snapshot > 0
+      AND plot_area_unit_snapshot IS NOT NULL
       AND plot_area_unit_snapshot IN ('m2','ha','acre')
     )
   );
