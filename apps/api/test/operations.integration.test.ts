@@ -188,6 +188,11 @@ test("agricultural operations enforce role, assignment, cycle integrity and offl
           status:200,headers:{"content-type":"application/json"}
         });
       }
+      if(url.includes("/storage/v1/object/sign/")){
+        return new Response(JSON.stringify({signedURL:"/object/sign/tsrfarm-private-evidence/test.jpg?token=view-token"}),{
+          status:200,headers:{"content-type":"application/json"}
+        });
+      }
       if(url.includes("/storage/v1/object/info/")){
         return new Response(JSON.stringify({metadata:{size:1024,mimetype:"image/jpeg"}}),{
           status:200,headers:{"content-type":"application/json"}
@@ -216,6 +221,16 @@ test("agricultural operations enforce role, assignment, cycle integrity and offl
       assert.equal(confirmedMedia.statusCode,201);
       assert.equal(confirmedMedia.json().data.contentType,"image/jpeg");
       assert.equal(Number(confirmedMedia.json().data.sizeBytes),1024);
+
+      const mediaGallery=await app.inject({
+        method:"GET",
+        url:`/api/v1/tenants/${tenantId}/care-tasks/${taskId}/media`,
+        headers:headers(fieldWorkerToken)
+      });
+      assert.equal(mediaGallery.statusCode,200);
+      assert.equal(mediaGallery.json().data.length,1);
+      assert.match(mediaGallery.json().data[0].viewUrl,/view-token/);
+      assert.equal(mediaGallery.json().data[0].viewUrlExpiresInSeconds,300);
       assert.match(confirmedMedia.json().data.storagePath,new RegExp(taskId));
 
       const duplicateMediaConfirm=await app.inject({
