@@ -178,7 +178,6 @@ CREATE UNIQUE INDEX farm_ledger_one_revenue_per_sales_order
   WHERE sales_order_id IS NOT NULL;
 
 GRANT SELECT, INSERT ON sales_orders, sales_order_items, sales_payments TO app_runtime;
-GRANT SELECT, INSERT ON sales_orders, sales_order_items, sales_payments TO app_runtime;
 REVOKE UPDATE, DELETE, TRUNCATE, REFERENCES, TRIGGER
   ON sales_orders, sales_order_items, sales_payments FROM app_runtime;
 
