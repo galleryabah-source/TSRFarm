@@ -102,6 +102,16 @@ BEGIN
     RAISE EXCEPTION 'Inventory runtime grants must be SELECT/INSERT only';
   END IF;
 
+  IF NOT has_table_privilege(current_user,'tsrfarm.inventory_stocktakes','SELECT')
+     OR NOT has_table_privilege(current_user,'tsrfarm.inventory_stocktakes','INSERT')
+     OR has_table_privilege(current_user,'tsrfarm.inventory_stocktakes','UPDATE')
+     OR has_table_privilege(current_user,'tsrfarm.inventory_stocktakes','DELETE')
+     OR has_table_privilege(current_user,'tsrfarm.inventory_stocktakes','TRUNCATE')
+     OR has_table_privilege(current_user,'tsrfarm.inventory_stocktakes','REFERENCES')
+     OR has_table_privilege(current_user,'tsrfarm.inventory_stocktakes','TRIGGER') THEN
+    RAISE EXCEPTION 'Inventory stocktake runtime grants must be SELECT/INSERT only';
+  END IF;
+
   BEGIN
     EXECUTE 'UPDATE tsrfarm.inventory_lots SET received_quantity = received_quantity WHERE false';
     RAISE EXCEPTION 'Runtime login unexpectedly updated inventory_lots';
@@ -734,7 +744,8 @@ BEGIN
         'enforce_inventory_movement_balance',
         'enforce_sales_payment_balance',
         'enforce_sales_line_same_transaction',
-        'validate_sales_order_completion'
+        'validate_sales_order_completion',
+        'apply_inventory_stocktake'
       )
   LOOP
     audited_count := audited_count + 1;
@@ -776,10 +787,10 @@ BEGIN
         function_record.function_signature;
     END IF;
 
-    IF function_record.proname = 'enforce_inventory_movement_balance'
+    IF function_record.proname IN ('enforce_inventory_movement_balance','apply_inventory_stocktake')
        AND (NOT function_record.prosecdef
          OR function_record.owner_name <> 'inventory_control_owner') THEN
-      RAISE EXCEPTION 'Inventory balance guard SECURITY DEFINER function has unsafe mode or owner: %',
+      RAISE EXCEPTION 'Inventory SECURITY DEFINER function has unsafe mode or owner: %',
         function_record.function_signature;
     END IF;
 
@@ -792,6 +803,7 @@ BEGIN
          'cime_monitor_fail',
          'cime_monitor_acknowledge_cancel',
          'enforce_inventory_movement_balance',
+         'apply_inventory_stocktake',
          'enforce_sales_payment_balance'
        )
        AND function_record.prosecdef THEN
@@ -800,8 +812,8 @@ BEGIN
     END IF;
   END LOOP;
 
-  IF audited_count <> 15 THEN
-    RAISE EXCEPTION 'Expected fifteen audited trigger/identity/CIME/inventory/sales functions, found %', audited_count;
+  IF audited_count <> 16 THEN
+    RAISE EXCEPTION 'Expected sixteen audited trigger/identity/CIME/inventory/sales functions, found %', audited_count;
   END IF;
 
   -- Enumerate every SECURITY DEFINER function in the application schema.
@@ -836,6 +848,9 @@ BEGIN
         OR
         (p.proname = 'enforce_inventory_movement_balance'
           AND p.oid = 'tsrfarm.enforce_inventory_movement_balance()'::regprocedure)
+        OR
+        (p.proname = 'apply_inventory_stocktake'
+          AND p.oid = 'tsrfarm.apply_inventory_stocktake()'::regprocedure)
       )
   ) THEN
     RAISE EXCEPTION 'Unexpected SECURITY DEFINER function exists in tsrfarm';
@@ -922,7 +937,7 @@ BEGIN
     RAISE EXCEPTION 'Restricted runtime role and CI login must inherit required identity lock EXECUTE';
   END IF;
 
-  -- The schema contains exactly seventeen reviewed application functions. PostgreSQL
+  -- The schema contains exactly eighteen reviewed application functions. PostgreSQL
   -- grants EXECUTE to PUBLIC by default; migration 0019 revokes that default
   -- for current and future functions. Runtime may execute only the two
   -- explicitly approved identity-lock entry points.
@@ -931,8 +946,8 @@ BEGIN
     FROM pg_proc p
     JOIN pg_namespace n ON n.oid = p.pronamespace
     WHERE n.nspname = 'tsrfarm'
-  ) <> 17 THEN
-    RAISE EXCEPTION 'Expected seventeen reviewed application functions after sales migration, found a different count';
+  ) <> 18 THEN
+    RAISE EXCEPTION 'Expected eighteen reviewed application functions after stocktake migration, found a different count';
   END IF;
 
   IF EXISTS (
