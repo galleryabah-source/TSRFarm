@@ -11,7 +11,7 @@ CREATE TABLE care_task_media_assets (
   tenant_id uuid NOT NULL,
   planting_cycle_id uuid NOT NULL,
   care_task_id uuid NOT NULL,
-  storage_bucket text NOT NULL CHECK (length(trim(storage_bucket)) BETWEEN 1 AND 100),
+  storage_bucket text NOT NULL DEFAULT 'tsrfarm-private-evidence' CHECK (storage_bucket = 'tsrfarm-private-evidence'),
   storage_path text NOT NULL CHECK (length(storage_path) BETWEEN 1 AND 700),
   content_type text NOT NULL CHECK (content_type IN ('image/jpeg','image/png','image/webp','image/avif')),
   size_bytes bigint NOT NULL CHECK (size_bytes BETWEEN 1 AND 5242880),
@@ -27,7 +27,7 @@ CREATE TABLE care_task_media_assets (
     REFERENCES tenant_memberships(tenant_id,id) ON DELETE RESTRICT,
   CHECK (storage_path LIKE (
     'tenants/' || tenant_id::text || '/cycles/' || planting_cycle_id::text ||
-    '/care-tasks/' || care_task_id::text || '/%'
+    '/care-tasks/' || care_task_id::text || '/' || id::text || '.%'
   ))
 );
 
