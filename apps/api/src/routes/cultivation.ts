@@ -120,9 +120,21 @@ export async function registerCultivationRoutes(app: FastifyInstance, pool: Pool
     {schema:{params:cycleParams}},(req,reply)=>withTenantContext(req,reply,pool,req.params.tenantId,"observation:read",async(client,actor)=>{
       const cycle=await client.query("SELECT id FROM planting_cycles WHERE id=$1 AND tenant_id=$2",[req.params.cycleId,actor.tenantId]);
       if(!cycle.rows[0]) return missing("Siklus tanam");
-      const rows=await client.query(`SELECT id,planting_cycle_id AS "plantingCycleId",observed_at AS "observedAt",
-        source,summary,notes,observer_id AS "observerId",created_at AS "createdAt"
-        FROM observations WHERE tenant_id=$1 AND planting_cycle_id=$2 ORDER BY observed_at DESC LIMIT 200`,[actor.tenantId,req.params.cycleId]);
+      const rows=await client.query(`SELECT o.id,o.planting_cycle_id AS "plantingCycleId",o.observed_at AS "observedAt",
+        o.source,o.summary,o.notes,o.observer_id AS "observerId",o.created_at AS "createdAt",
+        COALESCE((
+          SELECT jsonb_agg(jsonb_build_object(
+            'cropMetricId',om.crop_metric_id,
+            'numericValue',om.numeric_value,
+            'textValue',om.text_value,
+            'booleanValue',om.boolean_value,
+            'unit',om.unit
+          ) ORDER BY om.crop_metric_id)
+          FROM observation_metrics om
+          WHERE om.tenant_id=o.tenant_id AND om.observation_id=o.id
+        ),'[]'::jsonb) AS metrics
+        FROM observations o WHERE o.tenant_id=$1 AND o.planting_cycle_id=$2
+        ORDER BY o.observed_at DESC LIMIT 200`,[actor.tenantId,req.params.cycleId]);
       return {body:{data:rows.rows}};
     }));
 
