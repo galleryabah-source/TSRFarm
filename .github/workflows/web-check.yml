@@ -12,6 +12,7 @@ on:
       - feature/phase-6-1-10-browser-sync-integration
       - 'security/**'
       - 'workstream/**'
+      - 'platform/**'
     paths:
       - "apps/web/**"
       - ".github/workflows/web-check.yml"

@@ -560,6 +560,33 @@ test("agricultural operations enforce role, assignment, cycle integrity and offl
       }
     }
 
+    const analyticsUrl=`/api/v1/tenants/${tenantId}/analytics/overview`;
+    const analytics=await app.inject({method:"GET",url:analyticsUrl,headers:headers(viewerToken)});
+    assert.equal(analytics.statusCode,200);
+    assert.equal(analytics.json().data.tenantId,tenantId);
+    assert.ok(Number(analytics.json().data.assets.farms)>=1);
+    assert.ok(Number(analytics.json().data.activity.observations)>=1);
+    assert.ok(analytics.json().data.harvestByUnit.some((item:{unit:string})=>item.unit==="kg"));
+    assert.ok(analytics.json().data.economicsByCurrency.some((item:{currency:string})=>item.currency==="IDR"));
+
+    const analyticsTrends=await app.inject({
+      method:"GET",url:`/api/v1/tenants/${tenantId}/analytics/trends?bucket=week`,headers:headers(viewerToken)
+    });
+    assert.equal(analyticsTrends.statusCode,200);
+    assert.ok(analyticsTrends.json().data.some((item:{metric:string})=>item.metric==="observations"));
+
+    const analyticsDenied=await app.inject({method:"GET",url:analyticsUrl,headers:headers(fieldWorkerToken)});
+    assert.equal(analyticsDenied.statusCode,403);
+    const analyticsForeign=await app.inject({
+      method:"GET",url:`/api/v1/tenants/${tenantId}/analytics/overview`,headers:headers(betaOwnerToken)
+    });
+    assert.equal(analyticsForeign.statusCode,403);
+    const invalidAnalyticsRange=await app.inject({
+      method:"GET",url:`/api/v1/tenants/${tenantId}/analytics/overview?from=2026-12-31T00:00:00Z&to=2026-12-01T00:00:00Z`,
+      headers:headers(viewerToken)
+    });
+    assert.equal(invalidAnalyticsRange.statusCode,400);
+
     const foreignCycle=await app.inject({
       method:"GET",url:`/api/v1/tenants/${tenantId}/planting-cycles/${betaCycleId}/treatments`,
       headers:headers(ownerToken)
