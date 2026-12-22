@@ -97,7 +97,6 @@ export function PlantHealthWorkflow({tenantId,cycleId,role}:{tenantId:string;cyc
    if(authError)throw authError;const token=auth.session?.access_token;if(!token)throw new Error("Sesi login tidak tersedia.");
    const scheduledValue=String(form.get("scheduledFor")||"");
    const dueValue=String(form.get("dueAt")||"");
-   const sourceObservationId=cases.find(entry=>entry.id===item.id)?.id?undefined:undefined;
    const response=await fetch(`/api/v1/tenants/${tenantId}/planting-cycles/${cycleId}/care-tasks`,{
     method:"POST",headers:{Authorization:`Bearer ${token}`,"Content-Type":"application/json"},
     body:JSON.stringify({clientMutationId:crypto.randomUUID(),taskType:String(form.get("taskType")),
@@ -179,7 +178,7 @@ export function PlantHealthWorkflow({tenantId,cycleId,role}:{tenantId:string;cyc
        <button type="submit" disabled={saving}>Buat tugas perawatan</button>
       </form>
      </details>}
-     {careTasks.length>0&&<details><summary>Catat treatment yang telah dilakukan</summary>
+     <details><summary>Catat treatment yang telah dilakukan</summary>
       <form className="farm-form health-follow-up-form" onSubmit={event=>submitTreatment(event,item)}>
        <label>Tugas terkait<select name="careTaskId" defaultValue=""><option value="">Tanpa tugas terkait</option>{careTasks.filter(task=>!["cancelled"].includes(task.status)).map(task=><option key={task.id} value={task.id}>{task.title} · {task.status}</option>)}</select></label>
        <div className="inline-form"><label>Kelas treatment<select name="treatmentClass" defaultValue="cultural"><option value="cultural">Kultur teknis</option><option value="biological">Biologis</option><option value="mechanical">Mekanis</option><option value="nutrient">Nutrisi</option><option value="irrigation">Irigasi</option><option value="chemical">Kimia</option><option value="other">Lainnya</option></select></label>
@@ -191,7 +190,7 @@ export function PlantHealthWorkflow({tenantId,cycleId,role}:{tenantId:string;cyc
        <label>Catatan hasil pelaksanaan<textarea name="notes" rows={2} maxLength={4000}/></label>
        <button type="submit" disabled={saving}>Simpan treatment</button>
       </form>
-     </details>}
+     </details>
     </div>
     <div className="health-assessments"><strong>Riwayat pemeriksaan</strong>
      {(assessments[item.id]??[]).length===0?<p className="muted">Belum ada penilaian diagnosis.</p>:(assessments[item.id]??[]).map(assessment=><article key={assessment.id}>
