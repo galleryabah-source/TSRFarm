@@ -15,6 +15,7 @@ on:
       - "apps/api/**"
       - "apps/sync-client/**"
       - "database/**"
+      - "scripts/db/**"
       - ".github/workflows/api-check.yml"
 
 concurrency:
