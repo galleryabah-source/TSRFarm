@@ -78,4 +78,39 @@ export async function registerPlantHealthRoutes(app:FastifyInstance,pool:Pool):P
    return {statusCode:201,body:{data:result.rows[0]}};
   });
  });
+
+ app.patch<{Params:CaseParams;Body:{status:"triaged"|"awaiting_evidence"|"monitoring"|"resolved"|"dismissed";resolutionSummary?:string}}>(
+  "/api/v1/tenants/:tenantId/planting-cycles/:cycleId/plant-health-cases/:caseId/status",
+  {schema:{params:caseParams,body:{type:"object",required:["status"],additionalProperties:false,properties:{
+   status:{type:"string",enum:["triaged","awaiting_evidence","monitoring","resolved","dismissed"]},
+   resolutionSummary:{type:"string",minLength:3,maxLength:4000}
+  }}}},
+  (req,reply)=>withTenantContext(req,reply,pool,req.params.tenantId,"plant_health:write",async(client,actor)=>{
+   const current=await client.query(
+    "SELECT id,case_status FROM plant_health_cases WHERE tenant_id=$1 AND planting_cycle_id=$2 AND id=$3 FOR UPDATE",
+    [actor.tenantId,req.params.cycleId,req.params.caseId]
+   );
+   if(!current.rows[0])return missing("Kasus kesehatan tanaman");
+   const from=current.rows[0].case_status as string;
+   const to=req.body.status;
+   const transitions:Record<string,string[]>={
+    open:["triaged","awaiting_evidence","monitoring","resolved","dismissed"],
+    triaged:["awaiting_evidence","monitoring","resolved","dismissed"],
+    awaiting_evidence:["triaged","monitoring","resolved","dismissed"],
+    monitoring:["triaged","awaiting_evidence","resolved","dismissed"]
+   };
+   if(!transitions[from]?.includes(to))return invalid("INVALID_CASE_TRANSITION","Perubahan status kasus tidak diizinkan dari status saat ini.",409);
+   if(to==="resolved"){
+    if(!req.body.resolutionSummary?.trim())return invalid("RESOLUTION_REQUIRED","Ringkasan penyelesaian wajib diisi.");
+    if(!["owner","admin","agronomist"].includes(actor.role))return invalid("RESOLUTION_ROLE_REQUIRED","Penyelesaian kasus memerlukan agronom atau pengelola berwenang.",403);
+   }
+   const updated=await client.query(
+    "UPDATE plant_health_cases SET case_status=$3,resolution_summary=CASE WHEN $3='resolved' THEN $4 ELSE NULL END,resolved_at=CASE WHEN $3='resolved' THEN clock_timestamp() ELSE NULL END,resolved_by_membership_id=CASE WHEN $3='resolved' THEN $5::uuid ELSE NULL END,updated_at=clock_timestamp() WHERE tenant_id=$1 AND id=$2 RETURNING id,case_status AS status,severity,resolution_summary AS resolution_summary,resolved_at AS resolved_at,updated_at AS updated_at",
+    [actor.tenantId,req.params.caseId,to,req.body.resolutionSummary?.trim()??null,actor.membershipId]
+   );
+   await audit(client,actor.tenantId,actor.userId,"plant_health_case.status_changed",req.params.caseId,req.id);
+   return {body:{data:updated.rows[0],previousStatus:from}};
+  })
+ );
+
 }
