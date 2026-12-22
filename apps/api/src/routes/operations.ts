@@ -5,6 +5,8 @@ import { withTenantContext, type TenantResult } from "../auth/tenant-context.js"
 
 type TenantCycleParams = { tenantId: string; cycleId: string };
 type TenantTaskParams = { tenantId: string; taskId: string };
+type TenantHarvestParams = TenantCycleParams & { harvestId: string };
+type InventoryReceiptBody = { clientMutationId: string };
 type CareTaskBody = {
   clientMutationId: string; taskType: string; title: string; description?: string;
   priority?: string; scheduledFor?: string; dueAt?: string;
@@ -36,6 +38,8 @@ type LedgerBody = {
 const uuid = { type: "string", format: "uuid" };
 const tenantCycleParams = { type: "object", required: ["tenantId","cycleId"], additionalProperties: false, properties: { tenantId: uuid, cycleId: uuid } };
 const tenantTaskParams = { type: "object", required: ["tenantId","taskId"], additionalProperties: false, properties: { tenantId: uuid, taskId: uuid } };
+const tenantHarvestParams = { type: "object", required: ["tenantId","cycleId","harvestId"], additionalProperties: false, properties: { tenantId: uuid, cycleId: uuid, harvestId: uuid } };
+const inventoryReceiptSchema = { body: { type: "object", required: ["clientMutationId"], additionalProperties: false, properties: { clientMutationId: uuid } } };
 const missing = (resource: string): TenantResult => ({ statusCode: 404, body: { error: { code: "RESOURCE_NOT_FOUND", message: resource + " tidak ditemukan." } } });
 const invalid = (code: string, message: string, statusCode = 400): TenantResult => ({ statusCode, body: { error: { code, message } } });
 const audit = (client: PoolClient, actor: { userId: string; tenantId: string }, action: string, type: string, id: string, requestId: string) =>
@@ -316,6 +320,71 @@ export async function registerOperationsRoutes(app: FastifyInstance, pool: Pool)
       }
       await audit(client,actor,"harvest_record.created","harvest_record",inserted.rows[0].id,req.id);
       return {statusCode:201,body:{data:inserted.rows[0],replayed:false}};
+    }));
+
+  app.get<{Params:TenantCycleParams}>("/api/v1/tenants/:tenantId/planting-cycles/:cycleId/inventory",
+    {schema:{params:tenantCycleParams}},(req,reply)=>withTenantContext(req,reply,pool,req.params.tenantId,"inventory:read",async(client,actor)=>{
+      const cycle=await cycleState(client,actor.tenantId,req.params.cycleId); if(!cycle.rows[0]) return missing("Siklus tanam");
+      const rows=await client.query(`SELECT l.id,l.harvest_record_id AS "harvestRecordId",
+        l.received_quantity AS "receivedQuantity",l.quantity_unit AS "quantityUnit",
+        l.received_at AS "receivedAt",l.created_at AS "createdAt",
+        COALESCE(sum(CASE WHEN m.movement_type IN ('receipt','adjustment_in')
+          THEN m.quantity ELSE -m.quantity END),0)::numeric(18,6) AS "availableQuantity"
+        FROM inventory_lots l
+        LEFT JOIN inventory_movements m ON m.tenant_id=l.tenant_id AND m.inventory_lot_id=l.id
+        WHERE l.tenant_id=$1 AND l.planting_cycle_id=$2
+        GROUP BY l.id ORDER BY l.received_at DESC,l.created_at DESC LIMIT 500`,
+        [actor.tenantId,req.params.cycleId]);
+      return {body:{data:rows.rows}};
+    }));
+
+  app.post<{Params:TenantHarvestParams;Body:InventoryReceiptBody}>(
+    "/api/v1/tenants/:tenantId/planting-cycles/:cycleId/harvests/:harvestId/inventory-receipt",
+    {schema:{params:tenantHarvestParams,...inventoryReceiptSchema}},
+    (req,reply)=>withTenantContext(req,reply,pool,req.params.tenantId,"inventory:write",async(client,actor)=>{
+      const cycle=await cycleState(client,actor.tenantId,req.params.cycleId);
+      if(!cycle.rows[0]) return missing("Siklus tanam");
+      if(!["active","harvested"].includes(cycle.rows[0].status))
+        return invalid("CYCLE_NOT_INVENTORY_ELIGIBLE","Persediaan hanya dapat menerima hasil dari siklus aktif atau panen.",409);
+      const harvest=await client.query(`SELECT id,quantity_net AS "quantityNet",quantity_unit AS "quantityUnit",
+        harvested_at AS "harvestedAt" FROM harvest_records
+        WHERE tenant_id=$1 AND planting_cycle_id=$2 AND id=$3 FOR SHARE`,
+        [actor.tenantId,req.params.cycleId,req.params.harvestId]);
+      if(!harvest.rows[0]) return missing("Catatan panen");
+      const source=harvest.rows[0];
+      if(source.quantityNet===null)
+        return invalid("HARVEST_NET_QUANTITY_REQUIRED","Catat berat bersih hasil sortasi sebelum memasukkannya ke persediaan.",409);
+      const receivedQuantity=Number(source.quantityNet);
+      if(!Number.isFinite(receivedQuantity)||receivedQuantity<=0)
+        return invalid("HARVEST_NET_QUANTITY_NOT_STOCKABLE","Jumlah bersih harus lebih besar dari nol untuk menjadi persediaan.",409);
+      const requestHash=digest({cycleId:req.params.cycleId,harvestId:req.params.harvestId});
+      const inserted=await client.query(`INSERT INTO inventory_lots
+        (tenant_id,planting_cycle_id,harvest_record_id,received_quantity,quantity_unit,received_at,
+         created_by_membership_id,client_mutation_id,request_hash)
+        VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)
+        ON CONFLICT DO NOTHING
+        RETURNING id,harvest_record_id AS "harvestRecordId",received_quantity AS "receivedQuantity",
+          quantity_unit AS "quantityUnit",received_at AS "receivedAt",created_at AS "createdAt"`,
+        [actor.tenantId,req.params.cycleId,req.params.harvestId,source.quantityNet,source.quantityUnit,
+         source.harvestedAt,actor.membershipId,req.body.clientMutationId,requestHash]);
+      if(!inserted.rows[0]){
+        const existing=await client.query(`SELECT id,harvest_record_id AS "harvestRecordId",request_hash
+          FROM inventory_lots WHERE tenant_id=$1 AND
+          (client_mutation_id=$2 OR harvest_record_id=$3)`,
+          [actor.tenantId,req.body.clientMutationId,req.params.harvestId]);
+        if(!existing.rows[0]||existing.rows[0].request_hash!==requestHash)
+          return invalid("INVENTORY_RECEIPT_CONFLICT","Panen sudah masuk persediaan atau kunci idempotensi digunakan untuk transaksi berbeda.",409);
+        return {body:{data:{id:existing.rows[0].id,harvestRecordId:existing.rows[0].harvestRecordId},replayed:true}};
+      }
+      const lot=inserted.rows[0];
+      await client.query(`INSERT INTO inventory_movements
+        (tenant_id,planting_cycle_id,inventory_lot_id,movement_type,quantity,quantity_unit,occurred_at,
+         reference_type,reference_id,recorded_by_membership_id,client_mutation_id)
+        VALUES ($1,$2,$3,'receipt',$4,$5,$6,'harvest',$7,$8,$9)`,
+        [actor.tenantId,req.params.cycleId,lot.id,lot.receivedQuantity,lot.quantityUnit,
+         lot.receivedAt,req.params.harvestId,actor.membershipId,req.body.clientMutationId]);
+      await audit(client,actor,"inventory.harvest_received","inventory_lot",lot.id,req.id);
+      return {statusCode:201,body:{data:{...lot,availableQuantity:lot.receivedQuantity},replayed:false}};
     }));
 
   app.get<{Params:TenantCycleParams}>("/api/v1/tenants/:tenantId/planting-cycles/:cycleId/ledger",
