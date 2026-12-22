@@ -88,12 +88,14 @@ jobs:
           psql -v ON_ERROR_STOP=1 -f database/migrations/0032_approved_agronomy_evidence_read_model.sql
           psql -v ON_ERROR_STOP=1 -f database/migrations/0033_versioned_care_templates.sql
           psql -v ON_ERROR_STOP=1 -f database/migrations/0034_plant_health_execution_links.sql
+          psql -v ON_ERROR_STOP=1 -f database/migrations/0035_plant_health_effectiveness_followups.sql
 
       - name: Run observation media, plant health and soil health schema checks
         run: |
           psql -v ON_ERROR_STOP=1 -f database/tests/observation_media_assets_smoke.sql
           psql -v ON_ERROR_STOP=1 -f database/tests/plant_health_cases_smoke.sql
           psql -v ON_ERROR_STOP=1 -f database/tests/plant_health_execution_links_smoke.sql
+          psql -v ON_ERROR_STOP=1 -f database/tests/plant_health_effectiveness_followups_smoke.sql
           psql -v ON_ERROR_STOP=1 -f database/tests/soil_health_samples_smoke.sql
           psql -v ON_ERROR_STOP=1 -f database/tests/approved_agronomy_evidence_smoke.sql
 

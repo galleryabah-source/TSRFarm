@@ -113,4 +113,148 @@ export async function registerPlantHealthRoutes(app:FastifyInstance,pool:Pool):P
   })
  );
 
+ app.get<{Params:CaseParams}>(
+  "/api/v1/tenants/:tenantId/planting-cycles/:cycleId/plant-health-cases/:caseId/followups",
+  {schema:{params:caseParams}},
+  (req,reply)=>withTenantContext(req,reply,pool,req.params.tenantId,"plant_health:read",async(client,actor)=>{
+   const found=await client.query(
+    "SELECT id FROM plant_health_cases WHERE tenant_id=$1 AND planting_cycle_id=$2 AND id=$3",
+    [actor.tenantId,req.params.cycleId,req.params.caseId]
+   );
+   if(!found.rows[0])return missing("Kasus kesehatan tanaman");
+   const rows=await client.query(`
+    SELECT f.id,f.plant_health_case_id AS "plantHealthCaseId",f.observation_id AS "observationId",
+      o.observed_at AS "observedAt",o.summary AS "observationSummary",
+      f.treatment_record_id AS "treatmentRecordId",tr.material_name AS "treatmentMaterial",
+      tr.applied_at AS "treatmentAppliedAt",f.outcome,f.severity_after AS "severityAfter",
+      f.symptom_summary AS "symptomSummary",f.notes,f.created_at AS "createdAt"
+    FROM plant_health_followups f
+    JOIN observations o ON o.tenant_id=f.tenant_id AND o.planting_cycle_id=f.planting_cycle_id AND o.id=f.observation_id
+    LEFT JOIN treatment_records tr ON tr.tenant_id=f.tenant_id AND tr.planting_cycle_id=f.planting_cycle_id AND tr.id=f.treatment_record_id
+    WHERE f.tenant_id=$1 AND f.planting_cycle_id=$2 AND f.plant_health_case_id=$3
+    ORDER BY o.observed_at DESC,f.created_at DESC LIMIT 100`,
+    [actor.tenantId,req.params.cycleId,req.params.caseId]
+   );
+   return {body:{data:rows.rows}};
+  })
+ );
+
+ app.post<{Params:CaseParams;Body:{
+  clientMutationId:string;observationId?:string;
+  observation?:{clientMutationId:string;observedAt:string;summary:string;notes?:string};
+  treatmentRecordId?:string;outcome:"improved"|"unchanged"|"worsened"|"recurred";
+  severityAfter:"low"|"moderate"|"high"|"critical"|"unknown";
+  symptomSummary:string;notes?:string;
+ }}>(
+  "/api/v1/tenants/:tenantId/planting-cycles/:cycleId/plant-health-cases/:caseId/followups",
+  {schema:{params:caseParams,body:{type:"object",required:["clientMutationId","outcome","severityAfter","symptomSummary"],additionalProperties:false,properties:{
+   clientMutationId:uuid,observationId:uuid,
+   observation:{type:"object",required:["clientMutationId","observedAt","summary"],additionalProperties:false,properties:{
+    clientMutationId:uuid,observedAt:{type:"string",format:"date-time"},summary:{type:"string",minLength:3,maxLength:500},notes:{type:"string",maxLength:4000}
+   }},treatmentRecordId:uuid,
+   outcome:{type:"string",enum:["improved","unchanged","worsened","recurred"]},
+   severityAfter:{type:"string",enum:["low","moderate","high","critical","unknown"]},
+   symptomSummary:{type:"string",minLength:3,maxLength:1000},notes:{type:"string",maxLength:4000}
+  }}}},
+  (req,reply)=>withTenantContext(req,reply,pool,req.params.tenantId,"plant_health:write",async(client,actor)=>{
+   const b=req.body;
+   const healthCase=await client.query(
+    "SELECT id,case_status,first_observed_at,source_observation_id FROM plant_health_cases WHERE tenant_id=$1 AND planting_cycle_id=$2 AND id=$3 FOR SHARE",
+    [actor.tenantId,req.params.cycleId,req.params.caseId]
+   );
+   if(!healthCase.rows[0])return missing("Kasus kesehatan tanaman");
+   if(["resolved","dismissed"].includes(healthCase.rows[0].case_status))
+    return invalid("CASE_CLOSED","Tindak lanjut tidak dapat ditambahkan pada kasus tertutup.",409);
+   if(Boolean(b.observationId)===Boolean(b.observation))
+    return invalid("FOLLOWUP_OBSERVATION_REQUIRED","Pilih satu observasi yang sudah ada atau kirim observasi tindak lanjut baru.");
+   const hash=digest({cycleId:req.params.cycleId,caseId:req.params.caseId,...b});
+   await client.query("SELECT pg_advisory_xact_lock(hashtextextended($1,0))",[actor.tenantId+":"+b.clientMutationId]);
+   const prior=await client.query(
+    "SELECT id,request_hash FROM plant_health_followups WHERE tenant_id=$1 AND client_mutation_id=$2",
+    [actor.tenantId,b.clientMutationId]
+   );
+   if(prior.rows[0]){
+    if(prior.rows[0].request_hash!==hash)
+     return invalid("IDEMPOTENCY_KEY_REUSED","clientMutationId telah digunakan untuk payload tindak lanjut berbeda.",409);
+    return {body:{data:{id:prior.rows[0].id},replayed:true}};
+   }
+   let treatmentRow:{id:string;applied_at:string}|undefined;
+   if(b.treatmentRecordId){
+    const treatment=await client.query(
+     "SELECT id,applied_at FROM treatment_records WHERE tenant_id=$1 AND planting_cycle_id=$2 AND id=$3 AND plant_health_case_id=$4",
+     [actor.tenantId,req.params.cycleId,b.treatmentRecordId,req.params.caseId]
+    );
+    if(!treatment.rows[0])return invalid("INVALID_FOLLOWUP_TREATMENT","Treatment tidak terhubung ke kasus kesehatan tanaman ini.");
+    treatmentRow=treatment.rows[0];
+   }
+   let observationRow:{id:string;observed_at:string}|undefined;
+   if(b.observation){
+    const cycle=await client.query("SELECT id,status FROM planting_cycles WHERE tenant_id=$1 AND id=$2 FOR SHARE",
+     [actor.tenantId,req.params.cycleId]);
+    if(!cycle.rows[0])return missing("Siklus tanam");
+    if(cycle.rows[0].status!=="active")return invalid("CYCLE_NOT_ACTIVE","Observasi tindak lanjut hanya dapat dibuat pada siklus aktif.",409);
+    const newObservedAt=new Date(b.observation.observedAt).getTime();
+    if(newObservedAt<=new Date(healthCase.rows[0].first_observed_at).getTime())
+     return invalid("FOLLOWUP_OBSERVATION_NOT_LATER","Observasi tindak lanjut harus lebih baru daripada temuan awal.");
+    if(treatmentRow&&newObservedAt<new Date(treatmentRow.applied_at).getTime())
+     return invalid("FOLLOWUP_PRECEDES_TREATMENT","Observasi tindak lanjut tidak boleh mendahului pelaksanaan treatment.");
+    const observationHash=digest({cycleId:req.params.cycleId,observedAt:b.observation.observedAt,summary:b.observation.summary,notes:b.observation.notes??null,metrics:[]});
+    const createdObservation=await client.query(
+     `INSERT INTO observations
+      (tenant_id,planting_cycle_id,observed_at,source,summary,notes,observer_id,client_mutation_id,request_hash)
+      VALUES ($1,$2,$3,'manual',$4,$5,$6,$7,$8)
+      ON CONFLICT (tenant_id,client_mutation_id) DO NOTHING
+      RETURNING id,observed_at`,
+     [actor.tenantId,req.params.cycleId,b.observation.observedAt,b.observation.summary.trim(),
+      b.observation.notes??null,actor.userId,b.observation.clientMutationId,observationHash]
+    );
+    if(createdObservation.rows[0]) observationRow=createdObservation.rows[0];
+    else {
+     const existingObservation=await client.query(
+      "SELECT id,observed_at,request_hash FROM observations WHERE tenant_id=$1 AND client_mutation_id=$2",
+      [actor.tenantId,b.observation.clientMutationId]
+     );
+     if(!existingObservation.rows[0]||existingObservation.rows[0].request_hash!==observationHash)
+      return invalid("OBSERVATION_IDEMPOTENCY_CONFLICT","ID observasi telah digunakan untuk payload berbeda.",409);
+     observationRow=existingObservation.rows[0];
+    }
+   }else{
+    const existingObservation=await client.query(
+     "SELECT id,observed_at FROM observations WHERE tenant_id=$1 AND planting_cycle_id=$2 AND id=$3",
+     [actor.tenantId,req.params.cycleId,b.observationId]
+    );
+    observationRow=existingObservation.rows[0];
+   }
+   if(!observationRow)return invalid("INVALID_FOLLOWUP_OBSERVATION","Observasi tindak lanjut tidak ditemukan pada siklus ini.");
+   if(observationRow.id===healthCase.rows[0].source_observation_id ||
+      new Date(observationRow.observed_at).getTime()<=new Date(healthCase.rows[0].first_observed_at).getTime())
+    return invalid("FOLLOWUP_OBSERVATION_NOT_LATER","Observasi tindak lanjut harus lebih baru daripada temuan awal.");
+   if(treatmentRow&&new Date(observationRow.observed_at).getTime()<new Date(treatmentRow.applied_at).getTime())
+    return invalid("FOLLOWUP_PRECEDES_TREATMENT","Observasi tindak lanjut tidak boleh mendahului pelaksanaan treatment.");
+   const inserted=await client.query(`
+    INSERT INTO plant_health_followups
+     (tenant_id,planting_cycle_id,plant_health_case_id,observation_id,treatment_record_id,outcome,severity_after,
+      symptom_summary,notes,client_mutation_id,request_hash,created_by_membership_id)
+    VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)
+    ON CONFLICT (tenant_id,client_mutation_id) DO NOTHING
+    RETURNING id,plant_health_case_id AS "plantHealthCaseId",observation_id AS "observationId",
+      treatment_record_id AS "treatmentRecordId",outcome,severity_after AS "severityAfter",
+      symptom_summary AS "symptomSummary",notes,created_at AS "createdAt"`,
+    [actor.tenantId,req.params.cycleId,req.params.caseId,observationRow.id,b.treatmentRecordId??null,
+     b.outcome,b.severityAfter,b.symptomSummary.trim(),b.notes??null,b.clientMutationId,hash,actor.membershipId]
+   );
+   if(!inserted.rows[0]){
+    const existing=await client.query(
+     "SELECT id,request_hash FROM plant_health_followups WHERE tenant_id=$1 AND client_mutation_id=$2",
+     [actor.tenantId,b.clientMutationId]
+    );
+    if(!existing.rows[0]||existing.rows[0].request_hash!==hash)
+     return invalid("IDEMPOTENCY_KEY_REUSED","clientMutationId telah digunakan untuk payload tindak lanjut berbeda.",409);
+    return {body:{data:{id:existing.rows[0].id},replayed:true}};
+   }
+   await audit(client,actor.tenantId,actor.userId,"plant_health_followup.created",inserted.rows[0].id,req.id);
+   return {statusCode:201,body:{data:inserted.rows[0],replayed:false}};
+  })
+ );
+
 }
