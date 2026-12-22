@@ -43,8 +43,8 @@ const tenantCycleParams = { type: "object", required: ["tenantId","cycleId"], ad
 const tenantTaskParams = { type: "object", required: ["tenantId","taskId"], additionalProperties: false, properties: { tenantId: uuid, taskId: uuid } };
 const tenantHarvestParams = { type: "object", required: ["tenantId","cycleId","harvestId"], additionalProperties: false, properties: { tenantId: uuid, cycleId: uuid, harvestId: uuid } };
 const tenantSalesParams = { type:"object",required:["tenantId","cycleId","orderId"],additionalProperties:false,properties:{tenantId:uuid,cycleId:uuid,orderId:uuid} };
-const decimalQuantity = { type:"string",pattern:"^(?:0|[1-9][0-9]{0,11})(?:\\.[0-9]{1,6})?$" };
-const decimalMoney = { type:"string",pattern:"^(?:0|[1-9][0-9]{0,15})(?:\\.[0-9]{1,2})?$" };
+const decimalQuantity = { type:"string",pattern:"^(?=.*[1-9])(?:0|[1-9][0-9]{0,11})(?:\\.[0-9]{1,6})?$" };
+const decimalMoney = { type:"string",pattern:"^(?=.*[1-9])(?:0|[1-9][0-9]{0,15})(?:\\.[0-9]{1,2})?$" };
 const salesOrderSchema = { body:{type:"object",required:["clientMutationId","soldAt","items"],additionalProperties:false,properties:{
   clientMutationId:uuid,soldAt:{type:"string",format:"date-time"},currency:{type:"string",pattern:"^[A-Z]{3}$"},
   customerName:{type:"string",minLength:1,maxLength:180},items:{type:"array",minItems:1,maxItems:100,items:{type:"object",
@@ -554,7 +554,7 @@ export async function registerOperationsRoutes(app: FastifyInstance, pool: Pool)
       }
       const order=created.rows[0];
       for(const item of b.items){
-        const lot=lotMap.get(item.inventoryLotId);
+        const lot=lotMap.get(item.inventoryLotId)!;
         const line=await client.query(`INSERT INTO sales_order_items
           (tenant_id,planting_cycle_id,sales_order_id,inventory_lot_id,quantity,quantity_unit,unit_price)
           VALUES ($1,$2,$3,$4,$5,$6,$7) RETURNING id`,
