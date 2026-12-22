@@ -174,6 +174,84 @@ test("agricultural operations enforce role, assignment, cycle integrity and offl
     assert.equal(taskCreated.statusCode,201);
     const taskId=taskCreated.json().data.id as string;
 
+    // Field evidence upload is tenant/task scoped, private-storage only and single-use.
+    const previousStorage={url:process.env.SUPABASE_URL,key:process.env.SUPABASE_SERVICE_ROLE_KEY};
+    const originalFetch=globalThis.fetch;
+    process.env.SUPABASE_URL="https://storage.example.test";
+    process.env.SUPABASE_SERVICE_ROLE_KEY="server-only-test-secret";
+    globalThis.fetch=async (input,init) => {
+      const url=String(input);
+      if(url.includes("/storage/v1/object/upload/sign/")){
+        assert.equal(init?.method,"POST");
+        assert.equal(new Headers(init?.headers).get("authorization"),"Bearer server-only-test-secret");
+        return new Response(JSON.stringify({token:"signed-upload-token"}),{
+          status:200,headers:{"content-type":"application/json"}
+        });
+      }
+      if(url.includes("/storage/v1/object/sign/")){
+        return new Response(JSON.stringify({signedURL:"/object/sign/tsrfarm-private-evidence/test.jpg?token=view-token"}),{
+          status:200,headers:{"content-type":"application/json"}
+        });
+      }
+      if(url.includes("/storage/v1/object/tsrfarm-private-evidence/")){
+        const bytes=new Uint8Array(1024);
+        bytes.set([0xff,0xd8,0xff,0xdb]);
+        return new Response(bytes,{status:200,headers:{"content-type":"image/jpeg"}});
+      }
+      if(url.includes("/storage/v1/object/info/")){
+        return new Response(JSON.stringify({metadata:{size:1024,mimetype:"image/jpeg"}}),{
+          status:200,headers:{"content-type":"application/json"}
+        });
+      }
+      return originalFetch(input,init);
+    };
+    try {
+      const uploadIntent=await app.inject({
+        method:"POST",
+        url:`/api/v1/tenants/${tenantId}/care-tasks/${taskId}/media/upload-intents`,
+        headers:headers(fieldWorkerToken),
+        payload:{contentType:"image/jpeg",sizeBytes:1024,caption:"Kondisi tanaman sebelum perawatan"}
+      });
+      assert.equal(uploadIntent.statusCode,201);
+      assert.equal(uploadIntent.json().data.bucket,"tsrfarm-private-evidence");
+      assert.equal(uploadIntent.json().data.uploadMethod,"PUT");
+      assert.match(uploadIntent.json().data.uploadUrl,/signed-upload-token/);
+      const mediaId=uploadIntent.json().data.assetId as string;
+
+      const confirmedMedia=await app.inject({
+        method:"POST",
+        url:`/api/v1/tenants/${tenantId}/care-tasks/${taskId}/media/${mediaId}/confirm`,
+        headers:headers(fieldWorkerToken)
+      });
+      assert.equal(confirmedMedia.statusCode,201);
+      assert.equal(confirmedMedia.json().data.contentType,"image/jpeg");
+      assert.equal(Number(confirmedMedia.json().data.sizeBytes),1024);
+
+      const mediaGallery=await app.inject({
+        method:"GET",
+        url:`/api/v1/tenants/${tenantId}/care-tasks/${taskId}/media`,
+        headers:headers(fieldWorkerToken)
+      });
+      assert.equal(mediaGallery.statusCode,200);
+      assert.equal(mediaGallery.json().data.length,1);
+      assert.match(mediaGallery.json().data[0].viewUrl,/view-token/);
+      assert.equal(mediaGallery.json().data[0].viewUrlExpiresInSeconds,300);
+      assert.match(confirmedMedia.json().data.storagePath,new RegExp(taskId));
+
+      const duplicateMediaConfirm=await app.inject({
+        method:"POST",
+        url:`/api/v1/tenants/${tenantId}/care-tasks/${taskId}/media/${mediaId}/confirm`,
+        headers:headers(fieldWorkerToken)
+      });
+      assert.equal(duplicateMediaConfirm.statusCode,409);
+    } finally {
+      globalThis.fetch=originalFetch;
+      if(previousStorage.url===undefined) delete process.env.SUPABASE_URL;
+      else process.env.SUPABASE_URL=previousStorage.url;
+      if(previousStorage.key===undefined) delete process.env.SUPABASE_SERVICE_ROLE_KEY;
+      else process.env.SUPABASE_SERVICE_ROLE_KEY=previousStorage.key;
+    }
+
     const replay=await app.inject({method:"POST",url:taskUrl,headers:headers(ownerToken),payload:taskPayload});
     assert.equal(replay.statusCode,200);
     assert.equal(replay.json().replayed,true);
@@ -217,17 +295,28 @@ test("agricultural operations enforce role, assignment, cycle integrity and offl
     const startedTaskList=await app.inject({method:"GET",url:taskUrl,headers:headers(ownerToken)});
     assert.ok(startedTaskList.json().data.find((item:{id:string;startedAt?:string})=>item.id===taskId).startedAt);
 
+    const invalidCompletionEvidence=await app.inject({
+      method:"POST",url:`/api/v1/tenants/${tenantId}/care-tasks/${taskId}/complete`,
+      headers:headers(fieldWorkerToken),payload:{completionChecklist:["unverified_free_text"]}
+    });
+    assert.equal(invalidCompletionEvidence.statusCode,400,"completion evidence must use the controlled checklist vocabulary");
+    const stillInProgress=await app.inject({method:"GET",url:taskUrl,headers:headers(ownerToken)});
+    assert.equal(stillInProgress.json().data.find((item:{id:string;status:string})=>item.id===taskId).status,"in_progress",
+      "invalid completion evidence must not transition the task");
     const completed=await app.inject({
       method:"POST",url:`/api/v1/tenants/${tenantId}/care-tasks/${taskId}/complete`,
-      headers:headers(fieldWorkerToken),payload:{completionSummary:"Irrigation completed and checked."}
+      headers:headers(fieldWorkerToken),payload:{completionSummary:"Irrigation completed and checked.",completionChecklist:["instruction_followed","crop_or_land_inspected","result_verified"]}
     });
     assert.equal(completed.statusCode,200);
     assert.equal(completed.json().data.status,"completed");
     assert.equal(completed.json().data.completionSummary,"Irrigation completed and checked.");
+    assert.deepEqual(completed.json().data.completionChecklist,["instruction_followed","crop_or_land_inspected","result_verified"]);
     const completedTaskList=await app.inject({method:"GET",url:taskUrl,headers:headers(ownerToken)});
     assert.equal(completedTaskList.statusCode,200);
     assert.equal(completedTaskList.json().data.find((item:{id:string;completionSummary?:string})=>item.id===taskId).completionSummary,
       "Irrigation completed and checked.","field completion notes must remain visible on the task record");
+    assert.deepEqual(completedTaskList.json().data.find((item:{id:string;completionChecklist?:string[]})=>item.id===taskId).completionChecklist,
+      ["instruction_followed","crop_or_land_inspected","result_verified"],"structured field checklist must persist on the task record");
     const completedTaskActivities=await app.inject({
       method:"GET",url:`/api/v1/tenants/${tenantId}/care-tasks/${taskId}/activities`,
       headers:headers(ownerToken)

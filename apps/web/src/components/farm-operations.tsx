@@ -6,13 +6,21 @@ import { FormEvent, useCallback, useEffect, useState } from "react";
 import { createSupabaseBrowserClient } from "@/lib/supabase/client";
 
 type Envelope<T>={data:T;replayed?:boolean;error?:{message?:string}};
-type Task={id:string;title:string;taskType:string;status:string;priority:string;dueAt?:string|null;assignedMembershipId?:string|null;completionSummary?:string|null};
+type Task={id:string;title:string;taskType:string;status:string;priority:string;dueAt?:string|null;assignedMembershipId?:string|null;completionSummary?:string|null;completionChecklist?:string[]};
 type TaskActivity={id:string;eventType:string;fromStatus?:string|null;toStatus:string;reason?:string|null;actorMembershipId:string;createdAt:string};
+// Media view URLs are short-lived; reopening the task refreshes the signed URLs.
+type TaskMedia={id:string;contentType:string;sizeBytes:number;caption?:string|null;uploadedAt:string;viewUrl:string;viewUrlExpiresInSeconds:number};
 type Treatment={id:string;materialName:string;treatmentClass:string;appliedAt:string};
 type Harvest={id:string;harvestedAt:string;quantityGross:string|number;quantityNet?:string|number|null;quantityUnit:string;grade?:string|null};
 type Economy={currency:string;totalCost:string|number;totalRevenue:string|number;net:string;entryCount:number};
 type CareTemplate={id:string;cropId:string;cropName:string;name:string;description?:string|null;versionId:string;versionNo:number;items:Array<{id:string;title:string;taskType:string;offsetDays:number;priority:string}>};
 const uid=()=>crypto.randomUUID();
+const completionChecks=[
+ {value:"instruction_followed",label:"Pekerjaan dilaksanakan sesuai instruksi tugas"},
+ {value:"crop_or_land_inspected",label:"Kondisi tanaman atau lahan telah diperiksa"},
+ {value:"work_area_cleaned",label:"Area kerja dirapikan setelah pekerjaan"},
+ {value:"result_verified",label:"Hasil pekerjaan telah diverifikasi"}
+];
 
 export function FarmOperations({tenantId,cycleId,cycleStatus,role,cropId,plantedOn,growthStages}:{tenantId:string;cycleId:string;cycleStatus:string;role:string;cropId:string;plantedOn?:string|null;growthStages:Array<{id:string;code:string;name:string;sequenceNo:number}>}){
  const [tasks,setTasks]=useState<Task[]>([]);
@@ -23,6 +31,7 @@ export function FarmOperations({tenantId,cycleId,cycleStatus,role,cropId,planted
  const [selectedTemplateVersionId,setSelectedTemplateVersionId]=useState("");
  const [expandedTaskId,setExpandedTaskId]=useState<string|null>(null);
  const [taskActivities,setTaskActivities]=useState<Record<string,TaskActivity[]>>({});
+ const [taskMedia,setTaskMedia]=useState<Record<string,TaskMedia[]>>({});
  const [cancelTargetId,setCancelTargetId]=useState<string|null>(null);
  const [cancelReason,setCancelReason]=useState("");
  const [completionTargetId,setCompletionTargetId]=useState<string|null>(null);
@@ -86,14 +95,14 @@ export function FarmOperations({tenantId,cycleId,cycleStatus,role,cropId,planted
   if(checks.length===0){setError("Pilih minimal satu pemeriksaan lapangan sebelum menyelesaikan tugas.");return;}
   const summary=[
    "Pemeriksaan lapangan:",
-   ...checks.map(item=>`- ${item}`),
+   ...checks.map(item=>`- ${completionChecks.find(check=>check.value===item)?.label??item}`),
    notes?`Catatan petugas: ${notes}`:null
-  ].filter(Boolean).join("\\n");
+  ].filter(Boolean).join("\n");
   if(summary.length>4000){setError("Ringkasan penyelesaian melebihi 4.000 karakter.");return;}
   setBusy(true);setError("");setNotice("");
   try{
    await request(`/api/v1/tenants/${tenantId}/care-tasks/${task.id}/complete`,{
-    method:"POST",body:JSON.stringify({completionSummary:summary})
+    method:"POST",body:JSON.stringify({completionSummary:summary,completionChecklist:checks})
    });
    setCompletionTargetId(null);
    await refresh();setNotice("Tugas diselesaikan. Checklist dan catatan lapangan tersimpan pada riwayat tugas.");
@@ -103,10 +112,44 @@ export function FarmOperations({tenantId,cycleId,cycleStatus,role,cropId,planted
  async function toggleTaskActivities(taskId:string){
   if(expandedTaskId===taskId){setExpandedTaskId(null);return;}
   setExpandedTaskId(taskId);
+  const [history,media]=await Promise.allSettled([
+   request<Envelope<TaskActivity[]>>(`/api/v1/tenants/${tenantId}/care-tasks/${taskId}/activities`),
+   request<Envelope<TaskMedia[]>>(`/api/v1/tenants/${tenantId}/care-tasks/${taskId}/media`)
+  ]);
+  if(history.status==="fulfilled")setTaskActivities(current=>({...current,[taskId]:history.value.data}));
+  else setError(history.reason instanceof Error?history.reason.message:"Riwayat tugas gagal dimuat.");
+  if(media.status==="fulfilled")setTaskMedia(current=>({...current,[taskId]:media.value.data}));
+  else setError(media.reason instanceof Error?media.reason.message:"Bukti foto gagal dimuat.");
+ }
+
+ async function uploadTaskEvidence(task:Task,file:File){
+  const allowed=["image/jpeg","image/png","image/webp","image/avif"];
+  if(!allowed.includes(file.type)){setError("Format foto harus JPEG, PNG, WebP, atau AVIF.");return;}
+  if(file.size<1||file.size>5*1024*1024){setError("Ukuran foto maksimal 5 MiB.");return;}
+  setBusy(true);setError("");setNotice("");
   try{
-   const result=await request<Envelope<TaskActivity[]>>(`/api/v1/tenants/${tenantId}/care-tasks/${taskId}/activities`);
-   setTaskActivities(current=>({...current,[taskId]:result.data}));
-  }catch(e){setError(e instanceof Error?e.message:"Riwayat tugas gagal dimuat.");}
+   const intent=await request<Envelope<{assetId:string;uploadUrl:string;uploadMethod:"PUT"}>>(
+    `/api/v1/tenants/${tenantId}/care-tasks/${task.id}/media/upload-intents`,
+    {method:"POST",body:JSON.stringify({contentType:file.type,sizeBytes:file.size,caption:file.name.slice(0,240)})}
+   );
+   const uploaded=await fetch(intent.data.uploadUrl,{
+    method:intent.data.uploadMethod,
+    headers:{"Content-Type":file.type,"x-upsert":"false"},
+    body:file
+   });
+   if(!uploaded.ok)throw new Error(`Unggah foto gagal (HTTP ${uploaded.status}).`);
+   await request<Envelope<TaskMedia>>(
+    `/api/v1/tenants/${tenantId}/care-tasks/${task.id}/media/${intent.data.assetId}/confirm`,
+    {method:"POST"}
+   );
+   const gallery=await request<Envelope<TaskMedia[]>>(
+    `/api/v1/tenants/${tenantId}/care-tasks/${task.id}/media`
+   );
+   setTaskMedia(current=>({...current,[task.id]:gallery.data}));
+   setExpandedTaskId(task.id);
+   setNotice("Foto bukti berhasil diunggah dan diverifikasi.");
+  }catch(e){setError(e instanceof Error?e.message:"Unggah bukti lapangan gagal.");}
+  finally{setBusy(false);}
  }
  async function cancelTask(task:Task){
   const reason=cancelReason.trim();
@@ -147,17 +190,17 @@ export function FarmOperations({tenantId,cycleId,cycleStatus,role,cropId,planted
    <section className="operations-card">
     <h4>Tugas perawatan <span>{tasks.length}</span></h4>
     {tasks.length===0?<p className="muted">Belum ada tugas pada siklus ini.</p>:<div className="operations-list">{tasks.map(task=><article key={task.id} className="operation-row operation-task">
-      <div className="operation-task-main"><strong>{task.title}</strong><small>{task.taskType.replaceAll("_"," ")} · {task.priority} · {task.status}</small>{task.dueAt&&<small>Batas: {new Date(task.dueAt).toLocaleString("id-ID",{timeZone:"Asia/Jakarta"})}</small>}{task.status==="completed"&&task.completionSummary&&<small className="task-completion-summary">Catatan penyelesaian: {task.completionSummary}</small>}
+      <div className="operation-task-main"><strong>{task.title}</strong><small>{task.taskType.replaceAll("_"," ")} · {task.priority} · {task.status}</small>{task.dueAt&&<small>Batas: {new Date(task.dueAt).toLocaleString("id-ID",{timeZone:"Asia/Jakarta"})}</small>}{task.status==="completed"&&<>{(task.completionChecklist??[]).map(code=><small key={code} className="task-completion-summary">✓ {completionChecks.find(check=>check.value===code)?.label??code}</small>)}{task.completionSummary&&<small className="task-completion-summary">Catatan penyelesaian: {task.completionSummary}</small>}</>}
        <div className="operation-task-actions">
         {canTaskComplete&&task.status==="assigned"&&<button type="button" disabled={busy} onClick={()=>taskAction(task,"start")}>Mulai</button>}
         {canTaskComplete&&task.status==="in_progress"&&<button type="button" disabled={busy} onClick={()=>setCompletionTargetId(completionTargetId===task.id?null:task.id)}>Selesaikan</button>}
         {cycleOpen&&canTaskWrite&&["open","assigned","in_progress"].includes(task.status)&&<button type="button" className="button-quiet" disabled={busy} onClick={()=>{setCancelTargetId(cancelTargetId===task.id?null:task.id);setCancelReason("");}}>Batalkan</button>}
-        <button type="button" className="button-quiet" disabled={busy} onClick={()=>toggleTaskActivities(task.id)}>{expandedTaskId===task.id?"Tutup riwayat":"Riwayat"}</button>
+        <button type="button" className="button-quiet" disabled={busy} onClick={()=>toggleTaskActivities(task.id)} >{expandedTaskId===task.id?"Tutup riwayat & bukti":"Riwayat & bukti"}</button>
        </div>
        {completionTargetId===task.id&&<form className="task-cancel-form" onSubmit={e=>{e.preventDefault();const form=e.currentTarget;void completeTask(task,new FormData(form));}}>
         <strong>Konfirmasi pekerjaan lapangan</strong>
         <small className="muted">Centang pemeriksaan yang benar-benar telah dilakukan. Catatan akan tersimpan pada ringkasan penyelesaian tugas.</small>
-        {["Pekerjaan dilaksanakan sesuai instruksi tugas","Kondisi tanaman atau lahan telah diperiksa","Area kerja telah dirapikan setelah pekerjaan","Hasil pekerjaan telah diverifikasi"].map(item=><label key={item}><input type="checkbox" name="completionCheck" value={item}/> {item}</label>)}
+        {completionChecks.map(check=><label key={check.value}><input type="checkbox" name="completionCheck" value={check.value}/> {check.label}</label>)}
         <label htmlFor={`completion-notes-${task.id}`}>Catatan petugas (opsional)</label>
         <textarea id={`completion-notes-${task.id}`} name="completionNotes" maxLength={3500} placeholder="Contoh: volume air, jumlah tanaman, kondisi sebelum/sesudah, atau kendala lapangan."/>
         <div className="operation-task-actions"><button type="submit" disabled={busy}>Simpan penyelesaian</button><button type="button" className="button-quiet" disabled={busy} onClick={()=>setCompletionTargetId(null)}>Tutup</button></div>
@@ -167,6 +210,18 @@ export function FarmOperations({tenantId,cycleId,cycleStatus,role,cropId,planted
         <textarea id={`cancel-reason-${task.id}`} value={cancelReason} onChange={e=>setCancelReason(e.target.value)} minLength={8} maxLength={1000} required placeholder="Jelaskan alasan tugas dibatalkan."/>
         <div className="operation-task-actions"><button type="submit" disabled={busy||cancelReason.trim().length<8}>Konfirmasi pembatalan</button><button type="button" className="button-quiet" disabled={busy} onClick={()=>setCancelTargetId(null)}>Tutup</button></div>
        </form>}
+       {expandedTaskId===task.id&&<div className="task-evidence-panel">
+        <div className="task-evidence-heading"><strong>Bukti foto lapangan</strong><small className="muted">Foto disimpan secara privat dan hanya ditampilkan melalui tautan sementara.</small></div>
+        {canTaskComplete&&<label className="task-evidence-upload">Tambah foto bukti
+         <input type="file" accept="image/jpeg,image/png,image/webp,image/avif" disabled={busy} onChange={e=>{const file=e.currentTarget.files?.[0];if(file)void uploadTaskEvidence(task,file);e.currentTarget.value="";}}/>
+        </label>}
+        {(taskMedia[task.id]??[]).length===0?<small className="muted">Belum ada foto bukti.</small>:<div className="task-evidence-grid">
+         {(taskMedia[task.id]??[]).map(media=><figure key={media.id}>
+          <a href={media.viewUrl} target="_blank" rel="noreferrer"><img src={media.viewUrl} alt={media.caption??"Bukti pekerjaan lapangan"}/></a>
+          <figcaption>{media.caption??"Bukti pekerjaan"} · {new Date(media.uploadedAt).toLocaleString("id-ID",{timeZone:"Asia/Jakarta"})}</figcaption>
+         </figure>)}
+        </div>}
+       </div>}
        {expandedTaskId===task.id&&<div className="task-activity-timeline" aria-live="polite">
         {(taskActivities[task.id]??[]).length===0?<small>Belum ada riwayat aktivitas.</small>:(taskActivities[task.id]??[]).map(activity=><div key={activity.id} className="task-activity-item">
          <strong>{activity.eventType.replaceAll("_"," ")}</strong><small>{activity.fromStatus?activity.fromStatus+" → ":""}{activity.toStatus} · {new Date(activity.createdAt).toLocaleString("id-ID",{timeZone:"Asia/Jakarta"})}</small>

@@ -87,6 +87,9 @@ jobs:
           psql -v ON_ERROR_STOP=1 -f database/migrations/0031_soil_health_samples.sql
           psql -v ON_ERROR_STOP=1 -f database/migrations/0032_approved_agronomy_evidence_read_model.sql
           psql -v ON_ERROR_STOP=1 -f database/migrations/0033_versioned_care_templates.sql
+          psql -v ON_ERROR_STOP=1 -f database/migrations/0034_structured_care_completion_evidence.sql
+          psql -v ON_ERROR_STOP=1 -f database/migrations/0035_care_task_media_assets.sql
+          psql -v ON_ERROR_STOP=1 -f database/migrations/0036_care_task_media_upload_intents.sql
 
       - name: Run observation media, plant health and soil health schema checks
         run: |

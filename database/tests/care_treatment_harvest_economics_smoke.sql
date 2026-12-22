@@ -34,6 +34,139 @@ INSERT INTO tsrfarm.care_tasks(
  '26000000-0000-0000-0000-000000000071',repeat('a',64)
 );
 
+
+DO $completion_checklist_contract$
+DECLARE
+  stored_checklist jsonb;
+BEGIN
+  SELECT completion_checklist INTO stored_checklist
+  FROM tsrfarm.care_tasks
+  WHERE id='26000000-0000-0000-0000-000000000070';
+
+  IF stored_checklist IS DISTINCT FROM '[]'::jsonb THEN
+    RAISE EXCEPTION 'New care tasks must default to an empty structured checklist';
+  END IF;
+
+  UPDATE tsrfarm.care_tasks
+  SET completion_checklist='["instruction_followed","result_verified"]'::jsonb
+  WHERE id='26000000-0000-0000-0000-000000000070';
+
+  SELECT completion_checklist INTO stored_checklist
+  FROM tsrfarm.care_tasks
+  WHERE id='26000000-0000-0000-0000-000000000070';
+
+  IF stored_checklist IS DISTINCT FROM '["instruction_followed","result_verified"]'::jsonb THEN
+    RAISE EXCEPTION 'Structured completion checklist did not persist as JSONB';
+  END IF;
+
+  BEGIN
+    UPDATE tsrfarm.care_tasks
+    SET completion_checklist='{"invalid":"object"}'::jsonb
+    WHERE id='26000000-0000-0000-0000-000000000070';
+    RAISE EXCEPTION 'Non-array completion checklist was accepted';
+  EXCEPTION WHEN check_violation THEN
+    NULL;
+  END;
+
+  BEGIN
+    UPDATE tsrfarm.care_tasks
+    SET completion_checklist=jsonb_build_array(repeat('x',4096))
+    WHERE id='26000000-0000-0000-0000-000000000070';
+    RAISE EXCEPTION 'Oversized completion checklist was accepted';
+  EXCEPTION WHEN check_violation THEN
+    NULL;
+  END;
+END;
+$completion_checklist_contract$;
+
+
+INSERT INTO tsrfarm.care_task_media_assets(
+ id,tenant_id,planting_cycle_id,care_task_id,storage_bucket,storage_path,
+ content_type,size_bytes,caption,created_by_membership_id
+) VALUES (
+ '26000000-0000-0000-0000-000000000110',
+ '26000000-0000-0000-0000-000000000001',
+ '26000000-0000-0000-0000-000000000060',
+ '26000000-0000-0000-0000-000000000070',
+ 'tsrfarm-private-evidence',
+ 'tenants/26000000-0000-0000-0000-000000000001/cycles/26000000-0000-0000-0000-000000000060/care-tasks/26000000-0000-0000-0000-000000000070/26000000-0000-0000-0000-000000000110.jpg',
+ 'image/jpeg',1024,'Before maintenance photo',
+ '26000000-0000-0000-0000-000000000020'
+);
+
+
+INSERT INTO tsrfarm.care_task_media_upload_intents(
+ id,tenant_id,planting_cycle_id,care_task_id,storage_bucket,storage_path,
+ content_type,expected_size_bytes,caption,created_by_membership_id,expires_at
+) VALUES (
+ '26000000-0000-0000-0000-000000000120',
+ '26000000-0000-0000-0000-000000000001',
+ '26000000-0000-0000-0000-000000000060',
+ '26000000-0000-0000-0000-000000000070',
+ 'tsrfarm-private-evidence',
+ 'tenants/26000000-0000-0000-0000-000000000001/cycles/26000000-0000-0000-0000-000000000060/care-tasks/26000000-0000-0000-0000-000000000070/26000000-0000-0000-0000-000000000120.jpg',
+ 'image/jpeg',1024,'Pending upload test',
+ '26000000-0000-0000-0000-000000000020',clock_timestamp()+interval '10 minutes'
+);
+
+DO $care_task_media_constraints$
+BEGIN
+  BEGIN
+    INSERT INTO tsrfarm.care_task_media_assets(
+      id,tenant_id,planting_cycle_id,care_task_id,storage_bucket,storage_path,
+      content_type,size_bytes,created_by_membership_id
+    ) VALUES (
+      '26000000-0000-0000-0000-000000000111',
+      '26000000-0000-0000-0000-000000000001',
+      '26000000-0000-0000-0000-000000000060',
+      '26000000-0000-0000-0000-000000000070',
+      'tsrfarm-private-evidence',
+      'tenants/26000000-0000-0000-0000-000000000001/cycles/26000000-0000-0000-0000-000000000060/care-tasks/26000000-0000-0000-0000-000000000070/invalid.gif',
+      'image/gif',1024,'26000000-0000-0000-0000-000000000020'
+    );
+    RAISE EXCEPTION 'Unsupported media content type was accepted';
+  EXCEPTION WHEN check_violation THEN
+    NULL;
+  END;
+
+  BEGIN
+    INSERT INTO tsrfarm.care_task_media_assets(
+      id,tenant_id,planting_cycle_id,care_task_id,storage_bucket,storage_path,
+      content_type,size_bytes,created_by_membership_id
+    ) VALUES (
+      '26000000-0000-0000-0000-000000000113',
+      '26000000-0000-0000-0000-000000000001',
+      '26000000-0000-0000-0000-000000000060',
+      '26000000-0000-0000-0000-000000000070',
+      'public-evidence',
+      'tenants/26000000-0000-0000-0000-000000000001/cycles/26000000-0000-0000-0000-000000000060/care-tasks/26000000-0000-0000-0000-000000000070/26000000-0000-0000-0000-000000000113.jpg',
+      'image/jpeg',1024,'26000000-0000-0000-0000-000000000020'
+    );
+    RAISE EXCEPTION 'Public storage bucket was accepted for field evidence';
+  EXCEPTION WHEN check_violation THEN
+    NULL;
+  END;
+
+  BEGIN
+    INSERT INTO tsrfarm.care_task_media_assets(
+      id,tenant_id,planting_cycle_id,care_task_id,storage_bucket,storage_path,
+      content_type,size_bytes,created_by_membership_id
+    ) VALUES (
+      '26000000-0000-0000-0000-000000000112',
+      '26000000-0000-0000-0000-000000000001',
+      '26000000-0000-0000-0000-000000000060',
+      '26000000-0000-0000-0000-000000000070',
+      'tsrfarm-private-evidence',
+      'tenants/26000000-0000-0000-0000-000000000001/cycles/26000000-0000-0000-0000-000000000060/care-tasks/26000000-0000-0000-0000-000000000070/oversized.jpg',
+      'image/jpeg',5242881,'26000000-0000-0000-0000-000000000020'
+    );
+    RAISE EXCEPTION 'Media larger than 5 MiB was accepted';
+  EXCEPTION WHEN check_violation THEN
+    NULL;
+  END;
+END;
+$care_task_media_constraints$;
+
 INSERT INTO tsrfarm.treatment_records(
  id,tenant_id,planting_cycle_id,care_task_id,treatment_class,material_name,
  applied_at,applied_by_membership_id,client_mutation_id
@@ -195,6 +328,21 @@ BEGIN
     WHERE n.nspname='tsrfarm' AND c.relname='care_task_activities'
       AND c.relrowsecurity AND c.relforcerowsecurity
   ) THEN RAISE EXCEPTION 'care_task_activities must have ENABLE and FORCE RLS'; END IF;
+  IF NOT EXISTS (
+    SELECT 1 FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace
+    WHERE n.nspname='tsrfarm' AND c.relname='care_task_media_assets'
+      AND c.relrowsecurity AND c.relforcerowsecurity
+  ) THEN RAISE EXCEPTION 'care_task_media_assets must have ENABLE and FORCE RLS'; END IF;
+  IF NOT EXISTS (
+    SELECT 1 FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace
+    WHERE n.nspname='tsrfarm' AND c.relname='care_task_media_upload_intents'
+      AND c.relrowsecurity AND c.relforcerowsecurity
+  ) THEN RAISE EXCEPTION 'care_task_media_upload_intents must have ENABLE and FORCE RLS'; END IF;
+  IF NOT has_column_privilege('app_runtime','care_task_media_upload_intents','consumed_at','UPDATE')
+    OR has_column_privilege('app_runtime','care_task_media_upload_intents','storage_path','UPDATE')
+    OR has_table_privilege('app_runtime','care_task_media_upload_intents','DELETE') THEN
+    RAISE EXCEPTION 'Upload intents must permit only consumed_at updates and no deletes';
+  END IF;
   IF has_table_privilege('app_runtime','treatment_records','UPDATE')
     OR has_table_privilege('app_runtime','harvest_records','UPDATE')
     OR has_table_privilege('app_runtime','farm_ledger_entries','UPDATE')
@@ -221,9 +369,17 @@ BEGIN
   PERFORM set_config('app.tenant_id','26000000-0000-0000-0000-000000000001',true);
   SELECT count(*) INTO v_count FROM tsrfarm.care_task_activities;
   IF v_count <> 1 THEN RAISE EXCEPTION 'Runtime cannot see tenant A care-task activity'; END IF;
+  SELECT count(*) INTO v_count FROM tsrfarm.care_task_media_assets;
+  IF v_count <> 1 THEN RAISE EXCEPTION 'Runtime cannot see tenant A care task media'; END IF;
+  SELECT count(*) INTO v_count FROM tsrfarm.care_task_media_upload_intents;
+  IF v_count <> 1 THEN RAISE EXCEPTION 'Runtime cannot see tenant A upload intent'; END IF;
   PERFORM set_config('app.tenant_id','26000000-0000-0000-0000-000000000002',true);
   SELECT count(*) INTO v_count FROM tsrfarm.care_task_activities;
   IF v_count <> 0 THEN RAISE EXCEPTION 'Runtime can see another tenant care-task activity'; END IF;
+  SELECT count(*) INTO v_count FROM tsrfarm.care_task_media_assets;
+  IF v_count <> 0 THEN RAISE EXCEPTION 'Runtime can see another tenant care task media'; END IF;
+  SELECT count(*) INTO v_count FROM tsrfarm.care_task_media_upload_intents;
+  IF v_count <> 0 THEN RAISE EXCEPTION 'Runtime can see another tenant upload intent'; END IF;
 END;
 $runtime_scope$;
 RESET ROLE;
