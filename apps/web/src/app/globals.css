@@ -493,3 +493,11 @@ html,body { background:var(--canvas); }
 .soil-health-claim>div { display:flex; justify-content:space-between; gap:10px; }
 .soil-health-claim>div span,.soil-health-claim small { color:var(--muted); font-size:10px; }
 .soil-health-claim p { margin:0; }
+
+
+.soil-health-evaluations { display:grid; gap:9px; padding:11px; border:1px solid var(--border,#e5e9e2); border-radius:9px; }
+.soil-health-evaluations>small,.soil-health-evaluation small { color:var(--muted); font-size:10px; }
+.soil-health-evaluation { display:grid; gap:5px; padding:9px; border:1px solid var(--border,#e5e9e2); border-radius:8px; }
+.soil-health-evaluation>div { display:flex; justify-content:space-between; gap:10px; font-size:12px; }
+.soil-health-evaluation>div span { font-size:11px; color:var(--muted); }
+.soil-health-evaluation p { margin:0; font-size:11px; }
