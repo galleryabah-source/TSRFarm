@@ -83,6 +83,32 @@ BEGIN
     RAISE EXCEPTION 'Runtime login/role must not own any schema';
   END IF;
 
+  -- Inventory history is append-only. Runtime may read and insert but
+  -- cannot rewrite or erase stock facts.
+  IF NOT has_table_privilege(current_user, 'tsrfarm.inventory_lots', 'SELECT')
+     OR NOT has_table_privilege(current_user, 'tsrfarm.inventory_lots', 'INSERT')
+     OR has_table_privilege(current_user, 'tsrfarm.inventory_lots', 'UPDATE')
+     OR has_table_privilege(current_user, 'tsrfarm.inventory_lots', 'DELETE')
+     OR has_table_privilege(current_user, 'tsrfarm.inventory_lots', 'TRUNCATE')
+     OR NOT has_table_privilege(current_user, 'tsrfarm.inventory_movements', 'SELECT')
+     OR NOT has_table_privilege(current_user, 'tsrfarm.inventory_movements', 'INSERT')
+     OR has_table_privilege(current_user, 'tsrfarm.inventory_movements', 'UPDATE')
+     OR has_table_privilege(current_user, 'tsrfarm.inventory_movements', 'DELETE')
+     OR has_table_privilege(current_user, 'tsrfarm.inventory_movements', 'TRUNCATE') THEN
+    RAISE EXCEPTION 'Inventory runtime grants must be SELECT/INSERT only';
+  END IF;
+
+  BEGIN
+    EXECUTE 'UPDATE tsrfarm.inventory_lots SET received_quantity = received_quantity WHERE false';
+    RAISE EXCEPTION 'Runtime login unexpectedly updated inventory_lots';
+  EXCEPTION WHEN insufficient_privilege THEN NULL;
+  END;
+  BEGIN
+    EXECUTE 'DELETE FROM tsrfarm.inventory_movements WHERE false';
+    RAISE EXCEPTION 'Runtime login unexpectedly deleted inventory_movements';
+  EXCEPTION WHEN insufficient_privilege THEN NULL;
+  END;
+
   -- Runtime is an application principal, never a schema owner or DDL principal.
   IF EXISTS (
     SELECT 1 FROM pg_namespace n
