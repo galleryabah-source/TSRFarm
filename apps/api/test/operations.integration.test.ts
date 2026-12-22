@@ -657,6 +657,66 @@ test("agricultural operations enforce role, assignment, cycle integrity and offl
       assert.equal(inventoryList.statusCode,200);
       assert.equal(inventoryList.json().data.length,1);
       assert.equal(Number(inventoryList.json().data[0].availableQuantity),10);
+
+      const movementUrl=`${inventoryUrl}/${inventoryLotId}/movements`;
+      const movementHistory=await inventoryAuthorizationApp.inject({
+        method:"GET",url:movementUrl,headers:headers(viewerToken)
+      });
+      assert.equal(movementHistory.statusCode,200);
+      assert.equal(movementHistory.json().data.length,1,"new lot starts with one receipt movement");
+
+      const deniedAdjustment=await inventoryAuthorizationApp.inject({
+        method:"POST",url:movementUrl,headers:headers(fieldWorkerToken),
+        payload:{clientMutationId:"40000000-0000-4000-8000-000000000023",movementType:"adjustment_in",quantity:"1",occurredAt:"2026-12-10T10:00:00+07:00",notes:"Koreksi stok masuk"}
+      });
+      assert.equal(deniedAdjustment.statusCode,403,"field worker cannot adjust stock");
+
+      const adjustmentInPayload={
+        clientMutationId:"40000000-0000-4000-8000-000000000024",movementType:"adjustment_in",
+        quantity:"2.000000",occurredAt:"2026-12-10T10:10:00+07:00",notes:"Koreksi hasil hitung fisik"
+      };
+      const adjustmentIn=await inventoryAuthorizationApp.inject({
+        method:"POST",url:movementUrl,headers:headers(ownerToken),payload:adjustmentInPayload
+      });
+      assert.equal(adjustmentIn.statusCode,201,adjustmentIn.body);
+      assert.equal(adjustmentIn.json().data.availableQuantity,"12.000000");
+      const adjustmentReplay=await inventoryAuthorizationApp.inject({
+        method:"POST",url:movementUrl,headers:headers(ownerToken),payload:adjustmentInPayload
+      });
+      assert.equal(adjustmentReplay.statusCode,200);
+      const adjustmentConflict=await inventoryAuthorizationApp.inject({
+        method:"POST",url:movementUrl,headers:headers(ownerToken),
+        payload:{...adjustmentInPayload,quantity:"3.000000"}
+      });
+      assert.equal(adjustmentConflict.statusCode,409);
+
+      const adjustmentOut=await inventoryAuthorizationApp.inject({
+        method:"POST",url:movementUrl,headers:headers(ownerToken),
+        payload:{clientMutationId:"40000000-0000-4000-8000-000000000025",movementType:"adjustment_out",
+          quantity:"1.000000",occurredAt:"2026-12-10T10:20:00+07:00",notes:"Koreksi stok fisik berlebih"}
+      });
+      assert.equal(adjustmentOut.statusCode,201,adjustmentOut.body);
+      assert.equal(adjustmentOut.json().data.availableQuantity,"11.000000");
+
+      const waste=await inventoryAuthorizationApp.inject({
+        method:"POST",url:movementUrl,headers:headers(ownerToken),
+        payload:{clientMutationId:"40000000-0000-4000-8000-000000000026",movementType:"waste",
+          quantity:"1.000000",occurredAt:"2026-12-10T10:30:00+07:00",notes:"Susut karena hasil rusak"}
+      });
+      assert.equal(waste.statusCode,201,waste.body);
+      assert.equal(waste.json().data.availableQuantity,"10.000000");
+
+      const negativeStock=await inventoryAuthorizationApp.inject({
+        method:"POST",url:movementUrl,headers:headers(ownerToken),
+        payload:{clientMutationId:"40000000-0000-4000-8000-000000000027",movementType:"waste",
+          quantity:"11.000000",occurredAt:"2026-12-10T10:40:00+07:00",notes:"Percobaan susut berlebih"}
+      });
+      assert.equal(negativeStock.statusCode,409,"database must reject negative available stock");
+      const finalMovementHistory=await inventoryAuthorizationApp.inject({
+        method:"GET",url:movementUrl,headers:headers(viewerToken)
+      });
+      assert.equal(finalMovementHistory.statusCode,200);
+      assert.equal(finalMovementHistory.json().data.length,4,"receipt, adjustment-in, adjustment-out and waste are immutable history");
     } finally {
       await inventoryAuthorizationApp.close();
     }
