@@ -24,6 +24,7 @@ const expectedRoutes: Array<{ method: string; url: string }> = [
   { method: "POST", url: "/api/v1/tenants/:tenantId/planting-cycles/:cycleId/status" },
   { method: "GET", url: "/api/v1/tenants/:tenantId/planting-cycles/:cycleId/observations" },
   { method: "POST", url: "/api/v1/tenants/:tenantId/planting-cycles/:cycleId/observations" },
+  { method: "POST", url: "/api/v1/tenants/:tenantId/planting-cycles/:cycleId/observations/:clientMutationId/media" },
   { method: "GET", url: "/api/v1/tenants/:tenantId/planting-cycles/:cycleId/field-guide" },
   { method: "GET", url: "/api/v1/tenants/:tenantId/planting-cycles/:cycleId/events" },
   { method: "GET", url: "/api/v1/tenants/:tenantId/planting-cycles/:cycleId/care-tasks" },
