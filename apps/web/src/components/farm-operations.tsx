@@ -10,7 +10,7 @@ type Task={id:string;title:string;taskType:string;status:string;priority:string;
 type TaskActivity={id:string;eventType:string;fromStatus?:string|null;toStatus:string;reason?:string|null;actorMembershipId:string;createdAt:string};
 type Treatment={id:string;materialName:string;treatmentClass:string;appliedAt:string};
 type Harvest={id:string;harvestedAt:string;quantityGross:string|number;quantityNet?:string|number|null;rejectedQuantity?:string|number|null;quantityUnit:string;grade?:string|null;qualityNotes?:string|null;destination?:string|null};
-type Economy={currency:string;totalCost:string|number;totalRevenue:string|number;net:string;netMarginPercent:number|null;costEntryCount:number;revenueEntryCount:number;entryCount:number};
+type Economy={currency:string;totalCost:string|number;totalRevenue:string|number;net:string;netMarginPercent:number|null;costEntryCount:number;revenueEntryCount:number;entryCount:number;categoryBreakdown:{entryType:"cost"|"revenue";category:string;totalAmount:string|number;entryCount:number}[]};
 type LedgerEntry={id:string;entryType:"cost"|"revenue";category:string;description?:string|null;amount:string|number;currency:string;occurredAt:string;careTaskId?:string|null;treatmentRecordId?:string|null;harvestRecordId?:string|null};
 type CareTemplate={id:string;cropId:string;cropName:string;name:string;description?:string|null;versionId:string;versionNo:number;items:Array<{id:string;title:string;taskType:string;offsetDays:number;priority:string}>};
 const uid=()=>crypto.randomUUID();
@@ -285,6 +285,8 @@ export function FarmOperations({tenantId,cycleId,cycleStatus,role,cropId,planted
      <small>Biaya {formatMoney(Number(e.totalCost),e.currency)} ({e.costEntryCount} transaksi) · Pendapatan {formatMoney(Number(e.totalRevenue),e.currency)} ({e.revenueEntryCount} transaksi)</small>
      {e.netMarginPercent===null?<small>Margin belum dapat dihitung karena belum ada pendapatan tercatat.</small>:<small>Margin bersih tercatat {Number(e.netMarginPercent).toLocaleString("id-ID",{maximumFractionDigits:2})}% dari pendapatan.</small>}
      <small>{Number(e.net)>=0?"Surplus sementara":"Defisit sementara"} · belum termasuk transaksi yang belum dicatat</small>
+     {e.categoryBreakdown.filter(item=>item.entryType==="cost").length>0&&<small>Komposisi biaya: {e.categoryBreakdown.filter(item=>item.entryType==="cost").map(item=>`${item.category} ${formatMoney(Number(item.totalAmount),e.currency)}`).join(" · ")}</small>}
+     {e.categoryBreakdown.filter(item=>item.entryType==="revenue").length>0&&<small>Sumber pendapatan: {e.categoryBreakdown.filter(item=>item.entryType==="revenue").map(item=>`${item.category} ${formatMoney(Number(item.totalAmount),e.currency)}`).join(" · ")}</small>}
     </article>)}</div>}
     {canLedgerRead&&ledgerEntries.length>0&&<div className="operations-list ledger-history">
      <strong>Transaksi terakhir</strong>
