@@ -309,10 +309,18 @@ test("agricultural operations enforce role, assignment, cycle integrity and offl
     // Same-tenant object IDs are not sufficient: a care task from one cycle
     // must not be attachable to a treatment recorded against another cycle.
     const secondPlotId="10000000-0000-4000-8000-000000000034";
-    await pool.query(
-      "INSERT INTO plots (id,tenant_id,farm_id,name,status) VALUES ($1,$2,$3,$4,'active')",
-      [secondPlotId,tenantId,"10000000-0000-4000-8000-000000000011","CI Alpha Secondary Plot"]
-    );
+    const plotFixtureClient=await pool.connect();
+    try {
+      await plotFixtureClient.query("BEGIN");
+      await plotFixtureClient.query("SELECT set_config('app.tenant_id',$1,true)",[tenantId]);
+      await plotFixtureClient.query(
+        "INSERT INTO plots (id,tenant_id,farm_id,name,status) VALUES ($1,$2,$3,$4,'active')",
+        [secondPlotId,tenantId,"10000000-0000-4000-8000-000000000011","CI Alpha Secondary Plot"]
+      );
+      await plotFixtureClient.query("COMMIT");
+    } finally {
+      plotFixtureClient.release();
+    }
     const secondCycleResponse=await app.inject({
       method:"POST",url:`/api/v1/tenants/${tenantId}/plots/${secondPlotId}/planting-cycles`,
       headers:headers(ownerToken),payload:{cropId,name:"CI Secondary Rice Cycle",plantedOn:"2026-12-03"}
