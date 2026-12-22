@@ -298,6 +298,8 @@ export async function registerOperationsRoutes(app: FastifyInstance, pool: Pool)
       const b=req.body;
       if(b.quantityNet!==undefined&&b.quantityNet>b.quantityGross) return invalid("INVALID_HARVEST_QUANTITY","Berat bersih tidak boleh melebihi berat kotor.");
       if(b.rejectedQuantity!==undefined&&b.rejectedQuantity>b.quantityGross) return invalid("INVALID_REJECTED_QUANTITY","Jumlah hasil ditolak tidak boleh melebihi berat kotor.");
+      if(b.quantityNet!==undefined&&b.rejectedQuantity!==undefined&&b.quantityNet+b.rejectedQuantity>b.quantityGross)
+        return invalid("HARVEST_QUANTITY_BREAKDOWN_EXCEEDS_GROSS","Berat bersih dan jumlah ditolak tidak boleh melebihi berat kotor.");
       const inserted=await client.query(`INSERT INTO harvest_records
         (tenant_id,planting_cycle_id,harvested_at,quantity_gross,quantity_net,rejected_quantity,quantity_unit,grade,
          quality_notes,destination,recorded_by_membership_id,evidence,client_mutation_id,request_hash)

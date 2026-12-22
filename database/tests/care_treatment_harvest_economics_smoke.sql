@@ -53,6 +53,19 @@ INSERT INTO tsrfarm.harvest_records(
  10,9,'kg','26000000-0000-0000-0000-000000000020','26000000-0000-0000-0000-000000000091'
 );
 
+DO $harvest_quantity_breakdown$
+BEGIN
+  BEGIN
+    UPDATE tsrfarm.harvest_records
+    SET quantity_net=9,rejected_quantity=2
+    WHERE id='26000000-0000-0000-0000-000000000090';
+    RAISE EXCEPTION 'Net plus rejected quantity exceeding gross was accepted';
+  EXCEPTION WHEN check_violation THEN
+    NULL;
+  END;
+END;
+$harvest_quantity_breakdown$;
+
 INSERT INTO tsrfarm.farm_ledger_entries(
  id,tenant_id,planting_cycle_id,entry_type,category,amount,currency,occurred_at,
  harvest_record_id,recorded_by_membership_id,client_mutation_id
