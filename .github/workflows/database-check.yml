@@ -41,6 +41,9 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
+      - name: Verify canonical migration numbering and runner parity
+        run: bash scripts/db/check-migration-order.sh
+
       - name: Check PostgreSQL readiness
         run: pg_isready -h "$PGHOST" -p "$PGPORT" -U "$PGUSER"
 
