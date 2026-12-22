@@ -80,7 +80,7 @@ CREATE FUNCTION validate_inventory_lot_harvest_source()
 RETURNS trigger
 LANGUAGE plpgsql
 SET search_path = pg_catalog, tsrfarm
-AS $
+AS $lot_guard$
 DECLARE
   v_harvest harvest_records%ROWTYPE;
 BEGIN
@@ -100,7 +100,7 @@ BEGIN
   END IF;
   RETURN NEW;
 END;
-$;
+$lot_guard$;
 
 REVOKE ALL ON FUNCTION validate_inventory_lot_harvest_source() FROM PUBLIC;
 CREATE TRIGGER inventory_lot_harvest_source_guard
