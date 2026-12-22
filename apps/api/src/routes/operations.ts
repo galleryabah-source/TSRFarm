@@ -127,7 +127,7 @@ export async function registerOperationsRoutes(app: FastifyInstance, pool: Pool)
         const existing=await client.query("SELECT id,request_hash FROM care_tasks WHERE tenant_id=$1 AND client_mutation_id=$2",[actor.tenantId,b.clientMutationId]);
         if(!existing.rows[0]||existing.rows[0].request_hash!==hash) return invalid("IDEMPOTENCY_KEY_REUSED","clientMutationId telah digunakan untuk payload berbeda.",409);
         const replay=await client.query(`SELECT id,title,status,priority,task_type AS "taskType",scheduled_for AS "scheduledFor",due_at AS "dueAt",
-          assigned_membership_id AS "assignedMembershipId",created_at AS "createdAt" FROM care_tasks WHERE tenant_id=$1 AND id=$2`,[actor.tenantId,existing.rows[0].id]);
+          assigned_membership_id AS "assignedMembershipId",plant_health_case_id AS "plantHealthCaseId",created_at AS "createdAt" FROM care_tasks WHERE tenant_id=$1 AND id=$2`,[actor.tenantId,existing.rows[0].id]);
         return {body:{data:replay.rows[0],replayed:true}};
       }
       const task=inserted.rows[0];
@@ -266,7 +266,7 @@ export async function registerOperationsRoutes(app: FastifyInstance, pool: Pool)
          withholding_until,notes,evidence,client_mutation_id,request_hash)
         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17::jsonb,$18,$19)
         ON CONFLICT (tenant_id,client_mutation_id) DO NOTHING
-        RETURNING id,treatment_class AS "treatmentClass",material_name AS "materialName",applied_at AS "appliedAt",created_at AS "createdAt"`,
+        RETURNING id,plant_health_case_id AS "plantHealthCaseId",treatment_class AS "treatmentClass",material_name AS "materialName",applied_at AS "appliedAt",created_at AS "createdAt"`,
         [actor.tenantId,req.params.cycleId,b.careTaskId??null,linkedCaseId,b.treatmentClass,b.materialName.trim(),b.activeIngredient??null,
          b.doseValue??null,b.doseUnit??null,b.applicationMethod??null,b.appliedAt,actor.membershipId,
          b.safetyIntervalHours??null,b.reentryIntervalHours??null,b.withholdingUntil??null,b.notes??null,
