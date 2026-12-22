@@ -54,19 +54,19 @@ SELECT event_id AS outbox_second_id, lease_generation AS outbox_second_generatio
 FROM tsrfarm.cime_claim_outbox_events(5, 60)
 WHERE event_id = :'outbox_test_event_id'::uuid
 \gset
-SELECT tsrfarm.cime_ack_outbox_event(
-  :'outbox_second_id'::uuid, :'outbox_first_generation'::bigint
-) AS outbox_stale_ack \gset
-SELECT tsrfarm.cime_ack_outbox_event(
-  :'outbox_second_id'::uuid, :'outbox_second_generation'::bigint
-) AS outbox_current_ack \gset
-SELECT tsrfarm.cime_fail_outbox_event(
-  :'outbox_second_id'::uuid, :'outbox_second_generation'::bigint,
-  'SHOULD_NOT_APPLY', 'Already acknowledged event.', true
-) AS outbox_post_ack_failure \gset
-SELECT set_config('cime.outbox_stale_ack', :'outbox_stale_ack', false);
-SELECT set_config('cime.outbox_current_ack', :'outbox_current_ack', false);
-SELECT set_config('cime.outbox_post_ack_failure', coalesce(:'outbox_post_ack_failure','<null>'), false);
+SELECT set_config('cime.outbox_stale_ack',
+  tsrfarm.cime_ack_outbox_event(
+    :'outbox_second_id'::uuid, :'outbox_first_generation'::bigint
+  )::text, false);
+SELECT set_config('cime.outbox_current_ack',
+  tsrfarm.cime_ack_outbox_event(
+    :'outbox_second_id'::uuid, :'outbox_second_generation'::bigint
+  )::text, false);
+SELECT set_config('cime.outbox_post_ack_failure',
+  COALESCE(tsrfarm.cime_fail_outbox_event(
+    :'outbox_second_id'::uuid, :'outbox_second_generation'::bigint,
+    'SHOULD_NOT_APPLY', 'Already acknowledged event.', true
+  ), '<null>'), false);
 RESET ROLE;
 
 DO $outbox_fencing$
