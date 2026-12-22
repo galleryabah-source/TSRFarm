@@ -109,6 +109,17 @@ BEGIN
   EXCEPTION WHEN insufficient_privilege THEN NULL;
   END;
 
+  IF EXISTS (
+    SELECT 1 FROM pg_roles
+    WHERE rolname='inventory_control_owner'
+      AND (rolcanlogin OR rolsuper OR rolbypassrls OR rolcreatedb OR rolcreaterole OR rolreplication OR rolinherit)
+  ) THEN
+    RAISE EXCEPTION 'Inventory lock function owner must remain a non-login, non-inheriting, RLS-bound role';
+  END IF;
+  IF pg_has_role(current_user,'inventory_control_owner','USAGE') THEN
+    RAISE EXCEPTION 'Application runtime must not inherit inventory control-owner privileges';
+  END IF;
+
   -- Runtime is an application principal, never a schema owner or DDL principal.
   IF EXISTS (
     SELECT 1 FROM pg_namespace n
