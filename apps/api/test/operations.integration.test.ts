@@ -648,6 +648,25 @@ test("agricultural operations enforce role, assignment, cycle integrity and offl
     assert.equal(inventoryList.json().data.length,1);
     assert.equal(Number(inventoryList.json().data[0].availableQuantity),10);
 
+    // A runtime SQL caller cannot manufacture inventory beyond the canonical
+    // net harvest quantity, even though INSERT on inventory_lots is granted.
+    const provenanceClient=await pool.connect();
+    try{
+      await provenanceClient.query("BEGIN");
+      await provenanceClient.query("SELECT set_config('app.tenant_id',$1,true)",[tenantId]);
+      const member=(await provenanceClient.query(
+        "SELECT id FROM tenant_memberships WHERE tenant_id=$1 ORDER BY created_at LIMIT 1",[tenantId]
+      )).rows[0];
+      await assert.rejects(provenanceClient.query(`INSERT INTO inventory_lots
+        (tenant_id,planting_cycle_id,harvest_record_id,received_quantity,quantity_unit,received_at,
+         created_by_membership_id,client_mutation_id,request_hash)
+        VALUES ($1,$2,$3,11,'kg','2026-12-10T02:00:00Z',$4,$5,$6)`,
+        [tenantId,cycleId,harvestId,member.id,"40000000-0000-4000-8000-000000000022","a".repeat(64)]));
+      await provenanceClient.query("ROLLBACK");
+    } finally {
+      provenanceClient.release();
+    }
+
     // The database trigger serializes outbound stock movements and rejects
     // an overdraw even when the caller bypasses the HTTP route.
     const stockGuardClient=await pool.connect();
