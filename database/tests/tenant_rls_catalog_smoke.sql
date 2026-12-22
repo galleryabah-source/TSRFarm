@@ -31,6 +31,7 @@ BEGIN
       ('farm_ledger_entries'),
       ('inventory_lots'),
       ('inventory_movements'),
+      ('inventory_stocktakes'),
       ('sales_orders'),
       ('sales_order_items'),
       ('sales_payments'),
