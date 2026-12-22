@@ -86,7 +86,7 @@ export async function registerCultivationRoutes(app: FastifyInstance, pool: Pool
           planted_on AS "plantedOn", expected_harvest_on AS "expectedHarvestOn", population_count AS "populationCount",
           plot_area_value_snapshot AS "plotAreaValueSnapshot", plot_area_unit_snapshot AS "plotAreaUnitSnapshot",
           cultivation_method AS "cultivationMethod", notes, created_at AS "createdAt"`,
-        [actor.tenantId,req.params.plotId,b.cropId,b.varietyId??null,b.name.trim(),b.plantedOn??null,b.expectedHarvestOn??null,b.populationCount??null,b.cultivationMethod??null,b.notes??null,actor.userId,plot.rows[0].area_value??null,plot.rows[0].area_unit??null]);
+        [actor.tenantId,req.params.plotId,b.cropId,b.varietyId??null,b.name.trim(),b.plantedOn??null,b.expectedHarvestOn??null,b.populationCount??null,b.cultivationMethod??null,b.notes??null,actor.userId,plot.rows[0].area_value!=null && ["m2","ha","acre"].includes(plot.rows[0].area_unit) ? plot.rows[0].area_value : null,plot.rows[0].area_value!=null && ["m2","ha","acre"].includes(plot.rows[0].area_unit) ? plot.rows[0].area_unit : null]);
       const cycle=inserted.rows[0];
       await client.query("INSERT INTO planting_cycle_events (tenant_id,planting_cycle_id,event_type,to_value,actor_user_id,request_id) VALUES ($1,$2,'cycle_created',$3::jsonb,$4,$5)",
         [actor.tenantId,cycle.id,JSON.stringify({status:"planned",cropId:b.cropId,plotId:req.params.plotId}),actor.userId,req.id]);
