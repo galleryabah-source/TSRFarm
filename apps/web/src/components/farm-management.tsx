@@ -17,7 +17,7 @@ type Cycle = { id:string; plotId:string; cropId:string; cropName:string; cropCod
 type Crop = { crop_id:string; code:string; name:string };
 type ObservationMetric = {cropMetricId:string;numericValue?:string|number|null;textValue?:string|null;booleanValue?:boolean|null;unit?:string|null};
 type ObservationMedia = {id:string;storageBucket:string;storagePath:string;contentType:string;sizeBytes:number;caption?:string|null;uploadedAt:string};
-type Observation = { id:string; observedAt:string; summary?:string|null; notes?:string|null; metrics?:ObservationMetric[]; media?:ObservationMedia[] };
+type Observation = { id:string; clientMutationId:string; observedAt:string; summary?:string|null; notes?:string|null; metrics?:ObservationMetric[]; media?:ObservationMedia[] };
 type CycleEvent = { id:string; eventType:string; fromValue?:string|null; toValue?:string|null; actorUserId?:string|null; occurredAt:string };
 type FieldGuide = { cycleId:string; growthStages:Array<{id:string;code:string;name:string;sequenceNo:number;description?:string|null}>; metrics:Array<{id:string;code:string;name:string;valueType:"number"|"text"|"boolean";canonicalUnit?:string|null;description?:string|null;measurementMethod?:string|null}>; };
 type ApiEnvelope<T> = { data:T; error?:{code?:string;message?:string} };
@@ -133,16 +133,16 @@ export function FarmManagement({ tenantId, role }: { tenantId:string; role:strin
     return()=>{active=false;};
   },[observations]);
   useEffect(()=>{let live=true;loadFieldGuide().catch(e=>{if(live)setError(e instanceof Error?e.message:"Gagal memuat panduan tanaman.");});return()=>{live=false;};},[loadFieldGuide]);
-  useEffect(()=>{let live=true;const refresh=()=>refreshPendingCount().catch(()=>{if(live)setPendingCount(null);});refresh();window.addEventListener("focus",refresh);window.addEventListener("tsrfarm:sync-complete",refresh);return()=>{live=false;window.removeEventListener("focus",refresh);window.removeEventListener("tsrfarm:sync-complete",refresh);};},[refreshPendingCount]);
+  useEffect(()=>{let live=true;const refresh=()=>{refreshPendingCount().catch(()=>{if(live)setPendingCount(null);});loadObservations().catch(()=>undefined);};refresh();window.addEventListener("focus",refresh);window.addEventListener("tsrfarm:sync-complete",refresh);return()=>{live=false;window.removeEventListener("focus",refresh);window.removeEventListener("tsrfarm:sync-complete",refresh);};},[refreshPendingCount,loadObservations]);
 
   const syncFieldPhotos=useCallback(async()=>{
-    if(!fieldPhotos.length)return;
+    if(!fieldPhotos.some(photo=>!photo.metadataRegisteredAt&&observations.some(observation=>observation.clientMutationId===photo.observationOperationId)))return;
     const bucket=process.env.NEXT_PUBLIC_TSRFARM_MEDIA_BUCKET;
     if(!bucket){setPhotoSyncMessage("Bucket media belum dikonfigurasi. Atur NEXT_PUBLIC_TSRFARM_MEDIA_BUCKET dan policy Storage tenant.");return;}
     setPhotoSyncing(true);setPhotoSyncMessage("");
     try{
       const supabase=createSupabaseBrowserClient();
-      const pending=fieldPhotos.filter(photo=>!photo.metadataRegisteredAt);
+      const pending=fieldPhotos.filter(photo=>!photo.metadataRegisteredAt&&observations.some(observation=>observation.clientMutationId===photo.observationOperationId));
       let registered=0;
       for(const photo of pending){
         let current=photo;
@@ -174,7 +174,7 @@ export function FarmManagement({ tenantId, role }: { tenantId:string; role:strin
       if(registered>0) await loadObservations();
     }catch(error){setPhotoSyncMessage(error instanceof Error?error.message:"Sinkronisasi foto gagal.");}
     finally{setPhotoSyncing(false);}
-  },[fieldPhotos,loadObservations,request]);
+  },[fieldPhotos,loadObservations,observations,request]);
 
   useEffect(()=>{
     if(!fieldPhotos.some(photo=>!photo.metadataRegisteredAt))return;
