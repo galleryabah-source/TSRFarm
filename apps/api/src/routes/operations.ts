@@ -9,6 +9,7 @@ type TenantHarvestParams = TenantCycleParams & { harvestId: string };
 type TenantSalesParams = TenantCycleParams & { orderId: string };
 type TenantInventoryParams = TenantCycleParams & { lotId: string };
 type InventoryMovementBody = { clientMutationId:string; movementType:"adjustment_in"|"adjustment_out"|"waste"; quantity:string; occurredAt:string; notes:string };
+type InventoryStocktakeBody = { clientMutationId:string; countedQuantity:string; countedAt:string; notes:string };
 type SalesOrderBody = { clientMutationId:string; soldAt:string; currency?:string; customerName?:string; items:Array<{inventoryLotId:string;quantity:string;unitPrice:string}> };
 type SalesPaymentBody = { clientMutationId:string; paidAt:string; amount:string; paymentMethod:"cash"|"bank_transfer"|"e_wallet"|"other"; referenceNumber?:string; notes?:string };
 type InventoryReceiptBody = { clientMutationId: string };
@@ -62,6 +63,10 @@ const inventoryReceiptSchema = { body: { type: "object", required: ["clientMutat
 const inventoryMovementSchema = { body:{type:"object",required:["clientMutationId","movementType","quantity","occurredAt","notes"],additionalProperties:false,properties:{
  clientMutationId:uuid,movementType:{type:"string",enum:["adjustment_in","adjustment_out","waste"]},quantity:decimalQuantity,
  occurredAt:{type:"string",format:"date-time"},notes:{type:"string",minLength:5,maxLength:1000}
+}}};
+const inventoryStocktakeSchema = { body:{type:"object",required:["clientMutationId","countedQuantity","countedAt","notes"],additionalProperties:false,properties:{
+ clientMutationId:uuid,countedQuantity:{type:"string",pattern:"^(?:0|[1-9][0-9]{0,11})(?:\\\\.[0-9]{1,6})?$"},
+ countedAt:{type:"string",format:"date-time"},notes:{type:"string",minLength:5,maxLength:1000}
 }}};
 const missing = (resource: string): TenantResult => ({ statusCode: 404, body: { error: { code: "RESOURCE_NOT_FOUND", message: resource + " tidak ditemukan." } } });
 const invalid = (code: string, message: string, statusCode = 400): TenantResult => ({ statusCode, body: { error: { code, message } } });
@@ -360,6 +365,76 @@ export async function registerOperationsRoutes(app: FastifyInstance, pool: Pool)
         GROUP BY l.id ORDER BY l.received_at DESC,l.created_at DESC LIMIT 500`,
         [actor.tenantId,req.params.cycleId]);
       return {body:{data:rows.rows}};
+    }));
+
+  app.get<{Params:TenantInventoryParams}>(
+    "/api/v1/tenants/:tenantId/planting-cycles/:cycleId/inventory/:lotId/stocktakes",
+    {schema:{params:tenantInventoryParams}},
+    (req,reply)=>withTenantContext(req,reply,pool,req.params.tenantId,"inventory:read",async(client,actor)=>{
+      const cycle=await cycleState(client,actor.tenantId,req.params.cycleId);
+      if(!cycle.rows[0]) return missing("Siklus tanam");
+      const rows=await client.query(`SELECT s.id,s.counted_quantity AS "countedQuantity",
+        s.expected_quantity AS "expectedQuantity",s.variance_quantity AS "varianceQuantity",
+        s.quantity_unit AS "quantityUnit",s.counted_at AS "countedAt",s.notes,
+        s.adjustment_movement_id AS "adjustmentMovementId",s.created_at AS "createdAt"
+        FROM inventory_stocktakes s
+        JOIN inventory_lots l ON l.tenant_id=s.tenant_id AND l.planting_cycle_id=s.planting_cycle_id AND l.id=s.inventory_lot_id
+        WHERE s.tenant_id=$1 AND s.planting_cycle_id=$2 AND s.inventory_lot_id=$3
+        ORDER BY s.counted_at DESC,s.created_at DESC LIMIT 100`,
+        [actor.tenantId,req.params.cycleId,req.params.lotId]);
+      if(!rows.rows.length){
+        const lot=await client.query("SELECT id FROM inventory_lots WHERE tenant_id=$1 AND planting_cycle_id=$2 AND id=$3",
+          [actor.tenantId,req.params.cycleId,req.params.lotId]);
+        if(!lot.rows[0]) return missing("Lot persediaan");
+      }
+      return {body:{data:rows.rows}};
+    }));
+
+  app.post<{Params:TenantInventoryParams;Body:InventoryStocktakeBody}>(
+    "/api/v1/tenants/:tenantId/planting-cycles/:cycleId/inventory/:lotId/stocktakes",
+    {schema:{params:tenantInventoryParams,...inventoryStocktakeSchema}},
+    (req,reply)=>withTenantContext(req,reply,pool,req.params.tenantId,"inventory:write",async(client,actor)=>{
+      const cycle=await cycleState(client,actor.tenantId,req.params.cycleId);
+      if(!cycle.rows[0]) return missing("Siklus tanam");
+      if(!["active","harvested"].includes(cycle.rows[0].status))
+        return invalid("CYCLE_NOT_INVENTORY_ELIGIBLE","Stock opname hanya dapat dilakukan pada siklus aktif atau panen.",409);
+      const b=req.body;
+      if(b.notes.trim().length<5) return invalid("STOCKTAKE_NOTE_REQUIRED","Catatan stock opname minimal 5 karakter.");
+      const requestHash=digest({cycleId:req.params.cycleId,lotId:req.params.lotId,...b});
+      await client.query("SELECT pg_advisory_xact_lock(hashtextextended($1::uuid::text || ':' || $2::uuid::text,0))",
+        [actor.tenantId,b.clientMutationId]);
+      const prior=await client.query(`SELECT id,request_hash,counted_quantity AS "countedQuantity",
+        expected_quantity AS "expectedQuantity",variance_quantity AS "varianceQuantity",
+        quantity_unit AS "quantityUnit",adjustment_movement_id AS "adjustmentMovementId"
+        FROM inventory_stocktakes WHERE tenant_id=$1 AND client_mutation_id=$2`,
+        [actor.tenantId,b.clientMutationId]);
+      if(prior.rows[0]){
+        if(prior.rows[0].request_hash!==requestHash)
+          return invalid("IDEMPOTENCY_KEY_REUSED","Kunci idempotensi digunakan untuk stock opname berbeda.",409);
+        return {body:{data:prior.rows[0],replayed:true}};
+      }
+      const inserted=await client.query(`INSERT INTO inventory_stocktakes
+        (tenant_id,planting_cycle_id,inventory_lot_id,counted_quantity,counted_at,notes,
+         recorded_by_membership_id,client_mutation_id,request_hash)
+        VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)
+        ON CONFLICT (tenant_id,client_mutation_id) DO NOTHING
+        RETURNING id,counted_quantity AS "countedQuantity",expected_quantity AS "expectedQuantity",
+          variance_quantity AS "varianceQuantity",quantity_unit AS "quantityUnit",
+          counted_at AS "countedAt",notes,adjustment_movement_id AS "adjustmentMovementId"`,
+        [actor.tenantId,req.params.cycleId,req.params.lotId,b.countedQuantity,b.countedAt,b.notes.trim(),
+         actor.membershipId,b.clientMutationId,requestHash]);
+      if(!inserted.rows[0]){
+        const old=await client.query(`SELECT id,request_hash,counted_quantity AS "countedQuantity",
+          expected_quantity AS "expectedQuantity",variance_quantity AS "varianceQuantity",
+          quantity_unit AS "quantityUnit",adjustment_movement_id AS "adjustmentMovementId"
+          FROM inventory_stocktakes WHERE tenant_id=$1 AND client_mutation_id=$2`,
+          [actor.tenantId,b.clientMutationId]);
+        if(!old.rows[0]||old.rows[0].request_hash!==requestHash)
+          return invalid("IDEMPOTENCY_KEY_REUSED","Kunci idempotensi digunakan untuk stock opname berbeda.",409);
+        return {body:{data:old.rows[0],replayed:true}};
+      }
+      await audit(client,actor,"inventory.stocktake","inventory_lot",req.params.lotId,req.id);
+      return {statusCode:201,body:{data:inserted.rows[0],replayed:false}};
     }));
 
   app.get<{Params:TenantInventoryParams}>(
