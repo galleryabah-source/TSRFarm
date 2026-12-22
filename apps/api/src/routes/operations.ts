@@ -520,7 +520,7 @@ export async function registerOperationsRoutes(app: FastifyInstance, pool: Pool)
       const b=req.body, lotIds=b.items.map(x=>x.inventoryLotId);
       if(new Set(lotIds).size!==lotIds.length) return invalid("DUPLICATE_INVENTORY_LOT","Satu lot hanya boleh muncul sekali dalam pesanan.");
       const requestHash=digest({cycleId:req.params.cycleId,...b});
-      await client.query("SELECT pg_advisory_xact_lock(hashtextextended($1,0))",[actor.tenantId+":"+b.clientMutationId]);
+      await client.query("SELECT pg_advisory_xact_lock(hashtextextended($1::uuid::text || ':' || $2::uuid::text,0))",[actor.tenantId,b.clientMutationId]);
       const prior=await client.query("SELECT id,request_hash FROM sales_orders WHERE tenant_id=$1 AND client_mutation_id=$2",[actor.tenantId,b.clientMutationId]);
       if(prior.rows[0]){
         if(prior.rows[0].request_hash!==requestHash) return invalid("IDEMPOTENCY_KEY_REUSED","Kunci idempotensi digunakan untuk pesanan berbeda.",409);
@@ -598,7 +598,7 @@ export async function registerOperationsRoutes(app: FastifyInstance, pool: Pool)
       const order=await client.query("SELECT id,currency FROM sales_orders WHERE tenant_id=$1 AND planting_cycle_id=$2 AND id=$3",
         [actor.tenantId,req.params.cycleId,req.params.orderId]);
       if(!order.rows[0]) return missing("Pesanan penjualan");
-      await client.query("SELECT pg_advisory_xact_lock(hashtextextended($1,0))",[actor.tenantId+":"+req.params.orderId]);
+      await client.query("SELECT pg_advisory_xact_lock(hashtextextended($1::uuid::text || ':' || $2::uuid::text,0))",[actor.tenantId,req.params.orderId]);
       const balance=await client.query(`SELECT
         COALESCE((SELECT sum(line_total) FROM sales_order_items WHERE tenant_id=$1 AND sales_order_id=$2),0)
         - COALESCE((SELECT sum(amount) FROM sales_payments WHERE tenant_id=$1 AND sales_order_id=$2),0) AS outstanding`,
