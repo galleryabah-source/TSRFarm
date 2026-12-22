@@ -426,3 +426,16 @@ This closes the six-role matrix only for care-task activity read and cancellatio
 |---|---|---|---|
 | GET | `/api/v1/tenants/:tenantId/planting-cycles/:cycleId/plant-health-cases/:caseId/followups` | `plant_health:read` | Case + tenant + planting-cycle scoped; reads canonical observation and optional treatment references. |
 | POST | `/api/v1/tenants/:tenantId/planting-cycles/:cycleId/plant-health-cases/:caseId/followups` | `plant_health:write` | Requires exactly one existing observation or atomically creates a new observation; verifies observation chronology and treatment/case association; idempotent and audited. |
+
+
+## Sales and receivables engine (2026-12-22)
+
+| Method | Route | Permission | Boundary |
+|---|---|---|---|
+| GET | `/api/v1/tenants/:tenantId/planting-cycles/:cycleId/sales` | `sales:read` | Tenant + planting-cycle scoped; totals, payments and outstanding receivables are aggregated in PostgreSQL. |
+| POST | `/api/v1/tenants/:tenantId/planting-cycles/:cycleId/sales` | `sales:write` | Creates an immutable sales order, consumes exact inventory lots, and posts one revenue ledger entry atomically. Supports multi-lot allocation, exact decimal strings and idempotent replay. |
+| GET | `/api/v1/tenants/:tenantId/planting-cycles/:cycleId/sales/:orderId/payments` | `sales:read` | Reads payment history for an order within the same tenant and cycle. |
+| POST | `/api/v1/tenants/:tenantId/planting-cycles/:cycleId/sales/:orderId/payments` | `sales:write` | Appends full or partial payment; currency is inherited from the order and overpayment is rejected. Payments do not post revenue again. |
+
+Write permission is limited to owner, admin and farm_manager. Agronomist, field_worker and viewer are read-only. All four routes require verified tenant membership; no client-supplied tenant or actor identity is trusted. Sales orders, order lines and payments use forced RLS and runtime SELECT/INSERT-only grants. Exact sale movement-to-order-line composite foreign keys preserve lot, quantity and unit provenance. Financial totals remain NUMERIC and currencies are never combined.
+
