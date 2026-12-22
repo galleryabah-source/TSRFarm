@@ -520,15 +520,25 @@ export async function registerOperationsRoutes(app: FastifyInstance, pool: Pool)
       const b=req.body, lotIds=b.items.map(x=>x.inventoryLotId);
       if(new Set(lotIds).size!==lotIds.length) return invalid("DUPLICATE_INVENTORY_LOT","Satu lot hanya boleh muncul sekali dalam pesanan.");
       const requestHash=digest({cycleId:req.params.cycleId,...b});
-      const lots=await client.query(`SELECT l.id,l.quantity_unit AS "quantityUnit",
-        COALESCE(sum(CASE WHEN m.movement_type IN ('receipt','adjustment_in') THEN m.quantity ELSE -m.quantity END),0)::numeric(18,6) AS available
-        FROM inventory_lots l LEFT JOIN inventory_movements m ON m.tenant_id=l.tenant_id AND m.inventory_lot_id=l.id
-        WHERE l.tenant_id=$1 AND l.planting_cycle_id=$2 AND l.id=ANY($3::uuid[])
-        GROUP BY l.id ORDER BY l.id FOR UPDATE OF l`,[actor.tenantId,req.params.cycleId,lotIds]);
+      await client.query("SELECT pg_advisory_xact_lock(hashtextextended($1,0))",[actor.tenantId+":"+b.clientMutationId]);
+      const prior=await client.query("SELECT id,request_hash FROM sales_orders WHERE tenant_id=$1 AND client_mutation_id=$2",[actor.tenantId,b.clientMutationId]);
+      if(prior.rows[0]){
+        if(prior.rows[0].request_hash!==requestHash) return invalid("IDEMPOTENCY_KEY_REUSED","Kunci idempotensi digunakan untuk pesanan berbeda.",409);
+        const total=await client.query("SELECT sum(line_total)::numeric(18,2) AS amount FROM sales_order_items WHERE tenant_id=$1 AND sales_order_id=$2",[actor.tenantId,prior.rows[0].id]);
+        return {body:{data:{id:prior.rows[0].id,totalAmount:total.rows[0].amount},replayed:true}};
+      }
+      // Lock inventory lots in deterministic order, then calculate balances
+      // after the locks are held. The database trigger rechecks each deduction.
+      const lots=await client.query(`SELECT id,quantity_unit AS "quantityUnit" FROM inventory_lots
+        WHERE tenant_id=$1 AND planting_cycle_id=$2 AND id=ANY($3::uuid[])
+        ORDER BY id FOR UPDATE`,[actor.tenantId,req.params.cycleId,lotIds]);
       if(lots.rows.length!==b.items.length) return invalid("INVALID_INVENTORY_ALLOCATION","Lot tidak ditemukan pada tenant dan siklus ini.",404);
       const lotMap=new Map(lots.rows.map(x=>[x.id,x]));
       for(const item of b.items){
-        const check=await client.query("SELECT $1::numeric(18,6) <= $2::numeric(18,6) AS ok",[item.quantity,lotMap.get(item.inventoryLotId).available]);
+        const balance=await client.query(`SELECT COALESCE(sum(CASE WHEN movement_type IN ('receipt','adjustment_in')
+          THEN quantity ELSE -quantity END),0)::numeric(18,6) AS available
+          FROM inventory_movements WHERE tenant_id=$1 AND inventory_lot_id=$2`,[actor.tenantId,item.inventoryLotId]);
+        const check=await client.query("SELECT $1::numeric(18,6) <= $2::numeric(18,6) AS ok",[item.quantity,balance.rows[0].available]);
         if(!check.rows[0].ok) return invalid("INSUFFICIENT_INVENTORY","Kuantitas melebihi stok tersedia.",409);
       }
       const created=await client.query(`INSERT INTO sales_orders
