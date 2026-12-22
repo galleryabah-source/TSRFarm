@@ -15,7 +15,7 @@ type LedgerEntry={id:string;entryType:"cost"|"revenue";category:string;descripti
 type CareTemplate={id:string;cropId:string;cropName:string;name:string;description?:string|null;versionId:string;versionNo:number;items:Array<{id:string;title:string;taskType:string;offsetDays:number;priority:string}>};
 const uid=()=>crypto.randomUUID();
 
-export function FarmOperations({tenantId,cycleId,cycleStatus,role,cropId,plantedOn,growthStages}:{tenantId:string;cycleId:string;cycleStatus:string;role:string;cropId:string;plantedOn?:string|null;growthStages:Array<{id:string;code:string;name:string;sequenceNo:number}>}){
+export function FarmOperations({tenantId,cycleId,cycleStatus,role,cropId,plantedOn,plotAreaValue,plotAreaUnit,growthStages}:{tenantId:string;cycleId:string;cycleStatus:string;role:string;cropId:string;plantedOn?:string|null;plotAreaValue?:number|null;plotAreaUnit?:string|null;growthStages:Array<{id:string;code:string;name:string;sequenceNo:number}>}){
  const [tasks,setTasks]=useState<Task[]>([]);
  const [treatments,setTreatments]=useState<Treatment[]>([]);
  const [harvests,setHarvests]=useState<Harvest[]>([]);
@@ -125,6 +125,8 @@ export function FarmOperations({tenantId,cycleId,cycleStatus,role,cropId,planted
  const harvestGroups=Object.values(harvestPerformance);
  const formatQuantity=(value:number)=>value.toLocaleString("id-ID",{maximumFractionDigits:3});
  const formatMoney=(value:number,currency:string)=>new Intl.NumberFormat("id-ID",{style:"currency",currency,maximumFractionDigits:0}).format(value);
+ const plotHectares=plotAreaValue&&plotAreaValue>0?plotAreaUnit==="ha"?plotAreaValue:plotAreaUnit==="acre"?plotAreaValue*0.40468564224:plotAreaUnit==="m2"?plotAreaValue/10000:null:null;
+ const singleCompleteYield=harvestGroups.length===1&&harvestGroups[0].netRecords===harvestGroups[0].records&&harvestGroups[0].netRecorded>0?harvestGroups[0]:null;
 
  async function applyCareTemplate(){
   if(!selectedTemplateVersionId)return;
@@ -246,8 +248,12 @@ export function FarmOperations({tenantId,cycleId,cycleStatus,role,cropId,planted
       <small>Bruto {formatQuantity(group.gross)} · Bersih tercatat {group.netRecords?formatQuantity(group.netRecorded):"belum dicatat"}</small>
       <small>Ditolak {group.rejectedRecords?formatQuantity(group.rejected):"belum dicatat"} · {group.records} catatan panen</small>
       {group.rejectedRecords>0&&group.gross>0&&<small>Rasio penolakan tercatat: {((group.rejected/group.gross)*100).toLocaleString("id-ID",{maximumFractionDigits:1})}%</small>}
+      {plotHectares&&plotHectares>0&&<small>Produktivitas bruto: {formatQuantity(group.gross/plotHectares)} {group.unit}/ha</small>}
      </article>)}
     </div>}
+    {plotHectares===null&&<p className="muted">Isi luas plot untuk menghitung produktivitas per hektare. Perhitungan memakai luas plot, bukan luas seluruh farm.</p>}
+    {harvestGroups.length>1&&<p className="muted">Biaya per satuan belum dihitung karena siklus ini mencatat lebih dari satu satuan hasil panen; sistem tidak membagi total biaya ke satuan yang tidak sebanding.</p>}
+    {singleCompleteYield&&economics.length>0&&<div className="unit-economics-list"><strong>Biaya per satuan hasil bersih tercatat</strong>{economics.map(item=><article key={item.currency}><span>{formatMoney(Number(item.totalCost)/singleCompleteYield.netRecorded,item.currency)} / {singleCompleteYield.unit}</span><small>{formatMoney(Number(item.totalCost),item.currency)} biaya ÷ {formatQuantity(singleCompleteYield.netRecorded)} {singleCompleteYield.unit} hasil bersih tercatat</small></article>)}</div>}
     {harvests.length===0?<p className="muted">Belum ada catatan panen.</p>:<div className="operations-list">{harvests.map(h=><article key={h.id}><strong>{h.quantityNet??h.quantityGross} {h.quantityUnit} · {h.grade??"Tanpa grade"}</strong><small>{new Date(h.harvestedAt).toLocaleString("id-ID",{timeZone:"Asia/Jakarta"})}</small></article>)}</div>}
     {["active","harvested"].includes(cycleStatus)&&canHarvestWrite&&<form className="operations-form" onSubmit={e=>submit(e,async d=>{
       await request(`/api/v1/tenants/${tenantId}/planting-cycles/${cycleId}/harvests`,{method:"POST",body:JSON.stringify({
@@ -296,6 +302,7 @@ export function FarmOperations({tenantId,cycleId,cycleStatus,role,cropId,planted
     </form>}
    </section>
   </div>
+  <p className="operations-footnote">Produktivitas per hektare dihitung dari hasil bruto dibagi luas plot yang tercatat. Biaya per satuan hanya ditampilkan jika semua catatan panen pada siklus memakai satu satuan dan seluruh berat bersih telah dicatat; biaya tetap dikelompokkan menurut mata uang. Angka turunan ini tidak disimpan sebagai transaksi baru.</p>
   <p className="operations-footnote">Catatan ini disimpan langsung ke server dengan idempotency key. Dukungan offline untuk transaksi operasional akan ditambahkan setelah kontrak outbox operasi dan rekonsiliasi konflik selesai diuji.</p>
  </section>;
 }
