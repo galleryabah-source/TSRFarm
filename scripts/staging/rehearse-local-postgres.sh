@@ -80,7 +80,7 @@ for migration in \
   psql_file "database/migrations/$migration"
 done
 
-printf '\n[4/8] Provisioning restricted runtime test identity and applying migrations 0007–0024\n'
+printf '\n[4/8] Provisioning restricted runtime test identity and applying migrations 0007–0026\n'
 psql_file "database/tests/prepare_runtime_role.sql"
 for migration in \
   0007_tenant_identity_bootstrap_and_audit_hardening.sql \
@@ -101,7 +101,8 @@ for migration in \
   0022_isolate_published_encyclopedia_view_owner.sql \
   0023_cime_lease_metadata_and_transactional_outbox.sql \
   0024_cime_monitor_claim_and_lease_fencing.sql \
-  0025_cime_cancellation_recovery.sql; do
+  0025_cime_cancellation_recovery.sql \
+  0026_cime_outbox_dispatcher_fenced.sql; do
   psql_file "database/migrations/$migration"
 done
 
@@ -113,6 +114,7 @@ for test_file in \
   tenant_rls_smoke.sql \
   knowledge_maintenance_schema_smoke.sql \
   cime_monitor_worker_smoke.sql \
+  cime_outbox_dispatcher_smoke.sql \
   sync_device_identity_smoke.sql; do
   psql_file "database/tests/$test_file"
 done
