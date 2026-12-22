@@ -306,6 +306,28 @@ test("agricultural operations enforce role, assignment, cycle integrity and offl
     };
     const treatmentUrl=`/api/v1/tenants/${tenantId}/planting-cycles/${cycleId}/treatments`;
 
+    // Foreign-tenant cycle identifiers must be rejected before treatment writes.
+    const foreignTreatmentMutationId="40000000-0000-4000-8000-000000000010";
+    const foreignTreatmentAttempt=await app.inject({
+      method:"POST",url:`/api/v1/tenants/${tenantId}/planting-cycles/${betaCycleId}/treatments`,
+      headers:headers(agronomistToken),
+      payload:{...treatmentPayload,clientMutationId:foreignTreatmentMutationId}
+    });
+    assert.equal(foreignTreatmentAttempt.statusCode,404);
+    const foreignTreatmentCheck=await pool.connect();
+    try {
+      await foreignTreatmentCheck.query("BEGIN");
+      await foreignTreatmentCheck.query("SELECT set_config('app.tenant_id',$1,true)",[tenantId]);
+      const absent=await foreignTreatmentCheck.query(
+        "SELECT count(*)::integer AS count FROM treatment_records WHERE tenant_id=$1 AND client_mutation_id=$2",
+        [tenantId,foreignTreatmentMutationId]
+      );
+      assert.equal(absent.rows[0].count,0,"foreign-cycle treatment must not persist");
+      await foreignTreatmentCheck.query("COMMIT");
+    } finally {
+      foreignTreatmentCheck.release();
+    }
+
     // Same-tenant object IDs are not sufficient: a care task from one cycle
     // must not be attachable to a treatment recorded against another cycle.
     const secondPlotId="10000000-0000-4000-8000-000000000034";
@@ -390,6 +412,28 @@ test("agricultural operations enforce role, assignment, cycle integrity and offl
       rejectedQuantity:2,quantityUnit:"kg",grade:"A"
     };
     const harvestUrl=`/api/v1/tenants/${tenantId}/planting-cycles/${cycleId}/harvests`;
+
+    // A cycle belonging to another tenant cannot receive harvest records.
+    const foreignHarvestMutationId="40000000-0000-4000-8000-000000000011";
+    const foreignHarvestAttempt=await app.inject({
+      method:"POST",url:`/api/v1/tenants/${tenantId}/planting-cycles/${betaCycleId}/harvests`,
+      headers:headers(fieldWorkerToken),
+      payload:{...harvestPayload,clientMutationId:foreignHarvestMutationId}
+    });
+    assert.equal(foreignHarvestAttempt.statusCode,404);
+    const foreignHarvestCheck=await pool.connect();
+    try {
+      await foreignHarvestCheck.query("BEGIN");
+      await foreignHarvestCheck.query("SELECT set_config('app.tenant_id',$1,true)",[tenantId]);
+      const absent=await foreignHarvestCheck.query(
+        "SELECT count(*)::integer AS count FROM harvest_records WHERE tenant_id=$1 AND client_mutation_id=$2",
+        [tenantId,foreignHarvestMutationId]
+      );
+      assert.equal(absent.rows[0].count,0,"foreign-cycle harvest must not persist");
+      await foreignHarvestCheck.query("COMMIT");
+    } finally {
+      foreignHarvestCheck.release();
+    }
     const harvest=await app.inject({method:"POST",url:harvestUrl,headers:headers(fieldWorkerToken),payload:harvestPayload});
     assert.equal(harvest.statusCode,201);
     const harvestId=harvest.json().data.id as string;
@@ -413,6 +457,29 @@ test("agricultural operations enforce role, assignment, cycle integrity and offl
       occurredAt:"2026-12-10T10:00:00+07:00",harvestRecordId:harvestId
     };
     const ledgerUrl=`/api/v1/tenants/${tenantId}/planting-cycles/${cycleId}/ledger`;
+
+    // A foreign tenant's cycle is not a valid ledger target, even with a
+    // same-tenant harvest ID supplied as the source.
+    const foreignLedgerMutationId="40000000-0000-4000-8000-000000000012";
+    const foreignLedgerAttempt=await app.inject({
+      method:"POST",url:`/api/v1/tenants/${tenantId}/planting-cycles/${betaCycleId}/ledger`,
+      headers:headers(ownerToken),
+      payload:{...ledgerPayload,clientMutationId:foreignLedgerMutationId}
+    });
+    assert.equal(foreignLedgerAttempt.statusCode,404);
+    const foreignLedgerCheck=await pool.connect();
+    try {
+      await foreignLedgerCheck.query("BEGIN");
+      await foreignLedgerCheck.query("SELECT set_config('app.tenant_id',$1,true)",[tenantId]);
+      const absent=await foreignLedgerCheck.query(
+        "SELECT count(*)::integer AS count FROM farm_ledger_entries WHERE tenant_id=$1 AND client_mutation_id=$2",
+        [tenantId,foreignLedgerMutationId]
+      );
+      assert.equal(absent.rows[0].count,0,"foreign-cycle ledger entry must not persist");
+      await foreignLedgerCheck.query("COMMIT");
+    } finally {
+      foreignLedgerCheck.release();
+    }
     const ledger=await app.inject({method:"POST",url:ledgerUrl,headers:headers(ownerToken),payload:ledgerPayload});
     assert.equal(ledger.statusCode,201);
 
