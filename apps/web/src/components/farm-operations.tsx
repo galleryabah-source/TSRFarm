@@ -411,7 +411,7 @@ export function FarmOperations({tenantId,cycleId,cycleStatus,role,cropId,planted
         {movement.notes&&<small>{movement.notes}</small>}
        </article>)}
       </div>}
-      {expandedInventoryLotId===lot.id&&cycleOpen&&canInventoryWrite&&<form className="operations-form" onSubmit={e=>void recordInventoryMovement(e,lot)}>
+      {expandedInventoryLotId===lot.id&&["active","harvested"].includes(cycleStatus)&&canInventoryWrite&&<form className="operations-form" onSubmit={e=>void recordInventoryMovement(e,lot)}>
        <label>Penyesuaian stok / catat susut</label>
        <select name="movementType"><option value="adjustment_in">Koreksi stok masuk</option><option value="adjustment_out">Koreksi stok keluar</option><option value="waste">Susut / limbah</option></select>
        <input name="quantity" type="number" min="0.000001" step="0.000001" required placeholder={"Jumlah ("+lot.quantityUnit+")"}/>
