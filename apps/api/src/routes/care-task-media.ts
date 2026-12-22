@@ -74,6 +74,61 @@ function storageErrorMessage(): TenantResult {
 }
 
 export async function registerCareTaskMediaRoutes(app: FastifyInstance, pool: Pool): Promise<void> {
+  app.get<{ Params: Params }>(
+    "/api/v1/tenants/:tenantId/care-tasks/:taskId/media",
+    { schema: { params: paramsSchema } },
+    (req, reply) => withTenantContext(
+      req, reply, pool, req.params.tenantId, "care_task:read",
+      async (client, actor) => {
+        const config = storageConfig();
+        const task = await client.query(
+          "SELECT id FROM care_tasks WHERE tenant_id=$1 AND id=$2",
+          [actor.tenantId,req.params.taskId]
+        );
+        if (!task.rows[0]) return missing();
+        const assets = await client.query<{
+          id: string; storage_bucket: string; storage_path: string;
+          content_type: string; size_bytes: string; caption: string | null;
+          uploaded_at: string;
+        }>(
+          `SELECT id,storage_bucket,storage_path,content_type,size_bytes,caption,uploaded_at
+           FROM care_task_media_assets
+           WHERE tenant_id=$1 AND care_task_id=$2
+           ORDER BY uploaded_at DESC,id DESC LIMIT 50`,
+          [actor.tenantId,req.params.taskId]
+        );
+        if (assets.rows.length > 0 && !config) return storageErrorMessage();
+        const data = [];
+        for (const asset of assets.rows) {
+          let response: Response;
+          try {
+            response = await storageRequest(
+              config!,
+              `/object/sign/${asset.storage_bucket}/${storagePathSegment(asset.storage_path)}`,
+              { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ expiresIn: 300 }) }
+            );
+          } catch {
+            return storageErrorMessage();
+          }
+          if (!response.ok) return storageErrorMessage();
+          let signed: { signedURL?: string; signedUrl?: string };
+          try { signed = await response.json() as typeof signed; } catch { return storageErrorMessage(); }
+          const signedPath = signed.signedURL ?? signed.signedUrl;
+          if (!signedPath) return storageErrorMessage();
+          const viewUrl = signedPath.startsWith("http")
+            ? signedPath
+            : `${config!.baseUrl}/storage/v1${signedPath.startsWith("/") ? signedPath : `/${signedPath}`}`;
+          data.push({
+            id: asset.id, contentType: asset.content_type, sizeBytes: Number(asset.size_bytes),
+            caption: asset.caption, uploadedAt: asset.uploaded_at, viewUrl,
+            viewUrlExpiresInSeconds: 300
+          });
+        }
+        return { body: { data } };
+      }
+    )
+  );
+
   app.post<{ Params: Params; Body: UploadBody }>(
     "/api/v1/tenants/:tenantId/care-tasks/:taskId/media/upload-intents",
     { schema: { params: paramsSchema, ...uploadBodySchema } },
