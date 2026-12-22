@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { createSupabaseBrowserClient } from "@/lib/supabase/client";
 
-type Cycle = { id:string; name:string; cropId:string; cropName:string; cropCode:string; status:string; plantedOn?:string|null; plotAreaValueSnapshot?:number|null; plotAreaUnitSnapshot?:string|null };
+type Cycle = { id:string; name:string; cropId:string; cropName:string; cropCode:string; status:string; plantedOn?:string|null; plotAreaValueSnapshot?:number|string|null; plotAreaUnitSnapshot?:string|null };
 type Harvest = { id:string; harvestedAt:string; quantityGross:string|number; quantityNet?:string|number|null; quantityUnit:string };
 type Economy = { currency:string; totalCost:string|number; totalRevenue:string|number; net:string|number; entryCount:number };
 type Envelope<T> = { data:T; error?:{message?:string} };
@@ -18,11 +18,12 @@ const money = (value:number,currency:string) => {
   try { return new Intl.NumberFormat("id-ID",{style:"currency",currency,maximumFractionDigits:0}).format(value); }
   catch { return `${currency} ${value.toLocaleString("id-ID")}`; }
 };
-const hectares = (value:number|null|undefined,unit:string|null|undefined) => {
-  if(!value||value<=0)return null;
-  if(unit==="ha")return value;
-  if(unit==="m2")return value/10000;
-  if(unit==="acre")return value*0.40468564224;
+const hectares = (value:number|string|null|undefined,unit:string|null|undefined) => {
+  const area=Number(value);
+  if(!Number.isFinite(area)||area<=0)return null;
+  if(unit==="ha")return area;
+  if(unit==="m2")return area/10000;
+  if(unit==="acre")return area*0.40468564224;
   return null;
 };
 
