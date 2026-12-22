@@ -908,8 +908,8 @@ BEGIN
     FROM pg_proc p
     JOIN pg_namespace n ON n.oid = p.pronamespace
     WHERE n.nspname = 'tsrfarm'
-  ) <> 13 THEN
-    RAISE EXCEPTION 'Unexpected application function inventory; review every new tsrfarm function';
+  ) <> 14 THEN
+    RAISE EXCEPTION 'Expected fourteen reviewed application functions after inventory migration, found a different count';
   END IF;
 
   IF EXISTS (
