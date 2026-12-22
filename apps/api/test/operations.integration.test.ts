@@ -219,15 +219,18 @@ test("agricultural operations enforce role, assignment, cycle integrity and offl
 
     const completed=await app.inject({
       method:"POST",url:`/api/v1/tenants/${tenantId}/care-tasks/${taskId}/complete`,
-      headers:headers(fieldWorkerToken),payload:{completionSummary:"Irrigation completed and checked."}
+      headers:headers(fieldWorkerToken),payload:{completionSummary:"Irrigation completed and checked.",completionChecklist:["instruction_followed","crop_or_land_inspected","result_verified"]}
     });
     assert.equal(completed.statusCode,200);
     assert.equal(completed.json().data.status,"completed");
     assert.equal(completed.json().data.completionSummary,"Irrigation completed and checked.");
+    assert.deepEqual(completed.json().data.completionChecklist,["instruction_followed","crop_or_land_inspected","result_verified"]);
     const completedTaskList=await app.inject({method:"GET",url:taskUrl,headers:headers(ownerToken)});
     assert.equal(completedTaskList.statusCode,200);
     assert.equal(completedTaskList.json().data.find((item:{id:string;completionSummary?:string})=>item.id===taskId).completionSummary,
       "Irrigation completed and checked.","field completion notes must remain visible on the task record");
+    assert.deepEqual(completedTaskList.json().data.find((item:{id:string;completionChecklist?:string[]})=>item.id===taskId).completionChecklist,
+      ["instruction_followed","crop_or_land_inspected","result_verified"],"structured field checklist must persist on the task record");
     const completedTaskActivities=await app.inject({
       method:"GET",url:`/api/v1/tenants/${tenantId}/care-tasks/${taskId}/activities`,
       headers:headers(ownerToken)
