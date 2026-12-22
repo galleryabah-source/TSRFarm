@@ -482,3 +482,14 @@ html,body { background:var(--canvas); }
 .soil-health-disclaimer,.soil-health-notice { padding:9px 11px; border-radius:8px; background:var(--surface-muted,#f1f6f1); font-size:11px; }
 .soil-health-empty { padding:14px; color:var(--muted); font-size:12px; text-align:center; }
 @media(max-width:760px){.soil-health-layout,.soil-health-form-grid,.soil-health-results{grid-template-columns:1fr}.soil-health-wide{grid-column:auto}.soil-health-panel{padding:13px}}
+
+
+.soil-health-evidence { display:grid; gap:10px; margin:16px 0; padding:13px; border:1px solid var(--border,#e5e9e2); border-radius:10px; }
+.soil-health-evidence-heading { display:flex; align-items:center; justify-content:space-between; gap:12px; }
+.soil-health-evidence-heading .muted { font-size:11px; }
+.soil-health-evidence-body { display:grid; gap:8px; }
+.soil-health-evidence-body>p { margin:0; font-size:12px; }
+.soil-health-claim { display:grid; gap:6px; padding:11px; border:1px solid var(--border,#e5e9e2); border-radius:8px; font-size:12px; }
+.soil-health-claim>div { display:flex; justify-content:space-between; gap:10px; }
+.soil-health-claim>div span,.soil-health-claim small { color:var(--muted); font-size:10px; }
+.soil-health-claim p { margin:0; }
