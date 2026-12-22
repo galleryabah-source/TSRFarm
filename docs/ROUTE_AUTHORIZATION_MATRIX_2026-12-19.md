@@ -1,7 +1,7 @@
 # TSRFARM — Route Authorization Matrix
 
 **Snapshot:** `security/tenant-authorization-rls-audit`, 2026-12-19  
-**Status:** 58 route patterns are registered after care-template scheduling; full route × role × method × object integration acceptance remains OPEN.  
+**Status:** 62 route patterns are registered after plant-health effectiveness follow-ups; full route × role × method × object integration acceptance remains OPEN.  
 **Purpose:** Enumerate every registered API route in the current API composition and bind it to its authentication, permission and object-scope requirements.
 
 This matrix is derived from route registration in `apps/api/src/app.ts` and route modules. It is not proof that every authorization branch has passing adversarial integration coverage. Update this inventory whenever a route is added, removed or changes its permission contract.
@@ -69,7 +69,7 @@ This matrix is derived from route registration in `apps/api/src/app.ts` and rout
 | POST | `/api/v1/tenants/:tenantId/sync/bootstrap/:sessionId/invalidate` | OIDC + active membership | `device:manage` + owner/admin | Session + actor tenant; administrative recovery action, independent of device credential |
 | GET | `/api/v1/tenants/:tenantId/sync/bootstrap/:sessionId/items` | OIDC + active membership + device credential | `sync:pull` | Session + tenant + verified creating device |
 
-**Count:** 45 routes: 2 public published-catalog reads, 1 identity discovery route, and 42 tenant routes. Recount from route registration whenever the API composition changes.
+**Count:** 62 registered API route patterns: 2 public published-catalog reads, 1 identity discovery route, and 59 tenant routes. Recount from route registration whenever the API composition changes.
 
 ## 3. Role permission matrix
 
@@ -415,3 +415,11 @@ This closes the six-role matrix only for care-task activity read and cancellatio
 | Method | Route | Permission | Boundary |
 |---|---|---|---|
 | PATCH | `/api/v1/tenants/:tenantId/planting-cycles/:cycleId/plant-health-cases/:caseId/status` | `plant_health:write` | Tenant + planting-cycle scoped; transitions are guarded; resolution requires owner/admin/agronomist and a resolution summary; successful changes are audited. |
+
+
+### Plant health effectiveness follow-ups — 2026-12-22
+
+| Method | Route | Permission | Boundary |
+|---|---|---|---|
+| GET | `/api/v1/tenants/:tenantId/planting-cycles/:cycleId/plant-health-cases/:caseId/followups` | `plant_health:read` | Case + tenant + planting-cycle scoped; reads canonical observation and optional treatment references. |
+| POST | `/api/v1/tenants/:tenantId/planting-cycles/:cycleId/plant-health-cases/:caseId/followups` | `plant_health:write` | Requires exactly one existing observation or atomically creates a new observation; verifies observation chronology and treatment/case association; idempotent and audited. |
