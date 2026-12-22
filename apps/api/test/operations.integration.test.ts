@@ -58,6 +58,47 @@ test("agricultural operations enforce role, assignment, cycle integrity and offl
     });
     assert.equal(activated.statusCode,200);
 
+    const stageId="30000000-0000-4000-8000-000000000001";
+    const stageChanged=await app.inject({
+      method:"POST",url:`/api/v1/tenants/${tenantId}/planting-cycles/${cycleId}/stage`,
+      headers:headers(ownerToken),payload:{stageId}
+    });
+    assert.equal(stageChanged.statusCode,200);
+    const numericMetric=(await pool.query(
+      "SELECT id FROM crop_metrics WHERE crop_id=$1 AND value_type='number' AND is_active=true ORDER BY name LIMIT 1",[cropId]
+    )).rows[0]?.id as string|undefined;
+    const observationPayload={
+      clientMutationId:"40000000-0000-4000-8000-000000000021",
+      observedAt:"2026-12-03T03:00:00.000Z",
+      summary:"CI crop growth observation",
+      metrics:numericMetric?[{cropMetricId:numericMetric,numericValue:18.5}]:[]
+    };
+    const observationCreated=await app.inject({
+      method:"POST",url:`/api/v1/tenants/${tenantId}/planting-cycles/${cycleId}/observations`,
+      headers:headers(ownerToken),payload:observationPayload
+    });
+    assert.equal(observationCreated.statusCode,201);
+    const observationHistory=await app.inject({
+      method:"GET",url:`/api/v1/tenants/${tenantId}/planting-cycles/${cycleId}/observations`,
+      headers:headers(ownerToken)
+    });
+    assert.equal(observationHistory.statusCode,200);
+    const savedObservation=observationHistory.json().data.find((item:{summary:string})=>item.summary==="CI crop growth observation");
+    assert.ok(savedObservation);
+    if(numericMetric)assert.equal(savedObservation.metrics.length,1);
+    const cycleEvents=await app.inject({
+      method:"GET",url:`/api/v1/tenants/${tenantId}/planting-cycles/${cycleId}/events`,
+      headers:headers(ownerToken)
+    });
+    assert.equal(cycleEvents.statusCode,200);
+    assert.ok(cycleEvents.json().data.some((event:{eventType:string})=>event.eventType==="stage_changed"));
+    const fieldGuide=await app.inject({
+      method:"GET",url:`/api/v1/tenants/${tenantId}/planting-cycles/${cycleId}/field-guide`,
+      headers:headers(ownerToken)
+    });
+    assert.equal(fieldGuide.statusCode,200);
+    assert.ok(Array.isArray(fieldGuide.json().data.metrics));
+
     const templateResponse=await app.inject({
       method:"POST",url:`/api/v1/tenants/${tenantId}/care-templates`,
       headers:headers(ownerToken),payload:{
@@ -92,6 +133,26 @@ test("agricultural operations enforce role, assignment, cycle integrity and offl
     assert.equal(generatedTasks.statusCode,200);
     assert.ok(generatedTasks.json().data.some((item:{title:string})=>item.title==="Water after planting"));
     assert.ok(generatedTasks.json().data.some((item:{title:string})=>item.title==="Inspect rice seedlings"));
+
+    const calendar=await app.inject({
+      method:"GET",url:`/api/v1/tenants/${tenantId}/care-calendar?from=2026-12-01&to=2026-12-31&status=active`,
+      headers:headers(ownerToken)
+    });
+    assert.equal(calendar.statusCode,200);
+    assert.ok(calendar.json().data.some((item:{title:string;cycleName:string;farmName:string})=>
+      item.title==="Water after planting"&&item.cycleName==="CI Operations Rice Cycle"&&Boolean(item.farmName)
+    ));
+    const calendarRangeRejected=await app.inject({
+      method:"GET",url:`/api/v1/tenants/${tenantId}/care-calendar?from=2026-01-01&to=2026-04-01`,
+      headers:headers(ownerToken)
+    });
+    assert.equal(calendarRangeRejected.statusCode,400);
+    const betaCalendar=await app.inject({
+      method:"GET",url:`/api/v1/tenants/${betaTenantId}/care-calendar?from=2026-12-01&to=2026-12-31`,
+      headers:headers(betaOwnerToken)
+    });
+    assert.equal(betaCalendar.statusCode,200);
+    assert.equal(betaCalendar.json().data.length,0);
 
     const betaCycleResponse=await app.inject({
       method:"POST",url:`/api/v1/tenants/${betaTenantId}/plots/${betaPlotId}/planting-cycles`,
