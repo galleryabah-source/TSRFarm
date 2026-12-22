@@ -114,11 +114,11 @@ export function PlantHealthWorkflow({tenantId,cycleId,role}:{tenantId:string;cyc
   {loading?<p className="muted">Memuat kasus kesehatan tanaman…</p>:<div className="health-case-list">
    {cases.length===0?<p className="muted">Belum ada kasus. Catat gejala tanaman untuk memulai alur pemeriksaan.</p>:cases.map(item=><article className="health-case-item" key={item.id}>
     <div className="health-case-heading"><div><strong>{item.symptom_summary}</strong><p className="muted">{severityLabels[item.severity]??item.severity} · {new Date(item.first_observed_at).toLocaleString("id-ID",{dateStyle:"medium",timeZone:"Asia/Jakarta"})}</p></div><span className={`state-pill state-${item.status}`}>{labels[item.status]??item.status}</span></div>
-    {item.symptom_details&&<p>{item.symptomDetails}</p>}
-    {item.resolution_summary&&<p className="muted">Penyelesaian: {item.resolutionSummary}</p>}
+    {item.symptom_details&&<p>{item.symptom_details}</p>}
+    {item.resolution_summary&&<p className="muted">Penyelesaian: {item.resolution_summary}</p>}
     <div className="health-assessments"><strong>Riwayat pemeriksaan</strong>
      {(assessments[item.id]??[]).length===0?<p className="muted">Belum ada penilaian diagnosis.</p>:(assessments[item.id]??[]).map(assessment=><article key={assessment.id}>
-      <small>{assessment.assessment_kind==="differential"?"Diagnosis banding":assessment.assessmentKind==="confirmed"?"Diagnosis terkonfirmasi":"Belum konklusif"} · {assessment.diagnosis_method.replaceAll("_"," ")} · {new Date(assessment.created_at).toLocaleString("id-ID",{dateStyle:"medium",timeStyle:"short"})}</small>
+      <small>{assessment.assessment_kind==="differential"?"Diagnosis banding":assessment.assessment_kind==="confirmed"?"Diagnosis terkonfirmasi":"Belum konklusif"} · {assessment.diagnosis_method.replaceAll("_"," ")} · {new Date(assessment.created_at).toLocaleString("id-ID",{dateStyle:"medium",timeStyle:"short"})}</small>
       <p>{assessment.candidate_causes.map(cause=>cause.label).join(", ")}</p><p className="muted">{assessment.evidence_summary}</p>
      </article>)}
     </div>
