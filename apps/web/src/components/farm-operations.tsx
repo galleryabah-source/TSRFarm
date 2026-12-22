@@ -26,7 +26,7 @@ function normalizedAreaHectares(value:number|undefined|null,unit:string|undefine
  return null;
 }
 function normalizedMassKg(value:number,unit:string):number|null {
- const key=unit.trim().toLowerCase().replace(/[.\\s]/g,"");
+ const key=unit.trim().toLowerCase().replaceAll(".","").replaceAll(" ","").replaceAll("\t","");
  if(["kg","kilogram","kilograms"].includes(key))return value;
  if(["g","gram","grams"].includes(key))return value/1000;
  if(["t","ton","tonne","tonnes","metricton"].includes(key))return value*1000;
