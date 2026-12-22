@@ -531,7 +531,7 @@ export async function registerOperationsRoutes(app: FastifyInstance, pool: Pool)
       // after the locks are held. The database trigger rechecks each deduction.
       const lots=await client.query(`SELECT id,quantity_unit AS "quantityUnit" FROM inventory_lots
         WHERE tenant_id=$1 AND planting_cycle_id=$2 AND id=ANY($3::uuid[])
-        ORDER BY id FOR UPDATE`,[actor.tenantId,req.params.cycleId,lotIds]);
+        ORDER BY id`,[actor.tenantId,req.params.cycleId,lotIds]);
       if(lots.rows.length!==b.items.length) return invalid("INVALID_INVENTORY_ALLOCATION","Lot tidak ditemukan pada tenant dan siklus ini.",404);
       const lotMap=new Map(lots.rows.map(x=>[x.id,x]));
       for(const item of b.items){
