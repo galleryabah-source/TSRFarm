@@ -13,7 +13,9 @@ const querySchema={querystring:{type:"object",required:["from","to"],additionalP
 const invalid=(message:string)=>({statusCode:400,body:{error:{code:"INVALID_CALENDAR_RANGE",message}}});
 
 function dayNumber(value:string):number {
- const [year,month,day]=value.split("-").map(Number);
+ const year=Number(value.slice(0,4));
+ const month=Number(value.slice(5,7));
+ const day=Number(value.slice(8,10));
  return Date.UTC(year,month-1,day)/86_400_000;
 }
 
