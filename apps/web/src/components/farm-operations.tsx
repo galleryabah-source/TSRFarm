@@ -153,7 +153,7 @@ export function FarmOperations({tenantId,cycleId,cycleStatus,role,cropId,planted
    <section className="operations-card">
     <h4>Tugas perawatan <span>{tasks.length}</span></h4>
     {tasks.length===0?<p className="muted">Belum ada tugas pada siklus ini.</p>:<div className="operations-list">{tasks.map(task=><article key={task.id} className="operation-row operation-task">
-      <div className="operation-task-main"><strong>{task.title}</strong><small>{task.taskType.replaceAll("_"," ")} · {task.priority} · {task.status}</small>{task.dueAt&&<small>Batas: {new Date(task.dueAt).toLocaleString("id-ID",{timeZone:"Asia/Jakarta"})}</small>}{task.status==="completed"&&task.completionSummary&&<small className="task-completion-summary">Catatan penyelesaian: {task.completionSummary}</small>}
+      <div className="operation-task-main"><strong>{task.title}</strong><small>{task.taskType.replaceAll("_"," ")} · {task.priority} · {task.status}</small>{task.dueAt&&<small>Batas: {new Date(task.dueAt).toLocaleString("id-ID",{timeZone:"Asia/Jakarta"})}</small>}{task.status==="completed"&&<>{(task.completionChecklist??[]).map(code=><small key={code} className="task-completion-summary">✓ {completionChecks.find(check=>check.value===code)?.label??code}</small>)}{task.completionSummary&&<small className="task-completion-summary">Catatan penyelesaian: {task.completionSummary}</small>}</>}
        <div className="operation-task-actions">
         {canTaskComplete&&task.status==="assigned"&&<button type="button" disabled={busy} onClick={()=>taskAction(task,"start")}>Mulai</button>}
         {canTaskComplete&&task.status==="in_progress"&&<button type="button" disabled={busy} onClick={()=>setCompletionTargetId(completionTargetId===task.id?null:task.id)}>Selesaikan</button>}
