@@ -5,13 +5,15 @@ on:
     branches: [main, "feature/**", "security/**", "workstream/**"]
     paths:
       - "scripts/staging/**"
+      - "scripts/db/**"
       - "database/**"
       - "apps/api/**"
       - ".github/workflows/local-staging-rehearsal.yml"
   pull_request:
-    branches: [main, "feature/**"]
+    branches: [main, "feature/**", "security/**"]
     paths:
       - "scripts/staging/**"
+      - "scripts/db/**"
       - "database/**"
       - "apps/api/**"
       - ".github/workflows/local-staging-rehearsal.yml"
@@ -30,6 +32,9 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+
+      - name: Verify canonical migration order across all runners
+        run: bash scripts/db/check-migration-order.sh
 
       - name: Setup Node.js
         uses: actions/setup-node@v4

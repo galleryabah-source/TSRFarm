@@ -7,13 +7,15 @@ on:
       - "apps/api/**"
       - "apps/sync-client/**"
       - "database/**"
+      - "scripts/db/**"
       - ".github/workflows/api-check.yml"
   pull_request:
-    branches: [main, "feature/**"]
+    branches: [main, "feature/**", "security/**"]
     paths:
       - "apps/api/**"
       - "apps/sync-client/**"
       - "database/**"
+      - "scripts/db/**"
       - ".github/workflows/api-check.yml"
 
 concurrency:
@@ -85,6 +87,9 @@ jobs:
 
       - name: Check PostgreSQL readiness
         run: pg_isready -h "$PGHOST" -p "$PGPORT" -U "$PGUSER"
+
+      - name: Verify canonical migration order across all runners
+        run: bash scripts/db/check-migration-order.sh
 
       - name: Create isolated application schema
         run: psql -v ON_ERROR_STOP=1 -c 'CREATE ROLE anon NOLOGIN; CREATE ROLE authenticated NOLOGIN; CREATE ROLE service_role NOLOGIN; CREATE SCHEMA tsrfarm AUTHORIZATION postgres; REVOKE ALL ON SCHEMA tsrfarm FROM PUBLIC;'
