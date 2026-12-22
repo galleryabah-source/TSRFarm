@@ -94,7 +94,7 @@ export function FarmOperations({tenantId,cycleId,cycleStatus,role,cropId,planted
    "Pemeriksaan lapangan:",
    ...checks.map(item=>`- ${completionChecks.find(check=>check.value===item)?.label??item}`),
    notes?`Catatan petugas: ${notes}`:null
-  ].filter(Boolean).join("\\n");
+  ].filter(Boolean).join("\n");
   if(summary.length>4000){setError("Ringkasan penyelesaian melebihi 4.000 karakter.");return;}
   setBusy(true);setError("");setNotice("");
   try{
