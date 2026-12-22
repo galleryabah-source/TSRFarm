@@ -47,6 +47,10 @@ CREATE TABLE inventory_movements (
   FOREIGN KEY (tenant_id,recorded_by_membership_id)
     REFERENCES tenant_memberships(tenant_id,id) ON DELETE RESTRICT,
   CHECK (
+    movement_type NOT IN ('adjustment_in','adjustment_out','waste')
+    OR (notes IS NOT NULL AND length(trim(notes)) BETWEEN 5 AND 1000)
+  ),
+  CHECK (
     (movement_type='receipt' AND reference_type='harvest' AND reference_id IS NOT NULL)
     OR (movement_type='sale' AND reference_type='sale' AND reference_id IS NOT NULL)
     OR (movement_type='adjustment_in' AND reference_type='manual_adjustment')
@@ -61,6 +65,37 @@ CREATE UNIQUE INDEX inventory_one_receipt_per_lot
 
 CREATE INDEX inventory_movements_lot_timeline
   ON inventory_movements(tenant_id,inventory_lot_id,occurred_at,id);
+
+CREATE FUNCTION validate_inventory_lot_harvest_source()
+RETURNS trigger
+LANGUAGE plpgsql
+SET search_path = pg_catalog, tsrfarm
+AS $
+DECLARE
+  v_harvest harvest_records%ROWTYPE;
+BEGIN
+  SELECT * INTO v_harvest
+  FROM harvest_records
+  WHERE tenant_id=NEW.tenant_id
+    AND planting_cycle_id=NEW.planting_cycle_id
+    AND id=NEW.harvest_record_id;
+
+  IF NOT FOUND OR v_harvest.quantity_net IS NULL OR v_harvest.quantity_net<=0 THEN
+    RAISE EXCEPTION USING ERRCODE='23514', MESSAGE='Inventory lot requires a harvest with positive recorded net quantity';
+  END IF;
+  IF NEW.received_quantity IS DISTINCT FROM v_harvest.quantity_net
+     OR NEW.quantity_unit IS DISTINCT FROM v_harvest.quantity_unit
+     OR NEW.received_at IS DISTINCT FROM v_harvest.harvested_at THEN
+    RAISE EXCEPTION USING ERRCODE='23514', MESSAGE='Inventory lot must exactly match its canonical harvest quantity, unit and timestamp';
+  END IF;
+  RETURN NEW;
+END;
+$;
+
+REVOKE ALL ON FUNCTION validate_inventory_lot_harvest_source() FROM PUBLIC;
+CREATE TRIGGER inventory_lot_harvest_source_guard
+BEFORE INSERT ON inventory_lots
+FOR EACH ROW EXECUTE FUNCTION validate_inventory_lot_harvest_source();
 
 CREATE FUNCTION enforce_inventory_movement_balance()
 RETURNS trigger
