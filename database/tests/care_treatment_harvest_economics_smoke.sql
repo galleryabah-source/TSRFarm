@@ -94,6 +94,21 @@ INSERT INTO tsrfarm.care_task_media_assets(
  '26000000-0000-0000-0000-000000000020'
 );
 
+
+INSERT INTO tsrfarm.care_task_media_upload_intents(
+ id,tenant_id,planting_cycle_id,care_task_id,storage_bucket,storage_path,
+ content_type,expected_size_bytes,caption,created_by_membership_id,expires_at
+) VALUES (
+ '26000000-0000-0000-0000-000000000120',
+ '26000000-0000-0000-0000-000000000001',
+ '26000000-0000-0000-0000-000000000060',
+ '26000000-0000-0000-0000-000000000070',
+ 'tsrfarm-private-evidence',
+ 'tenants/26000000-0000-0000-0000-000000000001/cycles/26000000-0000-0000-0000-000000000060/care-tasks/26000000-0000-0000-0000-000000000070/26000000-0000-0000-0000-000000000120.jpg',
+ 'image/jpeg',1024,'Pending upload test',
+ '26000000-0000-0000-0000-000000000020',clock_timestamp()+interval '10 minutes'
+);
+
 DO $care_task_media_constraints$
 BEGIN
   BEGIN
@@ -318,6 +333,16 @@ BEGIN
     WHERE n.nspname='tsrfarm' AND c.relname='care_task_media_assets'
       AND c.relrowsecurity AND c.relforcerowsecurity
   ) THEN RAISE EXCEPTION 'care_task_media_assets must have ENABLE and FORCE RLS'; END IF;
+  IF NOT EXISTS (
+    SELECT 1 FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace
+    WHERE n.nspname='tsrfarm' AND c.relname='care_task_media_upload_intents'
+      AND c.relrowsecurity AND c.relforcerowsecurity
+  ) THEN RAISE EXCEPTION 'care_task_media_upload_intents must have ENABLE and FORCE RLS'; END IF;
+  IF NOT has_column_privilege('app_runtime','care_task_media_upload_intents','consumed_at','UPDATE')
+    OR has_column_privilege('app_runtime','care_task_media_upload_intents','storage_path','UPDATE')
+    OR has_table_privilege('app_runtime','care_task_media_upload_intents','DELETE') THEN
+    RAISE EXCEPTION 'Upload intents must permit only consumed_at updates and no deletes';
+  END IF;
   IF has_table_privilege('app_runtime','treatment_records','UPDATE')
     OR has_table_privilege('app_runtime','harvest_records','UPDATE')
     OR has_table_privilege('app_runtime','farm_ledger_entries','UPDATE')
@@ -346,11 +371,15 @@ BEGIN
   IF v_count <> 1 THEN RAISE EXCEPTION 'Runtime cannot see tenant A care-task activity'; END IF;
   SELECT count(*) INTO v_count FROM tsrfarm.care_task_media_assets;
   IF v_count <> 1 THEN RAISE EXCEPTION 'Runtime cannot see tenant A care task media'; END IF;
+  SELECT count(*) INTO v_count FROM tsrfarm.care_task_media_upload_intents;
+  IF v_count <> 1 THEN RAISE EXCEPTION 'Runtime cannot see tenant A upload intent'; END IF;
   PERFORM set_config('app.tenant_id','26000000-0000-0000-0000-000000000002',true);
   SELECT count(*) INTO v_count FROM tsrfarm.care_task_activities;
   IF v_count <> 0 THEN RAISE EXCEPTION 'Runtime can see another tenant care-task activity'; END IF;
   SELECT count(*) INTO v_count FROM tsrfarm.care_task_media_assets;
   IF v_count <> 0 THEN RAISE EXCEPTION 'Runtime can see another tenant care task media'; END IF;
+  SELECT count(*) INTO v_count FROM tsrfarm.care_task_media_upload_intents;
+  IF v_count <> 0 THEN RAISE EXCEPTION 'Runtime can see another tenant upload intent'; END IF;
 END;
 $runtime_scope$;
 RESET ROLE;
