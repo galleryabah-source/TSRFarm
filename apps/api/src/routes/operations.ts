@@ -324,6 +324,22 @@ export async function registerOperationsRoutes(app: FastifyInstance, pool: Pool)
       if(sourceCount>1) return invalid("MULTIPLE_LEDGER_SOURCES","Satu transaksi hanya boleh terkait dengan satu sumber operasional.");
       if(b.harvestRecordId&&b.entryType!=="revenue") return invalid("INVALID_LEDGER_SOURCE_TYPE","Hasil panen hanya dapat menjadi sumber pendapatan.");
       if((b.careTaskId||b.treatmentRecordId)&&b.entryType!=="cost") return invalid("INVALID_LEDGER_SOURCE_TYPE","Tugas atau perlakuan hanya dapat menjadi sumber biaya.");
+      // A valid tenant-scoped source must also belong to this exact planting cycle.
+      // Composite foreign keys remain the final database invariant; this check
+      // converts a bad client reference into a deterministic domain response.
+      const sourceTables=[
+        ["care_tasks",b.careTaskId],
+        ["treatment_records",b.treatmentRecordId],
+        ["harvest_records",b.harvestRecordId]
+      ] as const;
+      for(const [table,sourceId] of sourceTables){
+        if(!sourceId) continue;
+        const source=await client.query(
+          `SELECT id FROM ${table} WHERE tenant_id=$1 AND planting_cycle_id=$2 AND id=$3 LIMIT 1`,
+          [actor.tenantId,req.params.cycleId,sourceId]
+        );
+        if(!source.rows[0]) return invalid("INVALID_LEDGER_SOURCE","Sumber transaksi tidak ditemukan pada siklus tanam ini.");
+      }
       const inserted=await client.query(`INSERT INTO farm_ledger_entries
         (tenant_id,planting_cycle_id,entry_type,category,description,amount,currency,occurred_at,care_task_id,
          treatment_record_id,harvest_record_id,recorded_by_membership_id,evidence,client_mutation_id,request_hash)
