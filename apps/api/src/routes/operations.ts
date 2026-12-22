@@ -383,6 +383,11 @@ export async function registerOperationsRoutes(app: FastifyInstance, pool: Pool)
         count(*)::integer AS entry_count
         FROM farm_ledger_entries WHERE tenant_id=$1 AND planting_cycle_id=$2 GROUP BY currency ORDER BY currency`,
         [actor.tenantId,req.params.cycleId]);
+      const categoryRows=await client.query(`SELECT currency,entry_type AS "entryType",category,
+        sum(amount) AS total_amount,count(*)::integer AS entry_count
+        FROM farm_ledger_entries WHERE tenant_id=$1 AND planting_cycle_id=$2
+        GROUP BY currency,entry_type,category ORDER BY currency,entry_type,sum(amount) DESC,category`,
+        [actor.tenantId,req.params.cycleId]);
       return {body:{data:rows.rows.map(row=>{
         const totalCost=Number(row.total_cost);
         const totalRevenue=Number(row.total_revenue);
@@ -392,7 +397,10 @@ export async function registerOperationsRoutes(app: FastifyInstance, pool: Pool)
           net:net.toFixed(2),
           netMarginPercent:totalRevenue>0?Number(((net/totalRevenue)*100).toFixed(2)):null,
           costEntryCount:row.cost_entry_count,revenueEntryCount:row.revenue_entry_count,
-          entryCount:row.entry_count
+          entryCount:row.entry_count,
+          categoryBreakdown:categoryRows.rows.filter(item=>item.currency===row.currency).map(item=>({
+            entryType:item.entryType,category:item.category,totalAmount:item.total_amount,entryCount:item.entry_count
+          }))
         };
       })}};
     }));
