@@ -12,7 +12,7 @@ This checkpoint records verified repository evidence after the latest parallel w
 | Agronomy / PR #34 | `b345872d2be99f70efc886e9db7c6d35b4a6af20` | Database push #1541 — PASS; other exact-head workflows not established |
 | Migration ledger / PR #35 | `c2e7d1e33d6459b11793417211f7ebad82265f68` | Database #1526, API #1013, staging #694 — PASS; Web workflow not verified |
 | Dashboard UI / PR #36 | `9074e72d94e501deace8391086d5c73bed2db499` | Web #283 — PASS; database workflow not verified |
-| CIME additive source / PR #30 | `1a4cbc3a3b45ef990c51485e462bb93670ef1b35` | No exact-head PR workflow evidence returned |
+| CIME additive source / PR #30 | `1a4cbc3a3b45ef990c51485d462bb93670ef1b35` | No exact-head PR workflow evidence returned |
 
 ## Lane A — Core Agriculture
 
