@@ -103,7 +103,9 @@ for migration in \
   0024_cime_monitor_claim_and_lease_fencing.sql \
   0025_cime_cancellation_recovery.sql \
   0026_care_treatment_harvest_economics.sql \
-  0028_care_task_cancellation_activity.sql; do
+  0027_knowledge_evidence_readiness_views.sql \
+  0028_care_task_cancellation_activity.sql \
+  0029_cime_outbox_dispatcher_fenced.sql; do
   psql_file "database/migrations/$migration"
 done
 
@@ -116,6 +118,7 @@ for test_file in \
   tenant_rls_smoke.sql \
   knowledge_maintenance_schema_smoke.sql \
   cime_monitor_worker_smoke.sql \
+  cime_outbox_dispatcher_smoke.sql \
   sync_device_identity_smoke.sql; do
   psql_file "database/tests/$test_file"
 done
