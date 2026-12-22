@@ -9,13 +9,16 @@ type TaskActivity={id:string;eventType:string;fromStatus?:string|null;toStatus:s
 type Treatment={id:string;materialName:string;treatmentClass:string;appliedAt:string};
 type Harvest={id:string;harvestedAt:string;quantityGross:string|number;quantityNet?:string|number|null;quantityUnit:string;grade?:string|null};
 type Economy={currency:string;totalCost:string|number;totalRevenue:string|number;net:string;entryCount:number};
+type CareTemplate={id:string;cropId:string;cropName:string;name:string;description?:string|null;versionId:string;versionNo:number;items:Array<{id:string;title:string;taskType:string;offsetDays:number;priority:string}>};
 const uid=()=>crypto.randomUUID();
 
-export function FarmOperations({tenantId,cycleId,cycleStatus,role}:{tenantId:string;cycleId:string;cycleStatus:string;role:string}){
+export function FarmOperations({tenantId,cycleId,cycleStatus,role,cropId,plantedOn}:{tenantId:string;cycleId:string;cycleStatus:string;role:string;cropId:string;plantedOn?:string|null}){
  const [tasks,setTasks]=useState<Task[]>([]);
  const [treatments,setTreatments]=useState<Treatment[]>([]);
  const [harvests,setHarvests]=useState<Harvest[]>([]);
  const [economics,setEconomics]=useState<Economy[]>([]);
+ const [careTemplates,setCareTemplates]=useState<CareTemplate[]>([]);
+ const [selectedTemplateVersionId,setSelectedTemplateVersionId]=useState("");
  const [expandedTaskId,setExpandedTaskId]=useState<string|null>(null);
  const [taskActivities,setTaskActivities]=useState<Record<string,TaskActivity[]>>({});
  const [cancelTargetId,setCancelTargetId]=useState<string|null>(null);
@@ -46,14 +49,20 @@ export function FarmOperations({tenantId,cycleId,cycleStatus,role}:{tenantId:str
    request<Envelope<Task[]>>(`${base}/care-tasks`),
    request<Envelope<Treatment[]>>(`${base}/treatments`),
    request<Envelope<Harvest[]>>(`${base}/harvests`),
-   canLedgerRead?request<Envelope<Economy[]>>(`${base}/economics`):Promise.resolve({data:[]} as Envelope<Economy[]>)
+   canLedgerRead?request<Envelope<Economy[]>>(`${base}/economics`):Promise.resolve({data:[]} as Envelope<Economy[]>),
+   request<Envelope<CareTemplate[]>>(`/api/v1/tenants/${tenantId}/care-templates`)
   ]);
   if(results[0].status==="fulfilled")setTasks(results[0].value.data);
   if(results[1].status==="fulfilled")setTreatments(results[1].value.data);
   if(results[2].status==="fulfilled")setHarvests(results[2].value.data);
   if(results[3].status==="fulfilled")setEconomics(results[3].value.data);
+  if(results[4].status==="fulfilled"){
+   const matching=results[4].value.data.filter(template=>template.cropId===cropId);
+   setCareTemplates(matching);
+   setSelectedTemplateVersionId(current=>matching.some(t=>t.versionId===current)?current:(matching[0]?.versionId??""));
+  }
   if(results.some(result=>result.status==="rejected"))setError("Sebagian data operasional tidak dapat dimuat dengan hak akses peran ini.");
- },[tenantId,cycleId,request,canLedgerRead]);
+ },[tenantId,cycleId,request,canLedgerRead,cropId]);
  useEffect(()=>{let active=true;refresh().catch(e=>{if(active)setError(e instanceof Error?e.message:"Gagal memuat operasional siklus.");});return()=>{active=false;};},[refresh]);
  async function submit(event:FormEvent<HTMLFormElement>,action:(data:FormData)=>Promise<void>,message:string){
   event.preventDefault();const form=event.currentTarget;setBusy(true);setError("");setNotice("");
@@ -95,6 +104,18 @@ export function FarmOperations({tenantId,cycleId,cycleStatus,role}:{tenantId:str
   finally{setBusy(false);}
  }
  const cycleOpen=cycleStatus==="active";
+ async function applyCareTemplate(){
+  if(!selectedTemplateVersionId)return;
+  setBusy(true);setError("");setNotice("");
+  try{
+   const result=await request<{data:{createdCount:number;alreadyApplied:boolean}}>(`/api/v1/tenants/${tenantId}/planting-cycles/${cycleId}/care-tasks/apply-template`,{
+    method:"POST",body:JSON.stringify({templateVersionId:selectedTemplateVersionId})
+   });
+   await refresh();
+   setNotice(result.data.createdCount>0?`${result.data.createdCount} tugas berhasil dibuat dari template.`:"Semua tugas template sudah pernah diterapkan pada siklus ini.");
+  }catch(e){setError(e instanceof Error?e.message:"Template gagal diterapkan.");}
+  finally{setBusy(false);}
+ }
  return <section className="operations-panel" aria-labelledby="operations-heading">
   <div className="operations-heading"><div><p className="eyebrow">SIKLUS OPERASIONAL</p><h3 id="operations-heading">Perawatan, perlakuan, panen & ekonomi</h3><p className="muted">Catat pekerjaan dan hasil aktual. Sistem tidak menerbitkan resep agronomi otomatis.</p></div>
    <button type="button" className="button-quiet" disabled={busy} onClick={()=>refresh().catch(e=>setError(e instanceof Error?e.message:"Gagal memuat ulang."))}>Muat ulang</button>
@@ -124,6 +145,40 @@ export function FarmOperations({tenantId,cycleId,cycleStatus,role}:{tenantId:str
        </div>}
       </div>
     </article>)}</div>}
+    {cycleOpen&&canTaskWrite&&careTemplates.length>0&&<div className="operations-form">
+      <label htmlFor="care-template-select">Gunakan jadwal perawatan tanaman</label>
+      <select id="care-template-select" value={selectedTemplateVersionId} onChange={e=>setSelectedTemplateVersionId(e.target.value)}>
+       {careTemplates.map(template=><option key={template.versionId} value={template.versionId}>{template.name} · v{template.versionNo} · {template.items.length} kegiatan</option>)}
+      </select>
+      <small className="muted">Tanggal tugas dihitung dari tanggal tanam dan disimpan sebagai tugas siklus. Penggunaan ulang tidak membuat duplikasi.</small>
+      <button type="button" disabled={busy||!selectedTemplateVersionId||!plantedOn} onClick={()=>void applyCareTemplate()}>Terapkan jadwal ke siklus</button>
+      {!plantedOn&&<small className="muted">Isi tanggal tanam untuk membuat jadwal otomatis.</small>}
+    </div>}
+    {cycleOpen&&canTaskWrite&&<form className="operations-form" onSubmit={e=>submit(e,async d=>{
+      const items=[1,2,3].flatMap(index=>{
+       const title=String(d.get(`item${index}Title`)??"").trim();
+       if(!title)return [];
+       return [{sequenceNo:index,offsetDays:Number(d.get(`item${index}Offset`)||0),taskType:String(d.get(`item${index}Type`)),title,priority:String(d.get(`item${index}Priority`)||"normal")}];
+      });
+      if(items.length===0)throw new Error("Tambahkan minimal satu kegiatan pada template.");
+      await request(`/api/v1/tenants/${tenantId}/care-templates`,{method:"POST",body:JSON.stringify({
+       cropId,name:String(d.get("templateName")).trim(),description:String(d.get("templateDescription")||"")||undefined,items
+      })});
+    },"Template jadwal berhasil disimpan dan diterbitkan.")}>
+      <label>Buat template jadwal perawatan · {careTemplates.length} tersedia</label>
+      <input name="templateName" required minLength={3} maxLength={160} placeholder="Nama jadwal, mis. Perawatan cabai awal tanam"/>
+      <input name="templateDescription" maxLength={2000} placeholder="Keterangan singkat (opsional)"/>
+      {[1,2,3].map(index=><div key={index} className="template-item-fields">
+       <strong>Kegiatan {index} (opsional)</strong>
+       <div className="operations-fields">
+        <select name={`item${index}Type`} defaultValue="watering"><option value="watering">Penyiraman</option><option value="fertilizing">Pemupukan</option><option value="pruning">Pemangkasan</option><option value="weeding">Penyiangan</option><option value="scouting">Pengamatan</option><option value="pest_control">Pengendalian hama</option><option value="disease_control">Pengendalian penyakit</option><option value="other">Lainnya</option></select>
+        <input name={`item${index}Offset`} type="number" min="0" max="3650" defaultValue={index===1?0:index*7} aria-label={`Hari setelah tanam kegiatan ${index}`}/>
+       </div>
+       <input name={`item${index}Title`} maxLength={180} placeholder="Nama kegiatan"/>
+       <select name={`item${index}Priority`} defaultValue="normal"><option value="low">Rendah</option><option value="normal">Normal</option><option value="high">Tinggi</option><option value="urgent">Mendesak</option></select>
+      </div>)}
+      <button disabled={busy}>Simpan template</button>
+    </form>}
     {cycleOpen&&canTaskWrite&&<form className="operations-form" onSubmit={e=>submit(e,async d=>{
       await request(`/api/v1/tenants/${tenantId}/planting-cycles/${cycleId}/care-tasks`,{method:"POST",body:JSON.stringify({
        clientMutationId:uid(),taskType:String(d.get("taskType")),title:String(d.get("title")).trim(),
