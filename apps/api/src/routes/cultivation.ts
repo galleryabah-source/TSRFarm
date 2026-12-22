@@ -140,7 +140,16 @@ export async function registerCultivationRoutes(app: FastifyInstance, pool: Pool
           ) ORDER BY om.crop_metric_id)
           FROM observation_metrics om
           WHERE om.tenant_id=o.tenant_id AND om.observation_id=o.id
-        ),'[]'::jsonb) AS metrics
+        ),'[]'::jsonb) AS metrics,
+        COALESCE((
+          SELECT jsonb_agg(jsonb_build_object(
+            'id',media.id,'storageBucket',media.storage_bucket,'storagePath',media.storage_path,
+            'contentType',media.content_type,'sizeBytes',media.size_bytes,'caption',media.caption,
+            'uploadedAt',media.uploaded_at
+          ) ORDER BY media.created_at,media.id)
+          FROM observation_media_assets media
+          WHERE media.tenant_id=o.tenant_id AND media.observation_id=o.id
+        ),'[]'::jsonb) AS media
         FROM observations o WHERE o.tenant_id=$1 AND o.planting_cycle_id=$2
         ORDER BY o.observed_at DESC LIMIT 200`,[actor.tenantId,req.params.cycleId]);
       return {body:{data:rows.rows}};
