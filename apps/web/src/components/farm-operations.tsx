@@ -18,7 +18,21 @@ function csvCell(value:unknown):string {
  return `"${safe.replaceAll('"','""')}"`;
 }
 
-export function FarmOperations({tenantId,cycleId,cycleStatus,role}:{tenantId:string;cycleId:string;cycleStatus:string;role:string}){
+function normalizedAreaHectares(value:number|undefined|null,unit:string|undefined|null):number|null {
+ if(value===undefined||value===null||!Number.isFinite(value)||value<=0||!unit)return null;
+ if(unit==="ha")return value;
+ if(unit==="m2")return value/10000;
+ if(unit==="acre")return value*0.40468564224;
+ return null;
+}
+function normalizedMassKg(value:number,unit:string):number|null {
+ const key=unit.trim().toLowerCase().replace(/[.\\s]/g,"");
+ if(["kg","kilogram","kilograms"].includes(key))return value;
+ if(["g","gram","grams"].includes(key))return value/1000;
+ if(["t","ton","tonne","tonnes","metricton"].includes(key))return value*1000;
+ return null;
+}
+export function FarmOperations({tenantId,cycleId,cycleStatus,role,plotAreaValue,plotAreaUnit}:{tenantId:string;cycleId:string;cycleStatus:string;role:string;plotAreaValue?:number|null;plotAreaUnit?:string|null}){
  const [tasks,setTasks]=useState<Task[]>([]);
  const [treatments,setTreatments]=useState<Treatment[]>([]);
  const [harvests,setHarvests]=useState<Harvest[]>([]);
@@ -107,6 +121,16 @@ export function FarmOperations({tenantId,cycleId,cycleStatus,role}:{tenantId:str
   finally{setBusy(false);}
  }
  const cycleOpen=cycleStatus==="active";
+ const areaHa=normalizedAreaHectares(plotAreaValue,plotAreaUnit);
+ const harvestMassKg=harvests.reduce<number|null>((total,item)=>{
+  const gross=Number(item.quantityGross);
+  const rejected=Number(item.rejectedQuantity??0);
+  const net=item.quantityNet!==undefined&&item.quantityNet!==null?Number(item.quantityNet):Math.max(0,gross-rejected);
+  if(!Number.isFinite(net)||net<0)return total;
+  const kg=normalizedMassKg(net,item.quantityUnit);
+  return kg===null?null:(total===null?kg:total+kg);
+ },0);
+ const productivityKgHa=areaHa&&harvestMassKg!==null?harvestMassKg/areaHa:null;
  const filteredLedgerEntries=ledgerEntries.filter(entry=>(ledgerTypeFilter==="all"||entry.entryType===ledgerTypeFilter)&&(!ledgerSearch.trim()||`${entry.category} ${entry.description??""}`.toLocaleLowerCase("id-ID").includes(ledgerSearch.trim().toLocaleLowerCase("id-ID"))));
  function exportLedgerCsv(){
   const columns=["Tanggal","Jenis","Kategori","Deskripsi","Nominal","Mata Uang","ID Panen","ID Tugas","ID Perlakuan"];
@@ -141,6 +165,15 @@ export function FarmOperations({tenantId,cycleId,cycleStatus,role}:{tenantId:str
    <article><span>Pendapatan tercatat</span><strong>{economics.map(item=>item.currency+" "+Number(item.totalRevenue).toLocaleString("id-ID")).join(" · ")||"—"}</strong></article>
   </div>
   <div className="operations-grid">
+   <section className="operations-card productivity-summary">
+    <h4>Produktivitas siklus</h4>
+    <div className="operations-list">
+     <article><strong>{plotAreaValue&&plotAreaUnit?String(plotAreaValue)+" "+plotAreaUnit:"Luas plot belum dicatat"}</strong><small>Luas petak terpilih</small></article>
+     <article><strong>{harvestMassKg===null?"Satuan belum didukung":harvestMassKg.toLocaleString("id-ID",{maximumFractionDigits:2})+" kg"}</strong><small>Hasil panen bersih ekuivalen; unit gram, kilogram, dan ton metrik</small></article>
+     <article><strong>{productivityKgHa===null?"Belum dapat dihitung":productivityKgHa.toLocaleString("id-ID",{maximumFractionDigits:2})+" kg/ha"}</strong><small>Produktivitas berdasarkan luas dan satuan yang tervalidasi</small></article>
+    </div>
+    {harvests.length>0&&(areaHa===null||harvestMassKg===null)&&<p className="muted">Produktivitas kg/ha tidak ditampilkan karena luas plot atau satuan salah satu catatan panen belum dapat dinormalisasi.</p>}
+   </section>
    <section className="operations-card">
     <h4>Tugas perawatan <span>{tasks.length}</span></h4>
     {tasks.length===0?<p className="muted">Belum ada tugas pada siklus ini.</p>:<div className="operations-list">{tasks.map(task=><article key={task.id} className="operation-row operation-task">
