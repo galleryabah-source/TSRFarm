@@ -16,7 +16,7 @@ test("tenant role matrix grants exactly the declared least-privilege permissions
   const expected: Record<string, ReadonlySet<TenantPermission>> = {
     owner: new Set(permissions),
     admin: new Set(permissions),
-    farm_manager: new Set(permissions.filter(permission => permission !== "device:manage")),
+    farm_manager: new Set(permissions.filter(permission => !["device:manage", "plant_health:assess", "soil_health:interpret"].includes(permission))),
     agronomist: new Set([
       "farm:read", "plot:read", "plot:write", "cycle:read", "cycle:write",
       "observation:read", "observation:write", "care_task:read", "care_task:write",
