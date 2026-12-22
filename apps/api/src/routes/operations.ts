@@ -375,9 +375,21 @@ export async function registerOperationsRoutes(app: FastifyInstance, pool: Pool)
   app.get<{Params:TenantCycleParams}>("/api/v1/tenants/:tenantId/planting-cycles/:cycleId/economics",
     {schema:{params:tenantCycleParams}},(req,reply)=>withTenantContext(req,reply,pool,req.params.tenantId,"ledger:read",async(client,actor)=>{
       const cycle=await cycleState(client,actor.tenantId,req.params.cycleId); if(!cycle.rows[0]) return missing("Siklus tanam");
+      // Keep all financial arithmetic in PostgreSQL NUMERIC. Converting
+      // ledger totals to JavaScript Number can silently lose cents at scale.
+      // Currency remains a grouping key; never aggregate across currencies.
       const rows=await client.query(`SELECT currency,
-        COALESCE(sum(amount) FILTER (WHERE entry_type='cost'),0) AS total_cost,
-        COALESCE(sum(amount) FILTER (WHERE entry_type='revenue'),0) AS total_revenue,
+        COALESCE(sum(amount) FILTER (WHERE entry_type='cost'),0)::numeric(18,2) AS total_cost,
+        COALESCE(sum(amount) FILTER (WHERE entry_type='revenue'),0)::numeric(18,2) AS total_revenue,
+        (COALESCE(sum(amount) FILTER (WHERE entry_type='revenue'),0)
+          - COALESCE(sum(amount) FILTER (WHERE entry_type='cost'),0))::numeric(18,2) AS net,
+        CASE WHEN COALESCE(sum(amount) FILTER (WHERE entry_type='revenue'),0)>0
+          THEN round((
+            (COALESCE(sum(amount) FILTER (WHERE entry_type='revenue'),0)
+              - COALESCE(sum(amount) FILTER (WHERE entry_type='cost'),0))
+            / sum(amount) FILTER (WHERE entry_type='revenue')
+          )*100,2)
+          ELSE NULL END AS net_margin_percent,
         count(*) FILTER (WHERE entry_type='cost')::integer AS cost_entry_count,
         count(*) FILTER (WHERE entry_type='revenue')::integer AS revenue_entry_count,
         count(*)::integer AS entry_count
@@ -389,13 +401,10 @@ export async function registerOperationsRoutes(app: FastifyInstance, pool: Pool)
         GROUP BY currency,entry_type,category ORDER BY currency,entry_type,sum(amount) DESC,category`,
         [actor.tenantId,req.params.cycleId]);
       return {body:{data:rows.rows.map(row=>{
-        const totalCost=Number(row.total_cost);
-        const totalRevenue=Number(row.total_revenue);
-        const net=totalRevenue-totalCost;
         return {
           currency:row.currency,totalCost:row.total_cost,totalRevenue:row.total_revenue,
-          net:net.toFixed(2),
-          netMarginPercent:totalRevenue>0?Number(((net/totalRevenue)*100).toFixed(2)):null,
+          net:row.net,
+          netMarginPercent:row.net_margin_percent===null?null:Number(row.net_margin_percent),
           costEntryCount:row.cost_entry_count,revenueEntryCount:row.revenue_entry_count,
           entryCount:row.entry_count,
           categoryBreakdown:categoryRows.rows.filter(item=>item.currency===row.currency).map(item=>({

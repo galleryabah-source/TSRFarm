@@ -723,21 +723,37 @@ test("agricultural operations enforce role, assignment, cycle integrity and offl
       }
     });
     assert.equal(costLedger.statusCode,201);
+    const foreignCurrencyCost=await app.inject({
+      method:"POST",url:ledgerUrl,headers:headers(ownerToken),
+      payload:{
+        clientMutationId:"40000000-0000-4000-8000-000000000017",
+        entryType:"cost",category:"packaging",amount:10,currency:"USD",
+        occurredAt:"2026-12-09T09:00:00+07:00"
+      }
+    });
+    assert.equal(foreignCurrencyCost.statusCode,201);
 
     const economics=await app.inject({
       method:"GET",url:`/api/v1/tenants/${tenantId}/planting-cycles/${cycleId}/economics`,
       headers:headers(viewerToken)
     });
     assert.equal(economics.statusCode,200);
-    assert.equal(economics.json().data[0].currency,"IDR");
-    assert.equal(Number(economics.json().data[0].totalCost),100000);
-    assert.equal(Number(economics.json().data[0].totalRevenue),250000);
-    assert.equal(Number(economics.json().data[0].net),150000);
-    assert.equal(Number(economics.json().data[0].netMarginPercent),60);
-    assert.equal(economics.json().data[0].costEntryCount,1);
-    assert.equal(economics.json().data[0].revenueEntryCount,1);
+    assert.equal(economics.json().data.length,2,"economics must return independent totals per currency");
+    const idrEconomics=economics.json().data.find((item:{currency:string})=>item.currency==="IDR");
+    const usdEconomics=economics.json().data.find((item:{currency:string})=>item.currency==="USD");
+    assert.ok(idrEconomics);
+    assert.ok(usdEconomics);
+    assert.equal(Number(usdEconomics.totalCost),10);
+    assert.equal(Number(usdEconomics.totalRevenue),0);
+    assert.equal(usdEconomics.netMarginPercent,null);
+    assert.equal(Number(idrEconomics.totalCost),100000);
+    assert.equal(Number(idrEconomics.totalRevenue),250000);
+    assert.equal(Number(idrEconomics.net),150000);
+    assert.equal(Number(idrEconomics.netMarginPercent),60);
+    assert.equal(idrEconomics.costEntryCount,1);
+    assert.equal(idrEconomics.revenueEntryCount,1);
     assert.deepEqual(
-      economics.json().data[0].categoryBreakdown.map((item:{entryType:string;category:string;totalAmount:string|number;entryCount:number})=>({
+      idrEconomics.categoryBreakdown.map((item:{entryType:string;category:string;totalAmount:string|number;entryCount:number})=>({
         entryType:item.entryType,category:item.category,totalAmount:Number(item.totalAmount),entryCount:item.entryCount
       })),
       [
