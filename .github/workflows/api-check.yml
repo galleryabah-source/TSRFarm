@@ -2,14 +2,14 @@ name: API checks
 
 on:
   push:
-    branches: [main, "feature/**", "security/**", "workstream/**"]
+    branches: [main, "feature/**", "security/**", "workstream/**", "platform/**"]
     paths:
       - "apps/api/**"
       - "apps/sync-client/**"
       - "database/**"
       - ".github/workflows/api-check.yml"
   pull_request:
-    branches: [main, "feature/**", "security/**"]
+    branches: [main, "feature/**", "security/**", "workstream/**", "platform/**"]
     paths:
       - "apps/api/**"
       - "apps/sync-client/**"
