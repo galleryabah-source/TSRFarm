@@ -70,7 +70,7 @@ function canonicalJson(value: unknown): string {
   return JSON.stringify(value) ?? "null";
 }
 const digest = (value: unknown) => createHash("sha256").update(canonicalJson(value)).digest("hex");
-const stableUuid = (value: string) => { const hex=createHash("sha256").update(value).digest("hex").slice(0,32).split(""); hex[12]="5"; hex[16]=((parseInt(hex[16],16)&3)|8).toString(16); const raw=hex.join(""); return raw.slice(0,8)+"-"+raw.slice(8,12)+"-"+raw.slice(12,16)+"-"+raw.slice(16,20)+"-"+raw.slice(20); };
+const stableUuid = (value: string) => { const raw=createHash("sha256").update(value).digest("hex").slice(0,32); const variant=((parseInt(raw.slice(16,17),16)&3)|8).toString(16); const hex=raw.slice(0,12)+"5"+raw.slice(13,16)+variant+raw.slice(17); return hex.slice(0,8)+"-"+hex.slice(8,12)+"-"+hex.slice(12,16)+"-"+hex.slice(16,20)+"-"+hex.slice(20); };
 const cycleState = async (client: PoolClient, tenantId: string, cycleId: string) =>
   client.query<{id:string;status:string}>("SELECT id,status FROM planting_cycles WHERE tenant_id=$1 AND id=$2 FOR SHARE",[tenantId,cycleId]);
 
