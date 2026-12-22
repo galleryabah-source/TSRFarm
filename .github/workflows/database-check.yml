@@ -86,6 +86,7 @@ jobs:
           psql -v ON_ERROR_STOP=1 -f database/migrations/0030_plant_health_cases.sql
           psql -v ON_ERROR_STOP=1 -f database/migrations/0031_soil_health_samples.sql
           psql -v ON_ERROR_STOP=1 -f database/migrations/0032_approved_agronomy_evidence_read_model.sql
+          psql -v ON_ERROR_STOP=1 -f database/migrations/0033_versioned_care_templates.sql
 
       - name: Run observation media, plant health and soil health schema checks
         run: |
@@ -99,6 +100,9 @@ jobs:
 
       - name: Run care, treatment, harvest and economics checks
         run: psql -v ON_ERROR_STOP=1 -f database/tests/care_treatment_harvest_economics_smoke.sql
+
+      - name: Run versioned care template checks
+        run: psql -v ON_ERROR_STOP=1 -f database/tests/versioned_care_templates_smoke.sql
 
       - name: Run offline sync schema checks
         run: psql -v ON_ERROR_STOP=1 -f database/tests/offline_sync_schema_smoke.sql
