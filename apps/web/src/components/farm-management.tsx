@@ -5,6 +5,7 @@ import { createSupabaseBrowserClient } from "@/lib/supabase/client";
 import { IndexedDbDeviceIdentityStore } from "../../../sync-client/src/browser-controller";
 import { IndexedDbOutbox } from "../../../sync-client/src/outbox";
 import { FarmOperations } from "./farm-operations";
+import { PlantHealthPanel } from "./plant-health-panel";
 
 type LocalFieldPhoto={id:string;tenantId:string;cycleId:string;observationOperationId:string;createdAt:string;caption:string;blob:Blob;storagePath?:string;metadataRegisteredAt?:string;uploadError?:string};
 function fieldPhotoDb():Promise<IDBDatabase>{return new Promise((resolve,reject)=>{const request=indexedDB.open("tsrfarm-field-evidence",1);request.onupgradeneeded=()=>{const db=request.result;if(!db.objectStoreNames.contains("photos")){const store=db.createObjectStore("photos",{keyPath:"id"});store.createIndex("tenantCycle","tenantId_cycleId",{unique:false});}};request.onsuccess=()=>resolve(request.result);request.onerror=()=>reject(request.error);});}
@@ -295,6 +296,7 @@ export function FarmManagement({ tenantId, role }: { tenantId:string; role:strin
           {cycleEvents.length===0?<p className="muted">Belum ada peristiwa siklus.</p>:<ol>{cycleEvents.map(event=><li key={event.id}><time>{new Date(event.occurredAt).toLocaleString("id-ID",{dateStyle:"medium",timeStyle:"short",timeZone:"Asia/Jakarta"})}</time><strong>{event.eventType.replaceAll("_"," ")}</strong>{(event.fromValue||event.toValue)&&<small>{event.fromValue??"—"} → {event.toValue??"—"}</small>}</li>)}</ol>}
         </section>
         <FarmOperations tenantId={tenantId} cycleId={cycleId} cycleStatus={selectedCycle.status} role={role} plotAreaValue={selectedPlot?.areaValue} plotAreaUnit={selectedPlot?.areaUnit}/>
+        <PlantHealthPanel tenantId={tenantId} cycleId={cycleId} role={role} cycleStatus={selectedCycle.status}/>
       </div>}
       </section>
     </>}
