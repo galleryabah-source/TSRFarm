@@ -516,7 +516,7 @@ test("cultivation lifecycle enforces crop ownership, transitions, observations a
     assert.equal(soilHistory.statusCode,200);
     assert.equal(soilHistory.json().data.length,1);
 
-    const interpretationUrl=soilResultUrl+"/interpretation-context";
+    const interpretationUrl=soilSamplesUrl+"/"+soilSampleId+"/interpretation-context";
     const interpretationDenied=await soilApp.inject({
       method:"GET",url:interpretationUrl,headers:{authorization:`Bearer ${viewerToken}`}
     });
