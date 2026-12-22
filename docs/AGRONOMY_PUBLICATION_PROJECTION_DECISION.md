@@ -17,6 +17,37 @@ The repository therefore has two related but distinct concepts:
 
 Treating these as interchangeable would be unsafe. A revision can be evidence-ready without having been projected into the crop catalog; a legacy crop profile can be published without a demonstrated claim-by-claim lineage to the new knowledge model.
 
+## Verified schema trace — 2026-12-22
+
+The following facts were verified against the current migrations and crop API implementation:
+
+| Concern | Verified implementation | Consequence |
+|---|---|---|
+| Crop delivery identity | `crop_profiles.crop_id` is the primary key and references `crops(id)`. | The existing encyclopedia is one profile per crop. |
+| Legacy editorial publication | `crop_profiles.content_status` controls membership in `published_crop_encyclopedia`; publication also requires `reviewed_at` and accepted/synonym taxonomy status. | This is the current API delivery gate, but it is not claim/revision lineage. |
+| Legacy source provenance | `crop_profile_sources` links a crop profile to a knowledge source, source role, locator and verification flag. | Provenance is profile-level and source-level, not claim-level. |
+| Knowledge topic identity | `knowledge_topics` has a unique `topic_code` and domain, but no crop foreign key. | A topic cannot currently be resolved to a crop profile by a declared relational key. |
+| Knowledge claim identity | `knowledge_claims` has a required `topic_id` and nullable `crop_id`; it may also reference variety and growth stage. | Crop linkage exists at claim level, but it is optional and does not define one canonical topic-to-profile mapping. |
+| Revision identity | `knowledge_revisions` belongs to a topic; `knowledge_revision_claims` connects revisions to claims. | Revision lineage is topic-scoped; there is no direct revision-to-crop-profile FK. |
+| Publication guard | Migrations 0003/0004 guard revision publication; migration 0027 strengthens the guard with current supporting evidence, validity windows, adverse-review freshness and R4 requirements. | The knowledge workflow has its own guarded publication state, but the crop API projection does not currently consume it. |
+| Runtime crop API | `GET /api/v1/crops` and `GET /api/v1/crops/:code` select from `published_crop_encyclopedia`. | The API remains coupled to the legacy profile projection. |
+
+### Confirmed architectural gap
+
+There is currently no declared relational bridge that establishes:
+- which knowledge topic is the canonical agronomy topic for a crop profile;
+- which approved revision is the current revision for a crop profile;
+- how multiple topics and crop-specific claims combine into one offline crop payload;
+- how a withdrawn, superseded or newly adverse-reviewed revision invalidates the legacy crop profile projection.
+
+The optional `knowledge_claims.crop_id` is insufficient to infer these rules safely. Do not infer a topic-to-crop mapping from topic titles, claim text, or seed ordering.
+
+### Implementation consequence
+
+Do not replace the crop API view or add an automatic backfill yet. The next implementation decision must first approve a stable mapping contract (including one-to-many topic semantics, variety/stage applicability, locale and revision precedence). A future bridge should be explicit and constrained by foreign keys/uniqueness rules, and must project only revisions whose evidence-readiness view and database publication guard agree.
+
+This trace is based on migrations 0002–0006 and 0027, plus `apps/api/src/routes/crops.ts`. It does not claim that an editorial route or mapping table exists elsewhere in the repository.
+
 ## Decision required
 
 The platform needs one canonical publication authority and one deterministic delivery projection. This ADR does **not** authorize a migration or a publication workflow change. The exact bridge must be selected only after inspecting the existing crop-profile schema, publication guards, source-link constraints, review routes and seeded content.
