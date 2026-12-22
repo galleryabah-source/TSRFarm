@@ -32,6 +32,8 @@ async function proxy(request: NextRequest, context: RouteContext) {
     (cycle && path.length === 5 && path[4] === "observations" && request.method === "GET") ||
     (cycle && path.length === 5 && path[4] === "observations" && request.method === "POST") ||
     (cycle && path.length === 5 && path[4] === "field-guide" && request.method === "GET") ||
+    (cycle && path.length === 5 && path[4] === "plant-health-cases" && ["GET","POST"].includes(request.method)) ||
+    (cycle && path.length === 7 && path[4] === "plant-health-cases" && uuid.test(path[5] ?? "") && path[6] === "assessments" && ["GET","POST"].includes(request.method)) ||
     (sync && path.length === 4 && path[3] === "bootstrap" && request.method === "POST") ||
     (sync && path.length === 6 && path[3] === "bootstrap" && uuid.test(path[4] ?? "") && path[5] === "items" && request.method === "GET") ||
     (sync && path.length === 4 && path[3] === "batches" && request.method === "POST") ||
