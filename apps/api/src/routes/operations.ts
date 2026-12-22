@@ -65,7 +65,7 @@ const inventoryMovementSchema = { body:{type:"object",required:["clientMutationI
  occurredAt:{type:"string",format:"date-time"},notes:{type:"string",minLength:5,maxLength:1000}
 }}};
 const inventoryStocktakeSchema = { body:{type:"object",required:["clientMutationId","countedQuantity","countedAt","notes"],additionalProperties:false,properties:{
- clientMutationId:uuid,countedQuantity:{type:"string",pattern:"^(?:0|[1-9][0-9]{0,11})(?:\\\\.[0-9]{1,6})?$"},
+ clientMutationId:uuid,countedQuantity:{type:"string",pattern:"^(?:0|[1-9][0-9]{0,11})(?:\\.[0-9]{1,6})?$"},
  countedAt:{type:"string",format:"date-time"},notes:{type:"string",minLength:5,maxLength:1000}
 }}};
 const missing = (resource: string): TenantResult => ({ statusCode: 404, body: { error: { code: "RESOURCE_NOT_FOUND", message: resource + " tidak ditemukan." } } });
