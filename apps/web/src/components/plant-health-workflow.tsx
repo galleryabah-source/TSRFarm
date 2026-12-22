@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback,useEffect,useState } from "react";
+import { useCallback,useEffect,useState,type FormEvent } from "react";
 import { createSupabaseBrowserClient } from "@/lib/supabase/client";
 
 type Observation={id:string;observedAt:string;summary?:string|null};
@@ -39,7 +39,7 @@ export function PlantHealthWorkflow({tenantId,cycleId,role}:{tenantId:string;cyc
   finally{setLoading(false);}
  },[tenantId,cycleId,revision]);
  useEffect(()=>{void load();},[load]);
- async function submit(event:React.FormEvent<HTMLFormElement>){
+ async function submit(event:FormEvent<HTMLFormElement>){
   event.preventDefault();const formElement=event.currentTarget;setSaving(true);setError("");setNotice("");
   try{
    const form=new FormData(event.currentTarget);
