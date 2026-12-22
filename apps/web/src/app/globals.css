@@ -385,3 +385,13 @@ html,body { background:var(--canvas); }
 .observation-health-tags span { display:grid; gap:2px; padding:6px 8px; border:1px solid var(--line); border-radius:7px; background:#f7faf6; }
 .observation-health-tags small { color:var(--muted); font-size:9px; }
 .observation-health-tags strong { color:var(--forest); font-size:10px; font-weight:700; }
+
+
+.plant-health-overview { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:8px; margin:14px 0; }
+.plant-health-overview > div { display:grid; gap:4px; padding:11px; border:1px solid var(--line); border-radius:9px; background:#fbfdfb; }
+.plant-health-overview strong { color:var(--forest); font-size:20px; }
+.plant-health-overview span { color:var(--muted); font-size:10px; }
+.observation-list-heading { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:8px; }
+.observation-list-heading h4 { margin:0; }
+.observation-list-heading select { max-width:220px; }
+@media(max-width:620px) { .plant-health-overview { grid-template-columns:repeat(2,minmax(0,1fr)); } .observation-list-heading select { width:100%; max-width:none; } }
