@@ -555,15 +555,16 @@ export async function registerOperationsRoutes(app: FastifyInstance, pool: Pool)
       const order=created.rows[0];
       for(const item of b.items){
         const lot=lotMap.get(item.inventoryLotId);
-        await client.query(`INSERT INTO sales_order_items
+        const line=await client.query(`INSERT INTO sales_order_items
           (tenant_id,planting_cycle_id,sales_order_id,inventory_lot_id,quantity,quantity_unit,unit_price)
-          VALUES ($1,$2,$3,$4,$5,$6,$7)`,
+          VALUES ($1,$2,$3,$4,$5,$6,$7) RETURNING id`,
           [actor.tenantId,req.params.cycleId,order.id,item.inventoryLotId,item.quantity,lot.quantityUnit,item.unitPrice]);
         await client.query(`INSERT INTO inventory_movements
-          (tenant_id,planting_cycle_id,inventory_lot_id,movement_type,quantity,quantity_unit,occurred_at,reference_type,reference_id,recorded_by_membership_id,client_mutation_id)
-          VALUES ($1,$2,$3,'sale',$4,$5,$6,'sale',$7,$8,$9)`,
+          (tenant_id,planting_cycle_id,inventory_lot_id,movement_type,quantity,quantity_unit,occurred_at,
+           reference_type,reference_id,recorded_by_membership_id,client_mutation_id,sales_order_id,sales_order_item_id)
+          VALUES ($1,$2,$3,'sale',$4,$5,$6,'sale',$7,$8,$9,$7,$10)`,
           [actor.tenantId,req.params.cycleId,item.inventoryLotId,item.quantity,lot.quantityUnit,b.soldAt,order.id,actor.membershipId,
-           stableUuid("sales-stock:"+order.id+":"+item.inventoryLotId)]);
+           stableUuid("sales-stock:"+order.id+":"+item.inventoryLotId),line.rows[0].id]);
       }
       const total=await client.query("SELECT sum(line_total)::numeric(18,2) AS amount FROM sales_order_items WHERE tenant_id=$1 AND sales_order_id=$2",[actor.tenantId,order.id]);
       await client.query(`INSERT INTO farm_ledger_entries
@@ -594,9 +595,10 @@ export async function registerOperationsRoutes(app: FastifyInstance, pool: Pool)
         if(prior.rows[0].request_hash!==requestHash) return invalid("IDEMPOTENCY_KEY_REUSED","Kunci idempotensi digunakan untuk pembayaran berbeda.",409);
         return {body:{data:{id:prior.rows[0].id},replayed:true}};
       }
-      const order=await client.query("SELECT id,currency FROM sales_orders WHERE tenant_id=$1 AND planting_cycle_id=$2 AND id=$3 FOR UPDATE",
+      const order=await client.query("SELECT id,currency FROM sales_orders WHERE tenant_id=$1 AND planting_cycle_id=$2 AND id=$3",
         [actor.tenantId,req.params.cycleId,req.params.orderId]);
       if(!order.rows[0]) return missing("Pesanan penjualan");
+      await client.query("SELECT pg_advisory_xact_lock(hashtextextended($1,0))",[actor.tenantId+":"+req.params.orderId]);
       const saved=await client.query(`INSERT INTO sales_payments
         (tenant_id,planting_cycle_id,sales_order_id,amount,currency,paid_at,payment_method,reference_number,notes,recorded_by_membership_id,client_mutation_id,request_hash)
         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12) ON CONFLICT (tenant_id,client_mutation_id) DO NOTHING
