@@ -373,3 +373,9 @@ html,body { background:var(--canvas); }
 .treatment-filter-bar { display:grid; grid-template-columns:minmax(0,1fr) minmax(150px,.65fr); gap:8px; margin:10px 0; }
 .treatment-filter-bar input,.treatment-filter-bar select { min-width:0; width:100%; }
 @media(max-width:560px) { .treatment-filter-bar { grid-template-columns:1fr; } }
+
+
+.health-observation-fields { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px; margin:10px 0; }
+.health-observation-fields label { display:grid; gap:5px; color:var(--muted); font-size:11px; }
+.health-observation-fields select { width:100%; min-width:0; }
+@media(max-width:560px) { .health-observation-fields { grid-template-columns:1fr; } }
