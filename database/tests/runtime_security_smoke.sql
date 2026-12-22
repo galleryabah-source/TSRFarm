@@ -712,7 +712,8 @@ BEGIN
         'cime_monitor_complete',
         'cime_monitor_fail',
         'cime_monitor_acknowledge_cancel',
-        'enforce_inventory_movement_balance'
+        'enforce_inventory_movement_balance',
+        'enforce_sales_payment_balance'
       )
   LOOP
     audited_count := audited_count + 1;
@@ -769,7 +770,8 @@ BEGIN
          'cime_monitor_complete',
          'cime_monitor_fail',
          'cime_monitor_acknowledge_cancel',
-         'enforce_inventory_movement_balance'
+         'enforce_inventory_movement_balance',
+         'enforce_sales_payment_balance'
        )
        AND function_record.prosecdef THEN
       RAISE EXCEPTION 'Trigger helper must not be SECURITY DEFINER: %',
@@ -777,8 +779,8 @@ BEGIN
     END IF;
   END LOOP;
 
-  IF audited_count <> 12 THEN
-    RAISE EXCEPTION 'Expected twelve audited trigger/identity/CIME/inventory functions, found %', audited_count;
+  IF audited_count <> 13 THEN
+    RAISE EXCEPTION 'Expected thirteen audited trigger/identity/CIME/inventory/sales functions, found %', audited_count;
   END IF;
 
   -- Enumerate every SECURITY DEFINER function in the application schema.
@@ -908,8 +910,8 @@ BEGIN
     FROM pg_proc p
     JOIN pg_namespace n ON n.oid = p.pronamespace
     WHERE n.nspname = 'tsrfarm'
-  ) <> 14 THEN
-    RAISE EXCEPTION 'Expected fourteen reviewed application functions after inventory migration, found a different count';
+  ) <> 15 THEN
+    RAISE EXCEPTION 'Expected fifteen reviewed application functions after sales migration, found a different count';
   END IF;
 
   IF EXISTS (
