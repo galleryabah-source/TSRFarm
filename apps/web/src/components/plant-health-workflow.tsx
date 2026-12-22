@@ -14,7 +14,8 @@ const severityLabels:Record<string,string>={low:"Rendah",moderate:"Sedang",high:
 
 export function PlantHealthWorkflow({tenantId,cycleId,role}:{tenantId:string;cycleId:string;role:string}){
  const [cases,setCases]=useState<HealthCase[]>([]);
- const [observations,setObservations]=useState<Observation[]>([]);\n const [assessments,setAssessments]=useState<Record<string,Assessment[]>>({});
+ const [observations,setObservations]=useState<Observation[]>([]);
+ const [assessments,setAssessments]=useState<Record<string,Assessment[]>>({});
  const [careTasks,setCareTasks]=useState<CareTask[]>([]);
  const [treatments,setTreatments]=useState<Treatment[]>([]);
  const [loading,setLoading]=useState(true);
