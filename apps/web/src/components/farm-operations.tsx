@@ -10,6 +10,7 @@ type Task={id:string;title:string;taskType:string;status:string;priority:string;
 type TaskActivity={id:string;eventType:string;fromStatus?:string|null;toStatus:string;reason?:string|null;actorMembershipId:string;createdAt:string};
 type Treatment={id:string;materialName:string;treatmentClass:string;appliedAt:string};
 type InventoryLot={id:string;harvestRecordId:string;receivedQuantity:string|number;quantityUnit:string;availableQuantity:string|number;receivedAt:string};
+type InventoryMovement={id:string;movementType:"receipt"|"adjustment_in"|"adjustment_out"|"sale"|"waste";quantity:string|number;quantityUnit:string;occurredAt:string;referenceType?:string|null;notes?:string|null};
 type SalesOrder={id:string;customerName?:string|null;currency:string;soldAt:string;status:string;totalAmount:string;paidAmount:string;outstandingAmount:string};
 type SalesPayment={id:string;amount:string;currency:string;paidAt:string;paymentMethod:string;referenceNumber?:string|null;notes?:string|null};
 type SaleLineDraft={key:number;inventoryLotId:string};
@@ -24,6 +25,8 @@ export function FarmOperations({tenantId,cycleId,cycleStatus,role,cropId,planted
  const [treatments,setTreatments]=useState<Treatment[]>([]);
  const [harvests,setHarvests]=useState<Harvest[]>([]);
  const [inventoryLots,setInventoryLots]=useState<InventoryLot[]>([]);
+ const [inventoryMovements,setInventoryMovements]=useState<Record<string,InventoryMovement[]>>({});
+ const [expandedInventoryLotId,setExpandedInventoryLotId]=useState<string|null>(null);
  const [salesOrders,setSalesOrders]=useState<SalesOrder[]>([]);
  const [salesPayments,setSalesPayments]=useState<Record<string,SalesPayment[]>>({});
  const [expandedSaleId,setExpandedSaleId]=useState<string|null>(null);
@@ -102,6 +105,32 @@ export function FarmOperations({tenantId,cycleId,cycleStatus,role,cropId,planted
    });
    await refresh();setNotice("Hasil panen berhasil diterima sebagai persediaan.");
   }catch(e){setError(e instanceof Error?e.message:"Penerimaan persediaan gagal.");}
+  finally{setBusy(false);}
+ }
+
+ async function loadInventoryMovements(lotId:string){
+  if(expandedInventoryLotId===lotId){setExpandedInventoryLotId(null);return;}
+  setExpandedInventoryLotId(lotId);
+  try{
+   const result=await request<Envelope<InventoryMovement[]>>(`/api/v1/tenants/${tenantId}/planting-cycles/${cycleId}/inventory/${lotId}/movements`);
+   setInventoryMovements(current=>({...current,[lotId]:result.data}));
+  }catch(e){setError(e instanceof Error?e.message:"Riwayat persediaan gagal dimuat.");}
+ }
+ async function recordInventoryMovement(event:FormEvent<HTMLFormElement>,lot:InventoryLot){
+  event.preventDefault();const form=event.currentTarget;const data=new FormData(form);
+  setBusy(true);setError("");setNotice("");
+  try{
+   await request(`/api/v1/tenants/${tenantId}/planting-cycles/${cycleId}/inventory/${lot.id}/movements`,{method:"POST",body:JSON.stringify({
+    clientMutationId:uid(),movementType:String(data.get("movementType")),
+    quantity:String(data.get("quantity")??"").trim(),
+    occurredAt:new Date(String(data.get("occurredAt"))).toISOString(),
+    notes:String(data.get("notes")??"").trim()
+   })});
+   form.reset();await refresh();
+   const history=await request<Envelope<InventoryMovement[]>>(`/api/v1/tenants/${tenantId}/planting-cycles/${cycleId}/inventory/${lot.id}/movements`);
+   setInventoryMovements(current=>({...current,[lot.id]:history.data}));
+   setNotice("Mutasi persediaan tersimpan. Saldo dihitung ulang dari riwayat pergerakan stok.");
+  }catch(e){setError(e instanceof Error?e.message:"Mutasi persediaan gagal dicatat.");}
   finally{setBusy(false);}
  }
 
@@ -372,6 +401,24 @@ export function FarmOperations({tenantId,cycleId,cycleStatus,role,cropId,planted
      {inventoryLots.length===0?<small>Belum ada lot persediaan. Catat panen dan terima hasil panen terlebih dahulu.</small>:inventoryLots.map(lot=><article key={lot.id}>
       <strong>{formatQuantity(Number(lot.availableQuantity))} {lot.quantityUnit}</strong>
       <small>Diterima {formatQuantity(Number(lot.receivedQuantity))} {lot.quantityUnit} · {new Date(lot.receivedAt).toLocaleDateString("id-ID",{timeZone:"Asia/Jakarta"})}</small>
+      <div className="operation-task-actions">
+       <button type="button" className="button-quiet" disabled={busy} onClick={()=>void loadInventoryMovements(lot.id)}>{expandedInventoryLotId===lot.id?"Tutup riwayat stok":"Riwayat pergerakan stok"}</button>
+      </div>
+      {expandedInventoryLotId===lot.id&&<div className="operations-list">
+       {(inventoryMovements[lot.id]??[]).length===0?<small>Belum ada riwayat pergerakan.</small>:(inventoryMovements[lot.id]??[]).map(movement=><article key={movement.id}>
+        <strong>{({receipt:"Penerimaan panen",adjustment_in:"Koreksi masuk",adjustment_out:"Koreksi keluar",sale:"Penjualan",waste:"Susut / limbah"} as Record<string,string>)[movement.movementType]} · {formatQuantity(Number(movement.quantity))} {movement.quantityUnit}</strong>
+        <small>{new Date(movement.occurredAt).toLocaleString("id-ID",{timeZone:"Asia/Jakarta"})}</small>
+        {movement.notes&&<small>{movement.notes}</small>}
+       </article>)}
+      </div>}
+      {expandedInventoryLotId===lot.id&&["active","harvested"].includes(cycleStatus)&&canInventoryWrite&&<form className="operations-form" onSubmit={e=>void recordInventoryMovement(e,lot)}>
+       <label>Penyesuaian stok / catat susut</label>
+       <select name="movementType"><option value="adjustment_in">Koreksi stok masuk</option><option value="adjustment_out">Koreksi stok keluar</option><option value="waste">Susut / limbah</option></select>
+       <input name="quantity" type="number" min="0.000001" step="0.000001" required placeholder={"Jumlah ("+lot.quantityUnit+")"}/>
+       <label>Waktu kejadian</label><input name="occurredAt" type="datetime-local" required/>
+       <textarea name="notes" rows={2} minLength={5} maxLength={1000} required placeholder="Alasan koreksi atau penyebab susut (minimal 5 karakter)"/>
+       <button disabled={busy}>Simpan mutasi persediaan</button>
+      </form>}
      </article>)}
     </div>}
     {salesOrders.length===0?<p className="muted">Belum ada transaksi penjualan pada siklus ini.</p>:<div className="operations-list">
