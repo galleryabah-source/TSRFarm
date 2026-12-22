@@ -100,7 +100,9 @@ $stocktake$;
 REVOKE ALL ON FUNCTION apply_inventory_stocktake() FROM PUBLIC;
 GRANT SELECT, INSERT ON inventory_stocktakes TO inventory_control_owner;
 GRANT INSERT ON inventory_movements TO inventory_control_owner;
+GRANT CREATE ON SCHEMA tsrfarm TO inventory_control_owner;
 ALTER FUNCTION apply_inventory_stocktake() OWNER TO inventory_control_owner;
+REVOKE CREATE ON SCHEMA tsrfarm FROM inventory_control_owner;
 CREATE TRIGGER inventory_stocktake_apply
 BEFORE INSERT ON inventory_stocktakes
 FOR EACH ROW EXECUTE FUNCTION apply_inventory_stocktake();
