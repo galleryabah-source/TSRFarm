@@ -842,6 +842,25 @@ test("agricultural operations enforce role, assignment, cycle integrity and offl
       const saleEntries=ledgerSale.json().data.filter((entry:{salesOrderId:string|null})=>entry.salesOrderId===salesOrderId);
       assert.equal(saleEntries.length,1,"each sales order posts exactly one ledger revenue entry");
       assert.equal(saleEntries[0].amount,"80000.00");
+      const saleTrace=await salesApp.inject({
+        method:"GET",url:`${salesUrl}/${salesOrderId}/traceability`,headers:headers(viewerToken)
+      });
+      assert.equal(saleTrace.statusCode,200,saleTrace.body);
+      assert.equal(saleTrace.json().data.order.id,salesOrderId);
+      assert.equal(saleTrace.json().data.items.length,1);
+      assert.equal(saleTrace.json().data.items[0].harvestRecordId,harvestId);
+      assert.equal(saleTrace.json().data.items[0].inventoryLotId,inventoryLotId);
+      assert.equal(saleTrace.json().data.items[0].saleMovementCount,1);
+      assert.ok(saleTrace.json().data.items[0].saleMovementId);
+      assert.equal(saleTrace.json().data.items[0].harvestNet,"10.000000");
+      assert.equal(saleTrace.json().data.payments.length,1);
+      assert.equal(saleTrace.json().data.ledgerEntries.length,1);
+      const foreignSaleTrace=await salesApp.inject({
+        method:"GET",url:`/api/v1/tenants/${tenantId}/planting-cycles/${betaCycleId}/sales/${salesOrderId}/traceability`,
+        headers:headers(ownerToken)
+      });
+      assert.equal(foreignSaleTrace.statusCode,404,"traceability cannot cross planting cycles");
+
     }finally{
       await salesApp.close();
     }
