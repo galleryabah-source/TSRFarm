@@ -122,14 +122,19 @@ export function FarmOperations({tenantId,cycleId,cycleStatus,role,plotAreaValue,
  }
  const cycleOpen=cycleStatus==="active";
  const areaHa=normalizedAreaHectares(plotAreaValue,plotAreaUnit);
- const harvestMassKg=harvests.reduce<number|null>((total,item)=>{
-  const gross=Number(item.quantityGross);
-  const rejected=Number(item.rejectedQuantity??0);
-  const net=item.quantityNet!==undefined&&item.quantityNet!==null?Number(item.quantityNet):Math.max(0,gross-rejected);
-  if(!Number.isFinite(net)||net<0)return total;
-  const kg=normalizedMassKg(net,item.quantityUnit);
-  return kg===null?null:(total===null?kg:total+kg);
- },0);
+ const harvestMassKg=(()=>{
+  let total=0;
+  for(const item of harvests){
+   const gross=Number(item.quantityGross);
+   const rejected=Number(item.rejectedQuantity??0);
+   const net=item.quantityNet!==undefined&&item.quantityNet!==null?Number(item.quantityNet):Math.max(0,gross-rejected);
+   if(!Number.isFinite(net)||net<0)return null;
+   const kg=normalizedMassKg(net,item.quantityUnit);
+   if(kg===null)return null;
+   total+=kg;
+  }
+  return total;
+ })();
  const productivityKgHa=areaHa&&harvestMassKg!==null?harvestMassKg/areaHa:null;
  const filteredLedgerEntries=ledgerEntries.filter(entry=>(ledgerTypeFilter==="all"||entry.entryType===ledgerTypeFilter)&&(!ledgerSearch.trim()||`${entry.category} ${entry.description??""}`.toLocaleLowerCase("id-ID").includes(ledgerSearch.trim().toLocaleLowerCase("id-ID"))));
  function exportLedgerCsv(){
