@@ -97,3 +97,8 @@ This is the first tenant CRUD vertical slice, not the complete farm-management d
 ## Offline bootstrap contract
 
 The bootstrap endpoint materializes farms, plots, planting cycles, lifecycle events, observations and observation metrics into durable snapshot rows. Snapshot creation locks the tenant row and reads the change-feed watermark while holding that lock. Farm/plot and cultivation triggers use the same lock, so the watermark separates the complete snapshot from later committed changes. Apply all pages first, then pull `sync/changes?after=<cursorWatermark>`. Do not advance the live change cursor before all snapshot pages are durably applied. Snapshot sessions expire after 24 hours; discard an incomplete local snapshot and restart if expired. Expired-session garbage collection is an operational requirement before high-volume production use.
+
+
+### Plant health effectiveness monitoring
+
+The plant-health case API also exposes case-scoped follow-up reads and writes. A follow-up is linked to a canonical field observation and may reference a treatment for effectiveness evaluation. New follow-up observations and outcome records are persisted atomically; tenant RLS, cycle/case/treatment foreign keys, idempotency and audit logging apply.
