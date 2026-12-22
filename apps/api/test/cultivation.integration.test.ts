@@ -467,7 +467,7 @@ test("cultivation lifecycle enforces crop ownership, transitions, observations a
         evidenceSummary:"Agronomist reviewed the supplied symptoms and evidence.",confidence:0.9}
     });
     assert.equal(expertAssessment.statusCode,201);
-    assert.ok(expertAssessment.json().data.reviewedAt);
+    assert.ok(expertAssessment.json().data.reviewed_at);
     const assessmentHistory=await app.inject({method:"GET",url:assessmentUrl,headers});
     assert.equal(assessmentHistory.statusCode,200);
     assert.equal(assessmentHistory.json().data.length,2);
