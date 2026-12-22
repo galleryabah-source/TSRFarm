@@ -103,7 +103,7 @@ The bootstrap endpoint materializes farms, plots, planting cycles, lifecycle eve
 
 ## Private field evidence uploads
 
-Create the private Supabase Storage bucket `tsrfarm-private-evidence` before enabling this feature. Keep it private; do not enable public object access. Configure `SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY` only on the API server through secret management. The browser receives only a short-lived signed upload URL, never the service-role key.
+Create the private Supabase Storage bucket `tsrfarm-private-evidence` before enabling this feature. Keep it private; do not enable public object access. Configure `SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY` only on the API server through secret management. The browser receives only short-lived signed upload/view URLs (view URLs expire after five minutes), never the service-role key.
 
 Upload flow:
 1. An authenticated tenant member with `care_task:complete` requests an upload intent for a care task. Field workers can create intents only for tasks assigned to their membership.
