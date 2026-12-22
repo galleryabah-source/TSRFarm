@@ -410,3 +410,9 @@ html,body { background:var(--canvas); }
 .field-photo-gallery img { width:100%; aspect-ratio:4/3; object-fit:cover; border-radius:6px; background:#f1f4ef; }
 .field-photo-gallery small { color:var(--muted); font-size:9px; overflow-wrap:anywhere; }
 .field-photo-gallery p { margin:0; font-size:10px; }
+
+
+.field-photo-gallery-heading { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:8px; }
+.field-photo-gallery-heading h4 { margin:0; }
+.field-photo-sync-message { margin:0; padding:8px 10px; border-radius:7px; background:#f3f7f1; color:var(--forest); font-size:10px; line-height:1.5; }
+.field-photo-gallery article small:last-child { overflow-wrap:anywhere; }
