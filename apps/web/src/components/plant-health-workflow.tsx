@@ -194,6 +194,11 @@ export function PlantHealthWorkflow({tenantId,cycleId,role}:{tenantId:string;cyc
    <article><span>Kasus kritis/tinggi</span><strong>{cases.filter(item=>["critical","high"].includes(item.severity)&&!["resolved","dismissed"].includes(item.status)).length}</strong></article>
    <article><span>Selesai</span><strong>{cases.filter(item=>item.status==="resolved").length}</strong></article>
   </div>
+  <div className="farm-metrics growth-summary health-effectiveness-summary">
+   <article><span>Observasi tindak lanjut</span><strong>{Object.values(followups).reduce((total,items)=>total+items.length,0)}</strong></article>
+   <article><span>Kondisi membaik</span><strong>{Object.values(followups).flat().filter(item=>item.outcome==="improved").length}</strong></article>
+   <article><span>Perlu evaluasi ulang</span><strong>{Object.values(followups).flat().filter(item=>["worsened","recurred"].includes(item.outcome)).length}</strong></article>
+  </div>
   {loading?<p className="muted">Memuat kasus kesehatan tanaman…</p>:<div className="health-case-list">
    {cases.length===0?<p className="muted">Belum ada kasus. Catat gejala tanaman untuk memulai alur pemeriksaan.</p>:cases.map(item=><article className="health-case-item" key={item.id}>
     <div className="health-case-heading"><div><strong>{item.symptom_summary}</strong><p className="muted">{severityLabels[item.severity]??item.severity} · {new Date(item.first_observed_at).toLocaleString("id-ID",{dateStyle:"medium",timeZone:"Asia/Jakarta"})}</p></div><span className={`state-pill state-${item.status}`}>{labels[item.status]??item.status}</span></div>
