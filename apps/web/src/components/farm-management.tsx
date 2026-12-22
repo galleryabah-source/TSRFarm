@@ -105,6 +105,7 @@ export function FarmManagement({ tenantId, role }: { tenantId:string; role:strin
 
   const activePlots=useMemo(()=>plots.filter(p=>p.status==="active"),[plots]);
   const selectedCycle=cycles.find(c=>c.id===cycleId)??null;
+  const selectedPlot=plots.find(p=>p.id===selectedCycle?.plotId)??null;
 
   async function runAction(action:()=>Promise<void>, successMessage="Perubahan berhasil disimpan.") {
     setSaving(true);setError("");setNotice("");
@@ -166,7 +167,7 @@ export function FarmManagement({ tenantId, role }: { tenantId:string; role:strin
           <div><h4 id="cycle-timeline-heading">Riwayat siklus</h4><p className="muted">Perubahan status dan tahapan yang tercatat pada server.</p></div>
           {cycleEvents.length===0?<p className="muted">Belum ada peristiwa siklus.</p>:<ol>{cycleEvents.map(event=><li key={event.id}><time>{new Date(event.occurredAt).toLocaleString("id-ID",{dateStyle:"medium",timeStyle:"short",timeZone:"Asia/Jakarta"})}</time><strong>{event.eventType.replaceAll("_"," ")}</strong>{(event.fromValue||event.toValue)&&<small>{event.fromValue??"—"} → {event.toValue??"—"}</small>}</li>)}</ol>}
         </section>
-        <FarmOperations tenantId={tenantId} cycleId={cycleId} cycleStatus={selectedCycle.status} role={role}/>
+        <FarmOperations tenantId={tenantId} cycleId={cycleId} cycleStatus={selectedCycle.status} role={role} plotAreaValue={selectedPlot?.areaValue} plotAreaUnit={selectedPlot?.areaUnit}/>
       </div>}
       </section>
     </>}
