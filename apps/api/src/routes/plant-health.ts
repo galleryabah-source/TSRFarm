@@ -3,7 +3,8 @@ import type { FastifyInstance } from "fastify";
 import type { Pool, PoolClient } from "pg";
 import { withTenantContext, type TenantResult } from "../auth/tenant-context.js";
 
-type Params = { tenantId: string; cycleId: string; caseId?: string };
+type Params = { tenantId: string; cycleId: string };
+type CaseParams = Params & { caseId: string };
 type CreateCase = { clientMutationId:string; sourceObservationId?:string; severity:"low"|"moderate"|"high"|"critical"|"unknown"; affectedPlantPart?:"leaf"|"stem"|"root"|"fruit"|"flower"|"whole_plant"|"soil"|"unknown"; symptomSummary:string; symptomDetails?:string; firstObservedAt:string };
 type Assessment = { assessmentKind:"differential"|"confirmed"|"inconclusive"; diagnosisMethod:"manual"|"ai_assisted"|"expert_review"|"laboratory"; candidateCauses:Array<{category:string;label:string;confidence?:number;evidence?:string}>; evidenceSummary:string; confidence?:number; uncertaintyNotes?:string };
 const uuid={type:"string",format:"uuid"};
@@ -54,14 +55,14 @@ export async function registerPlantHealthRoutes(app:FastifyInstance,pool:Pool):P
   await audit(client,actor.tenantId,actor.userId,"plant_health_case.created",inserted.rows[0].id,req.id);
   return {statusCode:201,body:{data:inserted.rows[0]}};
  }));
- app.get<{Params:Params}>("/api/v1/tenants/:tenantId/planting-cycles/:cycleId/plant-health-cases/:caseId/assessments",{schema:{params:caseParams}},
+ app.get<{Params:CaseParams}>("/api/v1/tenants/:tenantId/planting-cycles/:cycleId/plant-health-cases/:caseId/assessments",{schema:{params:caseParams}},
  (req,reply)=>withTenantContext(req,reply,pool,req.params.tenantId,"plant_health:read",async(client,actor)=>{
   const found=await client.query("SELECT id FROM plant_health_cases WHERE tenant_id=$1 AND planting_cycle_id=$2 AND id=$3",[actor.tenantId,req.params.cycleId,req.params.caseId]);
   if(!found.rows[0])return missing("Kasus kesehatan tanaman");
   const rows=await client.query("SELECT id,assessment_kind AS assessmentKind,diagnosis_method AS diagnosisMethod,candidate_causes AS candidateCauses,evidence_summary AS evidenceSummary,confidence,uncertainty_notes AS uncertaintyNotes,reviewed_by_membership_id AS reviewedByMembershipId,reviewed_at AS reviewedAt,created_at AS createdAt FROM plant_health_assessments WHERE tenant_id=$1 AND case_id=$2 ORDER BY created_at DESC",[actor.tenantId,req.params.caseId]);
   return {body:{data:rows.rows}};
  }));
- app.post<{Params:Params;Body:Assessment}>("/api/v1/tenants/:tenantId/planting-cycles/:cycleId/plant-health-cases/:caseId/assessments",{schema:{params:caseParams,...assessmentSchema}},
+ app.post<{Params:CaseParams;Body:Assessment}>("/api/v1/tenants/:tenantId/planting-cycles/:cycleId/plant-health-cases/:caseId/assessments",{schema:{params:caseParams,...assessmentSchema}},
  (req,reply)=>{
   const permission=req.body.diagnosisMethod==="expert_review"?"plant_health:assess":"plant_health:write";
   return withTenantContext(req,reply,pool,req.params.tenantId,permission,async(client,actor)=>{
