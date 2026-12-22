@@ -115,6 +115,7 @@ for test_file in \
   knowledge_maintenance_schema_smoke.sql \
   cime_monitor_worker_smoke.sql \
   knowledge_evidence_status_smoke.sql \
+  knowledge_evidence_semantics_smoke.sql \
   sync_device_identity_smoke.sql; do
   psql_file "database/tests/$test_file"
 done
