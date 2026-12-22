@@ -22,10 +22,11 @@ test("cultivation lifecycle enforces crop ownership, transitions, observations a
   assert.ok(address && typeof address === "object");
   const issuer = "https://issuer-one.example.test";
   const jwksUrl = `http://127.0.0.1:${address.port}/.well-known/jwks.json`;
-  const previous = { issuer: process.env.AUTH_ISSUER, audience: process.env.AUTH_AUDIENCE, jwks: process.env.AUTH_JWKS_URL };
+  const previous = { issuer: process.env.AUTH_ISSUER, audience: process.env.AUTH_AUDIENCE, jwks: process.env.AUTH_JWKS_URL, mediaBucket: process.env.TSRFARM_MEDIA_BUCKET };
   process.env.AUTH_ISSUER = issuer;
   process.env.AUTH_AUDIENCE = "tsrfarm-api";
   process.env.AUTH_JWKS_URL = jwksUrl;
+  process.env.TSRFARM_MEDIA_BUCKET = "tsrfarm-field-evidence";
   const token = await new SignJWT({})
     .setProtectedHeader({ alg: "ES256", kid: "tsrfarm-cultivation-ci" })
     .setIssuer(issuer).setAudience("tsrfarm-api").setSubject("ci|alpha-owner")
@@ -377,6 +378,49 @@ test("cultivation lifecycle enforces crop ownership, transitions, observations a
     assert.equal(first.statusCode, 201);
     assert.equal(first.json().replayed, false);
 
+    const mediaPayload = {
+      mediaId: "70000000-0000-4000-8000-000000000001",
+      contentType: "image/jpeg",
+      sizeBytes: 245760,
+      caption: "Bercak pada daun bagian bawah"
+    };
+    const deniedMedia = await app.inject({
+      method: "POST",
+      url: `/api/v1/tenants/${tenantId}/planting-cycles/${cycleId}/observations/${payload.clientMutationId}/media`,
+      headers: { authorization: `Bearer ${viewerToken}` },
+      payload: mediaPayload
+    });
+    assert.equal(deniedMedia.statusCode, 403);
+    const mediaRegistered = await app.inject({
+      method: "POST",
+      url: `/api/v1/tenants/${tenantId}/planting-cycles/${cycleId}/observations/${payload.clientMutationId}/media`,
+      headers, payload: mediaPayload
+    });
+    assert.equal(mediaRegistered.statusCode, 201);
+    assert.equal(mediaRegistered.json().data.storageBucket, "tsrfarm-field-evidence");
+    assert.equal(mediaRegistered.json().data.storagePath,
+      `tenants/${tenantId}/cycles/${cycleId}/observations/${payload.clientMutationId}/${mediaPayload.mediaId}`);
+    const mediaReplay = await app.inject({
+      method: "POST",
+      url: `/api/v1/tenants/${tenantId}/planting-cycles/${cycleId}/observations/${payload.clientMutationId}/media`,
+      headers, payload: mediaPayload
+    });
+    assert.equal(mediaReplay.statusCode, 200);
+    assert.equal(mediaReplay.json().replayed, true);
+    const mediaConflict = await app.inject({
+      method: "POST",
+      url: `/api/v1/tenants/${tenantId}/planting-cycles/${cycleId}/observations/${payload.clientMutationId}/media`,
+      headers, payload: {...mediaPayload, caption:"Metadata berbeda"}
+    });
+    assert.equal(mediaConflict.statusCode, 409);
+    const observationHistory = await app.inject({
+      method: "GET", url: `/api/v1/tenants/${tenantId}/planting-cycles/${cycleId}/observations`, headers
+    });
+    assert.equal(observationHistory.statusCode, 200);
+    const mediaObservation = observationHistory.json().data.find((item:{id:string})=>item.id===first.json().data.id);
+    assert.equal(mediaObservation.media.length,1);
+    assert.equal(mediaObservation.media[0].id,mediaPayload.mediaId);
+
     const replay = await app.inject({
       method: "POST", url: `/api/v1/tenants/${tenantId}/planting-cycles/${cycleId}/observations`, headers, payload
     });
@@ -567,6 +611,7 @@ test("cultivation lifecycle enforces crop ownership, transitions, observations a
     if (previous.issuer === undefined) delete process.env.AUTH_ISSUER; else process.env.AUTH_ISSUER = previous.issuer;
     if (previous.audience === undefined) delete process.env.AUTH_AUDIENCE; else process.env.AUTH_AUDIENCE = previous.audience;
     if (previous.jwks === undefined) delete process.env.AUTH_JWKS_URL; else process.env.AUTH_JWKS_URL = previous.jwks;
+    if (previous.mediaBucket === undefined) delete process.env.TSRFARM_MEDIA_BUCKET; else process.env.TSRFARM_MEDIA_BUCKET = previous.mediaBucket;
     await new Promise<void>((resolve, reject) => jwksServer.close(error => error ? reject(error) : resolve()));
   }
 });
