@@ -92,6 +92,7 @@ jobs:
           psql -v ON_ERROR_STOP=1 -f database/migrations/0036_planting_cycle_area_snapshot.sql
           psql -v ON_ERROR_STOP=1 -f database/migrations/0037_harvest_quantity_breakdown_integrity.sql
           psql -v ON_ERROR_STOP=1 -f database/migrations/0038_harvest_inventory_foundation.sql
+          psql -v ON_ERROR_STOP=1 -f database/migrations/0039_sales_receivables_foundation.sql
 
       - name: Run observation media, plant health and soil health schema checks
         run: |
