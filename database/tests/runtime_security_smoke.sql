@@ -113,6 +113,24 @@ BEGIN
   EXCEPTION WHEN insufficient_privilege THEN NULL;
   END;
 
+  IF NOT has_table_privilege(current_user,'tsrfarm.sales_orders','SELECT')
+     OR NOT has_table_privilege(current_user,'tsrfarm.sales_orders','INSERT')
+     OR has_table_privilege(current_user,'tsrfarm.sales_orders','UPDATE')
+     OR has_table_privilege(current_user,'tsrfarm.sales_orders','DELETE')
+     OR has_table_privilege(current_user,'tsrfarm.sales_orders','TRUNCATE')
+     OR NOT has_table_privilege(current_user,'tsrfarm.sales_order_items','SELECT')
+     OR NOT has_table_privilege(current_user,'tsrfarm.sales_order_items','INSERT')
+     OR has_table_privilege(current_user,'tsrfarm.sales_order_items','UPDATE')
+     OR has_table_privilege(current_user,'tsrfarm.sales_order_items','DELETE')
+     OR has_table_privilege(current_user,'tsrfarm.sales_order_items','TRUNCATE')
+     OR NOT has_table_privilege(current_user,'tsrfarm.sales_payments','SELECT')
+     OR NOT has_table_privilege(current_user,'tsrfarm.sales_payments','INSERT')
+     OR has_table_privilege(current_user,'tsrfarm.sales_payments','UPDATE')
+     OR has_table_privilege(current_user,'tsrfarm.sales_payments','DELETE')
+     OR has_table_privilege(current_user,'tsrfarm.sales_payments','TRUNCATE') THEN
+    RAISE EXCEPTION 'Sales tables must grant runtime SELECT/INSERT only';
+  END IF;
+
   IF EXISTS (
     SELECT 1 FROM pg_roles
     WHERE rolname='inventory_control_owner'
@@ -569,7 +587,8 @@ DECLARE
     'observation_media_assets', 'plant_health_cases', 'plant_health_assessments', 'plant_health_followups', 'soil_samples', 'soil_test_results',
     'planting_cycle_events', 'care_tasks', 'care_task_activities', 'care_templates',
     'care_template_versions', 'care_template_items', 'treatment_records',
-    'harvest_records', 'farm_ledger_entries', 'inventory_lots', 'inventory_movements', 'sync_operations', 'sync_changes',
+    'harvest_records', 'farm_ledger_entries', 'inventory_lots', 'inventory_movements',
+    'sales_orders', 'sales_order_items', 'sales_payments', 'sync_operations', 'sync_changes',
     'sync_bootstrap_sessions', 'sync_bootstrap_items', 'sync_devices',
     'sync_device_credentials', 'sync_device_enrollment_challenges',
     'crops', 'crop_varieties', 'growth_stages', 'crop_metrics',
@@ -712,7 +731,10 @@ BEGIN
         'cime_monitor_complete',
         'cime_monitor_fail',
         'cime_monitor_acknowledge_cancel',
-        'enforce_inventory_movement_balance'
+        'enforce_inventory_movement_balance',
+        'enforce_sales_payment_balance',
+        'enforce_sales_line_same_transaction',
+        'validate_sales_order_completion'
       )
   LOOP
     audited_count := audited_count + 1;
@@ -769,7 +791,8 @@ BEGIN
          'cime_monitor_complete',
          'cime_monitor_fail',
          'cime_monitor_acknowledge_cancel',
-         'enforce_inventory_movement_balance'
+         'enforce_inventory_movement_balance',
+         'enforce_sales_payment_balance'
        )
        AND function_record.prosecdef THEN
       RAISE EXCEPTION 'Trigger helper must not be SECURITY DEFINER: %',
@@ -777,8 +800,8 @@ BEGIN
     END IF;
   END LOOP;
 
-  IF audited_count <> 12 THEN
-    RAISE EXCEPTION 'Expected twelve audited trigger/identity/CIME/inventory functions, found %', audited_count;
+  IF audited_count <> 15 THEN
+    RAISE EXCEPTION 'Expected fifteen audited trigger/identity/CIME/inventory/sales functions, found %', audited_count;
   END IF;
 
   -- Enumerate every SECURITY DEFINER function in the application schema.
@@ -899,7 +922,7 @@ BEGIN
     RAISE EXCEPTION 'Restricted runtime role and CI login must inherit required identity lock EXECUTE';
   END IF;
 
-  -- The schema contains exactly thirteen reviewed application functions. PostgreSQL
+  -- The schema contains exactly seventeen reviewed application functions. PostgreSQL
   -- grants EXECUTE to PUBLIC by default; migration 0019 revokes that default
   -- for current and future functions. Runtime may execute only the two
   -- explicitly approved identity-lock entry points.
@@ -908,8 +931,8 @@ BEGIN
     FROM pg_proc p
     JOIN pg_namespace n ON n.oid = p.pronamespace
     WHERE n.nspname = 'tsrfarm'
-  ) <> 14 THEN
-    RAISE EXCEPTION 'Expected fourteen reviewed application functions after inventory migration, found a different count';
+  ) <> 17 THEN
+    RAISE EXCEPTION 'Expected seventeen reviewed application functions after sales migration, found a different count';
   END IF;
 
   IF EXISTS (

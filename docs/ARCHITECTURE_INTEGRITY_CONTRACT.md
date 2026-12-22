@@ -27,6 +27,7 @@ AI, weather, external data providers, MQTT, notifications and analytics are adap
 | Field evidence | observations and observation metrics | Measurements retain provenance, unit, timestamp and actor/device context; corrections are traceable. |
 | Devices and synchronization | enrolled devices, credentials, receipts, bootstrap sessions and sync change records | Device identity is verified server-side; clients cannot assert trusted device identity. |
 | Harvest inventory | inventory lots and append-only stock movements linked to canonical harvest records | Stock balance is derived from movements; each harvest is receipted once, units must match, and outbound stock cannot make a lot negative. |
+| Sales and receivables | immutable sales orders and lines, inventory sale movements, payment records, and one linked ledger revenue entry | Sale, exact lot deductions and one revenue posting commit atomically; partial payments only reduce receivables; no payment duplicates revenue; totals remain NUMERIC and grouped by currency. |
 | AI analysis | versioned analysis result linked to source observation/media | Advisory output is not a measurement and never silently overwrites farmer-entered or sensor data. |
 | Weather and external context | provider-sourced snapshots with provider/time/provenance | External data is contextual, timestamped and replaceable; it is not canonical farm state. |
 | Audit and operations | append-oriented audit records and operational evidence | Security-sensitive changes and consequential domain mutations are attributable and correlatable. |

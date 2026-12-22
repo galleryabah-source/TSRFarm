@@ -6,6 +6,9 @@ import { withTenantContext, type TenantResult } from "../auth/tenant-context.js"
 type TenantCycleParams = { tenantId: string; cycleId: string };
 type TenantTaskParams = { tenantId: string; taskId: string };
 type TenantHarvestParams = TenantCycleParams & { harvestId: string };
+type TenantSalesParams = TenantCycleParams & { orderId: string };
+type SalesOrderBody = { clientMutationId:string; soldAt:string; currency?:string; customerName?:string; items:Array<{inventoryLotId:string;quantity:string;unitPrice:string}> };
+type SalesPaymentBody = { clientMutationId:string; paidAt:string; amount:string; paymentMethod:"cash"|"bank_transfer"|"e_wallet"|"other"; referenceNumber?:string; notes?:string };
 type InventoryReceiptBody = { clientMutationId: string };
 type CareTaskBody = {
   clientMutationId: string; taskType: string; title: string; description?: string;
@@ -39,6 +42,19 @@ const uuid = { type: "string", format: "uuid" };
 const tenantCycleParams = { type: "object", required: ["tenantId","cycleId"], additionalProperties: false, properties: { tenantId: uuid, cycleId: uuid } };
 const tenantTaskParams = { type: "object", required: ["tenantId","taskId"], additionalProperties: false, properties: { tenantId: uuid, taskId: uuid } };
 const tenantHarvestParams = { type: "object", required: ["tenantId","cycleId","harvestId"], additionalProperties: false, properties: { tenantId: uuid, cycleId: uuid, harvestId: uuid } };
+const tenantSalesParams = { type:"object",required:["tenantId","cycleId","orderId"],additionalProperties:false,properties:{tenantId:uuid,cycleId:uuid,orderId:uuid} };
+const decimalQuantity = { type:"string",pattern:"^(?=.*[1-9])(?:0|[1-9][0-9]{0,11})(?:\\.[0-9]{1,6})?$" };
+const decimalMoney = { type:"string",pattern:"^(?=.*[1-9])(?:0|[1-9][0-9]{0,15})(?:\\.[0-9]{1,2})?$" };
+const salesOrderSchema = { body:{type:"object",required:["clientMutationId","soldAt","items"],additionalProperties:false,properties:{
+  clientMutationId:uuid,soldAt:{type:"string",format:"date-time"},currency:{type:"string",pattern:"^[A-Z]{3}$"},
+  customerName:{type:"string",minLength:1,maxLength:180},items:{type:"array",minItems:1,maxItems:100,items:{type:"object",
+    required:["inventoryLotId","quantity","unitPrice"],additionalProperties:false,properties:{inventoryLotId:uuid,quantity:decimalQuantity,unitPrice:decimalMoney}}}
+}}};
+const salesPaymentSchema = { body:{type:"object",required:["clientMutationId","paidAt","amount","paymentMethod"],additionalProperties:false,properties:{
+  clientMutationId:uuid,paidAt:{type:"string",format:"date-time"},amount:decimalMoney,
+  paymentMethod:{type:"string",enum:["cash","bank_transfer","e_wallet","other"]},
+  referenceNumber:{type:"string",maxLength:180},notes:{type:"string",maxLength:1000}
+}}};
 const inventoryReceiptSchema = { body: { type: "object", required: ["clientMutationId"], additionalProperties: false, properties: { clientMutationId: uuid } } };
 const missing = (resource: string): TenantResult => ({ statusCode: 404, body: { error: { code: "RESOURCE_NOT_FOUND", message: resource + " tidak ditemukan." } } });
 const invalid = (code: string, message: string, statusCode = 400): TenantResult => ({ statusCode, body: { error: { code, message } } });
@@ -54,6 +70,7 @@ function canonicalJson(value: unknown): string {
   return JSON.stringify(value) ?? "null";
 }
 const digest = (value: unknown) => createHash("sha256").update(canonicalJson(value)).digest("hex");
+const stableUuid = (value: string) => { const raw=createHash("sha256").update(value).digest("hex").slice(0,32); const variant=((parseInt(raw.slice(16,17),16)&3)|8).toString(16); const hex=raw.slice(0,12)+"5"+raw.slice(13,16)+variant+raw.slice(17); return hex.slice(0,8)+"-"+hex.slice(8,12)+"-"+hex.slice(12,16)+"-"+hex.slice(16,20)+"-"+hex.slice(20); };
 const cycleState = async (client: PoolClient, tenantId: string, cycleId: string) =>
   client.query<{id:string;status:string}>("SELECT id,status FROM planting_cycles WHERE tenant_id=$1 AND id=$2 FOR SHARE",[tenantId,cycleId]);
 
@@ -392,7 +409,7 @@ export async function registerOperationsRoutes(app: FastifyInstance, pool: Pool)
       const cycle=await cycleState(client,actor.tenantId,req.params.cycleId); if(!cycle.rows[0]) return missing("Siklus tanam");
       const rows=await client.query(`SELECT id,entry_type AS "entryType",category,description,amount,currency,
         occurred_at AS "occurredAt",care_task_id AS "careTaskId",treatment_record_id AS "treatmentRecordId",
-        harvest_record_id AS "harvestRecordId",evidence,created_at AS "createdAt"
+        harvest_record_id AS "harvestRecordId",sales_order_id AS "salesOrderId",evidence,created_at AS "createdAt"
         FROM farm_ledger_entries WHERE tenant_id=$1 AND planting_cycle_id=$2 ORDER BY occurred_at DESC LIMIT 500`,
         [actor.tenantId,req.params.cycleId]);
       return {body:{data:rows.rows}};
@@ -482,4 +499,124 @@ export async function registerOperationsRoutes(app: FastifyInstance, pool: Pool)
         };
       })}};
     }));
+
+  app.get<{Params:TenantCycleParams}>("/api/v1/tenants/:tenantId/planting-cycles/:cycleId/sales",
+    {schema:{params:tenantCycleParams}},(req,reply)=>withTenantContext(req,reply,pool,req.params.tenantId,"sales:read",async(client,actor)=>{
+      const cycle=await cycleState(client,actor.tenantId,req.params.cycleId); if(!cycle.rows[0]) return missing("Siklus tanam");
+      const rows=await client.query(`SELECT o.id,o.customer_name AS "customerName",o.currency,o.sold_at AS "soldAt",o.status,
+        COALESCE(i.total_amount,0)::numeric(18,2) AS "totalAmount",COALESCE(p.paid_amount,0)::numeric(18,2) AS "paidAmount",
+        (COALESCE(i.total_amount,0)-COALESCE(p.paid_amount,0))::numeric(18,2) AS "outstandingAmount"
+        FROM sales_orders o
+        LEFT JOIN LATERAL (SELECT sum(line_total) total_amount FROM sales_order_items WHERE tenant_id=o.tenant_id AND sales_order_id=o.id) i ON true
+        LEFT JOIN LATERAL (SELECT sum(amount) paid_amount FROM sales_payments WHERE tenant_id=o.tenant_id AND sales_order_id=o.id) p ON true
+        WHERE o.tenant_id=$1 AND o.planting_cycle_id=$2 ORDER BY o.sold_at DESC LIMIT 300`,[actor.tenantId,req.params.cycleId]);
+      return {body:{data:rows.rows}};
+    }));
+
+  app.post<{Params:TenantCycleParams;Body:SalesOrderBody}>("/api/v1/tenants/:tenantId/planting-cycles/:cycleId/sales",
+    {schema:{params:tenantCycleParams,...salesOrderSchema}},(req,reply)=>withTenantContext(req,reply,pool,req.params.tenantId,"sales:write",async(client,actor)=>{
+      const cycle=await cycleState(client,actor.tenantId,req.params.cycleId); if(!cycle.rows[0]) return missing("Siklus tanam");
+      if(!["active","harvested"].includes(cycle.rows[0].status)) return invalid("CYCLE_NOT_SELLABLE","Penjualan hanya dapat dibuat pada siklus aktif atau panen.",409);
+      const b=req.body, lotIds=b.items.map(x=>x.inventoryLotId);
+      if(new Set(lotIds).size!==lotIds.length) return invalid("DUPLICATE_INVENTORY_LOT","Satu lot hanya boleh muncul sekali dalam pesanan.");
+      const requestHash=digest({cycleId:req.params.cycleId,...b});
+      await client.query("SELECT pg_advisory_xact_lock(hashtextextended($1::uuid::text || ':' || $2::uuid::text,0))",[actor.tenantId,b.clientMutationId]);
+      const prior=await client.query("SELECT id,request_hash FROM sales_orders WHERE tenant_id=$1 AND client_mutation_id=$2",[actor.tenantId,b.clientMutationId]);
+      if(prior.rows[0]){
+        if(prior.rows[0].request_hash!==requestHash) return invalid("IDEMPOTENCY_KEY_REUSED","Kunci idempotensi digunakan untuk pesanan berbeda.",409);
+        const total=await client.query("SELECT sum(line_total)::numeric(18,2) AS amount FROM sales_order_items WHERE tenant_id=$1 AND sales_order_id=$2",[actor.tenantId,prior.rows[0].id]);
+        return {body:{data:{id:prior.rows[0].id,totalAmount:total.rows[0].amount},replayed:true}};
+      }
+      // Lock inventory lots in deterministic order, then calculate balances
+      // after the locks are held. The database trigger rechecks each deduction.
+      const lots=await client.query(`SELECT id,quantity_unit AS "quantityUnit" FROM inventory_lots
+        WHERE tenant_id=$1 AND planting_cycle_id=$2 AND id=ANY($3::uuid[])
+        ORDER BY id`,[actor.tenantId,req.params.cycleId,lotIds]);
+      if(lots.rows.length!==b.items.length) return invalid("INVALID_INVENTORY_ALLOCATION","Lot tidak ditemukan pada tenant dan siklus ini.",404);
+      const lotMap=new Map(lots.rows.map(x=>[x.id,x]));
+      for(const item of b.items){
+        const balance=await client.query(`SELECT COALESCE(sum(CASE WHEN movement_type IN ('receipt','adjustment_in')
+          THEN quantity ELSE -quantity END),0)::numeric(18,6) AS available
+          FROM inventory_movements WHERE tenant_id=$1 AND inventory_lot_id=$2`,[actor.tenantId,item.inventoryLotId]);
+        const check=await client.query("SELECT $1::numeric(18,6) <= $2::numeric(18,6) AS ok",[item.quantity,balance.rows[0].available]);
+        if(!check.rows[0].ok) return invalid("INSUFFICIENT_INVENTORY","Kuantitas melebihi stok tersedia.",409);
+      }
+      const created=await client.query(`INSERT INTO sales_orders
+        (tenant_id,planting_cycle_id,customer_name,currency,sold_at,recorded_by_membership_id,client_mutation_id,request_hash)
+        VALUES ($1,$2,$3,$4,$5,$6,$7,$8) ON CONFLICT (tenant_id,client_mutation_id) DO NOTHING
+        RETURNING id,currency,sold_at AS "soldAt"`,
+        [actor.tenantId,req.params.cycleId,b.customerName??null,b.currency??"IDR",b.soldAt,actor.membershipId,b.clientMutationId,requestHash]);
+      if(!created.rows[0]){
+        const old=await client.query("SELECT id,request_hash FROM sales_orders WHERE tenant_id=$1 AND client_mutation_id=$2",[actor.tenantId,b.clientMutationId]);
+        if(!old.rows[0]||old.rows[0].request_hash!==requestHash) return invalid("IDEMPOTENCY_KEY_REUSED","Kunci idempotensi digunakan untuk pesanan berbeda.",409);
+        const total=await client.query("SELECT sum(line_total)::numeric(18,2) AS amount FROM sales_order_items WHERE tenant_id=$1 AND sales_order_id=$2",[actor.tenantId,old.rows[0].id]);
+        return {body:{data:{id:old.rows[0].id,totalAmount:total.rows[0].amount},replayed:true}};
+      }
+      const order=created.rows[0];
+      for(const item of b.items){
+        const lot=lotMap.get(item.inventoryLotId)!;
+        const line=await client.query(`INSERT INTO sales_order_items
+          (tenant_id,planting_cycle_id,sales_order_id,inventory_lot_id,quantity,quantity_unit,unit_price)
+          VALUES ($1,$2,$3,$4,$5,$6,$7) RETURNING id`,
+          [actor.tenantId,req.params.cycleId,order.id,item.inventoryLotId,item.quantity,lot.quantityUnit,item.unitPrice]);
+        await client.query(`INSERT INTO inventory_movements
+          (tenant_id,planting_cycle_id,inventory_lot_id,movement_type,quantity,quantity_unit,occurred_at,
+           reference_type,reference_id,recorded_by_membership_id,client_mutation_id,sales_order_id,sales_order_item_id)
+          VALUES ($1,$2,$3,'sale',$4,$5,$6,'sale',$7,$8,$9,$7,$10)`,
+          [actor.tenantId,req.params.cycleId,item.inventoryLotId,item.quantity,lot.quantityUnit,b.soldAt,order.id,actor.membershipId,
+           stableUuid("sales-stock:"+order.id+":"+item.inventoryLotId),line.rows[0].id]);
+      }
+      const total=await client.query("SELECT sum(line_total)::numeric(18,2) AS amount FROM sales_order_items WHERE tenant_id=$1 AND sales_order_id=$2",[actor.tenantId,order.id]);
+      await client.query(`INSERT INTO farm_ledger_entries
+        (tenant_id,planting_cycle_id,entry_type,category,description,amount,currency,occurred_at,sales_order_id,recorded_by_membership_id,evidence,client_mutation_id,request_hash)
+        VALUES ($1,$2,'revenue','sales',$3,$4,$5,$6,$7,$8,$9::jsonb,$10,$11)`,
+        [actor.tenantId,req.params.cycleId,b.customerName?("Penjualan kepada "+b.customerName):"Penjualan hasil panen",
+         total.rows[0].amount,order.currency,order.soldAt,order.id,actor.membershipId,JSON.stringify({source:"sales_order"}),b.clientMutationId,requestHash]);
+      await audit(client,actor,"sales_order.confirmed","sales_order",order.id,req.id);
+      return {statusCode:201,body:{data:{id:order.id,currency:order.currency,soldAt:order.soldAt,totalAmount:total.rows[0].amount},replayed:false}};
+    }));
+
+  app.get<{Params:TenantSalesParams}>("/api/v1/tenants/:tenantId/planting-cycles/:cycleId/sales/:orderId/payments",
+    {schema:{params:tenantSalesParams}},(req,reply)=>withTenantContext(req,reply,pool,req.params.tenantId,"sales:read",async(client,actor)=>{
+      const order=await client.query("SELECT id FROM sales_orders WHERE tenant_id=$1 AND planting_cycle_id=$2 AND id=$3",[actor.tenantId,req.params.cycleId,req.params.orderId]);
+      if(!order.rows[0]) return missing("Pesanan penjualan");
+      const rows=await client.query(`SELECT id,amount,currency,paid_at AS "paidAt",payment_method AS "paymentMethod",reference_number AS "referenceNumber",notes
+        FROM sales_payments WHERE tenant_id=$1 AND planting_cycle_id=$2 AND sales_order_id=$3 ORDER BY paid_at,id`,
+        [actor.tenantId,req.params.cycleId,req.params.orderId]);
+      return {body:{data:rows.rows}};
+    }));
+
+  app.post<{Params:TenantSalesParams;Body:SalesPaymentBody}>("/api/v1/tenants/:tenantId/planting-cycles/:cycleId/sales/:orderId/payments",
+    {schema:{params:tenantSalesParams,...salesPaymentSchema}},(req,reply)=>withTenantContext(req,reply,pool,req.params.tenantId,"sales:write",async(client,actor)=>{
+      const b=req.body, requestHash=digest({cycleId:req.params.cycleId,orderId:req.params.orderId,...b});
+      await client.query("SELECT pg_advisory_xact_lock(hashtextextended($1,0))",[actor.tenantId+":"+b.clientMutationId]);
+      const prior=await client.query("SELECT id,request_hash FROM sales_payments WHERE tenant_id=$1 AND client_mutation_id=$2",[actor.tenantId,b.clientMutationId]);
+      if(prior.rows[0]){
+        if(prior.rows[0].request_hash!==requestHash) return invalid("IDEMPOTENCY_KEY_REUSED","Kunci idempotensi digunakan untuk pembayaran berbeda.",409);
+        return {body:{data:{id:prior.rows[0].id},replayed:true}};
+      }
+      const order=await client.query("SELECT id,currency FROM sales_orders WHERE tenant_id=$1 AND planting_cycle_id=$2 AND id=$3",
+        [actor.tenantId,req.params.cycleId,req.params.orderId]);
+      if(!order.rows[0]) return missing("Pesanan penjualan");
+      await client.query("SELECT pg_advisory_xact_lock(hashtextextended($1::uuid::text || ':' || $2::uuid::text,0))",[actor.tenantId,req.params.orderId]);
+      const balance=await client.query(`SELECT
+        COALESCE((SELECT sum(line_total) FROM sales_order_items WHERE tenant_id=$1 AND sales_order_id=$2),0)
+        - COALESCE((SELECT sum(amount) FROM sales_payments WHERE tenant_id=$1 AND sales_order_id=$2),0) AS outstanding`,
+        [actor.tenantId,req.params.orderId]);
+      const withinBalance=await client.query("SELECT $1::numeric(18,2) <= $2::numeric(18,2) AS ok",[b.amount,balance.rows[0].outstanding]);
+      if(!withinBalance.rows[0].ok) return invalid("PAYMENT_EXCEEDS_RECEIVABLE","Pembayaran melebihi sisa piutang pesanan.",409);
+      const saved=await client.query(`INSERT INTO sales_payments
+        (tenant_id,planting_cycle_id,sales_order_id,amount,currency,paid_at,payment_method,reference_number,notes,recorded_by_membership_id,client_mutation_id,request_hash)
+        VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12) ON CONFLICT (tenant_id,client_mutation_id) DO NOTHING
+        RETURNING id,amount,currency,paid_at AS "paidAt",payment_method AS "paymentMethod"`,
+        [actor.tenantId,req.params.cycleId,req.params.orderId,b.amount,order.rows[0].currency,b.paidAt,b.paymentMethod,b.referenceNumber??null,b.notes??null,actor.membershipId,b.clientMutationId,requestHash]);
+      if(!saved.rows[0]){
+        const old=await client.query("SELECT id,request_hash FROM sales_payments WHERE tenant_id=$1 AND client_mutation_id=$2",[actor.tenantId,b.clientMutationId]);
+        if(!old.rows[0]||old.rows[0].request_hash!==requestHash) return invalid("IDEMPOTENCY_KEY_REUSED","Kunci idempotensi digunakan untuk pembayaran berbeda.",409);
+        return {body:{data:{id:old.rows[0].id},replayed:true}};
+      }
+      await audit(client,actor,"sales_payment.recorded","sales_payment",saved.rows[0].id,req.id);
+      return {statusCode:201,body:{data:saved.rows[0],replayed:false}};
+    }));
+
 }

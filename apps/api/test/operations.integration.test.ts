@@ -661,6 +661,82 @@ test("agricultural operations enforce role, assignment, cycle integrity and offl
       await inventoryAuthorizationApp.close();
     }
 
+    // Sales consume the received harvest lot and create one canonical ledger
+    // revenue entry. Payments reduce receivables without posting revenue again.
+    const salesApp=buildApp(pool);
+    await salesApp.ready();
+    const salesUrl=`/api/v1/tenants/${tenantId}/planting-cycles/${cycleId}/sales`;
+    const salesPayload={
+      clientMutationId:"40000000-0000-4000-8000-000000000031",
+      soldAt:"2026-12-10T11:00:00+07:00",currency:"IDR",customerName:"Pelanggan TSRFarm",
+      items:[{inventoryLotId,quantity:"4.000000",unitPrice:"20000.00"}]
+    };
+    let salesOrderId:string;
+    try{
+      const deniedSalesWrite=await salesApp.inject({
+        method:"POST",url:salesUrl,headers:headers(fieldWorkerToken),
+        payload:{...salesPayload,clientMutationId:"40000000-0000-4000-8000-000000000032"}
+      });
+      assert.equal(deniedSalesWrite.statusCode,403,"field worker must not create sales orders");
+      const createdSale=await salesApp.inject({method:"POST",url:salesUrl,headers:headers(ownerToken),payload:salesPayload});
+      assert.equal(createdSale.statusCode,201,createdSale.body);
+      assert.equal(createdSale.json().data.totalAmount,"80000.00");
+      salesOrderId=createdSale.json().data.id as string;
+      const replayedSale=await salesApp.inject({method:"POST",url:salesUrl,headers:headers(ownerToken),payload:salesPayload});
+      assert.equal(replayedSale.statusCode,200);
+      assert.equal(replayedSale.json().data.id,salesOrderId);
+      const saleConflict=await salesApp.inject({
+        method:"POST",url:salesUrl,headers:headers(ownerToken),
+        payload:{...salesPayload,items:[{inventoryLotId,quantity:"3.000000",unitPrice:"20000.00"}]}
+      });
+      assert.equal(saleConflict.statusCode,409);
+      const salesList=await salesApp.inject({method:"GET",url:salesUrl,headers:headers(fieldWorkerToken)});
+      assert.equal(salesList.statusCode,200);
+      assert.equal(salesList.json().data[0].totalAmount,"80000.00");
+      assert.equal(salesList.json().data[0].paidAmount,"0.00");
+      assert.equal(salesList.json().data[0].outstandingAmount,"80000.00");
+
+      const overStock=await salesApp.inject({
+        method:"POST",url:salesUrl,headers:headers(ownerToken),
+        payload:{...salesPayload,clientMutationId:"40000000-0000-4000-8000-000000000035",
+          items:[{inventoryLotId,quantity:"7.000000",unitPrice:"20000.00"}]}
+      });
+      assert.equal(overStock.statusCode,409,"sales API must reject allocations above current lot balance");
+      const paymentUrl=`${salesUrl}/${salesOrderId}/payments`;
+      const paymentPayload={
+        clientMutationId:"40000000-0000-4000-8000-000000000033",
+        paidAt:"2026-12-10T12:00:00+07:00",amount:"30000.00",paymentMethod:"cash"
+      };
+      const payment=await salesApp.inject({method:"POST",url:paymentUrl,headers:headers(ownerToken),payload:paymentPayload});
+      assert.equal(payment.statusCode,201,payment.body);
+      const paymentReplay=await salesApp.inject({method:"POST",url:paymentUrl,headers:headers(ownerToken),payload:paymentPayload});
+      assert.equal(paymentReplay.statusCode,200);
+      const overpayment=await salesApp.inject({
+        method:"POST",url:paymentUrl,headers:headers(ownerToken),
+        payload:{...paymentPayload,clientMutationId:"40000000-0000-4000-8000-000000000034",amount:"50000.01"}
+      });
+      assert.equal(overpayment.statusCode,409);
+      assert.equal(overpayment.json().error.code,"PAYMENT_EXCEEDS_RECEIVABLE");
+      const payments=await salesApp.inject({method:"GET",url:paymentUrl,headers:headers(viewerToken)});
+      assert.equal(payments.statusCode,200);
+      assert.equal(payments.json().data.length,1);
+      const afterPayment=await salesApp.inject({method:"GET",url:salesUrl,headers:headers(ownerToken)});
+      assert.equal(afterPayment.json().data[0].paidAmount,"30000.00");
+      assert.equal(afterPayment.json().data[0].outstandingAmount,"50000.00");
+      const inventoryAfterSale=await salesApp.inject({method:"GET",url:inventoryUrl,headers:headers(ownerToken)});
+      assert.equal(inventoryAfterSale.statusCode,200);
+      assert.equal(inventoryAfterSale.json().data[0].availableQuantity,"6.000000");
+      const ledgerSale=await salesApp.inject({
+        method:"GET",url:`/api/v1/tenants/${tenantId}/planting-cycles/${cycleId}/ledger`,headers:headers(viewerToken)
+      });
+      assert.equal(ledgerSale.statusCode,200);
+      const saleEntries=ledgerSale.json().data.filter((entry:{salesOrderId:string|null})=>entry.salesOrderId===salesOrderId);
+      assert.equal(saleEntries.length,1,"each sales order posts exactly one ledger revenue entry");
+      assert.equal(saleEntries[0].amount,"80000.00");
+    }finally{
+      await salesApp.close();
+    }
+
     // A runtime SQL caller cannot manufacture inventory beyond the canonical
     // net harvest quantity, even though INSERT on inventory_lots is granted.
     const provenanceClient=await pool.connect();
@@ -825,18 +901,19 @@ test("agricultural operations enforce role, assignment, cycle integrity and offl
     assert.equal(Number(usdEconomics.totalRevenue),0);
     assert.equal(usdEconomics.netMarginPercent,null);
     assert.equal(Number(idrEconomics.totalCost),100000);
-    assert.equal(Number(idrEconomics.totalRevenue),250000);
-    assert.equal(Number(idrEconomics.net),150000);
-    assert.equal(Number(idrEconomics.netMarginPercent),60);
+    assert.equal(Number(idrEconomics.totalRevenue),330000);
+    assert.equal(Number(idrEconomics.net),230000);
+    assert.equal(Number(idrEconomics.netMarginPercent),69.7);
     assert.equal(idrEconomics.costEntryCount,1);
-    assert.equal(idrEconomics.revenueEntryCount,1);
+    assert.equal(idrEconomics.revenueEntryCount,2);
     assert.deepEqual(
       idrEconomics.categoryBreakdown.map((item:{entryType:string;category:string;totalAmount:string|number;entryCount:number})=>({
         entryType:item.entryType,category:item.category,totalAmount:Number(item.totalAmount),entryCount:item.entryCount
       })),
       [
         {entryType:"cost",category:"seed-purchase",totalAmount:100000,entryCount:1},
-        {entryType:"revenue",category:"harvest-sale",totalAmount:250000,entryCount:1}
+        {entryType:"revenue",category:"harvest-sale",totalAmount:250000,entryCount:1},
+        {entryType:"revenue",category:"sales",totalAmount:80000,entryCount:1}
       ]
     );
 
@@ -855,8 +932,8 @@ test("agricultural operations enforce role, assignment, cycle integrity and offl
       if(expectedStatus===200){
         assert.equal(response.json().data[0].currency,"IDR");
         assert.equal(Number(response.json().data[0].totalCost),100000);
-        assert.equal(Number(response.json().data[0].totalRevenue),250000);
-        assert.equal(Number(response.json().data[0].netMarginPercent),60);
+        assert.equal(Number(response.json().data[0].totalRevenue),330000);
+        assert.equal(Number(response.json().data[0].netMarginPercent),69.7);
       }else{
         assert.equal(response.json().error.code,"PERMISSION_DENIED");
       }

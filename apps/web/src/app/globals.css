@@ -201,3 +201,15 @@ footer { padding: 30px 0; color: #829087; font-size: 12px; }
 .farm-productivity-table td small { margin-top:3px; color:var(--muted); }
 .farm-productivity-rank { display:inline-flex; min-width:22px; justify-content:center; margin-right:5px; padding:2px 5px; border-radius:5px; background:var(--surface-soft,#f4f7f4); font-weight:700; }
 @media(max-width:700px){.farm-productivity-card{padding:12px}}
+
+
+/* Sales and receivables workflow */
+.sales-operations-card .sale-order-row{gap:.65rem}
+.sale-line-fields{display:grid;grid-template-columns:minmax(0,2fr) minmax(100px,1fr) minmax(110px,1fr) auto;gap:.55rem;align-items:center}
+.sale-line-fields select,.sale-line-fields input{min-width:0;width:100%}
+.sales-order-form>strong{font-size:.9rem}
+@media(max-width:720px){
+ .sale-line-fields{grid-template-columns:1fr 1fr}
+ .sale-line-fields select{grid-column:1/-1}
+ .sale-line-fields button{justify-self:start}
+}

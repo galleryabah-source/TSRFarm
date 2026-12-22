@@ -181,6 +181,140 @@ BEGIN
 END;
 $care_task_state_constraints$;
 
+-- Sales order consumes inventory and posts exactly one revenue entry.
+SET LOCAL app.tenant_id = '26000000-0000-0000-0000-000000000001';
+INSERT INTO tsrfarm.inventory_lots(
+ id,tenant_id,planting_cycle_id,harvest_record_id,received_quantity,quantity_unit,received_at,
+ created_by_membership_id,client_mutation_id,request_hash
+) VALUES (
+ '26000000-0000-0000-0000-000000000110','26000000-0000-0000-0000-000000000001',
+ '26000000-0000-0000-0000-000000000060','26000000-0000-0000-0000-000000000090',
+ 9,'kg','2026-12-21T09:00:00+07:00','26000000-0000-0000-0000-000000000020',
+ '26000000-0000-0000-0000-000000000111',repeat('b',64)
+);
+INSERT INTO tsrfarm.inventory_movements(
+ tenant_id,planting_cycle_id,inventory_lot_id,movement_type,quantity,quantity_unit,occurred_at,
+ reference_type,reference_id,recorded_by_membership_id,client_mutation_id
+) VALUES (
+ '26000000-0000-0000-0000-000000000001','26000000-0000-0000-0000-000000000060',
+ '26000000-0000-0000-0000-000000000110','receipt',9,'kg','2026-12-21T09:00:00+07:00',
+ 'harvest','26000000-0000-0000-0000-000000000090',
+ '26000000-0000-0000-0000-000000000020','26000000-0000-0000-0000-000000000112'
+);
+INSERT INTO tsrfarm.sales_orders(
+ id,tenant_id,planting_cycle_id,customer_name,currency,sold_at,recorded_by_membership_id,client_mutation_id,request_hash
+) VALUES (
+ '26000000-0000-0000-0000-000000000120','26000000-0000-0000-0000-000000000001',
+ '26000000-0000-0000-0000-000000000060','Pelanggan Uji','IDR','2026-12-21T11:00:00+07:00',
+ '26000000-0000-0000-0000-000000000020','26000000-0000-0000-0000-000000000121',repeat('c',64)
+);
+INSERT INTO tsrfarm.sales_order_items(
+ id,tenant_id,planting_cycle_id,sales_order_id,inventory_lot_id,quantity,quantity_unit,unit_price
+) VALUES (
+ '26000000-0000-0000-0000-000000000122','26000000-0000-0000-0000-000000000001',
+ '26000000-0000-0000-0000-000000000060','26000000-0000-0000-0000-000000000120',
+ '26000000-0000-0000-0000-000000000110',5,'kg',20000
+);
+INSERT INTO tsrfarm.inventory_movements(
+ tenant_id,planting_cycle_id,inventory_lot_id,movement_type,quantity,quantity_unit,occurred_at,
+ reference_type,reference_id,recorded_by_membership_id,client_mutation_id,sales_order_id,sales_order_item_id
+) VALUES (
+ '26000000-0000-0000-0000-000000000001','26000000-0000-0000-0000-000000000060',
+ '26000000-0000-0000-0000-000000000110','sale',5,'kg','2026-12-21T11:00:00+07:00',
+ 'sale','26000000-0000-0000-0000-000000000120','26000000-0000-0000-0000-000000000020',
+ '26000000-0000-0000-0000-000000000123','26000000-0000-0000-0000-000000000120',
+ '26000000-0000-0000-0000-000000000122'
+);
+INSERT INTO tsrfarm.farm_ledger_entries(
+ id,tenant_id,planting_cycle_id,entry_type,category,amount,currency,occurred_at,sales_order_id,
+ recorded_by_membership_id,client_mutation_id,request_hash
+) VALUES (
+ '26000000-0000-0000-0000-000000000124','26000000-0000-0000-0000-000000000001',
+ '26000000-0000-0000-0000-000000000060','revenue','sales',100000,'IDR','2026-12-21T11:00:00+07:00',
+ '26000000-0000-0000-0000-000000000120','26000000-0000-0000-0000-000000000020',
+ '26000000-0000-0000-0000-000000000125',repeat('c',64)
+);
+INSERT INTO tsrfarm.sales_payments(
+ tenant_id,planting_cycle_id,sales_order_id,amount,currency,paid_at,payment_method,
+ recorded_by_membership_id,client_mutation_id,request_hash
+) VALUES (
+ '26000000-0000-0000-0000-000000000001','26000000-0000-0000-0000-000000000060',
+ '26000000-0000-0000-0000-000000000120',30000,'IDR','2026-12-21T12:00:00+07:00','cash',
+ '26000000-0000-0000-0000-000000000020','26000000-0000-0000-0000-000000000126',repeat('d',64)
+);
+
+DO $sales_invariants$
+DECLARE v_balance numeric(18,6); v_total numeric(18,2); v_paid numeric(18,2);
+BEGIN
+ SELECT sum(CASE WHEN movement_type IN ('receipt','adjustment_in') THEN quantity ELSE -quantity END)
+ INTO v_balance FROM tsrfarm.inventory_movements
+ WHERE tenant_id='26000000-0000-0000-0000-000000000001'
+   AND inventory_lot_id='26000000-0000-0000-0000-000000000110';
+ SELECT sum(line_total) INTO v_total FROM tsrfarm.sales_order_items
+ WHERE tenant_id='26000000-0000-0000-0000-000000000001'
+   AND sales_order_id='26000000-0000-0000-0000-000000000120';
+ SELECT sum(amount) INTO v_paid FROM tsrfarm.sales_payments
+ WHERE tenant_id='26000000-0000-0000-0000-000000000001'
+   AND sales_order_id='26000000-0000-0000-0000-000000000120';
+ IF v_balance <> 4 OR v_total <> 100000 OR v_paid <> 30000 THEN
+   RAISE EXCEPTION 'Sales, stock or receivable projection is incorrect: stock %, total %, paid %',v_balance,v_total,v_paid;
+ END IF;
+ IF (SELECT count(*) FROM tsrfarm.farm_ledger_entries
+     WHERE tenant_id='26000000-0000-0000-0000-000000000001'
+       AND sales_order_id='26000000-0000-0000-0000-000000000120') <> 1 THEN
+   RAISE EXCEPTION 'A sales order must post exactly one ledger revenue entry';
+ END IF;
+ BEGIN
+   INSERT INTO tsrfarm.sales_payments(
+     tenant_id,planting_cycle_id,sales_order_id,amount,currency,paid_at,payment_method,
+     recorded_by_membership_id,client_mutation_id,request_hash
+   ) VALUES (
+     '26000000-0000-0000-0000-000000000001','26000000-0000-0000-0000-000000000060',
+     '26000000-0000-0000-0000-000000000120',70001,'IDR',now(),'cash',
+     '26000000-0000-0000-0000-000000000020','26000000-0000-0000-0000-000000000127',repeat('e',64)
+   );
+   RAISE EXCEPTION 'Overpayment was accepted';
+ EXCEPTION WHEN check_violation THEN NULL;
+ END;
+ BEGIN
+   INSERT INTO tsrfarm.inventory_movements(
+     tenant_id,planting_cycle_id,inventory_lot_id,movement_type,quantity,quantity_unit,occurred_at,
+     reference_type,reference_id,recorded_by_membership_id,client_mutation_id,sales_order_id,sales_order_item_id
+   ) VALUES (
+     '26000000-0000-0000-0000-000000000001','26000000-0000-0000-0000-000000000060',
+     '26000000-0000-0000-0000-000000000110','sale',1,'kg',now(),'sale',
+     '26000000-0000-0000-0000-000000000120','26000000-0000-0000-0000-000000000020',
+     '26000000-0000-0000-0000-000000000128','26000000-0000-0000-0000-000000000120',
+     '26000000-0000-0000-0000-000000000129' );
+   RAISE EXCEPTION 'Stock movement quantity diverging from sales line was accepted';
+ EXCEPTION WHEN foreign_key_violation THEN NULL;
+ END;
+END;
+$sales_invariants$;
+
+-- The deferred finalization guard rejects a committed order without lines,
+-- stock movements and its single ledger revenue entry.
+DO $sales_completion_guard_test$
+BEGIN
+  BEGIN
+    INSERT INTO tsrfarm.sales_orders(
+      tenant_id,planting_cycle_id,customer_name,currency,sold_at,
+      recorded_by_membership_id,client_mutation_id,request_hash
+    ) VALUES (
+      '26000000-0000-0000-0000-000000000001',
+      '26000000-0000-0000-0000-000000000060',
+      'Pesanan tidak lengkap','IDR',now(),
+      '26000000-0000-0000-0000-000000000020',
+      '26000000-0000-0000-0000-000000000130',repeat('f',64)
+    );
+    SET CONSTRAINTS ALL IMMEDIATE;
+    RAISE EXCEPTION 'Incomplete sales order was committed';
+  EXCEPTION WHEN check_violation THEN
+    NULL;
+  END;
+END;
+$sales_completion_guard_test$;
+
 DO $tenant_rls_assertion$
 BEGIN
   IF NOT EXISTS (
@@ -231,6 +365,20 @@ BEGIN
   PERFORM set_config('app.tenant_id','26000000-0000-0000-0000-000000000002',true);
   SELECT count(*) INTO v_count FROM tsrfarm.care_tasks;
   IF v_count <> 0 THEN RAISE EXCEPTION 'Runtime can see another tenant care task'; END IF;
+  PERFORM set_config('app.tenant_id','26000000-0000-0000-0000-000000000001',true);
+  SELECT count(*) INTO v_count FROM tsrfarm.sales_orders;
+  IF v_count <> 1 THEN RAISE EXCEPTION 'Runtime cannot see tenant A sales order'; END IF;
+  SELECT count(*) INTO v_count FROM tsrfarm.sales_order_items;
+  IF v_count <> 1 THEN RAISE EXCEPTION 'Runtime cannot see tenant A sales line'; END IF;
+  SELECT count(*) INTO v_count FROM tsrfarm.sales_payments;
+  IF v_count <> 1 THEN RAISE EXCEPTION 'Runtime cannot see tenant A payment'; END IF;
+  PERFORM set_config('app.tenant_id','26000000-0000-0000-0000-000000000002',true);
+  SELECT count(*) INTO v_count FROM tsrfarm.sales_orders;
+  IF v_count <> 0 THEN RAISE EXCEPTION 'Runtime can see another tenant sales order'; END IF;
+  SELECT count(*) INTO v_count FROM tsrfarm.sales_order_items;
+  IF v_count <> 0 THEN RAISE EXCEPTION 'Runtime can see another tenant sales line'; END IF;
+  SELECT count(*) INTO v_count FROM tsrfarm.sales_payments;
+  IF v_count <> 0 THEN RAISE EXCEPTION 'Runtime can see another tenant payment'; END IF;
   PERFORM set_config('app.tenant_id','26000000-0000-0000-0000-000000000001',true);
   SELECT count(*) INTO v_count FROM tsrfarm.care_task_activities;
   IF v_count <> 1 THEN RAISE EXCEPTION 'Runtime cannot see tenant A care-task activity'; END IF;
