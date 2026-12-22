@@ -732,7 +732,9 @@ BEGIN
         'cime_monitor_fail',
         'cime_monitor_acknowledge_cancel',
         'enforce_inventory_movement_balance',
-        'enforce_sales_payment_balance'
+        'enforce_sales_payment_balance',
+        'enforce_sales_line_same_transaction',
+        'validate_sales_order_completion'
       )
   LOOP
     audited_count := audited_count + 1;
@@ -798,8 +800,8 @@ BEGIN
     END IF;
   END LOOP;
 
-  IF audited_count <> 13 THEN
-    RAISE EXCEPTION 'Expected thirteen audited trigger/identity/CIME/inventory/sales functions, found %', audited_count;
+  IF audited_count <> 15 THEN
+    RAISE EXCEPTION 'Expected fifteen audited trigger/identity/CIME/inventory/sales functions, found %', audited_count;
   END IF;
 
   -- Enumerate every SECURITY DEFINER function in the application schema.
@@ -920,7 +922,7 @@ BEGIN
     RAISE EXCEPTION 'Restricted runtime role and CI login must inherit required identity lock EXECUTE';
   END IF;
 
-  -- The schema contains exactly thirteen reviewed application functions. PostgreSQL
+  -- The schema contains exactly seventeen reviewed application functions. PostgreSQL
   -- grants EXECUTE to PUBLIC by default; migration 0019 revokes that default
   -- for current and future functions. Runtime may execute only the two
   -- explicitly approved identity-lock entry points.
@@ -929,8 +931,8 @@ BEGIN
     FROM pg_proc p
     JOIN pg_namespace n ON n.oid = p.pronamespace
     WHERE n.nspname = 'tsrfarm'
-  ) <> 15 THEN
-    RAISE EXCEPTION 'Expected fifteen reviewed application functions after sales migration, found a different count';
+  ) <> 17 THEN
+    RAISE EXCEPTION 'Expected seventeen reviewed application functions after sales migration, found a different count';
   END IF;
 
   IF EXISTS (
