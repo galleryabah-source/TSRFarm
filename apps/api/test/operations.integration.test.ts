@@ -550,6 +550,51 @@ test("agricultural operations enforce role, assignment, cycle integrity and offl
     });
     assert.equal(treatmentConflict.statusCode,409);
 
+    // A follow-up is a structured outcome anchored to a canonical observation
+    // recorded after the treatment, not a duplicate free-text observation.
+    const followupObservation=await app.inject({
+      method:"POST",url:`/api/v1/tenants/${tenantId}/planting-cycles/${cycleId}/observations`,
+      headers:headers(fieldWorkerToken),
+      payload:{clientMutationId:"40000000-0000-4000-8000-000000000015",
+        observedAt:"2026-12-06T08:00:00+07:00",summary:"Leaf color improving after compost treatment",
+        notes:"New growth is greener; brown spots have not spread."}
+    });
+    assert.equal(followupObservation.statusCode,201);
+    const followupObservationId=followupObservation.json().data.id as string;
+    const followupUrl=`${healthCaseUrl}/${healthCaseId}/followups`;
+    const followupPayload={
+      clientMutationId:"40000000-0000-4000-8000-000000000016",
+      observationId:followupObservationId,treatmentRecordId:treatmentId,
+      outcome:"improved",severityAfter:"moderate",
+      symptomSummary:"Yellowing reduced and new leaves are greener",
+      notes:"Recheck again in three days."
+    };
+    const followup=await app.inject({
+      method:"POST",url:followupUrl,headers:headers(fieldWorkerToken),payload:followupPayload
+    });
+    assert.equal(followup.statusCode,201);
+    assert.equal(followup.json().data.plantHealthCaseId,healthCaseId);
+    assert.equal(followup.json().data.observationId,followupObservationId);
+    assert.equal(followup.json().data.treatmentRecordId,treatmentId);
+    const followupReplay=await app.inject({
+      method:"POST",url:followupUrl,headers:headers(fieldWorkerToken),payload:followupPayload
+    });
+    assert.equal(followupReplay.statusCode,200);
+    const followupList=await app.inject({
+      method:"GET",url:followupUrl,headers:headers(ownerToken)
+    });
+    assert.equal(followupList.statusCode,200);
+    assert.equal(followupList.json().data.length,1);
+    assert.equal(followupList.json().data[0].outcome,"improved");
+    assert.equal(followupList.json().data[0].treatmentMaterial,"Compost");
+    const mismatchedFollowupTreatment=await app.inject({
+      method:"POST",url:`${healthCaseUrl}/${secondHealthCaseId}/followups`,
+      headers:headers(fieldWorkerToken),
+      payload:{...followupPayload,clientMutationId:"40000000-0000-4000-8000-000000000017"}
+    });
+    assert.equal(mismatchedFollowupTreatment.statusCode,400);
+    assert.equal(mismatchedFollowupTreatment.json().error.code,"INVALID_FOLLOWUP_TREATMENT");
+
     const harvestPayload={
       clientMutationId:"40000000-0000-4000-8000-000000000003",
       harvestedAt:"2026-12-10T09:00:00+07:00",quantityGross:12,quantityNet:10,
