@@ -7,7 +7,7 @@ type Envelope<T>={data:T;replayed?:boolean;error?:{message?:string}};
 type Task={id:string;title:string;taskType:string;status:string;priority:string;dueAt?:string|null;assignedMembershipId?:string|null};
 type TaskActivity={id:string;eventType:string;fromStatus?:string|null;toStatus:string;reason?:string|null;actorMembershipId:string;createdAt:string};
 type Treatment={id:string;materialName:string;treatmentClass:string;appliedAt:string};
-type Harvest={id:string;harvestedAt:string;quantityGross:string|number;quantityNet?:string|number|null;quantityUnit:string;grade?:string|null};
+type Harvest={id:string;harvestedAt:string;quantityGross:string|number;quantityNet?:string|number|null;rejectedQuantity?:string|number|null;quantityUnit:string;grade?:string|null;qualityNotes?:string|null;destination?:string|null};
 type Economy={currency:string;totalCost:string|number;totalRevenue:string|number;net:string;entryCount:number};
 const uid=()=>crypto.randomUUID();
 
@@ -158,17 +158,21 @@ export function FarmOperations({tenantId,cycleId,cycleStatus,role}:{tenantId:str
    </section>
    <section className="operations-card">
     <h4>Hasil panen <span>{harvests.length}</span></h4>
-    {harvests.length===0?<p className="muted">Belum ada catatan panen.</p>:<div className="operations-list">{harvests.map(h=><article key={h.id}><strong>{h.quantityNet??h.quantityGross} {h.quantityUnit} · {h.grade??"Tanpa grade"}</strong><small>{new Date(h.harvestedAt).toLocaleString("id-ID",{timeZone:"Asia/Jakarta"})}</small></article>)}</div>}
+    {harvests.length===0?<p className="muted">Belum ada catatan panen.</p>:<div className="operations-list">{harvests.map(h=><article key={h.id}><strong>{h.quantityNet??h.quantityGross} {h.quantityUnit} · {h.grade??"Tanpa grade"}</strong><small>Kotor {h.quantityGross} {h.quantityUnit} · Ditolak {h.rejectedQuantity??0} {h.quantityUnit} · {new Date(h.harvestedAt).toLocaleString("id-ID",{timeZone:"Asia/Jakarta"})}</small>{h.destination&&<small>Tujuan: {h.destination}</small>}{h.qualityNotes&&<small>Kualitas: {h.qualityNotes}</small>}</article>)}</div>}
     {["active","harvested"].includes(cycleStatus)&&canHarvestWrite&&<form className="operations-form" onSubmit={e=>submit(e,async d=>{
       await request(`/api/v1/tenants/${tenantId}/planting-cycles/${cycleId}/harvests`,{method:"POST",body:JSON.stringify({
        clientMutationId:uid(),harvestedAt:new Date(String(d.get("harvestedAt"))).toISOString(),
        quantityGross:Number(d.get("quantityGross")),quantityNet:d.get("quantityNet")?Number(d.get("quantityNet")):undefined,
-       quantityUnit:String(d.get("quantityUnit")),grade:String(d.get("grade")||"")||undefined
+       rejectedQuantity:d.get("rejectedQuantity")?Number(d.get("rejectedQuantity")):undefined,
+       quantityUnit:String(d.get("quantityUnit")),grade:String(d.get("grade")||"")||undefined,
+       qualityNotes:String(d.get("qualityNotes")||"")||undefined,destination:String(d.get("destination")||"")||undefined
       })});
     },"Hasil panen berhasil dicatat.")}>
       <label>Catat panen</label><label>Waktu panen</label><input name="harvestedAt" type="datetime-local" required/>
       <div className="operations-fields"><input name="quantityGross" type="number" min="0.000001" step="any" required placeholder="Berat kotor"/><input name="quantityNet" type="number" min="0" step="any" placeholder="Berat bersih"/></div>
       <div className="operations-fields"><input name="quantityUnit" defaultValue="kg" required maxLength={32}/><input name="grade" placeholder="Grade (opsional)" maxLength={80}/></div>
+      <div className="operations-fields"><input name="rejectedQuantity" type="number" min="0" step="any" placeholder="Hasil ditolak"/><input name="destination" maxLength={160} placeholder="Tujuan hasil panen"/></div>
+      <textarea name="qualityNotes" rows={2} maxLength={4000} placeholder="Catatan kualitas, sortasi, dan kondisi hasil panen"/>
       <button disabled={busy}>Simpan panen</button>
     </form>}
    </section>
