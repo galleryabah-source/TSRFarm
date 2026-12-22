@@ -348,7 +348,7 @@ export async function registerOperationsRoutes(app: FastifyInstance, pool: Pool)
         return invalid("CYCLE_NOT_INVENTORY_ELIGIBLE","Persediaan hanya dapat menerima hasil dari siklus aktif atau panen.",409);
       const harvest=await client.query(`SELECT id,quantity_net AS "quantityNet",quantity_unit AS "quantityUnit",
         harvested_at AS "harvestedAt" FROM harvest_records
-        WHERE tenant_id=$1 AND planting_cycle_id=$2 AND id=$3 FOR SHARE`,
+        WHERE tenant_id=$1 AND planting_cycle_id=$2 AND id=$3`,
         [actor.tenantId,req.params.cycleId,req.params.harvestId]);
       if(!harvest.rows[0]) return missing("Catatan panen");
       const source=harvest.rows[0];
