@@ -10,7 +10,7 @@ on:
       - "scripts/staging/**"
       - ".github/workflows/api-check.yml"
   pull_request:
-    branches: [main, "feature/**"]
+    branches: [main, "feature/**", "security/**"]
     paths:
       - "apps/api/**"
       - "apps/sync-client/**"
