@@ -81,3 +81,50 @@ test("unpublished or missing crop profile returns 404", async () => {
   assert.equal(response.statusCode, 404);
   await app.close();
 });
+
+test("published crop profile returns reviewed offline content and provenance", async () => {
+  const profile = {
+    crop_id: "id-rice",
+    code: "rice",
+    name: "Padi",
+    accepted_scientific_name: "Oryza sativa L.",
+    profile_summary: "Tanaman pangan serealia.",
+    cultivation_overview: "Budidaya mengikuti kondisi agroekologi setempat.",
+    offline_content: { version: 1, sections: [] },
+    content_version: 3,
+    reviewed_at: "2026-12-20T00:00:00.000Z",
+    sources: [{ title: "Panduan budidaya", publisher: "Sumber terverifikasi" }]
+  };
+  const { pool, calls } = fakePool([profile]);
+  const app = buildApp(pool);
+  const response = await app.inject({ method: "GET", url: "/api/v1/crops/rice" });
+  assert.equal(response.statusCode, 200);
+  assert.equal(response.json().data.code, "rice");
+  assert.equal(response.json().data.content_version, 3);
+  assert.deepEqual(response.json().data.offline_content, { version: 1, sections: [] });
+  assert.equal(response.json().data.sources[0].title, "Panduan budidaya");
+  assert.match(calls[0].text, /published_crop_encyclopedia/);
+  assert.deepEqual(calls[0].values, ["rice"]);
+  await app.close();
+});
+
+test("invalid crop code is rejected before database access", async () => {
+  const { pool, calls } = fakePool();
+  const app = buildApp(pool);
+  const response = await app.inject({ method: "GET", url: "/api/v1/crops/../private" });
+  assert.equal(response.statusCode, 400);
+  assert.equal(calls.length, 0);
+  await app.close();
+});
+
+test("crop search rejects overlong query before database access", async () => {
+  const { pool, calls } = fakePool();
+  const app = buildApp(pool);
+  const response = await app.inject({
+    method: "GET",
+    url: `/api/v1/crops?query=${"x".repeat(121)}`
+  });
+  assert.equal(response.statusCode, 400);
+  assert.equal(calls.length, 0);
+  await app.close();
+});
