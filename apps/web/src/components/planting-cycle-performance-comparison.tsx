@@ -118,11 +118,11 @@ export function PlantingCyclePerformanceComparison({tenantId,cycles,plotAreaValu
             <td>{quantity(row.gross)} {group.unit}<small>{row.count} catatan</small></td>
             <td>{row.netComplete?`${quantity(row.net)} ${group.unit}`:"Belum lengkap"}</td>
             <td>{grossYield===null?"—":`${quantity(grossYield)} ${group.unit}/ha`}</td>
-            <td>{!canLedgerRead?"Tidak diizinkan":economics.length===0?"Belum ada transaksi":economics.map(item=><small key={item.currency}>{money(number(item.net),item.currency)} {item.entryCount} transaksi</small>)}</td>
+            <td>{!canLedgerRead?"Tidak diizinkan":row.result.economyError?"Data ekonomi gagal dimuat":economics.length===0?"Belum ada transaksi":economics.map(item=><small key={item.currency}>Pendapatan {money(number(item.totalRevenue),item.currency)}<br/>Biaya {money(number(item.totalCost),item.currency)}<br/>Neto {money(number(item.net),item.currency)} · {item.entryCount} transaksi</small>)}</td>
           </tr>;
         })}</tbody>
       </table></div>
     </section>)}
-    <p className="operations-footnote">Catatan: hasil per hektare menggunakan hasil bruto dan luas plot saat ini. Nilai ekonomi tetap per mata uang dan merupakan angka sementara dari ledger. Data bersih yang tidak lengkap tidak diperlakukan sebagai nol. Perbandingan ini tidak menyimpan hasil kalkulasi.</p>
+    <p className="operations-footnote">Catatan: hasil per hektare menggunakan hasil bruto dan luas plot yang tercatat saat ini (bukan snapshot luas pada tanggal tanam). Nilai ekonomi tetap per mata uang dan merupakan angka sementara dari ledger. Data bersih yang tidak lengkap tidak diperlakukan sebagai nol. Perbandingan ini tidak menyimpan hasil kalkulasi.</p>
   </section>;
 }
