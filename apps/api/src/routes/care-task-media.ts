@@ -57,14 +57,13 @@ async function storageRequest(
   path: string,
   init: RequestInit
 ): Promise<Response> {
+  const headers = new Headers(init.headers);
+  headers.set("apikey", config.serviceKey);
+  headers.set("authorization", `Bearer ${config.serviceKey}`);
   return fetch(`${config.baseUrl}/storage/v1${path}`, {
     ...init,
     signal: AbortSignal.timeout(10_000),
-    headers: {
-      apikey: config.serviceKey,
-      authorization: `Bearer ${config.serviceKey}`,
-      ...(init.headers ?? {})
-    }
+    headers
   });
 }
 
