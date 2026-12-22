@@ -1,7 +1,7 @@
 # TSRFARM — Route Authorization Matrix
 
-**Snapshot:** `feature/inventory-stock-control`, 2026-12-22  
-**Status:** 71 route patterns are registered, including sales/receivables and inventory adjustment routes; full route × role × method × object integration acceptance remains OPEN.  
+**Snapshot:** `feature/inventory-stocktake`, 2026-12-22  
+**Status:** 73 route patterns are registered, including sales/receivables, inventory adjustment and physical stocktake routes; full route × role × method × object integration acceptance remains OPEN.  
 **Purpose:** Enumerate every registered API route in the current API composition and bind it to its authentication, permission and object-scope requirements.
 
 This matrix is derived from route registration in `apps/api/src/app.ts` and route modules. It is not proof that every authorization branch has passing adversarial integration coverage. Update this inventory whenever a route is added, removed or changes its permission contract.
@@ -449,3 +449,11 @@ Write permission is limited to owner, admin and farm_manager. Agronomist, field_
 | POST | `/api/v1/tenants/:tenantId/planting-cycles/:cycleId/inventory/:lotId/movements` | `inventory:write` | Owner/admin/farm_manager only. Appends adjustment-in, adjustment-out or waste; unit is inherited from the lot, reason is mandatory, idempotency is enforced, and PostgreSQL rejects negative stock. |
 
 No direct stock balance update is exposed. Every correction remains an append-only movement with actor and audit evidence. Waste is an inventory loss, not a financial expense; financial cost must be recorded separately in the canonical ledger when supported by evidence.
+
+
+## Physical inventory stocktakes (2026-12-22)
+
+| Method | Route | Permission | Boundary |
+|---|---|---|---|
+| GET | `/api/v1/tenants/:tenantId/planting-cycles/:cycleId/inventory/:lotId/stocktakes` | `inventory:read` | Tenant/cycle/lot-scoped immutable count history. |
+| POST | `/api/v1/tenants/:tenantId/planting-cycles/:cycleId/inventory/:lotId/stocktakes` | `inventory:write` | Owner/admin/farm_manager only. Database trigger locks the lot, derives book balance, calculates variance and appends an exact adjustment movement atomically. Zero variance creates count evidence without a stock movement. |
