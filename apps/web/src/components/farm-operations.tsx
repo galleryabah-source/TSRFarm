@@ -144,7 +144,7 @@ export function FarmOperations({tenantId,cycleId,cycleStatus,role,plotAreaValue,
    new Date(entry.occurredAt).toISOString(),entry.entryType,entry.category,entry.description??"",
    entry.amount,entry.currency,entry.harvestRecordId??"",entry.careTaskId??"",entry.treatmentRecordId??""
   ]);
-  const csv="\\uFEFF"+[columns,...rows].map(row=>row.map(csvCell).join(",")).join("\\r\\n");
+  const csv="\uFEFF"+[columns,...rows].map(row=>row.map(csvCell).join(",")).join("\r\n");
   const url=URL.createObjectURL(new Blob([csv],{type:"text/csv;charset=utf-8"}));
   const anchor=document.createElement("a");
   anchor.href=url;
@@ -152,21 +152,26 @@ export function FarmOperations({tenantId,cycleId,cycleStatus,role,plotAreaValue,
   anchor.click();
   URL.revokeObjectURL(url);
  }
- const harvestSummary=harvests.reduce((summary,item)=>{
-  summary.gross+=Number(item.quantityGross)||0;
-  summary.net+=Number(item.quantityNet??item.quantityGross)||0;
-  summary.rejected+=Number(item.rejectedQuantity)||0;
-  summary.unit=item.quantityUnit;
+ const harvestSummaryByUnit=Object.values(harvests.reduce<Record<string,{gross:number;net:number;rejected:number;unit:string}>>((summary,item)=>{
+  const unit=item.quantityUnit.trim();
+  const gross=Number(item.quantityGross)||0;
+  const rejected=Number(item.rejectedQuantity)||0;
+  const net=item.quantityNet!==undefined&&item.quantityNet!==null?Number(item.quantityNet):Math.max(0,gross-rejected);
+  const bucket=summary[unit]??{gross:0,net:0,rejected:0,unit};
+  bucket.gross+=gross;
+  bucket.net+=Number.isFinite(net)?net:0;
+  bucket.rejected+=rejected;
+  summary[unit]=bucket;
   return summary;
- },{gross:0,net:0,rejected:0,unit:"kg"});
+ },{}));
  return <section className="operations-panel" aria-labelledby="operations-heading">
   <div className="operations-heading"><div><p className="eyebrow">SIKLUS OPERASIONAL</p><h3 id="operations-heading">Perawatan, perlakuan, panen & ekonomi</h3><p className="muted">Catat pekerjaan dan hasil aktual. Sistem tidak menerbitkan resep agronomi otomatis.</p></div>
    <button type="button" className="button-quiet" disabled={busy} onClick={()=>refresh().catch(e=>setError(e instanceof Error?e.message:"Gagal memuat ulang."))}>Muat ulang</button>
   </div>
   {error&&<p className="error" role="alert">{error}</p>}{notice&&<p className="success-note" role="status">{notice}</p>}
   <div className="farm-metrics operations-summary">
-   <article><span>Total panen bersih</span><strong>{harvestSummary.net.toLocaleString("id-ID")} {harvestSummary.unit}</strong></article>
-   <article><span>Hasil ditolak</span><strong>{harvestSummary.rejected.toLocaleString("id-ID")} {harvestSummary.unit}</strong></article>
+   <article><span>Total panen bersih per satuan</span><strong>{harvestSummaryByUnit.length?harvestSummaryByUnit.map(item=>item.net.toLocaleString("id-ID")+" "+item.unit).join(" · "):"—"}</strong></article>
+   <article><span>Hasil ditolak per satuan</span><strong>{harvestSummaryByUnit.length?harvestSummaryByUnit.map(item=>item.rejected.toLocaleString("id-ID")+" "+item.unit).join(" · "):"—"}</strong></article>
    <article><span>Biaya tercatat</span><strong>{economics.map(item=>item.currency+" "+Number(item.totalCost).toLocaleString("id-ID")).join(" · ")||"—"}</strong></article>
    <article><span>Pendapatan tercatat</span><strong>{economics.map(item=>item.currency+" "+Number(item.totalRevenue).toLocaleString("id-ID")).join(" · ")||"—"}</strong></article>
   </div>
