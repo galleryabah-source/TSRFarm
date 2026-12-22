@@ -439,3 +439,13 @@ This closes the six-role matrix only for care-task activity read and cancellatio
 
 Write permission is limited to owner, admin and farm_manager. Agronomist, field_worker and viewer are read-only. All four routes require verified tenant membership; no client-supplied tenant or actor identity is trusted. Sales orders, order lines and payments use forced RLS and runtime SELECT/INSERT-only grants. Exact sale movement-to-order-line composite foreign keys preserve lot, quantity and unit provenance. Financial totals remain NUMERIC and currencies are never combined.
 
+
+
+## Inventory adjustments and waste control (2026-12-22)
+
+| Method | Route | Permission | Boundary |
+|---|---|---|---|
+| GET | `/api/v1/tenants/:tenantId/planting-cycles/:cycleId/inventory/:lotId/movements` | `inventory:read` | Tenant, cycle and lot scoped movement history; balances remain derived from immutable movement records. |
+| POST | `/api/v1/tenants/:tenantId/planting-cycles/:cycleId/inventory/:lotId/movements` | `inventory:write` | Owner/admin/farm_manager only. Appends adjustment-in, adjustment-out or waste; unit is inherited from the lot, reason is mandatory, idempotency is enforced, and PostgreSQL rejects negative stock. |
+
+No direct stock balance update is exposed. Every correction remains an append-only movement with actor and audit evidence. Waste is an inventory loss, not a financial expense; financial cost must be recorded separately in the canonical ledger when supported by evidence.
