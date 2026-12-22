@@ -253,7 +253,7 @@ export function FarmOperations({tenantId,cycleId,cycleStatus,role,plotAreaValue,
     </article>)}</div>}
     {cycleOpen&&canTaskWrite&&<form className="operations-form" onSubmit={e=>submit(e,async d=>{
       await request(`/api/v1/tenants/${tenantId}/planting-cycles/${cycleId}/care-tasks`,{method:"POST",body:JSON.stringify({
-       clientMutationId:uid(),taskType:String(d.get("taskType")),title:String(d.get("title")).trim(),
+       clientMutationId:uid(),taskType:String(d.get("taskType")),title:String(d.get("title")).trim(),description:String(d.get("description")||"").trim()||undefined,
        priority:String(d.get("priority")),scheduledFor:d.get("scheduledFor")?new Date(String(d.get("scheduledFor"))).toISOString():undefined,dueAt:d.get("dueAt")?new Date(String(d.get("dueAt"))).toISOString():undefined,
        assignedMembershipId:String(d.get("assignedMembershipId")||"")||undefined
       })});
@@ -263,7 +263,6 @@ export function FarmOperations({tenantId,cycleId,cycleStatus,role,plotAreaValue,
       <label>Nama aktivitas</label><input name="title" value={taskTitle} onChange={e=>setTaskTitle(e.target.value)} required minLength={2} maxLength={180} placeholder="Contoh: Pengamatan kondisi tanaman"/>
       <label>Jenis aktivitas</label><div className="operations-fields"><select name="taskType" value={taskType} onChange={e=>setTaskType(e.target.value)}><option value="watering">Penyiraman</option><option value="fertilizing">Pemupukan</option><option value="pruning">Pemangkasan</option><option value="weeding">Penyiangan</option><option value="scouting">Pengamatan</option><option value="pest_control">Pengendalian hama</option><option value="disease_control">Pengendalian penyakit</option><option value="harvest">Panen</option><option value="other">Lainnya</option></select><select name="priority"><option value="normal">Normal</option><option value="low">Rendah</option><option value="high">Tinggi</option><option value="urgent">Mendesak</option></select></div>
       <label>Petunjuk / catatan aktivitas</label><textarea name="description" value={taskDescription} onChange={e=>setTaskDescription(e.target.value)} rows={3} maxLength={4000} placeholder="Catatan pelaksanaan dan hal yang perlu diamati."/>
-      <div className="operations-fields"><select name="taskType"><option value="watering">Penyiraman</option><option value="fertilizing">Pemupukan</option><option value="pruning">Pemangkasan</option><option value="weeding">Penyiangan</option><option value="scouting">Pengamatan</option><option value="pest_control">Pengendalian hama</option><option value="disease_control">Pengendalian penyakit</option><option value="harvest">Panen</option><option value="other">Lainnya</option></select><select name="priority"><option value="normal">Normal</option><option value="low">Rendah</option><option value="high">Tinggi</option><option value="urgent">Mendesak</option></select></div>
       <label>Ditugaskan ke membership ID (opsional)</label><input name="assignedMembershipId" placeholder="UUID keanggotaan tenant"/>
       <label>Jadwal pelaksanaan</label><input name="scheduledFor" type="datetime-local"/><label>Batas waktu (opsional)</label><input name="dueAt" type="datetime-local"/>
       <button disabled={busy}>Simpan tugas</button>
