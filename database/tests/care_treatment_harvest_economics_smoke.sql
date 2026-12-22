@@ -182,6 +182,7 @@ END;
 $care_task_state_constraints$;
 
 -- Sales order consumes inventory and posts exactly one revenue entry.
+SET LOCAL app.tenant_id = '26000000-0000-0000-0000-000000000001';
 INSERT INTO tsrfarm.inventory_lots(
  id,tenant_id,planting_cycle_id,harvest_record_id,received_quantity,quantity_unit,received_at,
  created_by_membership_id,client_mutation_id,request_hash
