@@ -454,3 +454,31 @@ html,body { background:var(--canvas); }
 .plant-health-disclaimer,.plant-health-notice { padding:9px 11px; border-radius:8px; background:var(--surface-muted,#f1f6f1); font-size:11px; }
 .plant-health-empty { padding:14px; color:var(--muted); font-size:12px; text-align:center; }
 @media(max-width:760px){.plant-health-layout{grid-template-columns:1fr}.plant-health-form-grid{grid-template-columns:1fr}.plant-health-wide{grid-column:auto}.plant-health-panel{padding:13px}}
+
+
+
+.soil-health-panel { margin:18px 0 24px; padding:20px; border:1px solid var(--border,#e5e9e2); border-radius:14px; background:var(--panel,#fff); }
+.soil-health-heading { display:flex; align-items:flex-start; justify-content:space-between; gap:12px; }
+.soil-health-heading h3 { margin:4px 0; font-size:19px; }
+.soil-health-heading .muted,.soil-health-panel .muted { font-size:12px; }
+.soil-health-form,.soil-health-result-form { display:grid; gap:12px; margin:16px 0; padding:14px; border:1px solid var(--border,#e5e9e2); border-radius:10px; background:var(--surface,#fff); }
+.soil-health-form-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px; }
+.soil-health-form-grid label { display:grid; gap:5px; font-size:12px; color:var(--muted); }
+.soil-health-form-grid input,.soil-health-form-grid select,.soil-health-form-grid textarea { width:100%; min-width:0; padding:9px 10px; border:1px solid var(--border,#dce2d8); border-radius:8px; color:inherit; background:var(--panel,#fff); font:inherit; }
+.soil-health-wide { grid-column:1/-1; }
+.soil-health-layout { display:grid; grid-template-columns:minmax(220px,.8fr) minmax(0,1.6fr); gap:14px; margin-top:16px; }
+.soil-health-list { display:grid; align-content:start; gap:7px; }
+.soil-health-sample { display:flex; align-items:flex-start; justify-content:space-between; gap:8px; width:100%; padding:11px; border:1px solid var(--border,#e5e9e2); border-radius:9px; background:var(--surface,#fff); color:inherit; text-align:left; cursor:pointer; }
+.soil-health-sample.active { border-color:var(--accent,#4b8b62); background:var(--surface-muted,#f1f6f1); }
+.soil-health-sample>span:first-child { display:grid; gap:5px; min-width:0; }
+.soil-health-sample strong { font-size:12px; overflow-wrap:anywhere; }
+.soil-health-sample small,.soil-health-status { color:var(--muted); font-size:10px; }
+.soil-health-detail { min-width:0; padding:14px; border:1px solid var(--border,#e5e9e2); border-radius:10px; }
+.soil-health-detail h4 { margin:16px 0 8px; }
+.soil-health-results { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; }
+.soil-health-results article { display:grid; gap:5px; padding:11px; border:1px solid var(--border,#e5e9e2); border-radius:8px; font-size:12px; }
+.soil-health-results article b { font-size:18px; font-variant-numeric:tabular-nums; }
+.soil-health-results article small { color:var(--muted); font-size:10px; }
+.soil-health-disclaimer,.soil-health-notice { padding:9px 11px; border-radius:8px; background:var(--surface-muted,#f1f6f1); font-size:11px; }
+.soil-health-empty { padding:14px; color:var(--muted); font-size:12px; text-align:center; }
+@media(max-width:760px){.soil-health-layout,.soil-health-form-grid,.soil-health-results{grid-template-columns:1fr}.soil-health-wide{grid-column:auto}.soil-health-panel{padding:13px}}
