@@ -3,6 +3,16 @@
 BEGIN;
 SET LOCAL search_path TO tsrfarm;
 
+DO $inventory_role$
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname='inventory_control_owner') THEN
+    CREATE ROLE inventory_control_owner NOLOGIN NOSUPERUSER NOBYPASSRLS NOCREATEDB NOCREATEROLE NOREPLICATION NOINHERIT;
+  END IF;
+END
+$inventory_role$;
+ALTER ROLE inventory_control_owner NOLOGIN NOSUPERUSER NOBYPASSRLS NOCREATEDB NOCREATEROLE NOREPLICATION NOINHERIT;
+GRANT USAGE ON SCHEMA tsrfarm TO inventory_control_owner;
+
 CREATE TABLE inventory_lots (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   tenant_id uuid NOT NULL,
@@ -100,7 +110,8 @@ FOR EACH ROW EXECUTE FUNCTION validate_inventory_lot_harvest_source();
 CREATE FUNCTION enforce_inventory_movement_balance()
 RETURNS trigger
 LANGUAGE plpgsql
-SET search_path = pg_catalog, tsrfarm
+SECURITY DEFINER
+SET search_path = pg_catalog, tsrfarm, pg_temp
 AS $$
 DECLARE
   v_lot inventory_lots%ROWTYPE;
@@ -143,6 +154,9 @@ BEGIN
 END;
 $$;
 
+GRANT SELECT, UPDATE ON inventory_lots TO inventory_control_owner;
+GRANT SELECT ON inventory_movements TO inventory_control_owner;
+ALTER FUNCTION enforce_inventory_movement_balance() OWNER TO inventory_control_owner;
 REVOKE ALL ON FUNCTION enforce_inventory_movement_balance() FROM PUBLIC;
 CREATE TRIGGER inventory_movement_balance_guard
 BEFORE INSERT ON inventory_movements
