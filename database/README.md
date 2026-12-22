@@ -97,3 +97,9 @@ Migration 0024 is wired into database CI, API PostgreSQL integration and disposa
 
 - `0025_cime_cancellation_recovery.sql`: makes monitor claims cancellation-aware. Queued jobs with a cancellation request and expired leased/running jobs transition to `cancelled` during claim recovery, with an audit event and no additional attempt. An active worker can acknowledge cancellation only with its current session-bound lease generation through `cime_monitor_acknowledge_cancel`. A cancellation request prevents heartbeat and successful completion; the worker must stop work and acknowledge cancellation. This remains a monitor-only capability.
 - `tests/cime_monitor_worker_smoke.sql`: additionally verifies queued cancellation recovery, zero claim-attempt consumption, audit evidence, active-worker acknowledgement and lease-fenced cancellation.
+
+
+## Structured care completion and field evidence
+
+- `0034_structured_care_completion_evidence.sql`: adds a bounded JSONB array to `care_tasks` for machine-readable completion checklist values. API validation owns the controlled checklist vocabulary; database checks enforce array shape and payload size.
+- `0035_care_task_media_assets.sql`: adds an append-only, tenant-scoped metadata index for private care-task evidence images. Each record is bound by composite foreign key to the exact tenant, planting cycle and care task; storage paths are constrained to that task namespace; MIME type and object size are bounded; runtime receives SELECT/INSERT only. Binary objects remain in private object storage and must be uploaded through a server-authorized workflow that verifies object metadata before inserting the index record.
