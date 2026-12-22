@@ -10,6 +10,8 @@ on:
     branches:
       - feature/phase-6-1-9-web-application-foundation
       - feature/phase-6-1-10-browser-sync-integration
+      - 'security/**'
+      - 'workstream/**'
     paths:
       - "apps/web/**"
       - ".github/workflows/web-check.yml"

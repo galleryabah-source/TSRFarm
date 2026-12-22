@@ -1,3 +1,4 @@
+import { openSyncDatabase } from "./outbox.js";
 export type BootstrapEntityType = "farm" | "plot" | "planting_cycle" | "planting_cycle_event" | "observation" | "observation_metric";
 export type BootstrapItem = { cursor:string; entityType:BootstrapEntityType; entityId:string; payload:Record<string,unknown> };
 export type BootstrapSession = { sessionId:string; cursorWatermark:string; itemCount:number; expiresAt:string; pageSize:number };
@@ -6,7 +7,7 @@ export type BootstrapState = {tenantId:string;sessionId:string;cursorWatermark:s
 export interface BootstrapTransport { createSession(tenantId:string):Promise<BootstrapSession>; fetchPage(tenantId:string,sessionId:string,after:string,limit:number):Promise<BootstrapPage>; completeSession(tenantId:string,sessionId:string,appliedItemCount:number,lastItemCursor:string):Promise<void> }
 export interface BootstrapStore { getState(tenantId:string):Promise<BootstrapState|undefined>; begin(state:BootstrapState):Promise<void>; applyPage(tenantId:string,sessionId:string,page:BootstrapPage):Promise<BootstrapState>; reset(tenantId:string):Promise<void> }
 export class BootstrapHttpError extends Error { constructor(message:string,readonly status:number){super(message);this.name="BootstrapHttpError";} }
-const DB="tsrfarm-offline-sync", VERSION=2, META="meta", ITEMS="snapshotItems";
+const META="meta", ITEMS="snapshotItems";
 const valid=(v:string)=>/^(0|[1-9][0-9]*)$/.test(v)&&BigInt(v)<=9223372036854775807n;
 function validate(page:BootstrapPage,state:BootstrapState){
  if(!valid(page.page.nextCursor)||!valid(page.page.cursorWatermark)||page.page.cursorWatermark!==state.cursorWatermark||page.page.itemCount!==state.itemCount) throw new Error("Invalid or changed bootstrap page metadata");
@@ -52,7 +53,7 @@ export function createHttpBootstrapTransport(options:{baseUrl:string;getAccessTo
 }
 
 export class IndexedDbBootstrapStore implements BootstrapStore{
- constructor(private readonly openDb:()=>Promise<IDBDatabase>=()=>new Promise((resolve,reject)=>{const r=indexedDB.open(DB,VERSION);r.onupgradeneeded=()=>{const d=r.result;if(!d.objectStoreNames.contains("outbox"))d.createObjectStore("outbox",{keyPath:"operationId"});if(!d.objectStoreNames.contains(META))d.createObjectStore(META);if(!d.objectStoreNames.contains(ITEMS))d.createObjectStore(ITEMS,{keyPath:["tenantId","entityType","entityId"]});};r.onsuccess=()=>resolve(r.result);r.onerror=()=>reject(r.error??new Error("IndexedDB open failed"));})){}
+ constructor(private readonly openDb:()=>Promise<IDBDatabase>=openSyncDatabase){}
  private key(t:string){return "bootstrapState:"+t;}
  async getState(t:string){const db=await this.openDb();return new Promise<BootstrapState|undefined>((resolve,reject)=>{const tx=db.transaction(META,"readonly"),r=tx.objectStore(META).get(this.key(t));r.onsuccess=()=>resolve(r.result as BootstrapState|undefined);r.onerror=()=>reject(r.error);tx.onabort=()=>reject(tx.error);});}
  async readSnapshot(t:string):Promise<BootstrapItem[]>{const db=await this.openDb();return new Promise((resolve,reject)=>{const tx=db.transaction(ITEMS,"readonly"),r=tx.objectStore(ITEMS).getAll();r.onsuccess=()=>resolve((r.result as Array<BootstrapItem&{tenantId:string}>).filter(x=>x.tenantId===t).map(({cursor,entityType,entityId,payload})=>({cursor,entityType,entityId,payload})));r.onerror=()=>reject(r.error);tx.onabort=()=>reject(tx.error);});}

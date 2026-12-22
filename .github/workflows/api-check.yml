@@ -2,7 +2,7 @@ name: API checks
 
 on:
   push:
-    branches: [main, "feature/**"]
+    branches: [main, "feature/**", "security/**", "workstream/**"]
     paths:
       - "apps/api/**"
       - "apps/sync-client/**"
@@ -109,7 +109,17 @@ jobs:
           psql -v ON_ERROR_STOP=1 -f database/migrations/0015_sync_device_enrollment_and_verified_receipts.sql
           psql -v ON_ERROR_STOP=1 -f database/migrations/0016_bind_bootstrap_sessions_to_verified_device.sql
           psql -v ON_ERROR_STOP=1 -f database/migrations/0017_restricted_identity_row_lock.sql
+          psql -v ON_ERROR_STOP=1 -f database/migrations/0018_harden_function_search_paths.sql
+          psql -v ON_ERROR_STOP=1 -f database/migrations/0019_restrict_function_execute.sql
+          psql -v ON_ERROR_STOP=1 -f database/migrations/0020_serialize_tenant_lifecycle_authorization.sql
+          psql -v ON_ERROR_STOP=1 -f database/migrations/0021_use_transaction_advisory_locks_for_sync_order.sql
+          psql -v ON_ERROR_STOP=1 -f database/migrations/0022_isolate_published_encyclopedia_view_owner.sql
+          psql -v ON_ERROR_STOP=1 -f database/migrations/0023_cime_lease_metadata_and_transactional_outbox.sql
+          psql -v ON_ERROR_STOP=1 -f database/migrations/0024_cime_monitor_claim_and_lease_fencing.sql
+          psql -v ON_ERROR_STOP=1 -f database/migrations/0025_cime_cancellation_recovery.sql
           psql -v ON_ERROR_STOP=1 -f database/tests/bootstrap_quota_lifecycle_smoke.sql
+          psql -v ON_ERROR_STOP=1 -f database/tests/cime_monitor_worker_smoke.sql
+          bash scripts/staging/test-cime-worker-login-concurrency.sh
 
       - name: Load encyclopedia candidate data
         run: |

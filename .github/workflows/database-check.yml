@@ -2,7 +2,7 @@ name: Database checks
 
 on:
   push:
-    branches: [main, "feature/**"]
+    branches: [main, "feature/**", "security/**", "workstream/**"]
   pull_request:
     branches: [main, "feature/**"]
 
@@ -72,6 +72,15 @@ jobs:
           psql -v ON_ERROR_STOP=1 -f database/migrations/0015_sync_device_enrollment_and_verified_receipts.sql
           psql -v ON_ERROR_STOP=1 -f database/migrations/0016_bind_bootstrap_sessions_to_verified_device.sql
           psql -v ON_ERROR_STOP=1 -f database/migrations/0017_restricted_identity_row_lock.sql
+          psql -v ON_ERROR_STOP=1 -f database/migrations/0018_harden_function_search_paths.sql
+          psql -v ON_ERROR_STOP=1 -f database/migrations/0019_restrict_function_execute.sql
+          psql -v ON_ERROR_STOP=1 -f database/migrations/0020_serialize_tenant_lifecycle_authorization.sql
+          psql -v ON_ERROR_STOP=1 -f database/migrations/0021_use_transaction_advisory_locks_for_sync_order.sql
+          psql -v ON_ERROR_STOP=1 -f database/migrations/0022_isolate_published_encyclopedia_view_owner.sql
+          psql -v ON_ERROR_STOP=1 -f database/migrations/0023_cime_lease_metadata_and_transactional_outbox.sql
+          psql -v ON_ERROR_STOP=1 -f database/migrations/0024_cime_monitor_claim_and_lease_fencing.sql
+          psql -v ON_ERROR_STOP=1 -f database/migrations/0025_cime_cancellation_recovery.sql
+          psql -v ON_ERROR_STOP=1 -f database/migrations/0026_cime_outbox_dispatcher_fenced.sql
 
       - name: Run cultivation lifecycle schema checks
         run: psql -v ON_ERROR_STOP=1 -f database/tests/cultivation_lifecycle_smoke.sql
@@ -88,6 +97,9 @@ jobs:
       - name: Run issuer-aware identity schema checks
         run: psql -v ON_ERROR_STOP=1 -f database/tests/issuer_aware_identity_smoke.sql
 
+      - name: Verify forced RLS coverage for tenant-owned tables
+        run: psql -v ON_ERROR_STOP=1 -f database/tests/tenant_rls_catalog_smoke.sql
+
       - name: Run shared sync device identity checks
         run: psql -v ON_ERROR_STOP=1 -f database/tests/sync_device_identity_smoke.sql
 
@@ -101,6 +113,15 @@ jobs:
       # Includes both UPDATE and direct INSERT publication-guard rejection tests.
       - name: Run knowledge and maintenance schema checks
         run: psql -v ON_ERROR_STOP=1 -f database/tests/knowledge_maintenance_schema_smoke.sql
+
+      - name: Verify CIME monitor worker claim and lease fencing
+        run: psql -v ON_ERROR_STOP=1 -f database/tests/cime_monitor_worker_smoke.sql
+
+      - name: Verify CIME outbox dispatcher lease fencing
+        run: psql -v ON_ERROR_STOP=1 -f database/tests/cime_outbox_dispatcher_smoke.sql
+
+      - name: Verify actual LOGIN worker identity and concurrent claim fencing
+        run: bash scripts/staging/test-cime-worker-login-concurrency.sh
 
       - name: Load offline crop encyclopedia starter data
         run: psql -v ON_ERROR_STOP=1 -f database/seeds/0001_indonesia_horticulture_starter.sql

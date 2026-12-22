@@ -79,3 +79,84 @@ No dedicated TSRFARM production database has been confirmed. Do not deploy again
 - Automated tests now cover device enrollment, invalid and unexpired challenge behavior, assigned-membership mismatch, credential verification, replay/conflict semantics, rotation, revocation, and device-gated bootstrap/change-feed access. Database smoke tests cover tenant-composite FKs, RLS and column-scoped runtime privileges. Browser sync tests verify that device credentials accompany bootstrap, change-feed and batch requests. The final API, database and disposable staging workflows for the latest branch head must pass before acceptance. Phase 6.1.17 platform audit schema remains a proposal pending owner approval.
 
 **Review boundary:** branch is based on the existing Phase 6.1.15–6.1.18 planning branch. PR #24 remains Draft. Commit `ab61e7f` passed API checks, database checks and local staging rehearsal; subsequent authorization test changes must pass the same gates before acceptance. No merge to `main`, no live DB mutation and no deployment are authorized.
+
+## Current review snapshot — 2026-12-19
+
+This section supersedes older branch/PR/CI references above where they conflict. Earlier entries are retained as historical implementation notes.
+
+- Active security review: PR [#29](https://github.com/galleryabah-source/TSRFarm/pull/29), branch `security/tenant-authorization-rls-audit`, base `feature/phase-6-1-19b-bootstrap-invalidation`.
+- PR #29 is Draft/Open and unmerged. No merge to `main`, production deployment, or production database mutation is authorized.
+- Latest functional security-test commit `fd9832dcb5969c84ca63b29b42581358b1b47982` passed Database checks, API checks (including PostgreSQL integration and browser sync E2E), and disposable local staging rehearsal. Documentation-only head `34ce8f76057e4c5725b8ac3d57a283d78d73dbda` did not trigger workflows because of path filters; do not treat the functional commit's CI as a fresh run for the documentation-only head.
+- Tenant authorization/RLS work includes a 16-table forced-RLS inventory, issuer/subject-scoped identity lookup, restricted identity-lock role/functions, pinned function search paths, restricted function execution, runtime schema/sequence/relation privilege assertions, cross-tenant object access denial, sequential pool-context reset and 24 concurrent requests over a four-connection pool.
+- The architecture-wide integrity contract is now defined in `docs/ARCHITECTURE_INTEGRITY_CONTRACT.md`. It distinguishes canonical records from derived projections and external adapters, and sets cross-engine invariants for tenant authorization, atomic mutation, durable outbox delivery, idempotency, provenance, failure isolation and rebuildability.
+- Remaining security work includes complete route × role × method × object authorization integration coverage, membership/user revocation race semantics, full object ownership inventory, worker/background execution boundaries, and target-environment ACL verification. The current CI evidence is not a production security certification.
+- Cross-engine implementation remains staged: Web/Android clients, AI, weather, IoT actuation, analytics projections and production worker topology are not to be represented as complete until their own implementation and acceptance tests exist.
+
+### Next engineering gates
+
+1. Complete route/object authorization matrix and negative tests across all currently registered API routes.
+2. Verify membership/user suspension and role downgrade behavior under concurrent in-flight requests; explicitly define whether an operation already authorized may commit or must be cancelled.
+3. Extend catalog ownership/privilege checks to all relevant object classes and namespaces without broadening runtime grants.
+4. Define and test transactional outbox/consumer contracts before adding new cross-engine side effects.
+5. Keep all work isolated in PR #29 and require owner approval for any merge, production schema change or deployment.
+
+- Exact API route inventory is now captured in `docs/ROUTE_AUTHORIZATION_MATRIX_2026-12-19.md`: 31 registered routes (28 tenant routes, one identity-discovery route and two public published-catalog reads), including permission and device-credential gates. This is source inventory only; route × role × object integration closure remains open.
+
+- Added a PostgreSQL integration race test in `apps/api/test/tenant.integration.test.ts` for active membership authorization versus a concurrent role downgrade. The test holds the same `FOR SHARE` membership lock used by the request path, verifies a concurrent downgrade waits, then verifies the next API request observes the downgraded viewer role. The fixture role is restored to owner in cleanup. Validation on commit `ecb04856b978e9f79899809af991293c51177308`: Database checks, API checks (including PostgreSQL integration and browser sync E2E), and disposable local staging rehearsal all passed.
+
+- Extended the actual runtime-login catalog smoke test to reject ownership by `app_runtime` or `app_runtime_ci` of relations (including foreign tables, indexes, partitioned indexes, TOAST/composite relation kinds), sequences, routines, types, and databases across the full database catalog. The tenant RLS ownership inventory also covers the expanded relation kinds.
+- Validation on commit `88695c2d74effecf55d8aa281ec6a0a5bde8fae9`: Database checks PASS; API checks PASS (build/unit, PostgreSQL integration, browser sync E2E); disposable local staging rehearsal PASS. This is isolated CI evidence, not target-production ACL certification.
+
+
+- Latest security verification on commit `4b317bec46416381262bd8f78b1f86e7b5d0cf43`: API build/unit PASS, API PostgreSQL integration PASS, browser sync E2E PASS, database migration/RLS checks PASS, and disposable PostgreSQL staging rehearsal PASS. The integration suite now includes membership suspension serialization with RLS-aware fixture restoration. Workflow runs: [API checks](https://github.com/galleryabah-source/TSRFarm/actions/runs/50455516547), [Database checks](https://github.com/galleryabah-source/TSRFarm/actions/runs/50455516545), [Disposable staging rehearsal](https://github.com/galleryabah-source/TSRFarm/actions/runs/50455516551).
+- Tenant suspension concurrency remains OPEN. Migration 0017's `lock_active_tenant_membership` checks `tenants.status='active'` but locks only `tenant_memberships` (`FOR SHARE OF tm`); the tenant row is not locked. A dedicated review records the RLS/privilege boundary, required lock-order analysis and acceptance tests in `docs/TENANT_SUSPENSION_CONCURRENCY_REVIEW.md`. No speculative tenant UPDATE grant or policy was added.
+- Current head remains isolated in PR #29. These CI runs are feature-branch evidence only; they are not production ACL certification. Complete route × role × method × object coverage and target-environment runtime privilege certification remain open.
+
+
+- Tenant suspension race hardening is now implemented on the isolated review branch in migration `0020_serialize_tenant_lifecycle_authorization.sql`: active authorization locks rows in the order app_user → tenant → membership; the tenant row uses `FOR SHARE` before membership lock. A dedicated issuer/subject-and-active-membership RLS policy grants the non-login `app_identity_lock` role only column-level `UPDATE(id)`; ordinary `app_runtime` loses table-level UPDATE on `tenants`. Tenant status mutation remains outside ordinary API traffic.
+- Added deterministic API PostgreSQL integration coverage for a tenant suspension writer waiting behind an active authorization transaction, followed by `403 TENANT_ACCESS_DENIED` after suspension commits. Added runtime ACL assertions that `app_runtime_ci` cannot update any tenant column and `app_identity_lock` cannot update tenant status. Extended forced-RLS catalog smoke test for the single scoped identity-lock policy.
+- Migration 0020 is wired into API PostgreSQL integration, database migration/RLS checks and disposable staging rehearsal. Validation is pending; do not treat the tenant suspension race as closed until all three workflows pass on the same functional head.
+
+
+- The first rehearsal of migration 0020 exposed an interaction with the existing sync trigger: `record_sync_change` used `SELECT ... FOR UPDATE` on the tenant row to serialize cursor writes, so removing runtime tenant UPDATE privileges caused domain writes to fail. This was not accepted as a passing implementation.
+- Migration `0021_use_transaction_advisory_locks_for_sync_order.sql` now separates the two concerns: authorization retains a tenant `FOR SHARE` lock; sync triggers serialize change-feed writes with a transaction-scoped advisory lock keyed by the tenant UUID hash. Runtime still has no tenant UPDATE privilege. A PostgreSQL integration test asserts the second same-tenant writer blocks and receives a later cursor after the first commit.
+- CI and disposable staging are being rerun after this correction. The earlier staging run on commit `b6292035...` failed three write-path integration tests because the sync trigger still required tenant-row UPDATE; those failures are the reason migration 0021 and the advisory-lock regression test were added. Do not treat that failed run as accepted evidence.
+
+
+- **Tenant lifecycle authorization gate VERIFIED on functional commit `7e4f65bf8ce383f539e86211a0b5f1b43d8e7b4c`.** Migrations 0020–0021 now establish the lock design: app_user → tenant FOR SHARE → membership; sync change-feed writers and bootstrap snapshot creation share a transaction-level advisory lock derived from tenant UUID. The bootstrap route no longer attempts tenant `FOR UPDATE`; ordinary runtime has no tenant UPDATE privilege. The identity-lock role has only UPDATE(id) needed for tenant row locking.
+- The first migration-0020 rehearsal correctly exposed that the original sync trigger and bootstrap snapshot path also used tenant `FOR UPDATE`. Both paths were moved to the same advisory-lock contract; tests now verify per-tenant sync cursor ordering and snapshot/write serialization in both directions. The earlier failed rehearsal is superseded by the passing evidence below.
+- Final verification on the same functional SHA `7e4f65bf...`: API build/unit PASS, API PostgreSQL integration PASS (including tenant suspension race, runtime tenant ACL, sync advisory-lock cursor ordering and bootstrap write-fence concurrency), browser sync E2E PASS, database migration/RLS/runtime ACL checks PASS, and disposable PostgreSQL staging rehearsal PASS.
+  - [API checks](https://github.com/galleryabah-source/TSRFarm/actions/runs/50457167165)
+  - [Database checks](https://github.com/galleryabah-source/TSRFarm/actions/runs/50457167207)
+  - [Disposable staging rehearsal](https://github.com/galleryabah-source/TSRFarm/actions/runs/50457167181)
+- This closes the tenant-suspension concurrency implementation gate for isolated CI/staging only. It does not certify production ACLs or authorize merge, production migration, or deployment. Complete route × role × method × object coverage and target-environment runtime ACL certification remain open.
+
+
+- Route authorization coverage advanced: all 31 registered route patterns now have at least one executable integration exercise across public crop, identity, farm/plot, cultivation, device, sync and bootstrap route families. Added device-assignment tests for valid same-tenant assignment, cross-tenant membership rejection, viewer denial, unchanged state/no audit side effect on denied writes, and missing-device handling. Added planting-cycle list coverage for owner/viewer and viewer write denial. Evidence and remaining closure criteria are recorded in `docs/ROUTE_AUTHORIZATION_MATRIX_2026-12-19.md`.
+- Validation on functional commit `4bc9146182b5310e689182973587869328bf546f`: API build/unit, PostgreSQL integration, browser sync E2E, database migration/RLS/runtime ACL, and disposable staging rehearsal all PASS. Route × role × method × object exhaustive closure remains OPEN; route presence coverage is not a substitute for exhaustive adversarial coverage.
+  - [API checks](https://github.com/galleryabah-source/TSRFarm/actions/runs/50457619280)
+  - [Database checks](https://github.com/galleryabah-source/TSRFarm/actions/runs/50457619395)
+  - [Disposable staging rehearsal](https://github.com/galleryabah-source/TSRFarm/actions/runs/50457619281)
+
+
+## Integrated workstream snapshot — 2026-12-21
+
+This section supersedes earlier status statements where they conflict. Work remains isolated in four Draft PRs; none is merged to `main`.
+
+| Workstream | Current implementation | Latest validation evidence | Open gates |
+|---|---|---|---|
+| A — Security & reliability | Migration 0025 adds cancellation-aware CIME claim recovery and fenced cancellation acknowledgement. Disposable LOGIN-worker test proves actual `session_user` binding, function-only privileges and concurrent two-session claim fencing. | Commit `2639bc51ee2dce7c6bf8d0f24c91304110fe54d8`: Database, API, Web and disposable staging all PASS. Subsequent security-branch commit `e3fac0a` changes documentation only. | Full role × route × method × object matrix; production/target DB ACL certification; distributed rate limit and trusted-proxy topology; CIME worker runtime and outbox dispatcher. |
+| B — Core agriculture | PR #32 adds migration 0026, care tasks, treatment records, harvest records, farm ledger, 12 API route patterns and a role-aware web operations workspace. New tables have forced RLS, same-cycle composite FKs, payload-hash idempotency and append-only financial/treatment/harvest records. | Database, API build/unit + PostgreSQL integration, Web and disposable staging (including CIME LOGIN worker test) all PASS on exact functional head `0400d411d0dc28356529f6976038db9e5f74dc5a`. A subsequent commit `27d74c6` updates documentation only. | Full adversarial route matrix; offline queue/sync for new operation entities; field pilot and acceptance; production ACL certification. |
+| C — Web & mobile | PR #33 adds the offline operations sync contract. Web operations UI is implemented in PR #32. Android framework remains deliberately unselected pending measured Capacitor vs React Native proof of concept. | Web build/lint PASS with PR #32. PR #33 changes documentation and contract only. | Real-device Android POC; secure storage/background sync measurements; server receipts and dependency-aware operation outbox before offline operations are enabled. |
+| D — Agronomy intelligence | PR #34 adds migration 0027 with claim/revision evidence-readiness views, explicit security-barrier options, and governance documentation for claim-level provenance and R4 review. | Commit `b009e41f154bcb64a5420f60d07ef267a0c8589a`: Database, API and disposable staging all PASS. | Editorial review UI and authorization; source ingestion provenance; claim-by-claim content curation; agronomy expert review. |
+
+### Repository and release boundary
+
+- PR #29: [Security and RLS](https://github.com/galleryabah-source/TSRFarm/pull/29) — Draft/Open.
+- PR #32: [Core agricultural lifecycle](https://github.com/galleryabah-source/TSRFarm/pull/32) — Draft/Open.
+- PR #33: [Web and Android](https://github.com/galleryabah-source/TSRFarm/pull/33) — Draft/Open.
+- PR #34: [Agronomy intelligence](https://github.com/galleryabah-source/TSRFarm/pull/34) — Draft/Open.
+- `main` remains unchanged. No production database mutation, deployment, DNS/Cloudflare change or credential provisioning was performed.
+- Migration and CI evidence above is disposable/CI evidence only, not production certification.
+
+**Overall roadmap estimate: 36%.** This is a conservative weighted delivery estimate, not a test-pass percentage. The core operations slice and evidence governance are materially advanced, but Android, offline operations sync, worker runtime, IoT, weather, AI inference and commercial billing are not production-ready.

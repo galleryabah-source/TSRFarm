@@ -76,3 +76,14 @@ Assign a technical owner for platform health, a database owner, a security owner
 
 ## 10. Rollout
 Start with read-only monitoring and audit reports. Add quarantine knowledge ingestion. Add PR-generating repairs. Only after evidence, controls and rollback have been demonstrated should narrowly allowlisted automation be considered.
+
+
+## 11. Durable execution implementation gate
+
+The platform schema already contains `maintenance_jobs`, `maintenance_findings`, `maintenance_approvals` and `maintenance_audit_events` (migration 0002). Treat `maintenance_jobs` as the canonical CIME job registry; do not introduce a parallel generic queue and do not repurpose offline-sync receipts/change-feed tables.
+
+The current job record includes status, idempotency key, policy version, attempt/max_attempts, scheduled_at, lease_until, started_at, completed_at and result metadata. Before any worker is enabled, the execution protocol still needs explicit lease ownership and fencing, heartbeat, retry availability, structured failure state, cancellation semantics, claim authorization by job type, and concurrent stale-worker tests. A lease expiry by itself is not a stale-worker fence.
+
+A separate transactional outbox is required only for durable external event delivery (notifications, PR requests, publication/deployment adapters). It must commit atomically with the state transition that emits the event, and consumers must be idempotent. The queue and outbox have distinct responsibilities.
+
+See `docs/adr/0003-cime-durable-execution-and-outbox-security.md` for the proposed state machine, worker identities, privilege boundaries, outbox contract and CI acceptance tests. This remains design-only; no new migration or worker is authorized.

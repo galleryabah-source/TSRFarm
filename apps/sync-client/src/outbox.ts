@@ -33,9 +33,48 @@ export type SyncTransport = (operations: OfflineSyncOperation[]) => Promise<Sync
 export type SyncCheckpoint = () => Promise<void>;
 
 const DB_NAME = "tsrfarm-offline-sync";
-const STORE = "outbox";
-const META_STORE = "meta";
+const DB_VERSION = 3;
+const STORE = "outboxV3";
+const LEGACY_STORE = "outbox";
+export const META_STORE = "meta";
 const SNAPSHOT_STORE = "snapshotItems";
+
+export function openSyncDatabase(): Promise<IDBDatabase> {
+  return new Promise((resolve,reject)=>{
+    const request=indexedDB.open(DB_NAME,DB_VERSION);
+    request.onupgradeneeded=()=>{
+      const db=request.result;
+      const transaction=request.transaction;
+      if(!transaction) throw new Error("IndexedDB upgrade transaction is unavailable");
+      if(!db.objectStoreNames.contains(STORE)) {
+        db.createObjectStore(STORE,{keyPath:["tenantId","deviceId","operationId"]});
+      }
+      if(!db.objectStoreNames.contains(META_STORE)) db.createObjectStore(META_STORE);
+      if(!db.objectStoreNames.contains(SNAPSHOT_STORE)) {
+        db.createObjectStore(SNAPSHOT_STORE,{keyPath:["tenantId","entityType","entityId"]});
+      }
+
+      // Migrate v2 records into a compound-key store. The old store is retained
+      // read-only for one compatibility window; unscoped legacy rows are not copied.
+      if(db.objectStoreNames.contains(LEGACY_STORE)) {
+        const cursorRequest=transaction.objectStore(LEGACY_STORE).openCursor();
+        cursorRequest.onsuccess=()=>{
+          const cursor=cursorRequest.result;
+          if(!cursor) return;
+          const record=cursor.value as {tenantId?:unknown;deviceId?:unknown};
+          if(typeof record.tenantId==="string" && record.tenantId.length>0
+            && typeof record.deviceId==="string" && record.deviceId.length>0) {
+            transaction.objectStore(STORE).put(cursor.value);
+          }
+          cursor.continue();
+        };
+      }
+    };
+    request.onsuccess=()=>resolve(request.result);
+    request.onerror=()=>reject(request.error??new Error("IndexedDB open failed"));
+    request.onblocked=()=>reject(new Error("IndexedDB upgrade blocked by another open tab"));
+  });
+}
 
 export class IndexedDbOutbox implements OfflineOutbox {
   private database?: Promise<IDBDatabase>;
@@ -49,14 +88,7 @@ export class IndexedDbOutbox implements OfflineOutbox {
   }
   private open(): Promise<IDBDatabase> {
     if (this.database) return this.database;
-    this.database = new Promise((resolve,reject)=>{
-      const request=indexedDB.open(DB_NAME,2);
-      request.onupgradeneeded=()=>{ if(!request.result.objectStoreNames.contains(STORE)) request.result.createObjectStore(STORE,{keyPath:"operationId"});
-      if(!request.result.objectStoreNames.contains(META_STORE)) request.result.createObjectStore(META_STORE);
-      if(!request.result.objectStoreNames.contains(SNAPSHOT_STORE)) request.result.createObjectStore(SNAPSHOT_STORE,{keyPath:["tenantId","entityType","entityId"]}); };
-      request.onsuccess=()=>resolve(request.result);
-      request.onerror=()=>reject(request.error??new Error("IndexedDB open failed"));
-    });
+    this.database = openSyncDatabase();
     return this.database;
   }
   async enqueue(operation: OfflineSyncOperation): Promise<void> {
@@ -87,7 +119,7 @@ export class IndexedDbOutbox implements OfflineOutbox {
   }
   private async update(db: IDBDatabase,id:string,change:(item:OfflineSyncOperation)=>OfflineSyncOperation):Promise<void>{
     await new Promise<void>((resolve,reject)=>{
-      const tx=db.transaction(STORE,"readwrite"); const store=tx.objectStore(STORE); const get=store.get(id);
+      const tx=db.transaction(STORE,"readwrite"); const store=tx.objectStore(STORE); const get=store.get([this.tenantId,this.deviceId,id]);
       get.onsuccess=()=>{
         const stored=get.result as (OfflineSyncOperation & {tenantId?:string;deviceId?:string})|undefined;
         if(stored?.tenantId===this.tenantId && stored.deviceId===this.deviceId) {
@@ -150,18 +182,8 @@ export function retryDelay(attempts:number):number {
 }
 
 export class IndexedDbSyncCursor {
-  constructor(private readonly openDatabase: () => Promise<IDBDatabase> = () => {
-    return new Promise((resolve,reject)=>{
-      const request=indexedDB.open(DB_NAME,2);
-      request.onupgradeneeded=()=>{
-        if(!request.result.objectStoreNames.contains(STORE)) request.result.createObjectStore(STORE,{keyPath:"operationId"});
-        if(!request.result.objectStoreNames.contains(META_STORE)) request.result.createObjectStore(META_STORE);
-      if(!request.result.objectStoreNames.contains(SNAPSHOT_STORE)) request.result.createObjectStore(SNAPSHOT_STORE,{keyPath:["tenantId","entityType","entityId"]});
-      };
-      request.onsuccess=()=>resolve(request.result);
-      request.onerror=()=>reject(request.error??new Error("IndexedDB open failed"));
-    });
-  }, private readonly tenantId?: string) {}
+  constructor(private readonly openDatabase: () => Promise<IDBDatabase> = openSyncDatabase,
+    private readonly tenantId?: string) {}
   private get key(): string { return this.tenantId ? "lastChangeCursor:" + this.tenantId : "lastChangeCursor"; }
   async get(): Promise<string> {
     const db=await this.openDatabase();
