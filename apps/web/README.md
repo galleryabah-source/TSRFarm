@@ -29,7 +29,7 @@ Do not deploy publicly until the dedicated Supabase issuer/audience/JWKS configu
 ## User interface scope
 
 - Dashboard figures are contextual to the selected tenant, farm and plot. Empty states are intentional when operational records do not exist.
-- Navigation uses in-page anchors so existing workflows remain in one authenticated workspace; it does not create unsupported module routes.
+- Navigation uses in-page anchors across the farm overview, structure, planting cycles, care calendar, growth monitoring, plant health, harvest/finance operations and productivity comparison. Existing workflows remain in one authenticated workspace; no unsupported module routes are implied.
 - Responsive styles cover desktop and narrow screens, but real-device browser UAT is still required before production release.
 
 ## CI validation
