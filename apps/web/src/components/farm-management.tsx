@@ -120,7 +120,7 @@ export function FarmManagement({ tenantId, role }: { tenantId:string; role:strin
     <div className="farm-heading"><div><p className="eyebrow">PHASE 6.1.11 · OPERASIONAL</p><h2 id="farm-heading">Manajemen kebun</h2><p className="muted">Data operasional dimuat dari API tenant yang telah diverifikasi.</p>{pendingCount!==null&&<p className="muted">{pendingCount} observasi menunggu sinkronisasi pada perangkat ini.</p>}</div>
       <button className="button-quiet" type="button" onClick={()=>{setLoading(true);Promise.all([loadFarms(),loadPlots(),loadCycles(),loadObservations(),refreshPendingCount()]).catch(e=>setError(e instanceof Error?e.message:"Gagal memuat ulang.")).finally(()=>setLoading(false));}}>Muat ulang</button>
     </div>
-    <nav className="command-nav" aria-label="Navigasi operasional"><a href="#command-overview">Ringkasan</a><a href="#farm-structure">Kebun & Lahan</a><a href="#planting-cycles">Siklus Tanam</a><a href="#care-calendar">Kalender</a><a href="#cycle-operations">Monitoring & Operasi</a></nav>
+    <nav className="command-nav" aria-label="Navigasi operasional"><a href="#command-overview">Ringkasan</a><a href="#farm-structure">Kebun & Lahan</a><a href="#planting-cycles">Siklus Tanam</a><a href="#care-calendar">Kalender</a><a href="#cycle-operations">Monitoring</a><a href="#growth-monitoring">Pertumbuhan</a><a href="#plant-health">Kesehatan</a><a href="#farm-operations">Panen & Keuangan</a><a href="#farm-productivity">Produktivitas</a></nav>
     <div id="care-calendar"><CareCalendar tenantId={tenantId} /></div>
     {error&&<p className="error" role="alert">{error}</p>}{notice&&<p className="success-note" role="status">{notice}</p>}
     {loading?<div className="empty-state">Memuat data kebun…</div>:<>
@@ -146,7 +146,7 @@ export function FarmManagement({ tenantId, role }: { tenantId:string; role:strin
           </form>}
         </section>
       </div>
-      {farmId&&<FarmProductivityComparison tenantId={tenantId} farmId={farmId} role={role}/>}
+      {farmId&&<div id="farm-productivity"><FarmProductivityComparison tenantId={tenantId} farmId={farmId} role={role}/></div>}
       <section id="planting-cycles" className="farm-card farm-cycle-card"><div className="farm-section-heading"><div><h3>Siklus tanam</h3><p className="muted">Pilih plot untuk melihat siklus dan progres budidaya.</p></div>
         {plotId&&<form className="inline-form" onSubmit={e=>submit(e,async()=>{const form=e.currentTarget;const data=new FormData(form);await request(`/api/v1/tenants/${tenantId}/plots/${plotId}/planting-cycles`,{method:"POST",body:JSON.stringify({cropId:String(data.get("cropId")),name:String(data.get("name")).trim(),plantedOn:String(data.get("plantedOn"))||undefined})});form.reset();await loadCycles();})}>
           <select name="cropId" required defaultValue=""><option value="" disabled>Pilih tanaman</option>{crops.map(c=><option key={c.crop_id} value={c.crop_id}>{c.name}</option>)}</select><input name="name" placeholder="Nama siklus" required maxLength={160}/><input name="plantedOn" type="date" aria-label="Tanggal tanam"/><button disabled={saving||!activePlots.length}>Buat siklus</button>
@@ -165,9 +165,9 @@ export function FarmManagement({ tenantId, role }: { tenantId:string; role:strin
           <button disabled={saving}>Simpan observasi</button>
         </form>}
         <div className="observation-list"><h4>Riwayat observasi</h4>{observations.length===0?<p className="muted">Belum ada observasi.</p>:observations.map(o=><article key={o.id}><time>{new Date(o.observedAt).toLocaleString("id-ID",{dateStyle:"medium",timeStyle:"short",timeZone:"Asia/Jakarta"})}</time><p>{o.summary||o.notes||"Observasi tanpa catatan"}</p></article>)}</div>
-        <GrowthMonitoringTimeline tenantId={tenantId} cycleId={cycleId} />
-        <PlantHealthWorkflow tenantId={tenantId} cycleId={cycleId} role={role} />
-        <FarmOperations tenantId={tenantId} cycleId={cycleId} cycleStatus={selectedCycle.status} role={role} cropId={selectedCycle.cropId} plantedOn={selectedCycle.plantedOn} plotAreaValue={selectedPlot?.areaValue??null} plotAreaUnit={selectedPlot?.areaUnit??null} growthStages={fieldGuide?.growthStages??[]}/>
+        <div id="growth-monitoring"><GrowthMonitoringTimeline tenantId={tenantId} cycleId={cycleId} /></div>
+        <div id="plant-health"><PlantHealthWorkflow tenantId={tenantId} cycleId={cycleId} role={role} /></div>
+        <div id="farm-operations"><FarmOperations tenantId={tenantId} cycleId={cycleId} cycleStatus={selectedCycle.status} role={role} cropId={selectedCycle.cropId} plantedOn={selectedCycle.plantedOn} plotAreaValue={selectedPlot?.areaValue??null} plotAreaUnit={selectedPlot?.areaUnit??null} growthStages={fieldGuide?.growthStages??[]}/></div>
       </div>}
       </section>
     </>}
