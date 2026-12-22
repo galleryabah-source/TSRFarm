@@ -70,4 +70,26 @@ export async function registerSoilHealthRoutes(app:FastifyInstance,pool:Pool):Pr
   await audit(client,actor.tenantId,actor.userId,"soil_sample.result_added",req.params.sampleId,req.id);
   return {statusCode:201,body:{data:result.rows[0]}};
  }));
+ app.get<{Params:SampleParams}>("/api/v1/tenants/:tenantId/plots/:plotId/soil-samples/:sampleId/interpretation-context",{schema:{params:sampleParams}},
+ (req,reply)=>withTenantContext(req,reply,pool,req.params.tenantId,"soil_health:interpret",async(client,actor)=>{
+  const sample=await client.query(
+   "SELECT s.id,s.plot_id,s.planting_cycle_id,s.sample_code,s.sampled_at,s.sample_status,pc.crop_id,pc.current_stage_id,c.code AS crop_code,c.name AS crop_name,gs.code AS growth_stage_code,gs.name AS growth_stage_name FROM soil_samples s JOIN plots p ON p.tenant_id=s.tenant_id AND p.id=s.plot_id LEFT JOIN planting_cycles pc ON pc.tenant_id=s.tenant_id AND pc.plot_id=s.plot_id AND pc.id=s.planting_cycle_id LEFT JOIN crops c ON c.id=pc.crop_id LEFT JOIN growth_stages gs ON gs.id=pc.current_stage_id AND gs.crop_id=pc.crop_id WHERE s.tenant_id=$1 AND s.plot_id=$2 AND s.id=$3",
+   [actor.tenantId,req.params.plotId,req.params.sampleId]);
+  if(!sample.rows[0])return missing("Sampel tanah");
+  const measurements=await client.query(
+   "SELECT id,parameter_code,parameter_label,numeric_value,unit,analytical_method,reference_min,reference_max,result_quality,provenance,reported_at FROM soil_test_results WHERE tenant_id=$1 AND sample_id=$2 ORDER BY parameter_code,reported_at DESC",
+   [actor.tenantId,req.params.sampleId]);
+  const claims=sample.rows[0].crop_id?await client.query(
+   "SELECT claim_id AS id,claim_type,statement,value_numeric,range_min,range_max,value_text,unit_code,evidence_class,risk_class,confidence,valid_from,valid_until,topic_code,domain,revision_no,effective_from,effective_until,claim_review_level,revision_review_level,sources FROM approved_agronomy_evidence WHERE crop_id=$1 ORDER BY domain,risk_class,claim_id",
+   [sample.rows[0].crop_id]
+  ): {rows:[]};
+  return {body:{data:{
+   sample:sample.rows[0],
+   measurements:measurements.rows,
+   approvedKnowledge:claims.rows,
+   interpretationStatus:!sample.rows[0].crop_id?"crop_not_linked":measurements.rows.length===0?"soil_results_missing":claims.rows.length===0?"no_current_approved_evidence":"evidence_available",
+   decisionBoundary:"Evidence context only. No nutrient deficiency, fertilizer dose, pesticide action, or treatment is inferred automatically."
+  }}};
+ }));
+
 }

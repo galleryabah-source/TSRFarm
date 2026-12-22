@@ -531,7 +531,7 @@ DECLARE
     'sync_bootstrap_sessions', 'sync_bootstrap_items', 'sync_devices',
     'sync_device_credentials', 'sync_device_enrollment_challenges',
     'crops', 'crop_varieties', 'growth_stages', 'crop_metrics',
-    'published_crop_encyclopedia'
+    'published_crop_encyclopedia', 'approved_agronomy_evidence'
   ];
 BEGIN
   -- Check effective privileges, including inherited grants and PUBLIC, rather
