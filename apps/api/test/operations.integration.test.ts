@@ -714,13 +714,28 @@ test("agricultural operations enforce role, assignment, cycle integrity and offl
       payload:{...ledgerPayload,amount:260000}
     });
     assert.equal(ledgerConflict.statusCode,409);
+    const costLedger=await app.inject({
+      method:"POST",url:ledgerUrl,headers:headers(ownerToken),
+      payload:{
+        clientMutationId:"40000000-0000-4000-8000-000000000013",
+        entryType:"cost",category:"seed-purchase",amount:100000,currency:"IDR",
+        occurredAt:"2026-12-09T08:00:00+07:00"
+      }
+    });
+    assert.equal(costLedger.statusCode,201);
+
     const economics=await app.inject({
       method:"GET",url:`/api/v1/tenants/${tenantId}/planting-cycles/${cycleId}/economics`,
       headers:headers(viewerToken)
     });
     assert.equal(economics.statusCode,200);
     assert.equal(economics.json().data[0].currency,"IDR");
+    assert.equal(Number(economics.json().data[0].totalCost),100000);
     assert.equal(Number(economics.json().data[0].totalRevenue),250000);
+    assert.equal(Number(economics.json().data[0].net),150000);
+    assert.equal(Number(economics.json().data[0].netMarginPercent),60);
+    assert.equal(economics.json().data[0].costEntryCount,1);
+    assert.equal(economics.json().data[0].revenueEntryCount,1);
 
     // Economics is a tenant-scoped financial read model. Verify the complete
     // role boundary rather than relying on a single viewer-positive probe.
@@ -736,7 +751,9 @@ test("agricultural operations enforce role, assignment, cycle integrity and offl
       assert.equal(response.statusCode,expectedStatus,`${role} economics access must match ledger:read policy`);
       if(expectedStatus===200){
         assert.equal(response.json().data[0].currency,"IDR");
+        assert.equal(Number(response.json().data[0].totalCost),100000);
         assert.equal(Number(response.json().data[0].totalRevenue),250000);
+        assert.equal(Number(response.json().data[0].netMarginPercent),60);
       }else{
         assert.equal(response.json().error.code,"PERMISSION_DENIED");
       }
