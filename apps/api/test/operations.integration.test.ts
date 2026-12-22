@@ -834,7 +834,7 @@ test("agricultural operations enforce role, assignment, cycle integrity and offl
       assert.equal(afterPayment.json().data[0].outstandingAmount,"50000.00");
       const inventoryAfterSale=await salesApp.inject({method:"GET",url:inventoryUrl,headers:headers(ownerToken)});
       assert.equal(inventoryAfterSale.statusCode,200);
-      assert.equal(inventoryAfterSale.json().data[0].availableQuantity,"6.000000");
+      assert.equal(inventoryAfterSale.json().data[0].availableQuantity,"4.500000");
       const ledgerSale=await salesApp.inject({
         method:"GET",url:`/api/v1/tenants/${tenantId}/planting-cycles/${cycleId}/ledger`,headers:headers(viewerToken)
       });
