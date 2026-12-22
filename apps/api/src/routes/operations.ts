@@ -11,7 +11,7 @@ type CareTaskBody = {
   assignedMembershipId?: string; sourceObservationId?: string;
 };
 type AssignmentBody = { assignedMembershipId: string | null };
-type CompletionBody = { completionSummary?: string };
+type CompletionBody = { completionSummary?: string; completionChecklist?: string[] };
 type CancellationBody = { reason: string };
 type TreatmentBody = {
   clientMutationId: string; careTaskId?: string; treatmentClass: string;
@@ -85,6 +85,7 @@ export async function registerOperationsRoutes(app: FastifyInstance, pool: Pool)
       const rows=await client.query(`SELECT id,planting_cycle_id AS "plantingCycleId",task_type AS "taskType",title,description,priority,status,
         scheduled_for AS "scheduledFor",due_at AS "dueAt",started_at AS "startedAt",assigned_membership_id AS "assignedMembershipId",
         source_observation_id AS "sourceObservationId",completion_summary AS "completionSummary",
+        completion_checklist AS "completionChecklist",
         completed_at AS "completedAt",cancelled_at AS "cancelledAt",cancelled_by_membership_id AS "cancelledByMembershipId",
         cancellation_reason AS "cancellationReason",created_at AS "createdAt",updated_at AS "updatedAt"
         FROM care_tasks WHERE tenant_id=$1 AND planting_cycle_id=$2 ORDER BY due_at NULLS LAST,created_at DESC LIMIT 200`,
@@ -171,16 +172,17 @@ export async function registerOperationsRoutes(app: FastifyInstance, pool: Pool)
     }));
 
   app.post<{Params:TenantTaskParams;Body:CompletionBody}>("/api/v1/tenants/:tenantId/care-tasks/:taskId/complete",
-    {schema:{params:tenantTaskParams,body:{type:"object",additionalProperties:false,properties:{completionSummary:{type:"string",maxLength:4000}}}}},
+    {schema:{params:tenantTaskParams,body:{type:"object",additionalProperties:false,properties:{completionSummary:{type:"string",maxLength:4000},completionChecklist:{type:"array",minItems:1,maxItems:4,uniqueItems:true,items:{type:"string",enum:["instruction_followed","crop_or_land_inspected","work_area_cleaned","result_verified"]}}}}}},
     (req,reply)=>withTenantContext(req,reply,pool,req.params.tenantId,"care_task:complete",async(client,actor)=>{
       const result=await client.query("SELECT id,status,assigned_membership_id AS assignee FROM care_tasks WHERE tenant_id=$1 AND id=$2 FOR UPDATE",[actor.tenantId,req.params.taskId]);
       const task=result.rows[0]; if(!task) return missing("Tugas perawatan");
       if(actor.role==="field_worker"&&task.assignee!==actor.membershipId) return invalid("TASK_NOT_ASSIGNED_TO_ACTOR","Petugas hanya dapat menyelesaikan tugas yang ditugaskan kepadanya.",403);
       if(!["assigned","in_progress"].includes(task.status)) return invalid("INVALID_TASK_TRANSITION","Hanya tugas yang ditugaskan atau sedang dikerjakan yang dapat diselesaikan.",409);
-      const updated=await client.query(`UPDATE care_tasks SET status='completed',completion_summary=$1,completed_at=clock_timestamp(),
+      const checklist=req.body.completionChecklist??[];
+      const updated=await client.query(`UPDATE care_tasks SET status='completed',completion_summary=$1,completion_checklist=$2::jsonb,completed_at=clock_timestamp(),
         completed_by_membership_id=$2,updated_at=clock_timestamp() WHERE tenant_id=$3 AND id=$4
         RETURNING id,status,completion_summary AS "completionSummary",completed_at AS "completedAt"`,
-        [req.body.completionSummary??null,actor.membershipId,actor.tenantId,task.id]);
+        [req.body.completionSummary??null,JSON.stringify(checklist),actor.membershipId,actor.tenantId,task.id]);
       await client.query(`INSERT INTO care_task_activities
         (tenant_id,planting_cycle_id,care_task_id,event_type,from_status,to_status,actor_membership_id)
         SELECT $1,planting_cycle_id,id,'completed',$2,'completed',$3 FROM care_tasks WHERE tenant_id=$1 AND id=$4`,
