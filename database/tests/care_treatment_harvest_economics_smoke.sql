@@ -119,6 +119,24 @@ BEGIN
       id,tenant_id,planting_cycle_id,care_task_id,storage_bucket,storage_path,
       content_type,size_bytes,created_by_membership_id
     ) VALUES (
+      '26000000-0000-0000-0000-000000000113',
+      '26000000-0000-0000-0000-000000000001',
+      '26000000-0000-0000-0000-000000000060',
+      '26000000-0000-0000-0000-000000000070',
+      'public-evidence',
+      'tenants/26000000-0000-0000-0000-000000000001/cycles/26000000-0000-0000-0000-000000000060/care-tasks/26000000-0000-0000-0000-000000000070/26000000-0000-0000-0000-000000000113.jpg',
+      'image/jpeg',1024,'26000000-0000-0000-0000-000000000020'
+    );
+    RAISE EXCEPTION 'Public storage bucket was accepted for field evidence';
+  EXCEPTION WHEN check_violation THEN
+    NULL;
+  END;
+
+  BEGIN
+    INSERT INTO tsrfarm.care_task_media_assets(
+      id,tenant_id,planting_cycle_id,care_task_id,storage_bucket,storage_path,
+      content_type,size_bytes,created_by_membership_id
+    ) VALUES (
       '26000000-0000-0000-0000-000000000112',
       '26000000-0000-0000-0000-000000000001',
       '26000000-0000-0000-0000-000000000060',
