@@ -8,6 +8,7 @@ import { createSupabaseBrowserClient } from "@/lib/supabase/client";
 type Envelope<T>={data:T;replayed?:boolean;error?:{message?:string}};
 type Task={id:string;title:string;taskType:string;status:string;priority:string;dueAt?:string|null;assignedMembershipId?:string|null;completionSummary?:string|null;completionChecklist?:string[]};
 type TaskActivity={id:string;eventType:string;fromStatus?:string|null;toStatus:string;reason?:string|null;actorMembershipId:string;createdAt:string};
+// Media view URLs are short-lived; reopening the task refreshes the signed URLs.
 type TaskMedia={id:string;contentType:string;sizeBytes:number;caption?:string|null;uploadedAt:string;viewUrl:string;viewUrlExpiresInSeconds:number};
 type Treatment={id:string;materialName:string;treatmentClass:string;appliedAt:string};
 type Harvest={id:string;harvestedAt:string;quantityGross:string|number;quantityNet?:string|number|null;quantityUnit:string;grade?:string|null};
