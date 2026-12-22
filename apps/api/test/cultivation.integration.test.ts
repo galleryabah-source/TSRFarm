@@ -515,6 +515,21 @@ test("cultivation lifecycle enforces crop ownership, transitions, observations a
     const soilHistory=await soilApp.inject({method:"GET",url:soilResultUrl,headers});
     assert.equal(soilHistory.statusCode,200);
     assert.equal(soilHistory.json().data.length,1);
+
+    const interpretationUrl=soilResultUrl+"/interpretation-context";
+    const interpretationDenied=await soilApp.inject({
+      method:"GET",url:interpretationUrl,headers:{authorization:`Bearer ${viewerToken}`}
+    });
+    assert.equal(interpretationDenied.statusCode,403);
+    const interpretation=await soilApp.inject({
+      method:"GET",url:interpretationUrl,headers:{authorization:`Bearer ${roleTokens.agronomist}`}
+    });
+    assert.equal(interpretation.statusCode,200);
+    assert.equal(interpretation.json().data.measurements.length,1);
+    assert.equal(interpretation.json().data.measurements[0].parameter_code,"ph_water");
+    assert.ok(["crop_not_linked","soil_results_missing","no_current_approved_evidence","evidence_available"].includes(interpretation.json().data.interpretationStatus));
+    assert.match(interpretation.json().data.decisionBoundary,/No nutrient deficiency/);
+
     const soilSampleList=await soilApp.inject({method:"GET",url:soilSamplesUrl,headers});
     assert.ok(soilSampleList.json().data.some((item:{id:string;sample_status:string})=>item.id===soilSampleId&&item.sample_status==="analyzed"));
     const soilCrossTenant=await soilApp.inject({
