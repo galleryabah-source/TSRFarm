@@ -120,8 +120,8 @@ export function FarmManagement({ tenantId, role }: { tenantId:string; role:strin
     <div className="farm-heading"><div><p className="eyebrow">PHASE 6.1.11 · OPERASIONAL</p><h2 id="farm-heading">Manajemen kebun</h2><p className="muted">Data operasional dimuat dari API tenant yang telah diverifikasi.</p>{pendingCount!==null&&<p className="muted">{pendingCount} observasi menunggu sinkronisasi pada perangkat ini.</p>}</div>
       <button className="button-quiet" type="button" onClick={()=>{setLoading(true);Promise.all([loadFarms(),loadPlots(),loadCycles(),loadObservations(),refreshPendingCount()]).catch(e=>setError(e instanceof Error?e.message:"Gagal memuat ulang.")).finally(()=>setLoading(false));}}>Muat ulang</button>
     </div>
-    <div id="care-calendar"><CareCalendar tenantId={tenantId} /></div>
     <nav className="command-nav" aria-label="Navigasi operasional"><a href="#command-overview">Ringkasan</a><a href="#farm-structure">Kebun & Lahan</a><a href="#planting-cycles">Siklus Tanam</a><a href="#care-calendar">Kalender</a><a href="#cycle-operations">Monitoring & Operasi</a></nav>
+    <div id="care-calendar"><CareCalendar tenantId={tenantId} /></div>
     {error&&<p className="error" role="alert">{error}</p>}{notice&&<p className="success-note" role="status">{notice}</p>}
     {loading?<div className="empty-state">Memuat data kebun…</div>:<>
       <section id="command-overview" className="command-overview" aria-labelledby="command-overview-title">
