@@ -305,6 +305,53 @@ test("agricultural operations enforce role, assignment, cycle integrity and offl
       appliedAt:"2026-12-05T08:00:00+07:00",doseValue:2,doseUnit:"kg"
     };
     const treatmentUrl=`/api/v1/tenants/${tenantId}/planting-cycles/${cycleId}/treatments`;
+
+    // Same-tenant object IDs are not sufficient: a care task from one cycle
+    // must not be attachable to a treatment recorded against another cycle.
+    const secondPlotId="10000000-0000-4000-8000-000000000034";
+    await pool.query(
+      "INSERT INTO plots (id,tenant_id,farm_id,name,status) VALUES ($1,$2,$3,$4,'active')",
+      [secondPlotId,tenantId,"10000000-0000-4000-8000-000000000011","CI Alpha Secondary Plot"]
+    );
+    const secondCycleResponse=await app.inject({
+      method:"POST",url:`/api/v1/tenants/${tenantId}/plots/${secondPlotId}/planting-cycles`,
+      headers:headers(ownerToken),payload:{cropId,name:"CI Secondary Rice Cycle",plantedOn:"2026-12-03"}
+    });
+    assert.equal(secondCycleResponse.statusCode,201);
+    const secondCycleId=secondCycleResponse.json().data.id as string;
+    const secondCycleActivated=await app.inject({
+      method:"POST",url:`/api/v1/tenants/${tenantId}/planting-cycles/${secondCycleId}/status`,
+      headers:headers(ownerToken),payload:{status:"active"}
+    });
+    assert.equal(secondCycleActivated.statusCode,200);
+
+    const wrongParentMutationId="40000000-0000-4000-8000-00000000000e";
+    const wrongParentTreatment=await app.inject({
+      method:"POST",url:`/api/v1/tenants/${tenantId}/planting-cycles/${secondCycleId}/treatments`,
+      headers:headers(agronomistToken),
+      payload:{...treatmentPayload,clientMutationId:wrongParentMutationId}
+    });
+    assert.equal(wrongParentTreatment.statusCode,400);
+    assert.equal(wrongParentTreatment.json().error.code,"INVALID_CARE_TASK");
+    const wrongParentCheck=await pool.connect();
+    try {
+      await wrongParentCheck.query("BEGIN");
+      await wrongParentCheck.query("SELECT set_config('app.tenant_id',$1,true)",[tenantId]);
+      const noTreatment=await wrongParentCheck.query(
+        "SELECT count(*)::integer AS count FROM treatment_records WHERE tenant_id=$1 AND client_mutation_id=$2",
+        [tenantId,wrongParentMutationId]
+      );
+      const noAudit=await wrongParentCheck.query(
+        "SELECT count(*)::integer AS count FROM audit_logs WHERE tenant_id=$1 AND resource_type='treatment_record' AND action='treatment_record.created' AND request_id IS NOT NULL AND resource_id IN (SELECT id FROM treatment_records WHERE tenant_id=$1 AND client_mutation_id=$2)",
+        [tenantId,wrongParentMutationId]
+      );
+      assert.equal(noTreatment.rows[0].count,0,"wrong-parent treatment must not persist");
+      assert.equal(noAudit.rows[0].count,0,"wrong-parent treatment must not emit a creation audit");
+      await wrongParentCheck.query("COMMIT");
+    } finally {
+      wrongParentCheck.release();
+    }
+
     const treatment=await app.inject({method:"POST",url:treatmentUrl,headers:headers(agronomistToken),payload:treatmentPayload});
     assert.equal(treatment.statusCode,201);
     const treatmentId=treatment.json().data.id as string;
