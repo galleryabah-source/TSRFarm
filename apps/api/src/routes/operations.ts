@@ -108,7 +108,7 @@ export async function registerOperationsRoutes(app: FastifyInstance, pool: Pool)
         if(!observation.rows[0]) return invalid("INVALID_SOURCE_OBSERVATION","Observasi sumber tidak ditemukan pada siklus ini.");
       }
       if(b.plantHealthCaseId){
-        const healthCase=await client.query("SELECT id,case_status FROM plant_health_cases WHERE tenant_id=$1 AND planting_cycle_id=$2 AND id=$3",[actor.tenantId,req.params.cycleId,b.plantHealthCaseId]);
+        const healthCase=await client.query("SELECT id,case_status FROM plant_health_cases WHERE tenant_id=$1 AND planting_cycle_id=$2 AND id=$3 FOR SHARE",[actor.tenantId,req.params.cycleId,b.plantHealthCaseId]);
         if(!healthCase.rows[0]) return invalid("INVALID_PLANT_HEALTH_CASE","Kasus kesehatan tanaman tidak ditemukan pada siklus ini.");
         if(["resolved","dismissed"].includes(healthCase.rows[0].case_status)) return invalid("PLANT_HEALTH_CASE_CLOSED","Kasus kesehatan tanaman telah ditutup.",409);
       }
