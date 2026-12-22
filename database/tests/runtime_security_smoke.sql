@@ -667,7 +667,8 @@ BEGIN
         'cime_monitor_heartbeat',
         'cime_monitor_complete',
         'cime_monitor_fail',
-        'cime_monitor_acknowledge_cancel'
+        'cime_monitor_acknowledge_cancel', 'cime_claim_outbox_events',
+        'cime_ack_outbox_event', 'cime_fail_outbox_event'
       )
   LOOP
     audited_count := audited_count + 1;
@@ -729,8 +730,8 @@ BEGIN
   END IF;
 
   -- Enumerate every SECURITY DEFINER function in the application schema, including the fenced cancellation acknowledgement.
-  -- Approved entry points are the two identity-lock and five CIME monitor
-  -- functions; newly added privileged functions fail closed.
+  -- Approved entry points are the two identity-lock, five monitor, and three
+  -- outbox dispatcher functions; newly added privileged functions fail closed.
   IF EXISTS (
     SELECT 1
     FROM pg_proc p
@@ -758,6 +759,15 @@ BEGIN
         OR
         (p.proname = 'cime_monitor_acknowledge_cancel'
           AND p.oid = 'tsrfarm.cime_monitor_acknowledge_cancel(uuid,bigint)'::regprocedure)
+        OR
+        (p.proname = 'cime_claim_outbox_events'
+          AND p.oid = 'tsrfarm.cime_claim_outbox_events(integer,integer)'::regprocedure)
+        OR
+        (p.proname = 'cime_ack_outbox_event'
+          AND p.oid = 'tsrfarm.cime_ack_outbox_event(uuid,bigint)'::regprocedure)
+        OR
+        (p.proname = 'cime_fail_outbox_event'
+          AND p.oid = 'tsrfarm.cime_fail_outbox_event(uuid,bigint,text,text,boolean)'::regprocedure)
       )
   ) THEN
     RAISE EXCEPTION 'Unexpected SECURITY DEFINER function exists in tsrfarm';
@@ -767,8 +777,8 @@ BEGIN
     SELECT count(*) FROM pg_proc p
     JOIN pg_namespace n ON n.oid = p.pronamespace
     WHERE n.nspname = 'tsrfarm' AND p.prosecdef
-  ) <> 7 THEN
-    RAISE EXCEPTION 'Expected exactly seven SECURITY DEFINER functions in tsrfarm';
+  ) <> 10 THEN
+    RAISE EXCEPTION 'Expected exactly ten SECURITY DEFINER functions in tsrfarm';
   END IF;
 
   -- SECURITY DEFINER entry points must not be callable by PUBLIC. Only the
@@ -844,7 +854,7 @@ BEGIN
     RAISE EXCEPTION 'Restricted runtime role and CI login must inherit required identity lock EXECUTE';
   END IF;
 
-  -- The schema contains exactly eleven reviewed application functions. PostgreSQL
+  -- The schema contains exactly fourteen reviewed application functions. PostgreSQL
   -- grants EXECUTE to PUBLIC by default; migration 0019 revokes that default
   -- for current and future functions. Runtime may execute only the two
   -- explicitly approved identity-lock entry points.
@@ -853,7 +863,7 @@ BEGIN
     FROM pg_proc p
     JOIN pg_namespace n ON n.oid = p.pronamespace
     WHERE n.nspname = 'tsrfarm'
-  ) <> 11 THEN
+  ) <> 14 THEN
     RAISE EXCEPTION 'Unexpected application function inventory; review every new tsrfarm function';
   END IF;
 
