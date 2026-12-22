@@ -38,6 +38,7 @@ const tenantCycleParams = { type: "object", required: ["tenantId","cycleId"], ad
 const tenantTaskParams = { type: "object", required: ["tenantId","taskId"], additionalProperties: false, properties: { tenantId: uuid, taskId: uuid } };
 const missing = (resource: string): TenantResult => ({ statusCode: 404, body: { error: { code: "RESOURCE_NOT_FOUND", message: resource + " tidak ditemukan." } } });
 const invalid = (code: string, message: string, statusCode = 400): TenantResult => ({ statusCode, body: { error: { code, message } } });
+const COMPLETION_CHECKLIST_CODES = new Set(["instruction_followed","crop_or_land_inspected","work_area_cleaned","result_verified"]);
 const audit = (client: PoolClient, actor: { userId: string; tenantId: string }, action: string, type: string, id: string, requestId: string) =>
   client.query("INSERT INTO audit_logs (tenant_id,actor_user_id,action,resource_type,resource_id,request_id) VALUES ($1,$2,$3,$4,$5,$6)",
     [actor.tenantId,actor.userId,action,type,id,requestId]);
@@ -158,6 +159,9 @@ export async function registerOperationsRoutes(app: FastifyInstance, pool: Pool)
 
   app.post<{Params:TenantTaskParams}>("/api/v1/tenants/:tenantId/care-tasks/:taskId/start",
     {schema:{params:tenantTaskParams}},(req,reply)=>withTenantContext(req,reply,pool,req.params.tenantId,"care_task:complete",async(client,actor)=>{
+      const submittedChecklist=req.body.completionChecklist??[];
+      if(submittedChecklist.some(code=>!COMPLETION_CHECKLIST_CODES.has(code)))
+        return invalid("INVALID_COMPLETION_CHECKLIST","Bukti penyelesaian harus menggunakan kode checklist yang diizinkan.");
       const result=await client.query("SELECT id,status,assigned_membership_id AS assignee FROM care_tasks WHERE tenant_id=$1 AND id=$2 FOR UPDATE",[actor.tenantId,req.params.taskId]);
       const task=result.rows[0]; if(!task) return missing("Tugas perawatan");
       if(actor.role==="field_worker"&&task.assignee!==actor.membershipId) return invalid("TASK_NOT_ASSIGNED_TO_ACTOR","Petugas hanya dapat memulai tugas yang ditugaskan kepadanya.",403);
@@ -172,13 +176,13 @@ export async function registerOperationsRoutes(app: FastifyInstance, pool: Pool)
     }));
 
   app.post<{Params:TenantTaskParams;Body:CompletionBody}>("/api/v1/tenants/:tenantId/care-tasks/:taskId/complete",
-    {schema:{params:tenantTaskParams,body:{type:"object",additionalProperties:false,properties:{completionSummary:{type:"string",maxLength:4000},completionChecklist:{type:"array",minItems:1,maxItems:4,uniqueItems:true,items:{type:"string",enum:["instruction_followed","crop_or_land_inspected","work_area_cleaned","result_verified"]}}}}}},
+    {schema:{params:tenantTaskParams,body:{type:"object",additionalProperties:false,properties:{completionSummary:{type:"string",maxLength:4000},completionChecklist:{type:"array",minItems:1,maxItems:4,uniqueItems:true,items:{type:"string",minLength:1,maxLength:64}}}}}},
     (req,reply)=>withTenantContext(req,reply,pool,req.params.tenantId,"care_task:complete",async(client,actor)=>{
       const result=await client.query("SELECT id,status,assigned_membership_id AS assignee FROM care_tasks WHERE tenant_id=$1 AND id=$2 FOR UPDATE",[actor.tenantId,req.params.taskId]);
       const task=result.rows[0]; if(!task) return missing("Tugas perawatan");
       if(actor.role==="field_worker"&&task.assignee!==actor.membershipId) return invalid("TASK_NOT_ASSIGNED_TO_ACTOR","Petugas hanya dapat menyelesaikan tugas yang ditugaskan kepadanya.",403);
       if(!["assigned","in_progress"].includes(task.status)) return invalid("INVALID_TASK_TRANSITION","Hanya tugas yang ditugaskan atau sedang dikerjakan yang dapat diselesaikan.",409);
-      const checklist=req.body.completionChecklist??[];
+      const checklist=submittedChecklist;
       const updated=await client.query(`UPDATE care_tasks SET status='completed',completion_summary=$1,completion_checklist=$2::jsonb,completed_at=clock_timestamp(),
         completed_by_membership_id=$3,updated_at=clock_timestamp() WHERE tenant_id=$4 AND id=$5
         RETURNING id,status,completion_summary AS "completionSummary",completion_checklist AS "completionChecklist",completed_at AS "completedAt"`,
