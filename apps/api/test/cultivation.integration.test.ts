@@ -78,6 +78,14 @@ test("cultivation lifecycle enforces crop ownership, transitions, observations a
     });
     assert.equal(created.statusCode, 201);
     const cycleId = created.json().data.id as string;
+    assert.equal(Object.hasOwn(created.json().data, "plotAreaValueSnapshot"), true);
+    assert.equal(Object.hasOwn(created.json().data, "plotAreaUnitSnapshot"), true);
+    const snapshotMutationError = await tenantQuery(
+      "UPDATE planting_cycles SET plot_area_value_snapshot=COALESCE(plot_area_value_snapshot,0)+1, plot_area_unit_snapshot='m2' WHERE id=$1 RETURNING id",
+      [cycleId]
+    ).then(() => null).catch(error => error as Error);
+    assert.ok(snapshotMutationError, "planting-cycle area snapshot must reject mutation");
+    assert.match(snapshotMutationError.message, /immutable/);
 
     // Create a real Beta-tenant cycle, then probe every cycle-scoped route
     // through Alpha credentials. Tenant membership alone must not expose

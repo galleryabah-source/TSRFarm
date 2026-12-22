@@ -58,6 +58,7 @@ export async function registerCultivationRoutes(app: FastifyInstance, pool: Pool
         pc.current_stage_id AS "currentStageId", gs.code AS "currentStageCode", gs.name AS "currentStageName",
         pc.name, pc.status, pc.planted_on AS "plantedOn", pc.expected_harvest_on AS "expectedHarvestOn",
         pc.closed_at AS "closedAt", pc.population_count AS "populationCount",
+        pc.plot_area_value_snapshot AS "plotAreaValueSnapshot", pc.plot_area_unit_snapshot AS "plotAreaUnitSnapshot",
         pc.cultivation_method AS "cultivationMethod", pc.notes, pc.created_at AS "createdAt", pc.updated_at AS "updatedAt"
         FROM planting_cycles pc JOIN crops c ON c.id=pc.crop_id
         LEFT JOIN crop_varieties cv ON cv.id=pc.variety_id
@@ -69,7 +70,7 @@ export async function registerCultivationRoutes(app: FastifyInstance, pool: Pool
 
   app.post<{Params:PlotParams;Body:CycleBody}>("/api/v1/tenants/:tenantId/plots/:plotId/planting-cycles",
     {schema:{params:plotParams, ...cycleBody}}, (req, reply) => withTenantContext(req, reply, pool, req.params.tenantId, "cycle:write", async (client, actor) => {
-      const plot = await client.query("SELECT id FROM plots WHERE id=$1 AND tenant_id=$2 AND status='active'", [req.params.plotId, actor.tenantId]);
+      const plot = await client.query("SELECT id,area_value,area_unit FROM plots WHERE id=$1 AND tenant_id=$2 AND status='active' FOR SHARE", [req.params.plotId, actor.tenantId]);
       if (!plot.rows[0]) return missing("Plot aktif");
       const crop = await client.query("SELECT id FROM crops WHERE id=$1 AND is_active=true", [req.body.cropId]);
       if (!crop.rows[0]) return missing("Tanaman aktif");
@@ -79,12 +80,13 @@ export async function registerCultivationRoutes(app: FastifyInstance, pool: Pool
         if (!variety.rows[0]) return {statusCode:400,body:{error:{code:"INVALID_CROP_VARIETY",message:"Varietas tidak aktif atau bukan milik tanaman yang dipilih."}}};
       }
       const inserted=await client.query(`INSERT INTO planting_cycles
-        (tenant_id,plot_id,crop_id,variety_id,name,planted_on,expected_harvest_on,population_count,cultivation_method,notes,created_by)
-        VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)
+        (tenant_id,plot_id,crop_id,variety_id,name,planted_on,expected_harvest_on,population_count,cultivation_method,notes,created_by,plot_area_value_snapshot,plot_area_unit_snapshot)
+        VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13)
         RETURNING id, plot_id AS "plotId", crop_id AS "cropId", variety_id AS "varietyId", name, status,
           planted_on AS "plantedOn", expected_harvest_on AS "expectedHarvestOn", population_count AS "populationCount",
+          plot_area_value_snapshot AS "plotAreaValueSnapshot", plot_area_unit_snapshot AS "plotAreaUnitSnapshot",
           cultivation_method AS "cultivationMethod", notes, created_at AS "createdAt"`,
-        [actor.tenantId,req.params.plotId,b.cropId,b.varietyId??null,b.name.trim(),b.plantedOn??null,b.expectedHarvestOn??null,b.populationCount??null,b.cultivationMethod??null,b.notes??null,actor.userId]);
+        [actor.tenantId,req.params.plotId,b.cropId,b.varietyId??null,b.name.trim(),b.plantedOn??null,b.expectedHarvestOn??null,b.populationCount??null,b.cultivationMethod??null,b.notes??null,actor.userId,plot.rows[0].area_value!=null && ["m2","ha","acre"].includes(plot.rows[0].area_unit) ? plot.rows[0].area_value : null,plot.rows[0].area_value!=null && ["m2","ha","acre"].includes(plot.rows[0].area_unit) ? plot.rows[0].area_unit : null]);
       const cycle=inserted.rows[0];
       await client.query("INSERT INTO planting_cycle_events (tenant_id,planting_cycle_id,event_type,to_value,actor_user_id,request_id) VALUES ($1,$2,'cycle_created',$3::jsonb,$4,$5)",
         [actor.tenantId,cycle.id,JSON.stringify({status:"planned",cropId:b.cropId,plotId:req.params.plotId}),actor.userId,req.id]);
