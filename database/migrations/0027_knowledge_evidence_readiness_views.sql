@@ -7,7 +7,7 @@ BEGIN;
 SET LOCAL search_path TO pg_catalog, tsrfarm, pg_temp;
 
 CREATE OR REPLACE VIEW tsrfarm.knowledge_claim_evidence_status
-WITH (security_barrier=true, security_invoker=false) AS
+WITH (security_barrier=true, security_invoker=true) AS
 SELECT
   kc.id AS claim_id,
   kc.topic_id,
