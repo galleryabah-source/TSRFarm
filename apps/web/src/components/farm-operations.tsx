@@ -239,6 +239,7 @@ export function FarmOperations({tenantId,cycleId,cycleStatus,role,cropId,planted
    </section>
    <section className="operations-card">
     <h4>Hasil panen <span>{harvests.length}</span></h4>
+    {harvestGroups.length>0&&<p className="muted">Ringkasan dipisahkan menurut satuan. Berat bersih dan jumlah ditolak hanya dihitung dari catatan yang benar-benar diisi, bukan diasumsikan dari berat kotor.</p>}
     {harvestGroups.length>0&&<div className="harvest-performance-list" aria-label="Ringkasan produktivitas panen">
      {harvestGroups.map(group=><article key={group.unit} className="operation-performance-row">
       <strong>{group.unit}</strong>
