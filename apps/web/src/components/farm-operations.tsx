@@ -11,6 +11,7 @@ type TaskActivity={id:string;eventType:string;fromStatus?:string|null;toStatus:s
 type Treatment={id:string;materialName:string;treatmentClass:string;appliedAt:string};
 type Harvest={id:string;harvestedAt:string;quantityGross:string|number;quantityNet?:string|number|null;quantityUnit:string;grade?:string|null};
 type Economy={currency:string;totalCost:string|number;totalRevenue:string|number;net:string;entryCount:number};
+type LedgerEntry={id:string;entryType:"cost"|"revenue";category:string;description?:string|null;amount:string|number;currency:string;occurredAt:string;careTaskId?:string|null;treatmentRecordId?:string|null;harvestRecordId?:string|null};
 type CareTemplate={id:string;cropId:string;cropName:string;name:string;description?:string|null;versionId:string;versionNo:number;items:Array<{id:string;title:string;taskType:string;offsetDays:number;priority:string}>};
 const uid=()=>crypto.randomUUID();
 
@@ -19,6 +20,7 @@ export function FarmOperations({tenantId,cycleId,cycleStatus,role,cropId,planted
  const [treatments,setTreatments]=useState<Treatment[]>([]);
  const [harvests,setHarvests]=useState<Harvest[]>([]);
  const [economics,setEconomics]=useState<Economy[]>([]);
+ const [ledgerEntries,setLedgerEntries]=useState<LedgerEntry[]>([]);
  const [careTemplates,setCareTemplates]=useState<CareTemplate[]>([]);
  const [selectedTemplateVersionId,setSelectedTemplateVersionId]=useState("");
  const [expandedTaskId,setExpandedTaskId]=useState<string|null>(null);
@@ -52,14 +54,16 @@ export function FarmOperations({tenantId,cycleId,cycleStatus,role,cropId,planted
    request<Envelope<Treatment[]>>(`${base}/treatments`),
    request<Envelope<Harvest[]>>(`${base}/harvests`),
    canLedgerRead?request<Envelope<Economy[]>>(`${base}/economics`):Promise.resolve({data:[]} as Envelope<Economy[]>),
+   canLedgerRead?request<Envelope<LedgerEntry[]>>(`${base}/ledger`):Promise.resolve({data:[]} as Envelope<LedgerEntry[]>),
    request<Envelope<CareTemplate[]>>(`/api/v1/tenants/${tenantId}/care-templates`)
   ]);
   if(results[0].status==="fulfilled")setTasks(results[0].value.data);
   if(results[1].status==="fulfilled")setTreatments(results[1].value.data);
   if(results[2].status==="fulfilled")setHarvests(results[2].value.data);
   if(results[3].status==="fulfilled")setEconomics(results[3].value.data);
-  if(results[4].status==="fulfilled"){
-   const matching=results[4].value.data.filter(template=>template.cropId===cropId);
+  if(results[4].status==="fulfilled")setLedgerEntries(results[4].value.data);
+  if(results[5].status==="fulfilled"){
+   const matching=results[5].value.data.filter(template=>template.cropId===cropId);
    setCareTemplates(matching);
    setSelectedTemplateVersionId(current=>matching.some(t=>t.versionId===current)?current:(matching[0]?.versionId??""));
   }
@@ -106,6 +110,22 @@ export function FarmOperations({tenantId,cycleId,cycleStatus,role,cropId,planted
   finally{setBusy(false);}
  }
  const cycleOpen=cycleStatus==="active";
+ const harvestPerformance=harvests.reduce((groups,harvest)=>{
+  const unit=harvest.quantityUnit.trim()||"unit";
+  const current=groups[unit]??{unit,gross:0,netRecorded:0,netRecords:0,rejected:0,rejectedRecords:0,records:0};
+  current.gross+=Number(harvest.quantityGross)||0;
+  if(harvest.quantityNet!==null&&harvest.quantityNet!==undefined&&harvest.quantityNet!==""){
+   current.netRecorded+=Number(harvest.quantityNet)||0;current.netRecords+=1;
+  }
+  if(harvest.rejectedQuantity!==null&&harvest.rejectedQuantity!==undefined){
+   current.rejected+=Number(harvest.rejectedQuantity)||0;current.rejectedRecords+=1;
+  }
+  current.records+=1;groups[unit]=current;return groups;
+ },{} as Record<string,{unit:string;gross:number;netRecorded:number;netRecords:number;rejected:number;rejectedRecords:number;records:number}>);
+ const harvestGroups=Object.values(harvestPerformance);
+ const formatQuantity=(value:number)=>value.toLocaleString("id-ID",{maximumFractionDigits:3});
+ const formatMoney=(value:number,currency:string)=>new Intl.NumberFormat("id-ID",{style:"currency",currency,maximumFractionDigits:0}).format(value);
+
  async function applyCareTemplate(){
   if(!selectedTemplateVersionId)return;
   setBusy(true);setError("");setNotice("");
@@ -219,6 +239,14 @@ export function FarmOperations({tenantId,cycleId,cycleStatus,role,cropId,planted
    </section>
    <section className="operations-card">
     <h4>Hasil panen <span>{harvests.length}</span></h4>
+    {harvestGroups.length>0&&<div className="harvest-performance-list" aria-label="Ringkasan produktivitas panen">
+     {harvestGroups.map(group=><article key={group.unit} className="operation-performance-row">
+      <strong>{group.unit}</strong>
+      <small>Bruto {formatQuantity(group.gross)} · Bersih tercatat {group.netRecords?formatQuantity(group.netRecorded):"belum dicatat"}</small>
+      <small>Ditolak {group.rejectedRecords?formatQuantity(group.rejected):"belum dicatat"} · {group.records} catatan panen</small>
+      {group.rejectedRecords>0&&group.gross>0&&<small>Rasio penolakan tercatat: {((group.rejected/group.gross)*100).toLocaleString("id-ID",{maximumFractionDigits:1})}%</small>}
+     </article>)}
+    </div>}
     {harvests.length===0?<p className="muted">Belum ada catatan panen.</p>:<div className="operations-list">{harvests.map(h=><article key={h.id}><strong>{h.quantityNet??h.quantityGross} {h.quantityUnit} · {h.grade??"Tanpa grade"}</strong><small>{new Date(h.harvestedAt).toLocaleString("id-ID",{timeZone:"Asia/Jakarta"})}</small></article>)}</div>}
     {["active","harvested"].includes(cycleStatus)&&canHarvestWrite&&<form className="operations-form" onSubmit={e=>submit(e,async d=>{
       await request(`/api/v1/tenants/${tenantId}/planting-cycles/${cycleId}/harvests`,{method:"POST",body:JSON.stringify({
@@ -235,7 +263,20 @@ export function FarmOperations({tenantId,cycleId,cycleStatus,role,cropId,planted
    </section>
    <section className="operations-card">
     <h4>Ekonomi budidaya</h4>
-    {!canLedgerRead?<p className="muted">Data ekonomi tidak tersedia untuk peran ini.</p>:economics.length===0?<p className="muted">Belum ada biaya atau pendapatan.</p>:<div className="operations-list">{economics.map(e=><article key={e.currency}><strong>{e.currency} · {Number(e.net).toLocaleString("id-ID")}</strong><small>Biaya {Number(e.totalCost).toLocaleString("id-ID")} · Pendapatan {Number(e.totalRevenue).toLocaleString("id-ID")} · {e.entryCount} transaksi</small></article>)}</div>}
+    {!canLedgerRead?<p className="muted">Data ekonomi tidak tersedia untuk peran ini.</p>:economics.length===0?<p className="muted">Belum ada biaya atau pendapatan.</p>:<div className="operations-list">{economics.map(e=><article key={e.currency}>
+     <strong>Hasil bersih {formatMoney(Number(e.net),e.currency)}</strong>
+     <small>Biaya {formatMoney(Number(e.totalCost),e.currency)} · Pendapatan {formatMoney(Number(e.totalRevenue),e.currency)} · {e.entryCount} transaksi</small>
+     <small>{Number(e.net)>=0?"Surplus sementara":"Defisit sementara"} · belum termasuk transaksi yang belum dicatat</small>
+    </article>)}</div>}
+    {canLedgerRead&&ledgerEntries.length>0&&<div className="operations-list ledger-history">
+     <strong>Transaksi terakhir</strong>
+     {ledgerEntries.slice(0,8).map(entry=><article key={entry.id}>
+      <strong>{entry.entryType==="cost"?"Biaya":"Pendapatan"} · {entry.category}</strong>
+      <small>{formatMoney(Number(entry.amount),entry.currency)} · {new Date(entry.occurredAt).toLocaleString("id-ID",{timeZone:"Asia/Jakarta"})}</small>
+      {entry.description&&<small>{entry.description}</small>}
+      <small>{entry.harvestRecordId?"Terkait panen":entry.treatmentRecordId?"Terkait treatment":entry.careTaskId?"Terkait tugas perawatan":"Transaksi umum"}</small>
+     </article>)}
+    </div>}
     {cycleOpen&&canLedgerWrite&&<form className="operations-form" onSubmit={e=>submit(e,async d=>{
       const harvestId=String(d.get("harvestRecordId")||"");
       await request(`/api/v1/tenants/${tenantId}/planting-cycles/${cycleId}/ledger`,{method:"POST",body:JSON.stringify({
