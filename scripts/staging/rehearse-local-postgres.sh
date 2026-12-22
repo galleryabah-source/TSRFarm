@@ -80,7 +80,7 @@ for migration in \
   psql_file "database/migrations/$migration"
 done
 
-printf '\n[4/8] Provisioning restricted runtime test identity and applying migrations 0007–0034\n'
+printf '\n[4/8] Provisioning restricted runtime test identity and applying migrations 0007–0036\n'
 psql_file "database/tests/prepare_runtime_role.sql"
 for migration in \
   0007_tenant_identity_bootstrap_and_audit_hardening.sql \
@@ -110,7 +110,8 @@ for migration in \
   0032_approved_agronomy_evidence_read_model.sql \
   0033_versioned_care_templates.sql \
   0034_plant_health_execution_links.sql \
-  0035_plant_health_effectiveness_followups.sql; do
+  0035_plant_health_effectiveness_followups.sql \
+  0036_planting_cycle_area_snapshot.sql; do
   psql_file "database/migrations/$migration"
 done
 
@@ -125,6 +126,7 @@ for test_file in \
   care_treatment_harvest_economics_smoke.sql \
   versioned_care_templates_smoke.sql \
   cultivation_lifecycle_smoke.sql \
+  planting_cycle_area_snapshot_smoke.sql \
   offline_sync_schema_smoke.sql \
   bootstrap_quota_lifecycle_smoke.sql \
   tenant_rls_smoke.sql \
