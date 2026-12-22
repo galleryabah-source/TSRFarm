@@ -702,7 +702,10 @@ BEGIN
          'cime_monitor_heartbeat',
          'cime_monitor_complete',
          'cime_monitor_fail',
-         'cime_monitor_acknowledge_cancel'
+         'cime_monitor_acknowledge_cancel',
+         'cime_claim_outbox_events',
+         'cime_ack_outbox_event',
+         'cime_fail_outbox_event'
        )
        AND (NOT function_record.prosecdef
          OR function_record.owner_name <> 'cime_control_owner') THEN
@@ -717,7 +720,10 @@ BEGIN
          'cime_monitor_heartbeat',
          'cime_monitor_complete',
          'cime_monitor_fail',
-         'cime_monitor_acknowledge_cancel'
+         'cime_monitor_acknowledge_cancel',
+         'cime_claim_outbox_events',
+         'cime_ack_outbox_event',
+         'cime_fail_outbox_event'
        )
        AND function_record.prosecdef THEN
       RAISE EXCEPTION 'Trigger helper must not be SECURITY DEFINER: %',
@@ -725,8 +731,8 @@ BEGIN
     END IF;
   END LOOP;
 
-  IF audited_count <> 11 THEN
-    RAISE EXCEPTION 'Expected eleven audited trigger/identity/CIME functions, found %', audited_count;
+  IF audited_count <> 14 THEN
+    RAISE EXCEPTION 'Expected fourteen audited trigger/identity/CIME functions, found %', audited_count;
   END IF;
 
   -- Enumerate every SECURITY DEFINER function in the application schema, including the fenced cancellation acknowledgement.
