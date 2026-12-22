@@ -363,6 +363,26 @@ test("agricultural operations enforce role, assignment, cycle integrity and offl
     assert.equal(economics.json().data[0].currency,"IDR");
     assert.equal(Number(economics.json().data[0].totalRevenue),250000);
 
+    // Economics is a tenant-scoped financial read model. Verify the complete
+    // role boundary rather than relying on a single viewer-positive probe.
+    const economicsRoleMatrix=[
+      ["owner",ownerToken,200],["admin",adminToken,200],["farm_manager",farmManagerToken,200],
+      ["agronomist",agronomistToken,200],["field_worker",fieldWorkerToken,403],["viewer",viewerToken,200]
+    ] as const;
+    for(const [role,token,expectedStatus] of economicsRoleMatrix){
+      const response=await app.inject({
+        method:"GET",url:`/api/v1/tenants/${tenantId}/planting-cycles/${cycleId}/economics`,
+        headers:headers(token)
+      });
+      assert.equal(response.statusCode,expectedStatus,`${role} economics access must match ledger:read policy`);
+      if(expectedStatus===200){
+        assert.equal(response.json().data[0].currency,"IDR");
+        assert.equal(Number(response.json().data[0].totalRevenue),250000);
+      }else{
+        assert.equal(response.json().error.code,"PERMISSION_DENIED");
+      }
+    }
+
     const foreignCycle=await app.inject({
       method:"GET",url:`/api/v1/tenants/${tenantId}/planting-cycles/${betaCycleId}/treatments`,
       headers:headers(ownerToken)
