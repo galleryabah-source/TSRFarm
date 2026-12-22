@@ -9,6 +9,7 @@ type TaskActivity={id:string;eventType:string;fromStatus?:string|null;toStatus:s
 type Treatment={id:string;materialName:string;treatmentClass:string;appliedAt:string};
 type Harvest={id:string;harvestedAt:string;quantityGross:string|number;quantityNet?:string|number|null;rejectedQuantity?:string|number|null;quantityUnit:string;grade?:string|null;qualityNotes?:string|null;destination?:string|null};
 type Economy={currency:string;totalCost:string|number;totalRevenue:string|number;net:string;entryCount:number};
+type LedgerEntry={id:string;entryType:"cost"|"revenue";category:string;description?:string|null;amount:string|number;currency:string;occurredAt:string;harvestRecordId?:string|null;careTaskId?:string|null;treatmentRecordId?:string|null};
 const uid=()=>crypto.randomUUID();
 
 export function FarmOperations({tenantId,cycleId,cycleStatus,role}:{tenantId:string;cycleId:string;cycleStatus:string;role:string}){
@@ -16,6 +17,7 @@ export function FarmOperations({tenantId,cycleId,cycleStatus,role}:{tenantId:str
  const [treatments,setTreatments]=useState<Treatment[]>([]);
  const [harvests,setHarvests]=useState<Harvest[]>([]);
  const [economics,setEconomics]=useState<Economy[]>([]);
+ const [ledgerEntries,setLedgerEntries]=useState<LedgerEntry[]>([]);
  const [expandedTaskId,setExpandedTaskId]=useState<string|null>(null);
  const [taskActivities,setTaskActivities]=useState<Record<string,TaskActivity[]>>({});
  const [cancelTargetId,setCancelTargetId]=useState<string|null>(null);
@@ -46,12 +48,14 @@ export function FarmOperations({tenantId,cycleId,cycleStatus,role}:{tenantId:str
    request<Envelope<Task[]>>(`${base}/care-tasks`),
    request<Envelope<Treatment[]>>(`${base}/treatments`),
    request<Envelope<Harvest[]>>(`${base}/harvests`),
-   canLedgerRead?request<Envelope<Economy[]>>(`${base}/economics`):Promise.resolve({data:[]} as Envelope<Economy[]>)
+   canLedgerRead?request<Envelope<Economy[]>>(`${base}/economics`):Promise.resolve({data:[]} as Envelope<Economy[]>),
+   canLedgerRead?request<Envelope<LedgerEntry[]>>(`${base}/ledger`):Promise.resolve({data:[]} as Envelope<LedgerEntry[]>)
   ]);
   if(results[0].status==="fulfilled")setTasks(results[0].value.data);
   if(results[1].status==="fulfilled")setTreatments(results[1].value.data);
   if(results[2].status==="fulfilled")setHarvests(results[2].value.data);
   if(results[3].status==="fulfilled")setEconomics(results[3].value.data);
+  if(results[4].status==="fulfilled")setLedgerEntries(results[4].value.data);
   if(results.some(result=>result.status==="rejected"))setError("Sebagian data operasional tidak dapat dimuat dengan hak akses peran ini.");
  },[tenantId,cycleId,request,canLedgerRead]);
  useEffect(()=>{let active=true;refresh().catch(e=>{if(active)setError(e instanceof Error?e.message:"Gagal memuat operasional siklus.");});return()=>{active=false;};},[refresh]);
@@ -192,6 +196,7 @@ export function FarmOperations({tenantId,cycleId,cycleStatus,role}:{tenantId:str
    <section className="operations-card">
     <h4>Ekonomi budidaya</h4>
     {!canLedgerRead?<p className="muted">Data ekonomi tidak tersedia untuk peran ini.</p>:economics.length===0?<p className="muted">Belum ada biaya atau pendapatan.</p>:<div className="operations-list">{economics.map(e=><article key={e.currency}><strong>{e.currency} · {Number(e.net).toLocaleString("id-ID")}</strong><small>Biaya {Number(e.totalCost).toLocaleString("id-ID")} · Pendapatan {Number(e.totalRevenue).toLocaleString("id-ID")} · {e.entryCount} transaksi</small></article>)}</div>}
+    {canLedgerRead&&<div className="operations-list ledger-entry-list"><h5>Rincian buku kas ({ledgerEntries.length})</h5>{ledgerEntries.length===0?<p className="muted">Belum ada transaksi rinci.</p>:ledgerEntries.map(entry=><article key={entry.id}><strong>{entry.entryType==="cost"?"Biaya":"Pendapatan"} · {entry.currency} {Number(entry.amount).toLocaleString("id-ID")}</strong><small>{entry.category} · {new Date(entry.occurredAt).toLocaleString("id-ID",{dateStyle:"medium",timeStyle:"short",timeZone:"Asia/Jakarta"})}</small>{entry.description&&<small>{entry.description}</small>}{entry.harvestRecordId&&<small>Terhubung ke catatan panen</small>}{entry.careTaskId&&<small>Terhubung ke tugas perawatan</small>}{entry.treatmentRecordId&&<small>Terhubung ke perlakuan</small>}</article>)}</div>}
     {cycleOpen&&canLedgerWrite&&<form className="operations-form" onSubmit={e=>submit(e,async d=>{
       const harvestId=String(d.get("harvestRecordId")||"");
       await request(`/api/v1/tenants/${tenantId}/planting-cycles/${cycleId}/ledger`,{method:"POST",body:JSON.stringify({
