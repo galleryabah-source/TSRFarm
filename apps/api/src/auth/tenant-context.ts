@@ -2,17 +2,17 @@ import type { FastifyReply, FastifyRequest } from "fastify";
 import type { Pool, PoolClient } from "pg";
 import { isOidcConfigured, verifyAccessToken } from "../auth/oidc.js";
 
-export type TenantPermission = "farm:read" | "farm:write" | "plot:read" | "plot:write" | "plot:archive" | "cycle:read" | "cycle:write" | "observation:read" | "observation:write" | "care_task:read" | "care_task:write" | "care_task:complete" | "treatment:read" | "treatment:write" | "harvest:read" | "harvest:write" | "ledger:read" | "ledger:write" | "sync:push" | "sync:pull" | "device:manage";
+export type TenantPermission = "farm:read" | "farm:write" | "plot:read" | "plot:write" | "plot:archive" | "cycle:read" | "cycle:write" | "observation:read" | "observation:write" | "care_task:read" | "care_task:write" | "care_task:complete" | "treatment:read" | "treatment:write" | "harvest:read" | "harvest:write" | "ledger:read" | "ledger:write" | "sync:push" | "sync:pull" | "device:manage" | "plant_health:read" | "plant_health:write" | "plant_health:assess";
 export type TenantActor = { userId: string; membershipId: string; tenantId: string; role: string };
 export type TenantResult = { statusCode?: number; body: unknown };
 
 const ROLE_PERMISSIONS: Record<string, ReadonlySet<TenantPermission>> = {
-  owner: new Set(["farm:read", "farm:write", "plot:read", "plot:write", "plot:archive", "cycle:read", "cycle:write", "observation:read", "observation:write",   "care_task:read", "care_task:write", "care_task:complete", "treatment:read", "treatment:write", "harvest:read", "harvest:write", "ledger:read", "ledger:write", "sync:push", "sync:pull", "device:manage"]),
+  owner: new Set(["farm:read", "farm:write", "plot:read", "plot:write", "plot:archive", "cycle:read", "cycle:write", "observation:read", "observation:write",   "care_task:read", "care_task:write", "care_task:complete", "treatment:read", "treatment:write", "harvest:read", "harvest:write", "ledger:read", "ledger:write", "sync:push", "sync:pull", "device:manage", "plant_health:read", "plant_health:write", "plant_health:assess"]),
   admin: new Set(["farm:read", "farm:write", "plot:read", "plot:write", "plot:archive", "cycle:read", "cycle:write", "observation:read", "observation:write",   "care_task:read", "care_task:write", "care_task:complete", "treatment:read", "treatment:write", "harvest:read", "harvest:write", "ledger:read", "ledger:write", "sync:push", "sync:pull", "device:manage"]),
-  farm_manager: new Set(["farm:read", "farm:write", "plot:read", "plot:write", "plot:archive", "cycle:read", "cycle:write", "observation:read", "observation:write",   "care_task:read", "care_task:write", "care_task:complete", "treatment:read", "treatment:write", "harvest:read", "harvest:write", "ledger:read", "ledger:write", "sync:push", "sync:pull"]),
+  farm_manager: new Set(["farm:read", "farm:write", "plot:read", "plot:write", "plot:archive", "cycle:read", "cycle:write", "observation:read", "observation:write",   "care_task:read", "care_task:write", "care_task:complete", "treatment:read", "treatment:write", "harvest:read", "harvest:write", "ledger:read", "ledger:write", "sync:push", "sync:pull", "plant_health:read", "plant_health:write", "plant_health:assess"]),
   agronomist: new Set(["farm:read", "plot:read", "plot:write", "cycle:read", "cycle:write", "observation:read", "observation:write", "care_task:read", "care_task:write", "care_task:complete", "treatment:read", "treatment:write", "harvest:read", "ledger:read", "sync:push", "sync:pull"]),
-  field_worker: new Set(["farm:read", "plot:read", "cycle:read", "observation:read", "observation:write", "care_task:read", "care_task:complete", "treatment:read", "harvest:read", "harvest:write", "sync:push", "sync:pull"]),
-  viewer: new Set(["farm:read", "plot:read", "cycle:read", "observation:read", "care_task:read", "treatment:read", "harvest:read", "ledger:read", "sync:pull"])
+  field_worker: new Set(["farm:read", "plot:read", "cycle:read", "observation:read", "observation:write", "care_task:read", "care_task:complete", "treatment:read", "harvest:read", "harvest:write", "sync:push", "sync:pull", "plant_health:read", "plant_health:write"]),
+  viewer: new Set(["farm:read", "plot:read", "cycle:read", "observation:read", "care_task:read", "treatment:read", "harvest:read", "ledger:read", "sync:pull", "plant_health:read"])
 };
 
 export function roleCan(role: string, permission: TenantPermission): boolean {
