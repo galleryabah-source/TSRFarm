@@ -93,6 +93,70 @@ test("agricultural operations enforce role, assignment, cycle integrity and offl
     assert.ok(generatedTasks.json().data.some((item:{title:string})=>item.title==="Water after planting"));
     assert.ok(generatedTasks.json().data.some((item:{title:string})=>item.title==="Inspect rice seedlings"));
 
+    // Publishing a revision must preserve the original published version and
+    // keep already-generated tasks linked to the exact source version.
+    const templateId=templateResponse.json().data.id as string;
+    const revisionPayload={
+      templateId,cropId,name:"CI Rice Care Schedule Revised",description:"Version two fixture",
+      items:[
+        {sequenceNo:1,offsetDays:1,taskType:"watering",title:"Water after planting - revised",priority:"normal",growthStageId:"30000000-0000-4000-8000-000000000001"},
+        {sequenceNo:2,offsetDays:8,taskType:"scouting",title:"Inspect rice seedlings - revised",priority:"high",growthStageId:"30000000-0000-4000-8000-000000000001"}
+      ]
+    };
+    const revisionResponse=await app.inject({
+      method:"POST",url:`/api/v1/tenants/${tenantId}/care-templates`,
+      headers:headers(ownerToken),payload:revisionPayload
+    });
+    assert.equal(revisionResponse.statusCode,201);
+    assert.equal(revisionResponse.json().data.versionNo,2);
+    assert.equal(revisionResponse.json().data.id,templateId);
+    const revisedTemplateVersionId=revisionResponse.json().data.versionId as string;
+
+    const revisionClient=await pool.connect();
+    try {
+      await revisionClient.query("BEGIN");
+      await revisionClient.query("SELECT set_config('app.tenant_id',$1,true)",[tenantId]);
+      const originalItems=await revisionClient.query(
+        `SELECT title,offset_days FROM care_template_items
+         WHERE tenant_id=$1 AND template_version_id=$2 ORDER BY sequence_no`,
+        [tenantId,templateVersionId]
+      );
+      assert.deepEqual(originalItems.rows.map((item:{title:string;offset_days:number})=>item.title),
+        ["Water after planting","Inspect rice seedlings"]);
+      const generatedSources=await revisionClient.query(
+        `SELECT count(*)::integer AS count FROM care_tasks
+         WHERE tenant_id=$1 AND planting_cycle_id=$2 AND source_template_version_id=$3`,
+        [tenantId,cycleId,templateVersionId]
+      );
+      assert.equal(generatedSources.rows[0].count,2,
+        "tasks created from version one must retain version-one provenance");
+      const revisionItems=await revisionClient.query(
+        `SELECT title FROM care_template_items
+         WHERE tenant_id=$1 AND template_version_id=$2 ORDER BY sequence_no`,
+        [tenantId,revisedTemplateVersionId]
+      );
+      assert.deepEqual(revisionItems.rows.map((item:{title:string})=>item.title),
+        ["Water after planting - revised","Inspect rice seedlings - revised"]);
+      await revisionClient.query("COMMIT");
+    } finally {
+      revisionClient.release();
+    }
+    const concurrentRevisions=await Promise.all([
+      app.inject({method:"POST",url:`/api/v1/tenants/${tenantId}/care-templates`,
+        headers:headers(ownerToken),payload:{...revisionPayload,name:"Concurrent revision A"}}),
+      app.inject({method:"POST",url:`/api/v1/tenants/${tenantId}/care-templates`,
+        headers:headers(ownerToken),payload:{...revisionPayload,name:"Concurrent revision B"}})
+    ]);
+    for(const response of concurrentRevisions) assert.equal(response.statusCode,201);
+    const concurrentVersionNumbers=concurrentRevisions.map(response=>response.json().data.versionNo).sort((a:number,b:number)=>a-b);
+    assert.deepEqual(concurrentVersionNumbers,[3,4],
+      "concurrent revisions must serialize and allocate unique consecutive version numbers");
+    const latestTemplates=await app.inject({
+      method:"GET",url:`/api/v1/tenants/${tenantId}/care-templates`,headers:headers(ownerToken)
+    });
+    const latestTemplate=latestTemplates.json().data.find((item:{id:string})=>item.id===templateId);
+    assert.equal(latestTemplate.versionNo,4);
+
     const betaCycleResponse=await app.inject({
       method:"POST",url:`/api/v1/tenants/${betaTenantId}/plots/${betaPlotId}/planting-cycles`,
       headers:headers(betaOwnerToken),payload:{cropId,name:"CI Operations Beta Cycle",plantedOn:"2026-12-02"}

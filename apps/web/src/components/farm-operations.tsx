@@ -163,11 +163,19 @@ export function FarmOperations({tenantId,cycleId,cycleStatus,role,cropId,planted
        return [{sequenceNo:index,offsetDays:Number(d.get(`item${index}Offset`)||0),taskType:String(d.get(`item${index}Type`)),title,priority:String(d.get(`item${index}Priority`)||"normal"),growthStageId:String(d.get(`item${index}Stage`)||"")||undefined}];
       });
       if(items.length===0)throw new Error("Tambahkan minimal satu kegiatan pada template.");
+      const templateId=String(d.get("templateId")||"");
       await request(`/api/v1/tenants/${tenantId}/care-templates`,{method:"POST",body:JSON.stringify({
-       cropId,name:String(d.get("templateName")).trim(),description:String(d.get("templateDescription")||"")||undefined,items
+       cropId,templateId:templateId||undefined,name:String(d.get("templateName")).trim(),
+       description:String(d.get("templateDescription")||"")||undefined,items
       })});
     },"Template jadwal berhasil disimpan dan diterbitkan.")}>
-      <label>Buat template jadwal perawatan · {careTemplates.length} tersedia</label>
+      <label>Terbitkan jadwal perawatan · {careTemplates.length} template tersedia</label>
+      <label htmlFor="care-template-revision">Template yang diperbarui (opsional)</label>
+      <select id="care-template-revision" name="templateId" defaultValue="">
+       <option value="">Buat template baru</option>
+       {careTemplates.map(template=><option key={template.id} value={template.id}>{template.name} · versi saat ini v{template.versionNo}</option>)}
+      </select>
+      <small className="muted">Memilih template akan menerbitkan versi baru. Versi lama dan tugas yang sudah dibuat tetap tersimpan.</small>
       <input name="templateName" required minLength={3} maxLength={160} placeholder="Nama jadwal, mis. Perawatan cabai awal tanam"/>
       <input name="templateDescription" maxLength={2000} placeholder="Keterangan singkat (opsional)"/>
       {[1,2,3].map(index=><div key={index} className="template-item-fields">
@@ -183,7 +191,7 @@ export function FarmOperations({tenantId,cycleId,cycleStatus,role,cropId,planted
        </select>}
        <select name={`item${index}Priority`} defaultValue="normal"><option value="low">Rendah</option><option value="normal">Normal</option><option value="high">Tinggi</option><option value="urgent">Mendesak</option></select>
       </div>)}
-      <button disabled={busy}>Simpan template</button>
+      <button disabled={busy}>Terbitkan template / versi baru</button>
     </form>}
     {cycleOpen&&canTaskWrite&&<form className="operations-form" onSubmit={e=>submit(e,async d=>{
       await request(`/api/v1/tenants/${tenantId}/planting-cycles/${cycleId}/care-tasks`,{method:"POST",body:JSON.stringify({
