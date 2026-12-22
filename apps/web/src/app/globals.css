@@ -288,3 +288,19 @@ html,body { background:var(--canvas); }
 .cycle-timeline li { display: grid; gap: 3px; padding-left: 3px; }
 .cycle-timeline li time,.cycle-timeline li small { color: var(--muted); font-size: 11px; }
 .cycle-timeline li strong { font-size: 12px; text-transform: capitalize; }
+
+
+.growth-stage-guide { display:grid; gap:12px; margin:16px 0; padding:16px; border:1px solid var(--line); border-radius:11px; background:#fbfdfb; }
+.growth-stage-guide > .farm-section-heading { margin:0; }
+.growth-stage-guide h4 { margin:0; font-size:14px; }
+.growth-stage-guide .farm-section-heading p { margin:4px 0 0; font-size:11px; }
+.growth-stage-list { display:grid; gap:8px; margin:0; padding:0; list-style:none; }
+.growth-stage-list li { display:grid; grid-template-columns:30px minmax(0,1fr) auto; align-items:start; gap:10px; padding:11px; border:1px solid var(--line); border-radius:9px; background:white; }
+.growth-stage-list li.growth-stage-current { border-color:var(--forest); background:#f1f8f2; }
+.growth-stage-number { display:grid; place-items:center; width:27px; height:27px; border-radius:50%; background:var(--soft); color:var(--forest); font-size:11px; font-weight:700; }
+.growth-stage-list strong,.growth-stage-list small { display:block; }
+.growth-stage-list strong { font-size:12px; }
+.growth-stage-list small { margin-top:3px; color:var(--muted); font-size:10px; }
+.growth-stage-list p { margin:6px 0 0; color:var(--muted); font-size:11px; line-height:1.55; white-space:pre-line; }
+.metric-field .metric-method { color:var(--forest); }
+@media(max-width:620px) { .growth-stage-list li { grid-template-columns:27px minmax(0,1fr); } .growth-stage-list li .state-pill { grid-column:2; justify-self:start; } }
