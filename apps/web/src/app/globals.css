@@ -347,3 +347,9 @@ html,body { background:var(--canvas); }
 .task-filter-bar { display:flex; flex-wrap:wrap; gap:6px; margin:10px 0 12px; }
 .task-filter-bar button { min-height:30px; padding:5px 9px; border:1px solid var(--line); border-radius:7px; background:white; color:var(--muted); font-size:10px; cursor:pointer; }
 .task-filter-bar button.task-filter-active { border-color:var(--forest); background:var(--soft); color:var(--forest); font-weight:700; }
+
+
+.observation-metric-values { display:grid; grid-template-columns:repeat(auto-fit,minmax(140px,1fr)); gap:7px; margin:10px 0 0; }
+.observation-metric-values > div { display:grid; gap:4px; padding:9px 10px; border:1px solid var(--line); border-radius:8px; background:#f8faf7; }
+.observation-metric-values dt { color:var(--muted); font-size:10px; }
+.observation-metric-values dd { margin:0; color:var(--forest); font-size:13px; font-weight:700; overflow-wrap:anywhere; }
