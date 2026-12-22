@@ -331,7 +331,8 @@ BEGIN
   PERFORM set_config('app.tenant_id','26000000-0000-0000-0000-000000000002',true);
   SELECT count(*) INTO v_count FROM tsrfarm.care_task_activities;
   IF v_count <> 0 THEN RAISE EXCEPTION 'Runtime can see another tenant care-task activity'; END IF;
-  SELECT count(*) INTO v_count FROM tsrfarm.care_task_media_assets;\n  IF v_count <> 0 THEN RAISE EXCEPTION 'Runtime can see another tenant care task media'; END IF;
+  SELECT count(*) INTO v_count FROM tsrfarm.care_task_media_assets;
+  IF v_count <> 0 THEN RAISE EXCEPTION 'Runtime can see another tenant care task media'; END IF;
 END;
 $runtime_scope$;
 RESET ROLE;
