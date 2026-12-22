@@ -30,6 +30,21 @@ The sequence below preserves the already established CIME foundation from PR #29
 | 0033 | #30: originally `0029_cime_single_use_approval_consumption.sql` | Single-use, action/job/lease-bound approval consumption | Port after canonical lease and approval model review |
 | 0034 | #30: originally `0030_cime_transactional_inbox_receipts.sql` | Consumer inbox receipts and duplicate-delivery suppression | Port after canonical event identity/schema contract is selected |
 
+## 2.1 Verified branch inventory and migration-number collision
+
+The branch inventory was rechecked against the Git tree at the following exact heads on 2026-12-22:
+
+| Branch | Head | Migration files after 0025 |
+|---|---|---|
+| `security/tenant-authorization-rls-audit` | `f6011268529d13dea3042679f2228c093139c984` | `0026_cime_outbox_dispatcher_fenced.sql` |
+| `workstream/core-agriculture` | `9bb9de3a96d2873b90cbfb80cd8e8b0054bfa3f8` | `0026_care_treatment_harvest_economics.sql`, `0028_care_task_cancellation_activity.sql` |
+| `workstream/agronomy-intelligence` | `11cdb688c18e2540e48466fff9b3437b14b2baa8` | `0027_knowledge_evidence_readiness_views.sql` |
+| `integration/canonical-migration-ledger` | `360195ec83a9ed2b4b2f1d5af32e939dd6a3e133` | No migration after 0025 |
+
+**Confirmed collision:** migration number 0026 has two different meanings on two open workstream branches: CIME outbox dispatcher on PR #29 and care/treatment/harvest/economics on PR #32. The migration stream in the table above is therefore a proposed integrated sequence, not the current state of any one branch.
+
+**Required resolution:** the integrated branch must retain the agriculture sequence as 0026–0028, relocate the PR #29 dispatcher SQL and its smoke-test/workflow references to 0029, and then run every migration runner from the same ordered manifest. Do not cherry-pick either 0026 migration into a shared branch before this renumbering and dependency review is complete. PR #29's current green CI validates its isolated branch only; it does not prove the proposed integrated migration stream.
+
 ## 3. Non-negotiable schema reconciliation
 
 PR #29 and PR #30 currently define incompatible CIME foundations. The following are not file-name differences and cannot be fixed by renumbering alone.
