@@ -717,6 +717,55 @@ test("agricultural operations enforce role, assignment, cycle integrity and offl
       });
       assert.equal(finalMovementHistory.statusCode,200);
       assert.equal(finalMovementHistory.json().data.length,4,"receipt, adjustment-in, adjustment-out and waste are immutable history");
+
+      const stocktakeUrl=`${inventoryUrl}/${inventoryLotId}/stocktakes`;
+      const deniedStocktake=await inventoryAuthorizationApp.inject({
+        method:"POST",url:stocktakeUrl,headers:headers(fieldWorkerToken),
+        payload:{clientMutationId:"40000000-0000-4000-8000-000000000030",
+          countedQuantity:"8.5",countedAt:"2026-12-10T10:45:00+07:00",notes:"Stock opname ditolak"}
+      });
+      assert.equal(deniedStocktake.statusCode,403,"field worker cannot write stocktakes");
+      const stocktakePayload={
+        clientMutationId:"40000000-0000-4000-8000-000000000028",
+        countedQuantity:"8.500000",countedAt:"2026-12-10T10:50:00+07:00",
+        notes:"Hasil hitung fisik gudang"
+      };
+      const stocktake=await inventoryAuthorizationApp.inject({
+        method:"POST",url:stocktakeUrl,headers:headers(ownerToken),payload:stocktakePayload
+      });
+      assert.equal(stocktake.statusCode,201,stocktake.body);
+      assert.equal(stocktake.json().data.expectedQuantity,"10.000000");
+      assert.equal(stocktake.json().data.varianceQuantity,"-1.500000");
+      assert.ok(stocktake.json().data.adjustmentMovementId);
+      const stocktakeReplay=await inventoryAuthorizationApp.inject({
+        method:"POST",url:stocktakeUrl,headers:headers(ownerToken),payload:stocktakePayload
+      });
+      assert.equal(stocktakeReplay.statusCode,200);
+      assert.equal(stocktakeReplay.json().data.id,stocktake.json().data.id);
+      const stocktakeConflict=await inventoryAuthorizationApp.inject({
+        method:"POST",url:stocktakeUrl,headers:headers(ownerToken),
+        payload:{...stocktakePayload,countedQuantity:"8.000000"}
+      });
+      assert.equal(stocktakeConflict.statusCode,409);
+      const afterStocktake=await inventoryAuthorizationApp.inject({
+        method:"GET",url:inventoryUrl,headers:headers(ownerToken)
+      });
+      assert.equal(afterStocktake.json().data[0].availableQuantity,"8.500000");
+      const stocktakeHistory=await inventoryAuthorizationApp.inject({
+        method:"GET",url:stocktakeUrl,headers:headers(viewerToken)
+      });
+      assert.equal(stocktakeHistory.statusCode,200);
+      assert.equal(stocktakeHistory.json().data.length,1);
+      assert.equal(stocktakeHistory.json().data[0].varianceQuantity,"-1.500000");
+
+      const zeroVariance=await inventoryAuthorizationApp.inject({
+        method:"POST",url:stocktakeUrl,headers:headers(ownerToken),
+        payload:{clientMutationId:"40000000-0000-4000-8000-000000000029",
+          countedQuantity:"8.500000",countedAt:"2026-12-10T11:00:00+07:00",notes:"Hasil hitung ulang sesuai"}
+      });
+      assert.equal(zeroVariance.statusCode,201,zeroVariance.body);
+      assert.equal(zeroVariance.json().data.varianceQuantity,"0.000000");
+      assert.equal(zeroVariance.json().data.adjustmentMovementId,null);
     } finally {
       await inventoryAuthorizationApp.close();
     }
@@ -785,7 +834,7 @@ test("agricultural operations enforce role, assignment, cycle integrity and offl
       assert.equal(afterPayment.json().data[0].outstandingAmount,"50000.00");
       const inventoryAfterSale=await salesApp.inject({method:"GET",url:inventoryUrl,headers:headers(ownerToken)});
       assert.equal(inventoryAfterSale.statusCode,200);
-      assert.equal(inventoryAfterSale.json().data[0].availableQuantity,"6.000000");
+      assert.equal(inventoryAfterSale.json().data[0].availableQuantity,"4.500000");
       const ledgerSale=await salesApp.inject({
         method:"GET",url:`/api/v1/tenants/${tenantId}/planting-cycles/${cycleId}/ledger`,headers:headers(viewerToken)
       });
