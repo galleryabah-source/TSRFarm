@@ -4,6 +4,7 @@ import { getIdentity } from "@/lib/api/identity";
 import { selectTenant, signOut } from "@/app/actions";
 import { BrowserSyncPanel } from "@/components/browser-sync-panel";
 import { FarmManagement } from "@/components/farm-management";
+import { CropEncyclopedia } from "@/components/crop-encyclopedia";
 
 export const dynamic = "force-dynamic";
 
@@ -83,6 +84,7 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
               <div className="selected-tenant"><span className="status-dot" /><div><strong>{selected.tenantName}</strong><p className="muted">Akses aktif sebagai {selected.role.replaceAll("_", " ")}</p></div></div>
               <BrowserSyncPanel tenantId={selected.tenantId} tenantName={selected.tenantName} />
               <FarmManagement key={selected.tenantId} tenantId={selected.tenantId} role={selected.role} />
+              <CropEncyclopedia />
             </>
           )}
         </section>}
