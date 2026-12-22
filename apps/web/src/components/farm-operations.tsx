@@ -95,11 +95,24 @@ export function FarmOperations({tenantId,cycleId,cycleStatus,role}:{tenantId:str
   finally{setBusy(false);}
  }
  const cycleOpen=cycleStatus==="active";
+ const harvestSummary=harvests.reduce((summary,item)=>{
+  summary.gross+=Number(item.quantityGross)||0;
+  summary.net+=Number(item.quantityNet??item.quantityGross)||0;
+  summary.rejected+=Number(item.rejectedQuantity)||0;
+  summary.unit=item.quantityUnit;
+  return summary;
+ },{gross:0,net:0,rejected:0,unit:"kg"});
  return <section className="operations-panel" aria-labelledby="operations-heading">
   <div className="operations-heading"><div><p className="eyebrow">SIKLUS OPERASIONAL</p><h3 id="operations-heading">Perawatan, perlakuan, panen & ekonomi</h3><p className="muted">Catat pekerjaan dan hasil aktual. Sistem tidak menerbitkan resep agronomi otomatis.</p></div>
    <button type="button" className="button-quiet" disabled={busy} onClick={()=>refresh().catch(e=>setError(e instanceof Error?e.message:"Gagal memuat ulang."))}>Muat ulang</button>
   </div>
   {error&&<p className="error" role="alert">{error}</p>}{notice&&<p className="success-note" role="status">{notice}</p>}
+  <div className="farm-metrics operations-summary">
+   <article><span>Total panen bersih</span><strong>{harvestSummary.net.toLocaleString("id-ID")} {harvestSummary.unit}</strong></article>
+   <article><span>Hasil ditolak</span><strong>{harvestSummary.rejected.toLocaleString("id-ID")} {harvestSummary.unit}</strong></article>
+   <article><span>Biaya tercatat</span><strong>{economics.map(item=>item.currency+" "+Number(item.totalCost).toLocaleString("id-ID")).join(" · ")||"—"}</strong></article>
+   <article><span>Pendapatan tercatat</span><strong>{economics.map(item=>item.currency+" "+Number(item.totalRevenue).toLocaleString("id-ID")).join(" · ")||"—"}</strong></article>
+  </div>
   <div className="operations-grid">
    <section className="operations-card">
     <h4>Tugas perawatan <span>{tasks.length}</span></h4>
