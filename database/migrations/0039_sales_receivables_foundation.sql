@@ -49,6 +49,104 @@ CREATE TABLE sales_order_items (
 CREATE INDEX sales_orders_cycle_date ON sales_orders(tenant_id,planting_cycle_id,sold_at DESC);
 CREATE INDEX sales_order_items_order ON sales_order_items(tenant_id,sales_order_id);
 
+-- A line can only be appended in the same transaction that creates its order.
+-- This prevents a committed order from being extended without re-running the
+-- stock and revenue finalization flow.
+CREATE FUNCTION enforce_sales_line_same_transaction()
+RETURNS trigger
+LANGUAGE plpgsql
+SET search_path = pg_catalog, tsrfarm, pg_temp
+AS $sales_line_guard$
+DECLARE
+  v_order_created_at timestamptz;
+BEGIN
+  SELECT created_at INTO v_order_created_at
+  FROM sales_orders
+  WHERE tenant_id=NEW.tenant_id
+    AND planting_cycle_id=NEW.planting_cycle_id
+    AND id=NEW.sales_order_id;
+
+  IF v_order_created_at IS NULL OR v_order_created_at <> transaction_timestamp() THEN
+    RAISE EXCEPTION USING ERRCODE='23514',
+      MESSAGE='Sales order lines must be inserted atomically with the new order';
+  END IF;
+  RETURN NEW;
+END;
+$sales_line_guard$;
+REVOKE ALL ON FUNCTION enforce_sales_line_same_transaction() FROM PUBLIC;
+CREATE TRIGGER sales_line_same_transaction_guard
+BEFORE INSERT ON sales_order_items
+FOR EACH ROW EXECUTE FUNCTION enforce_sales_line_same_transaction();
+
+-- Deferred finalization makes it impossible to commit a confirmed order
+-- without its exact stock movements and exactly one matching ledger revenue.
+CREATE FUNCTION validate_sales_order_completion()
+RETURNS trigger
+LANGUAGE plpgsql
+SET search_path = pg_catalog, tsrfarm, pg_temp
+AS $sales_completion$
+DECLARE
+  v_line_count bigint;
+  v_missing_movement_count bigint;
+  v_order_total numeric(18,2);
+  v_ledger_count bigint;
+  v_ledger_total numeric(18,2);
+BEGIN
+  IF NEW.status <> 'confirmed' THEN
+    RETURN NULL;
+  END IF;
+
+  SELECT count(*),COALESCE(sum(line_total),0)::numeric(18,2)
+  INTO v_line_count,v_order_total
+  FROM sales_order_items
+  WHERE tenant_id=NEW.tenant_id AND planting_cycle_id=NEW.planting_cycle_id
+    AND sales_order_id=NEW.id;
+
+  IF v_line_count=0 THEN
+    RAISE EXCEPTION USING ERRCODE='23514',
+      MESSAGE='A confirmed sales order must contain at least one sales line';
+  END IF;
+
+  SELECT count(*) INTO v_missing_movement_count
+  FROM sales_order_items i
+  LEFT JOIN inventory_movements m
+    ON m.tenant_id=i.tenant_id
+   AND m.planting_cycle_id=i.planting_cycle_id
+   AND m.sales_order_id=i.sales_order_id
+   AND m.sales_order_item_id=i.id
+   AND m.movement_type='sale'
+  WHERE i.tenant_id=NEW.tenant_id
+    AND i.planting_cycle_id=NEW.planting_cycle_id
+    AND i.sales_order_id=NEW.id
+    AND m.id IS NULL;
+
+  IF v_missing_movement_count>0 THEN
+    RAISE EXCEPTION USING ERRCODE='23514',
+      MESSAGE='Every sales line must have one exact inventory deduction';
+  END IF;
+
+  SELECT count(*),COALESCE(sum(amount),0)::numeric(18,2)
+  INTO v_ledger_count,v_ledger_total
+  FROM farm_ledger_entries
+  WHERE tenant_id=NEW.tenant_id
+    AND planting_cycle_id=NEW.planting_cycle_id
+    AND sales_order_id=NEW.id
+    AND entry_type='revenue';
+
+  IF v_ledger_count<>1 OR v_ledger_total<>v_order_total THEN
+    RAISE EXCEPTION USING ERRCODE='23514',
+      MESSAGE='A confirmed sales order must post exactly one matching ledger revenue entry';
+  END IF;
+  RETURN NULL;
+END;
+$sales_completion$;
+REVOKE ALL ON FUNCTION validate_sales_order_completion() FROM PUBLIC;
+CREATE CONSTRAINT TRIGGER sales_order_completion_guard
+AFTER INSERT ON sales_orders
+DEFERRABLE INITIALLY DEFERRED
+FOR EACH ROW EXECUTE FUNCTION validate_sales_order_completion();
+
+
 -- Exactly one immutable payment record per client command. A payment is
 -- allocated to one order; partial payments are supported without re-posting revenue.
 CREATE TABLE sales_payments (
