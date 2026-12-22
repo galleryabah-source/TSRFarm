@@ -115,7 +115,7 @@ for migration in \
   0037_harvest_quantity_breakdown_integrity.sql \
   0038_harvest_inventory_foundation.sql \
   0039_sales_receivables_foundation.sql \
-  0040_inventory_movement_request_hash.sql \\
+  0040_inventory_movement_request_hash.sql \
   0041_inventory_stocktake_foundation.sql; do
   psql_file "database/migrations/$migration"
 done
