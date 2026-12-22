@@ -117,6 +117,20 @@ export function DeviceManagement({ tenantId, role }: { tenantId: string; role: s
     });
   }
 
+  async function assign(device: Device, event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const form = event.currentTarget;
+    const data = new FormData(form);
+    const assignedMembershipId = String(data.get("assignedMembershipId") ?? "").trim();
+    await run(async () => {
+      await request(`/api/v1/tenants/${tenantId}/sync/devices/${device.id}/assignment`, {
+        method: "PATCH",
+        body: JSON.stringify({ assignedMembershipId: assignedMembershipId || null })
+      });
+      setNotice(assignedMembershipId ? "Perangkat berhasil ditugaskan ke anggota tenant." : "Penugasan perangkat berhasil dihapus.");
+    });
+  }
+
   return (
     <section className="device-management farm-card" aria-labelledby="device-management-heading">
       <div className="farm-section-heading">
@@ -149,6 +163,11 @@ export function DeviceManagement({ tenantId, role }: { tenantId: string; role: s
               {device.status === "pending" && <><button type="button" disabled={busy} onClick={() => void activate(device)}>Aktifkan</button><button type="button" className="button-quiet" disabled={busy} onClick={() => void reissue(device)}>Terbitkan ulang kode</button></>}
               {device.status === "active" && <><button type="button" className="button-quiet" disabled={busy} onClick={() => void rotate(device)}>Rotasi secret</button><button type="button" className="button-quiet" disabled={busy} onClick={() => void revoke(device)}>Cabut</button></>}
             </div>}
+            {canManage && device.status !== "revoked" && <form className="device-assignment-form" onSubmit={event => void assign(device, event)}>
+              <label htmlFor={`device-member-${device.id}`}>Membership ID penanggung jawab</label>
+              <input id={`device-member-${device.id}`} name="assignedMembershipId" defaultValue={device.assignedMembershipId ?? ""} placeholder="UUID anggota tenant (kosongkan untuk melepas)" />
+              <button type="submit" className="button-quiet" disabled={busy}>Simpan penugasan</button>
+            </form>}
           </article>
         ))}</div>
       )}
