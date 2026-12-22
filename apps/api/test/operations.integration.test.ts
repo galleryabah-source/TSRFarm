@@ -624,11 +624,19 @@ test("agricultural operations enforce role, assignment, cycle integrity and offl
 
     const inventoryUrl=`/api/v1/tenants/${tenantId}/planting-cycles/${cycleId}/inventory`;
     const inventoryReceiptUrl=`/api/v1/tenants/${tenantId}/planting-cycles/${cycleId}/harvests/${harvestId}/inventory-receipt`;
-    const deniedInventoryReceipt=await app.inject({
-      method:"POST",url:inventoryReceiptUrl,headers:headers(fieldWorkerToken),
-      payload:{clientMutationId:"40000000-0000-4000-8000-000000000018"}
-    });
-    assert.equal(deniedInventoryReceipt.statusCode,403,"field worker must not create inventory receipts");
+    // Use a fresh Fastify instance so the role-denial assertion is isolated
+    // from the shared rate-limit budget consumed by the long lifecycle test.
+    const inventoryAuthorizationApp=buildApp(pool);
+    await inventoryAuthorizationApp.ready();
+    try {
+      const deniedInventoryReceipt=await inventoryAuthorizationApp.inject({
+        method:"POST",url:inventoryReceiptUrl,headers:headers(fieldWorkerToken),
+        payload:{clientMutationId:"40000000-0000-4000-8000-000000000018"}
+      });
+      assert.equal(deniedInventoryReceipt.statusCode,403,"field worker must not create inventory receipts");
+    } finally {
+      await inventoryAuthorizationApp.close();
+    }
     const inventoryReceiptPayload={clientMutationId:"40000000-0000-4000-8000-000000000019"};
     const inventoryReceipt=await app.inject({
       method:"POST",url:inventoryReceiptUrl,headers:headers(ownerToken),payload:inventoryReceiptPayload
