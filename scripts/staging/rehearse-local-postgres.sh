@@ -104,7 +104,7 @@ for migration in \
   0025_cime_cancellation_recovery.sql \
   0026_care_treatment_harvest_economics.sql \
   0028_care_task_cancellation_activity.sql \
-  0029_observation_media_assets.sql \\
+  0029_observation_media_assets.sql \
   0030_plant_health_cases.sql; do
   psql_file "database/migrations/$migration"
 done
@@ -112,6 +112,7 @@ done
 printf '\n[5/8] Running database, RLS, runtime-role and schema-isolation checks\n'
 for test_file in \
   observation_media_assets_smoke.sql \
+  plant_health_cases_smoke.sql \
   care_treatment_harvest_economics_smoke.sql \
   cultivation_lifecycle_smoke.sql \
   offline_sync_schema_smoke.sql \
