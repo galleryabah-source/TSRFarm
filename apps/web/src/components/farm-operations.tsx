@@ -14,6 +14,7 @@ type InventoryMovement={id:string;movementType:"receipt"|"adjustment_in"|"adjust
 type InventoryStocktake={id:string;countedQuantity:string|number;expectedQuantity:string|number;varianceQuantity:string|number;quantityUnit:string;countedAt:string;notes:string;adjustmentMovementId?:string|null};
 type SalesOrder={id:string;customerName?:string|null;currency:string;soldAt:string;status:string;totalAmount:string;paidAmount:string;outstandingAmount:string};
 type SalesPayment={id:string;amount:string;currency:string;paidAt:string;paymentMethod:string;referenceNumber?:string|null;notes?:string|null};
+type SaleTraceability={order:{id:string;customerName?:string|null;currency:string;soldAt:string;status:string;totalAmount:string};items:Array<{salesOrderItemId:string;inventoryLotId:string;quantity:string;quantityUnit:string;unitPrice:string;lineTotal:string;harvestRecordId:string;harvestedAt:string;harvestGross:string;harvestNet?:string|null;rejectedQuantity?:string|null;grade?:string|null;qualityNotes?:string|null;destination?:string|null;receivedQuantity:string;inventoryReceivedAt:string;saleMovementCount:number;saleMovementId?:string|null;stockDeductedAt?:string|null}>;payments:SalesPayment[];ledgerEntries:Array<{id:string;entryType:string;category:string;amount:string;currency:string;occurredAt:string;description?:string|null}>};
 type SaleLineDraft={key:number;inventoryLotId:string};
 type Harvest={id:string;harvestedAt:string;quantityGross:string|number;quantityNet?:string|number|null;rejectedQuantity?:string|number|null;quantityUnit:string;grade?:string|null;qualityNotes?:string|null;destination?:string|null};
 type Economy={currency:string;totalCost:string|number;totalRevenue:string|number;net:string;netMarginPercent:number|null;costEntryCount:number;revenueEntryCount:number;entryCount:number;categoryBreakdown:{entryType:"cost"|"revenue";category:string;totalAmount:string|number;entryCount:number}[]};
@@ -31,6 +32,7 @@ export function FarmOperations({tenantId,cycleId,cycleStatus,role,cropId,planted
  const [expandedInventoryLotId,setExpandedInventoryLotId]=useState<string|null>(null);
  const [salesOrders,setSalesOrders]=useState<SalesOrder[]>([]);
  const [salesPayments,setSalesPayments]=useState<Record<string,SalesPayment[]>>({});
+ const [saleTraceability,setSaleTraceability]=useState<Record<string,SaleTraceability>>({});
  const [expandedSaleId,setExpandedSaleId]=useState<string|null>(null);
  const [saleLines,setSaleLines]=useState<SaleLineDraft[]>([{key:0,inventoryLotId:""}]);
  const [nextSaleLineKey,setNextSaleLineKey]=useState(1);
@@ -166,9 +168,13 @@ export function FarmOperations({tenantId,cycleId,cycleStatus,role,cropId,planted
   if(expandedSaleId===orderId){setExpandedSaleId(null);return;}
   setExpandedSaleId(orderId);
   try{
-   const result=await request<Envelope<SalesPayment[]>>(`/api/v1/tenants/${tenantId}/planting-cycles/${cycleId}/sales/${orderId}/payments`);
+   const [result,trace]=await Promise.all([
+    request<Envelope<SalesPayment[]>>(`/api/v1/tenants/${tenantId}/planting-cycles/${cycleId}/sales/${orderId}/payments`),
+    request<Envelope<SaleTraceability>>(`/api/v1/tenants/${tenantId}/planting-cycles/${cycleId}/sales/${orderId}/traceability`)
+   ]);
    setSalesPayments(current=>({...current,[orderId]:result.data}));
-  }catch(e){setError(e instanceof Error?e.message:"Riwayat pembayaran gagal dimuat.");}
+   setSaleTraceability(current=>({...current,[orderId]:trace.data}));
+  }catch(e){setError(e instanceof Error?e.message:"Riwayat asal panen dan pembayaran gagal dimuat.");}
  }
  async function createSale(event:FormEvent<HTMLFormElement>){
   event.preventDefault();const form=event.currentTarget;const data=new FormData(form);
@@ -471,9 +477,24 @@ export function FarmOperations({tenantId,cycleId,cycleStatus,role,cropId,planted
       <small>{new Date(order.soldAt).toLocaleString("id-ID",{timeZone:"Asia/Jakarta"})} · {order.status}</small>
       <small>Dibayar {formatMoney(Number(order.paidAmount),order.currency)} · Sisa piutang <strong>{formatMoney(Number(order.outstandingAmount),order.currency)}</strong></small>
       <div className="operation-task-actions">
-       <button type="button" className="button-quiet" disabled={busy} onClick={()=>void loadSalePayments(order.id)}>{expandedSaleId===order.id?"Tutup pembayaran":"Riwayat pembayaran"}</button>
+       <button type="button" className="button-quiet" disabled={busy} onClick={()=>void loadSalePayments(order.id)}>{expandedSaleId===order.id?"Tutup detail penjualan":"Asal panen & riwayat pembayaran"}</button>
       </div>
       {expandedSaleId===order.id&&<div className="operations-list">
+       <strong>Ketertelusuran hasil panen</strong>
+       {(saleTraceability[order.id]?.items??[]).map(item=><article key={item.salesOrderItemId}>
+        <strong>Lot {item.inventoryLotId.slice(0,8)} · {formatQuantity(Number(item.quantity))} {item.quantityUnit} terjual</strong>
+        <small>Panen {new Date(item.harvestedAt).toLocaleString("id-ID",{timeZone:"Asia/Jakarta"})} · Bersih {item.harvestNet===null||item.harvestNet===undefined?"Belum dicatat":formatQuantity(Number(item.harvestNet))+" "+item.quantityUnit}</small>
+        <small>Mutu {item.grade||"Belum dinilai"} · Tujuan {item.destination||"Tidak dicatat"}</small>
+        <small>Persediaan diterima {formatQuantity(Number(item.receivedQuantity))} {item.quantityUnit} · {new Date(item.inventoryReceivedAt).toLocaleString("id-ID",{timeZone:"Asia/Jakarta"})}</small>
+        <small>Pengurangan stok {item.saleMovementCount===1?"terverifikasi":"perlu pemeriksaan"} · {item.stockDeductedAt?new Date(item.stockDeductedAt).toLocaleString("id-ID",{timeZone:"Asia/Jakarta"}):"Waktu mutasi tidak tersedia"}</small>
+        {item.qualityNotes&&<small>Catatan mutu: {item.qualityNotes}</small>}
+       </article>)}
+       <strong>Posting buku besar</strong>
+       {(saleTraceability[order.id]?.ledgerEntries??[]).map(entry=><article key={entry.id}>
+        <strong>{entry.category} · {formatMoney(Number(entry.amount),entry.currency)}</strong>
+        <small>{new Date(entry.occurredAt).toLocaleString("id-ID",{timeZone:"Asia/Jakarta"})} · {entry.description||"Pendapatan penjualan"}</small>
+       </article>)}
+       <strong>Riwayat pembayaran</strong>
        {(salesPayments[order.id]??[]).length===0?<small>Belum ada pembayaran.</small>:(salesPayments[order.id]??[]).map(payment=><article key={payment.id}>
         <strong>{formatMoney(Number(payment.amount),payment.currency)} · {payment.paymentMethod.replaceAll("_"," ")}</strong>
         <small>{new Date(payment.paidAt).toLocaleString("id-ID",{timeZone:"Asia/Jakarta"})}{payment.referenceNumber?" · Ref "+payment.referenceNumber:""}</small>

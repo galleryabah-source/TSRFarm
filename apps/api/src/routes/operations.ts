@@ -723,6 +723,46 @@ export async function registerOperationsRoutes(app: FastifyInstance, pool: Pool)
       return {statusCode:201,body:{data:{id:order.id,currency:order.currency,soldAt:order.soldAt,totalAmount:total.rows[0].amount},replayed:false}};
     }));
 
+  app.get<{Params:TenantSalesParams}>("/api/v1/tenants/:tenantId/planting-cycles/:cycleId/sales/:orderId/traceability",
+    {schema:{params:tenantSalesParams}},(req,reply)=>withTenantContext(req,reply,pool,req.params.tenantId,"sales:read",async(client,actor)=>{
+      const cycle=await cycleState(client,actor.tenantId,req.params.cycleId);
+      if(!cycle.rows[0]) return missing("Siklus tanam");
+      const order=await client.query(`SELECT o.id,o.customer_name AS "customerName",o.currency,o.sold_at AS "soldAt",o.status,
+        COALESCE(sum(i.line_total),0)::numeric(18,2) AS "totalAmount"
+        FROM sales_orders o
+        LEFT JOIN sales_order_items i ON i.tenant_id=o.tenant_id AND i.planting_cycle_id=o.planting_cycle_id AND i.sales_order_id=o.id
+        WHERE o.tenant_id=$1 AND o.planting_cycle_id=$2 AND o.id=$3
+        GROUP BY o.id`,[actor.tenantId,req.params.cycleId,req.params.orderId]);
+      if(!order.rows[0]) return missing("Pesanan penjualan");
+      const items=await client.query(`SELECT i.id AS "salesOrderItemId",i.inventory_lot_id AS "inventoryLotId",
+        i.quantity,i.quantity_unit AS "quantityUnit",i.unit_price AS "unitPrice",i.line_total AS "lineTotal",
+        h.id AS "harvestRecordId",h.harvested_at AS "harvestedAt",h.quantity_gross AS "harvestGross",
+        h.quantity_net AS "harvestNet",h.rejected_quantity AS "rejectedQuantity",h.grade,h.quality_notes AS "qualityNotes",
+        h.destination,l.received_quantity AS "receivedQuantity",l.received_at AS "inventoryReceivedAt",
+        COALESCE(m.movement_count,0)::integer AS "saleMovementCount",
+        m.sale_movement_id AS "saleMovementId",m.sale_occurred_at AS "stockDeductedAt"
+        FROM sales_order_items i
+        JOIN inventory_lots l ON l.tenant_id=i.tenant_id AND l.planting_cycle_id=i.planting_cycle_id AND l.id=i.inventory_lot_id
+        JOIN harvest_records h ON h.tenant_id=l.tenant_id AND h.planting_cycle_id=l.planting_cycle_id AND h.id=l.harvest_record_id
+        LEFT JOIN LATERAL (
+          SELECT count(*) AS movement_count,min(id::text)::uuid AS sale_movement_id,min(occurred_at) AS sale_occurred_at
+          FROM inventory_movements
+          WHERE tenant_id=i.tenant_id AND planting_cycle_id=i.planting_cycle_id
+            AND sales_order_id=i.sales_order_id AND sales_order_item_id=i.id AND movement_type='sale'
+        ) m ON true
+        WHERE i.tenant_id=$1 AND i.planting_cycle_id=$2 AND i.sales_order_id=$3
+        ORDER BY h.harvested_at,i.id`,[actor.tenantId,req.params.cycleId,req.params.orderId]);
+      const payments=await client.query(`SELECT id,amount,currency,paid_at AS "paidAt",payment_method AS "paymentMethod",
+        reference_number AS "referenceNumber",notes
+        FROM sales_payments WHERE tenant_id=$1 AND planting_cycle_id=$2 AND sales_order_id=$3
+        ORDER BY paid_at,id`,[actor.tenantId,req.params.cycleId,req.params.orderId]);
+      const ledger=await client.query(`SELECT id,entry_type AS "entryType",category,amount,currency,
+        occurred_at AS "occurredAt",description
+        FROM farm_ledger_entries WHERE tenant_id=$1 AND planting_cycle_id=$2 AND sales_order_id=$3
+        ORDER BY occurred_at,id`,[actor.tenantId,req.params.cycleId,req.params.orderId]);
+      return {body:{data:{order:order.rows[0],items:items.rows,payments:payments.rows,ledgerEntries:ledger.rows}}};
+    }));
+
   app.get<{Params:TenantSalesParams}>("/api/v1/tenants/:tenantId/planting-cycles/:cycleId/sales/:orderId/payments",
     {schema:{params:tenantSalesParams}},(req,reply)=>withTenantContext(req,reply,pool,req.params.tenantId,"sales:read",async(client,actor)=>{
       const order=await client.query("SELECT id FROM sales_orders WHERE tenant_id=$1 AND planting_cycle_id=$2 AND id=$3",[actor.tenantId,req.params.cycleId,req.params.orderId]);

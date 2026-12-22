@@ -1,7 +1,7 @@
 # TSRFARM — Route Authorization Matrix
 
 **Snapshot:** `feature/inventory-stocktake`, 2026-12-22  
-**Status:** 73 route patterns are registered, including sales/receivables, inventory adjustment and physical stocktake routes; full route × role × method × object integration acceptance remains OPEN.  
+**Status:** 74 route patterns are registered, including sales/receivables, inventory adjustment and physical stocktake routes; full route × role × method × object integration acceptance remains OPEN.  
 **Purpose:** Enumerate every registered API route in the current API composition and bind it to its authentication, permission and object-scope requirements.
 
 This matrix is derived from route registration in `apps/api/src/app.ts` and route modules. It is not proof that every authorization branch has passing adversarial integration coverage. Update this inventory whenever a route is added, removed or changes its permission contract.
@@ -450,6 +450,15 @@ Write permission is limited to owner, admin and farm_manager. Agronomist, field_
 
 No direct stock balance update is exposed. Every correction remains an append-only movement with actor and audit evidence. Waste is an inventory loss, not a financial expense; financial cost must be recorded separately in the canonical ledger when supported by evidence.
 
+
+
+## Harvest-to-sale traceability (2026-12-22)
+
+| Method | Route | Permission | Boundary |
+|---|---|---|---|
+| GET | `/api/v1/tenants/:tenantId/planting-cycles/:cycleId/sales/:orderId/traceability` | `sales:read` | Returns one tenant/cycle-scoped sales order with source harvest, inventory lot, exact sale movement, payments, and the single ledger revenue entry. No cross-cycle or cross-tenant lookup. |
+
+The traceability read model follows canonical references: `harvest_records` → `inventory_lots` → `sales_order_items` → `inventory_movements` → `farm_ledger_entries`; payments are linked to the same sales order and do not post revenue again.
 
 ## Physical inventory stocktakes (2026-12-22)
 
