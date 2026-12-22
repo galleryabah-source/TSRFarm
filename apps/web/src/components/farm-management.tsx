@@ -186,7 +186,8 @@ export function FarmManagement({ tenantId, role }: { tenantId:string; role:strin
     };
     window.addEventListener("online",retry);
     window.addEventListener("focus",retry);
-    return()=>{window.removeEventListener("online",retry);window.removeEventListener("focus",retry);};
+    window.addEventListener("tsrfarm:sync-complete",retry);
+    return()=>{window.removeEventListener("online",retry);window.removeEventListener("focus",retry);window.removeEventListener("tsrfarm:sync-complete",retry);};
   },[fieldPhotos,syncFieldPhotos]);
 
   const activePlots=useMemo(()=>plots.filter(p=>p.status==="active"),[plots]);
