@@ -108,7 +108,8 @@ for migration in \
   0030_plant_health_cases.sql \
   0031_soil_health_samples.sql \
   0032_approved_agronomy_evidence_read_model.sql \
-  0033_versioned_care_templates.sql; do
+  0033_versioned_care_templates.sql \
+  0034_structured_care_completion_evidence.sql; do
   psql_file "database/migrations/$migration"
 done
 
