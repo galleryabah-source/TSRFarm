@@ -6,8 +6,8 @@ import { createSupabaseBrowserClient } from "@/lib/supabase/client";
 type Observation={id:string;observedAt:string;summary?:string|null};
 type HealthCase={id:string;status:string;severity:string;symptom_summary:string;symptom_details?:string|null;first_observed_at:string;resolution_summary?:string|null;source_observation_id?:string|null};
 type Assessment={id:string;assessment_kind:string;diagnosis_method:string;candidate_causes:Array<{category:string;label:string;confidence?:number;evidence?:string}>;evidence_summary:string;confidence?:number|null;created_at:string};
-type CareTask={id:string;title:string;description?:string|null;taskType:string;status:string;priority:string;scheduledFor?:string|null;dueAt?:string|null;sourceObservationId?:string|null};
-type Treatment={id:string;treatmentClass:string;materialName:string;activeIngredient?:string|null;appliedAt:string;careTaskId?:string|null;withholdingUntil?:string|null;notes?:string|null;evidence?:Record<string,unknown>};
+type CareTask={id:string;title:string;description?:string|null;taskType:string;status:string;priority:string;scheduledFor?:string|null;dueAt?:string|null;sourceObservationId?:string|null;plantHealthCaseId?:string|null};
+type Treatment={id:string;treatmentClass:string;materialName:string;activeIngredient?:string|null;appliedAt:string;careTaskId?:string|null;plantHealthCaseId?:string|null;withholdingUntil?:string|null;notes?:string|null;evidence?:Record<string,unknown>};
 type Envelope<T>={data:T;error?:{message?:string}};
 const labels:Record<string,string>={open:"Baru",triaged:"Ditinjau",awaiting_evidence:"Menunggu bukti",monitoring:"Dipantau",resolved:"Selesai",dismissed:"Ditutup"};
 const severityLabels:Record<string,string>={low:"Rendah",moderate:"Sedang",high:"Tinggi",critical:"Kritis",unknown:"Belum diketahui"};
@@ -103,11 +103,10 @@ export function PlantHealthWorkflow({tenantId,cycleId,role}:{tenantId:string;cyc
    if(authError)throw authError;const token=auth.session?.access_token;if(!token)throw new Error("Sesi login tidak tersedia.");
    const scheduledValue=String(form.get("scheduledFor")||"");
    const dueValue=String(form.get("dueAt")||"");
-   const sourceObservationId=cases.find(entry=>entry.id===item.id)?.id?undefined:undefined;
    const response=await fetch(`/api/v1/tenants/${tenantId}/planting-cycles/${cycleId}/care-tasks`,{
     method:"POST",headers:{Authorization:`Bearer ${token}`,"Content-Type":"application/json"},
     body:JSON.stringify({clientMutationId:crypto.randomUUID(),taskType:String(form.get("taskType")),
-     title:String(form.get("title")).trim(),description:`[plant-health-case:${item.id}] ${String(form.get("description")).trim()}`,
+     title:String(form.get("title")).trim(),description:String(form.get("description")).trim(),plantHealthCaseId:item.id,
      priority:String(form.get("priority")),scheduledFor:scheduledValue?new Date(scheduledValue).toISOString():undefined,
      dueAt:dueValue?new Date(dueValue).toISOString():undefined,
      sourceObservationId:item.source_observation_id??undefined})
@@ -126,7 +125,7 @@ export function PlantHealthWorkflow({tenantId,cycleId,role}:{tenantId:string;cyc
    const withholding=String(form.get("withholdingUntil")||"");
    const response=await fetch(`/api/v1/tenants/${tenantId}/planting-cycles/${cycleId}/treatments`,{
     method:"POST",headers:{Authorization:`Bearer ${token}`,"Content-Type":"application/json"},
-    body:JSON.stringify({clientMutationId:crypto.randomUUID(),careTaskId:String(form.get("careTaskId")||"")||undefined,
+    body:JSON.stringify({clientMutationId:crypto.randomUUID(),careTaskId:String(form.get("careTaskId")||"")||undefined,plantHealthCaseId:item.id,
      treatmentClass:String(form.get("treatmentClass")),materialName:String(form.get("materialName")).trim(),
      activeIngredient:String(form.get("activeIngredient")||"").trim()||undefined,
      applicationMethod:String(form.get("applicationMethod")||"").trim()||undefined,
@@ -172,8 +171,8 @@ export function PlantHealthWorkflow({tenantId,cycleId,role}:{tenantId:string;cyc
 
     <div className="health-follow-up">
      <strong>Tindak lanjut lapangan</strong>
-     {careTasks.filter(task=>task.description?.includes(`[plant-health-case:${item.id}]`)).map(task=><p key={task.id}>{task.title} · {task.status} · {task.priority}</p>)}
-     {treatments.filter(treatment=>treatment.evidence?.plantHealthCaseId===item.id).map(treatment=><p key={treatment.id}>Treatment: {treatment.materialName} · {new Date(treatment.appliedAt).toLocaleString("id-ID",{dateStyle:"medium"})}</p>)}
+     {careTasks.filter(task=>task.plantHealthCaseId===item.id).map(task=><p key={task.id}>{task.title} · {task.status} · {task.priority}</p>)}
+     {treatments.filter(treatment=>treatment.plantHealthCaseId===item.id).map(treatment=><p key={treatment.id}>Treatment: {treatment.materialName} · {new Date(treatment.appliedAt).toLocaleString("id-ID",{dateStyle:"medium"})}</p>)}
      {!["resolved","dismissed"].includes(item.status)&&<details><summary>Buat tugas perawatan dari kasus ini</summary>
       <form className="farm-form health-follow-up-form" onSubmit={event=>submitCareTask(event,item)}>
        <label>Jenis tindakan<select name="taskType" defaultValue={item.severity==="critical"||item.severity==="high"?"disease_control":"scouting"}><option value="scouting">Pemeriksaan lanjutan</option><option value="pest_control">Pengendalian hama</option><option value="disease_control">Pengendalian penyakit</option><option value="fertilizing">Pemupukan</option><option value="watering">Pengaturan penyiraman</option><option value="pruning">Pemangkasan</option><option value="weeding">Penyiangan</option><option value="other">Lainnya</option></select></label>
@@ -185,9 +184,9 @@ export function PlantHealthWorkflow({tenantId,cycleId,role}:{tenantId:string;cyc
        <button type="submit" disabled={saving}>Buat tugas perawatan</button>
       </form>
      </details>}
-     {careTasks.length>0&&<details><summary>Catat treatment yang telah dilakukan</summary>
+     <details><summary>Catat treatment yang telah dilakukan</summary>
       <form className="farm-form health-follow-up-form" onSubmit={event=>submitTreatment(event,item)}>
-       <label>Tugas terkait<select name="careTaskId" defaultValue=""><option value="">Tanpa tugas terkait</option>{careTasks.filter(task=>!["cancelled"].includes(task.status)).map(task=><option key={task.id} value={task.id}>{task.title} · {task.status}</option>)}</select></label>
+       <label>Tugas terkait<select name="careTaskId" defaultValue=""><option value="">Tanpa tugas terkait</option>{careTasks.filter(task=>task.plantHealthCaseId===item.id&&!["cancelled"].includes(task.status)).map(task=><option key={task.id} value={task.id}>{task.title} · {task.status}</option>)}</select></label>
        <div className="inline-form"><label>Kelas treatment<select name="treatmentClass" defaultValue="cultural"><option value="cultural">Kultur teknis</option><option value="biological">Biologis</option><option value="mechanical">Mekanis</option><option value="nutrient">Nutrisi</option><option value="irrigation">Irigasi</option><option value="chemical">Kimia</option><option value="other">Lainnya</option></select></label>
        <label>Nama bahan/tindakan<input name="materialName" required maxLength={180} placeholder="Nama bahan atau tindakan"/></label></div>
        <label>Bahan aktif (opsional)<input name="activeIngredient" maxLength={180}/></label>
@@ -197,7 +196,7 @@ export function PlantHealthWorkflow({tenantId,cycleId,role}:{tenantId:string;cyc
        <label>Catatan hasil pelaksanaan<textarea name="notes" rows={2} maxLength={4000}/></label>
        <button type="submit" disabled={saving}>Simpan treatment</button>
       </form>
-     </details>}
+     </details>
     </div>
     <div className="health-assessments"><strong>Riwayat pemeriksaan</strong>
      {(assessments[item.id]??[]).length===0?<p className="muted">Belum ada penilaian diagnosis.</p>:(assessments[item.id]??[]).map(assessment=><article key={assessment.id}>
