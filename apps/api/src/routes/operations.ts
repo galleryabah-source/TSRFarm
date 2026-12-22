@@ -7,6 +7,8 @@ type TenantCycleParams = { tenantId: string; cycleId: string };
 type TenantTaskParams = { tenantId: string; taskId: string };
 type TenantHarvestParams = TenantCycleParams & { harvestId: string };
 type TenantSalesParams = TenantCycleParams & { orderId: string };
+type TenantInventoryParams = TenantCycleParams & { lotId: string };
+type InventoryMovementBody = { clientMutationId:string; movementType:"adjustment_in"|"adjustment_out"|"waste"; quantity:string; occurredAt:string; notes:string };
 type SalesOrderBody = { clientMutationId:string; soldAt:string; currency?:string; customerName?:string; items:Array<{inventoryLotId:string;quantity:string;unitPrice:string}> };
 type SalesPaymentBody = { clientMutationId:string; paidAt:string; amount:string; paymentMethod:"cash"|"bank_transfer"|"e_wallet"|"other"; referenceNumber?:string; notes?:string };
 type InventoryReceiptBody = { clientMutationId: string };
@@ -43,6 +45,7 @@ const tenantCycleParams = { type: "object", required: ["tenantId","cycleId"], ad
 const tenantTaskParams = { type: "object", required: ["tenantId","taskId"], additionalProperties: false, properties: { tenantId: uuid, taskId: uuid } };
 const tenantHarvestParams = { type: "object", required: ["tenantId","cycleId","harvestId"], additionalProperties: false, properties: { tenantId: uuid, cycleId: uuid, harvestId: uuid } };
 const tenantSalesParams = { type:"object",required:["tenantId","cycleId","orderId"],additionalProperties:false,properties:{tenantId:uuid,cycleId:uuid,orderId:uuid} };
+const tenantInventoryParams = { type:"object",required:["tenantId","cycleId","lotId"],additionalProperties:false,properties:{tenantId:uuid,cycleId:uuid,lotId:uuid} };
 const decimalQuantity = { type:"string",pattern:"^(?=.*[1-9])(?:0|[1-9][0-9]{0,11})(?:\\.[0-9]{1,6})?$" };
 const decimalMoney = { type:"string",pattern:"^(?=.*[1-9])(?:0|[1-9][0-9]{0,15})(?:\\.[0-9]{1,2})?$" };
 const salesOrderSchema = { body:{type:"object",required:["clientMutationId","soldAt","items"],additionalProperties:false,properties:{
@@ -56,6 +59,10 @@ const salesPaymentSchema = { body:{type:"object",required:["clientMutationId","p
   referenceNumber:{type:"string",maxLength:180},notes:{type:"string",maxLength:1000}
 }}};
 const inventoryReceiptSchema = { body: { type: "object", required: ["clientMutationId"], additionalProperties: false, properties: { clientMutationId: uuid } } };
+const inventoryMovementSchema = { body:{type:"object",required:["clientMutationId","movementType","quantity","occurredAt","notes"],additionalProperties:false,properties:{
+ clientMutationId:uuid,movementType:{type:"string",enum:["adjustment_in","adjustment_out","waste"]},quantity:decimalQuantity,
+ occurredAt:{type:"string",format:"date-time"},notes:{type:"string",minLength:5,maxLength:1000}
+}}};
 const missing = (resource: string): TenantResult => ({ statusCode: 404, body: { error: { code: "RESOURCE_NOT_FOUND", message: resource + " tidak ditemukan." } } });
 const invalid = (code: string, message: string, statusCode = 400): TenantResult => ({ statusCode, body: { error: { code, message } } });
 const audit = (client: PoolClient, actor: { userId: string; tenantId: string }, action: string, type: string, id: string, requestId: string) =>
@@ -353,6 +360,70 @@ export async function registerOperationsRoutes(app: FastifyInstance, pool: Pool)
         GROUP BY l.id ORDER BY l.received_at DESC,l.created_at DESC LIMIT 500`,
         [actor.tenantId,req.params.cycleId]);
       return {body:{data:rows.rows}};
+    }));
+
+  app.get<{Params:TenantInventoryParams}>(
+    "/api/v1/tenants/:tenantId/planting-cycles/:cycleId/inventory/:lotId/movements",
+    {schema:{params:tenantInventoryParams}},
+    (req,reply)=>withTenantContext(req,reply,pool,req.params.tenantId,"inventory:read",async(client,actor)=>{
+      const cycle=await cycleState(client,actor.tenantId,req.params.cycleId);
+      if(!cycle.rows[0]) return missing("Siklus tanam");
+      const lot=await client.query("SELECT id FROM inventory_lots WHERE tenant_id=$1 AND planting_cycle_id=$2 AND id=$3",
+        [actor.tenantId,req.params.cycleId,req.params.lotId]);
+      if(!lot.rows[0]) return missing("Lot persediaan");
+      const rows=await client.query(`SELECT id,movement_type AS "movementType",quantity,quantity_unit AS "quantityUnit",
+        occurred_at AS "occurredAt",reference_type AS "referenceType",notes,created_at AS "createdAt"
+        FROM inventory_movements WHERE tenant_id=$1 AND planting_cycle_id=$2 AND inventory_lot_id=$3
+        ORDER BY occurred_at DESC,created_at DESC LIMIT 300`,
+        [actor.tenantId,req.params.cycleId,req.params.lotId]);
+      return {body:{data:rows.rows}};
+    }));
+
+  app.post<{Params:TenantInventoryParams;Body:InventoryMovementBody}>(
+    "/api/v1/tenants/:tenantId/planting-cycles/:cycleId/inventory/:lotId/movements",
+    {schema:{params:tenantInventoryParams,...inventoryMovementSchema}},
+    (req,reply)=>withTenantContext(req,reply,pool,req.params.tenantId,"inventory:write",async(client,actor)=>{
+      const cycle=await cycleState(client,actor.tenantId,req.params.cycleId);
+      if(!cycle.rows[0]) return missing("Siklus tanam");
+      if(!["active","harvested"].includes(cycle.rows[0].status))
+        return invalid("CYCLE_NOT_INVENTORY_ELIGIBLE","Koreksi stok hanya dapat dilakukan pada siklus aktif atau panen.",409);
+      const b=req.body;
+      const requestHash=digest({cycleId:req.params.cycleId,lotId:req.params.lotId,...b});
+      await client.query("SELECT pg_advisory_xact_lock(hashtextextended($1::uuid::text || ':' || $2::uuid::text,0))",
+        [actor.tenantId,b.clientMutationId]);
+      const prior=await client.query("SELECT id,request_hash FROM inventory_movements WHERE tenant_id=$1 AND client_mutation_id=$2",
+        [actor.tenantId,b.clientMutationId]);
+      if(prior.rows[0]){
+        if(prior.rows[0].request_hash!==requestHash)
+          return invalid("IDEMPOTENCY_KEY_REUSED","Kunci idempotensi digunakan untuk mutasi persediaan berbeda.",409);
+        return {body:{data:{id:prior.rows[0].id},replayed:true}};
+      }
+      const lot=await client.query("SELECT id,quantity_unit AS \"quantityUnit\" FROM inventory_lots WHERE tenant_id=$1 AND planting_cycle_id=$2 AND id=$3",
+        [actor.tenantId,req.params.cycleId,req.params.lotId]);
+      if(!lot.rows[0]) return missing("Lot persediaan");
+      const referenceType=b.movementType==="waste"?"waste":"manual_adjustment";
+      const inserted=await client.query(`INSERT INTO inventory_movements
+        (tenant_id,planting_cycle_id,inventory_lot_id,movement_type,quantity,quantity_unit,occurred_at,
+         reference_type,notes,recorded_by_membership_id,client_mutation_id)
+        VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)
+        ON CONFLICT (tenant_id,client_mutation_id) DO NOTHING
+        RETURNING id,movement_type AS "movementType",quantity,quantity_unit AS "quantityUnit",
+          occurred_at AS "occurredAt",notes`,
+        [actor.tenantId,req.params.cycleId,req.params.lotId,b.movementType,b.quantity,lot.rows[0].quantityUnit,
+         b.occurredAt,referenceType,b.notes.trim(),actor.membershipId,b.clientMutationId]);
+      if(!inserted.rows[0]){
+        const old=await client.query("SELECT id,request_hash FROM inventory_movements WHERE tenant_id=$1 AND client_mutation_id=$2",
+          [actor.tenantId,b.clientMutationId]);
+        if(!old.rows[0]||old.rows[0].request_hash!==requestHash)
+          return invalid("IDEMPOTENCY_KEY_REUSED","Kunci idempotensi digunakan untuk mutasi persediaan berbeda.",409);
+        return {body:{data:{id:old.rows[0].id},replayed:true}};
+      }
+      const balance=await client.query(`SELECT COALESCE(sum(CASE WHEN movement_type IN ('receipt','adjustment_in')
+        THEN quantity ELSE -quantity END),0)::numeric(18,6) AS "availableQuantity"
+        FROM inventory_movements WHERE tenant_id=$1 AND planting_cycle_id=$2 AND inventory_lot_id=$3`,
+        [actor.tenantId,req.params.cycleId,req.params.lotId]);
+      await audit(client,actor,"inventory."+b.movementType,"inventory_lot",req.params.lotId,req.id);
+      return {statusCode:201,body:{data:{...inserted.rows[0],availableQuantity:balance.rows[0].availableQuantity},replayed:false}};
     }));
 
   app.post<{Params:TenantHarvestParams;Body:InventoryReceiptBody}>(
