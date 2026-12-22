@@ -292,6 +292,29 @@ BEGIN
 END;
 $sales_invariants$;
 
+-- The deferred finalization guard rejects a committed order without lines,
+-- stock movements and its single ledger revenue entry.
+DO $sales_completion_guard_test$
+BEGIN
+  BEGIN
+    INSERT INTO tsrfarm.sales_orders(
+      tenant_id,planting_cycle_id,customer_name,currency,sold_at,
+      recorded_by_membership_id,client_mutation_id,request_hash
+    ) VALUES (
+      '26000000-0000-0000-0000-000000000001',
+      '26000000-0000-0000-0000-000000000060',
+      'Pesanan tidak lengkap','IDR',now(),
+      '26000000-0000-0000-0000-000000000020',
+      '26000000-0000-0000-0000-000000000130',repeat('f',64)
+    );
+    SET CONSTRAINTS ALL IMMEDIATE;
+    RAISE EXCEPTION 'Incomplete sales order was committed';
+  EXCEPTION WHEN check_violation THEN
+    NULL;
+  END;
+END;
+$sales_completion_guard_test$;
+
 DO $tenant_rls_assertion$
 BEGIN
   IF NOT EXISTS (
