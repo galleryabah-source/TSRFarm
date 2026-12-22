@@ -104,8 +104,7 @@ export function GrowthMonitoringTimeline({tenantId,cycleId}:{tenantId:string;cyc
        </>:item.event?<><strong>{eventLabel[item.event.eventType]??item.event.eventType.replaceAll("_"," ")}</strong>
         {item.event.eventType==="stage_changed"&&<p>{stageNames.get(stageId(item.event.fromValue)??"")??"Fase sebelumnya"} → {stageNames.get(stageId(item.event.toValue)??"")??"Fase baru"}</p>}
        </>:null}
-      </div>
-     </div></li>)}</ol>}
+      </div></li>)}</ol>}
    </section>
   </>}
  </section>;
