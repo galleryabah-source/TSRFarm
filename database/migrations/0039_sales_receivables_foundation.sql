@@ -39,7 +39,7 @@ CREATE TABLE sales_order_items (
   created_at timestamptz NOT NULL DEFAULT now(),
   UNIQUE (tenant_id,id),
   UNIQUE (tenant_id,sales_order_id,inventory_lot_id),
-  UNIQUE (tenant_id,id,sales_order_id,inventory_lot_id,quantity,quantity_unit),
+  UNIQUE (tenant_id,id,planting_cycle_id,sales_order_id,inventory_lot_id,quantity,quantity_unit),
   FOREIGN KEY (tenant_id,planting_cycle_id,sales_order_id)
     REFERENCES sales_orders(tenant_id,planting_cycle_id,id) ON DELETE RESTRICT,
   FOREIGN KEY (tenant_id,planting_cycle_id,inventory_lot_id)
@@ -135,11 +135,11 @@ ALTER TABLE inventory_movements
     OR (movement_type<>'sale' AND sales_order_id IS NULL AND sales_order_item_id IS NULL)
   ),
   ADD CONSTRAINT inventory_movement_sales_order_fk
-    FOREIGN KEY (tenant_id,sales_order_id)
-    REFERENCES sales_orders(tenant_id,id) ON DELETE RESTRICT,
+    FOREIGN KEY (tenant_id,planting_cycle_id,sales_order_id)
+    REFERENCES sales_orders(tenant_id,planting_cycle_id,id) ON DELETE RESTRICT,
   ADD CONSTRAINT inventory_movement_sales_item_exact_fk
-    FOREIGN KEY (tenant_id,sales_order_item_id,sales_order_id,inventory_lot_id,quantity,quantity_unit)
-    REFERENCES sales_order_items(tenant_id,id,sales_order_id,inventory_lot_id,quantity,quantity_unit)
+    FOREIGN KEY (tenant_id,sales_order_item_id,planting_cycle_id,sales_order_id,inventory_lot_id,quantity,quantity_unit)
+    REFERENCES sales_order_items(tenant_id,id,planting_cycle_id,sales_order_id,inventory_lot_id,quantity,quantity_unit)
     ON DELETE RESTRICT,
   ADD CONSTRAINT inventory_movement_sales_item_unique UNIQUE (tenant_id,sales_order_item_id);
 
