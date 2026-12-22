@@ -587,10 +587,16 @@ export async function registerOperationsRoutes(app: FastifyInstance, pool: Pool)
 
   app.post<{Params:TenantSalesParams;Body:SalesPaymentBody}>("/api/v1/tenants/:tenantId/planting-cycles/:cycleId/sales/:orderId/payments",
     {schema:{params:tenantSalesParams,...salesPaymentSchema}},(req,reply)=>withTenantContext(req,reply,pool,req.params.tenantId,"sales:write",async(client,actor)=>{
+      const b=req.body, requestHash=digest({cycleId:req.params.cycleId,orderId:req.params.orderId,...b});
+      await client.query("SELECT pg_advisory_xact_lock(hashtextextended($1,0))",[actor.tenantId+":"+b.clientMutationId]);
+      const prior=await client.query("SELECT id,request_hash FROM sales_payments WHERE tenant_id=$1 AND client_mutation_id=$2",[actor.tenantId,b.clientMutationId]);
+      if(prior.rows[0]){
+        if(prior.rows[0].request_hash!==requestHash) return invalid("IDEMPOTENCY_KEY_REUSED","Kunci idempotensi digunakan untuk pembayaran berbeda.",409);
+        return {body:{data:{id:prior.rows[0].id},replayed:true}};
+      }
       const order=await client.query("SELECT id,currency FROM sales_orders WHERE tenant_id=$1 AND planting_cycle_id=$2 AND id=$3 FOR UPDATE",
         [actor.tenantId,req.params.cycleId,req.params.orderId]);
       if(!order.rows[0]) return missing("Pesanan penjualan");
-      const b=req.body, requestHash=digest({cycleId:req.params.cycleId,orderId:req.params.orderId,...b});
       const saved=await client.query(`INSERT INTO sales_payments
         (tenant_id,planting_cycle_id,sales_order_id,amount,currency,paid_at,payment_method,reference_number,notes,recorded_by_membership_id,client_mutation_id,request_hash)
         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12) ON CONFLICT (tenant_id,client_mutation_id) DO NOTHING
