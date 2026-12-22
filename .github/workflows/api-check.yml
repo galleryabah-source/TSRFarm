@@ -34,7 +34,7 @@ jobs:
         uses: actions/checkout@v4
 
       - name: Verify canonical migration numbering and runner parity
-        run: bash scripts/db/check-migration-order.sh
+        run: bash ../../scripts/db/check-migration-order.sh
 
       - name: Setup Node.js
         uses: actions/setup-node@v4
