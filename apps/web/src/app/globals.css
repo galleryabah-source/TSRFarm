@@ -213,3 +213,32 @@ footer { padding: 30px 0; color: #829087; font-size: 12px; }
  .sale-line-fields select{grid-column:1/-1}
  .sale-line-fields button{justify-self:start}
 }
+
+
+/* Farm Command Center and unified module navigation */
+.command-nav{position:sticky;top:0;z-index:20;display:flex;gap:7px;overflow-x:auto;margin:18px 0;padding:10px 0;background:rgba(255,255,255,.94);border-top:1px solid var(--line);border-bottom:1px solid var(--line);backdrop-filter:blur(12px);scrollbar-width:thin}
+.command-nav a{flex:none;padding:9px 13px;border:1px solid transparent;border-radius:9px;color:var(--muted);font-size:12px;font-weight:700;text-decoration:none;white-space:nowrap}
+.command-nav a:hover,.command-nav a:focus-visible{border-color:#c9ddcf;background:#eff7f0;color:var(--green);outline:none}
+.command-overview{display:grid;gap:17px;margin:18px 0 22px;padding:22px;border:1px solid #dce8df;border-radius:18px;background:linear-gradient(135deg,#f4faf5 0%,#fff 70%);scroll-margin-top:82px}
+.command-overview-heading{display:flex;align-items:flex-start;justify-content:space-between;gap:14px}
+.command-overview-heading .eyebrow{margin:0 0 7px}
+.command-overview-heading h3{margin:0;font-size:20px;letter-spacing:-.025em}
+.command-overview-heading .muted{margin:6px 0 0;font-size:12px}
+.command-live-state{display:inline-flex;align-items:center;gap:7px;flex:none;padding:7px 10px;border:1px solid #d8e8dc;border-radius:999px;background:#fff;color:#42634d;font-size:11px;font-weight:700}
+.command-live-state i{width:7px;height:7px;border-radius:50%;background:#29945a}
+.command-kpis{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}
+.command-kpis article{min-width:0;padding:15px;border:1px solid var(--line);border-radius:12px;background:#fff}
+.command-kpis article span,.command-kpis article strong,.command-kpis article small{display:block}
+.command-kpis article span{color:var(--muted);font-size:11px;font-weight:650}
+.command-kpis article strong{margin:7px 0 3px;font-size:29px;line-height:1.1;letter-spacing:-.05em;color:var(--ink)}
+.command-kpis article small{color:var(--muted);font-size:10px;line-height:1.45}
+.command-focus{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:14px 16px;border-radius:12px;background:#173f2b;color:#fff}
+.command-focus>div{display:grid;gap:4px;min-width:0}
+.command-focus-label{font-size:9px;letter-spacing:.13em;font-weight:800;color:#b9d9c3}
+.command-focus strong{font-size:14px;overflow-wrap:anywhere}
+.command-focus small{font-size:11px;color:#d0e2d5}
+.command-focus a{flex:none;color:#fff;font-size:11px;font-weight:750;text-decoration:none}
+.command-focus a:hover{text-decoration:underline}
+#command-overview,#farm-structure,#planting-cycles,#care-calendar,#cycle-operations{scroll-margin-top:82px}
+@media(max-width:760px){.command-kpis{grid-template-columns:repeat(2,minmax(0,1fr))}.command-overview{padding:16px}.command-overview-heading{flex-direction:column}.command-focus{align-items:flex-start;flex-direction:column}.command-focus a{padding-top:4px}}
+@media(max-width:420px){.command-kpis article{padding:12px}.command-kpis article strong{font-size:25px}.command-nav a{padding:8px 10px}}
