@@ -719,6 +719,12 @@ test("agricultural operations enforce role, assignment, cycle integrity and offl
       assert.equal(finalMovementHistory.json().data.length,4,"receipt, adjustment-in, adjustment-out and waste are immutable history");
 
       const stocktakeUrl=`${inventoryUrl}/${inventoryLotId}/stocktakes`;
+      const deniedStocktake=await inventoryAuthorizationApp.inject({
+        method:"POST",url:stocktakeUrl,headers:headers(fieldWorkerToken),
+        payload:{clientMutationId:"40000000-0000-4000-8000-000000000030",
+          countedQuantity:"8.5",countedAt:"2026-12-10T10:45:00+07:00",notes:"Stock opname ditolak"}
+      });
+      assert.equal(deniedStocktake.statusCode,403,"field worker cannot write stocktakes");
       const stocktakePayload={
         clientMutationId:"40000000-0000-4000-8000-000000000028",
         countedQuantity:"8.500000",countedAt:"2026-12-10T10:50:00+07:00",
