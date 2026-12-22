@@ -122,3 +122,18 @@ This is a content workstream, not merely an AI feature. ChatGPT-assisted researc
 | E5 | Deep crop monographs | Growth stages, ecology, soil/water, nutrition, pests/diseases, harvest and post-harvest | Claim-level evidence and agronomy approval |
 
 Coverage reporting must show total catalogued, profiles in review, published profiles, source-verified claims and missing crop groups. Do not report a batch as complete until its publication gates pass.
+
+
+## 12. Big Data & Analytics Platform (new cross-cutting workstream)
+
+TSRFARM must turn eligible data collected across all accounts into a governed Big Data capability. Tenant-level analytics and privacy-protected platform-wide statistics are first-class product requirements. This workstream is documented in [Big Data & Analytics Platform](BIG_DATA_ANALYTICS_PLATFORM.md) and [Analytics Metric Dictionary](ANALYTICS_METRIC_DICTIONARY.md).
+
+| Stage | Deliverable | Exit evidence |
+|---|---|---|
+| BI-0 Governance | Metric dictionary, data ownership, privacy classes, retention, cohort suppression, lineage | Approved metric definitions and access policy |
+| BI-1 Tenant Analytics MVP | PostgreSQL read model, overview, trends, crop/cycle, harvest and currency-separated economics dashboards | API/UI tests, metric reconciliation and tenant-isolation tests |
+| BI-2 Cross-account Big Data | CIME outbox ingestion, idempotent staging, curated facts, replay, dead-letter and aggregate projections | Reconciliation evidence, replay tests, privacy-safe aggregate review |
+| BI-3 Agronomy Intelligence | Seasonal/regional trends, field health patterns and treatment evidence | Agronomy-reviewed datasets and uncertainty/provenance |
+| BI-4 Scale | Benchmark and selectively introduce analytical storage / columnar warehouse when justified | Load tests, cost model, recovery and operations runbooks |
+
+**Architecture rule:** PostgreSQL remains canonical for operational transactions. Analytics is a derived, replayable and governed plane. Cross-tenant aggregation must never expose raw tenant records to another tenant. Do not introduce a paid warehouse or streaming dependency before workload and cost evidence justify it.
