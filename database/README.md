@@ -105,3 +105,9 @@ Migration 0024 is wired into database CI, API PostgreSQL integration and disposa
 - `0035_care_task_media_assets.sql`: adds an append-only, tenant-scoped metadata index for private care-task evidence images. Each record is bound by composite foreign key to the exact tenant, planting cycle and care task; storage paths are constrained to that task namespace and pinned to the `tsrfarm-private-evidence` bucket; MIME type and object size are bounded; runtime receives SELECT/INSERT only. Provision that bucket as private before enabling uploads. Binary objects remain in private object storage and must be uploaded through a server-authorized workflow that verifies object metadata before inserting the index record.
 
 - `0036_care_task_media_upload_intents.sql`: adds short-lived, single-use upload authorization records for care-task media. Runtime may create/read intents and update only `consumed_at`; RLS remains tenant-scoped. The API verifies storage metadata before consuming an intent and creating the immutable media index.
+
+
+## Harvest quantity reconciliation
+
+- `0037_harvest_quantity_reconciliation.sql` enforces that net harvested quantity plus rejected quantity cannot exceed gross harvested quantity when both components are supplied. The API rejects the same invalid combination with a stable domain error before insertion; PostgreSQL remains the final integrity boundary.
+- API integration and database smoke tests verify that an unreconciled harvest is rejected and leaves no persisted record.
