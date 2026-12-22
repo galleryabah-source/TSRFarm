@@ -12,7 +12,7 @@ type Economy={currency:string;totalCost:string|number;totalRevenue:string|number
 type CareTemplate={id:string;cropId:string;cropName:string;name:string;description?:string|null;versionId:string;versionNo:number;items:Array<{id:string;title:string;taskType:string;offsetDays:number;priority:string}>};
 const uid=()=>crypto.randomUUID();
 
-export function FarmOperations({tenantId,cycleId,cycleStatus,role,cropId,plantedOn}:{tenantId:string;cycleId:string;cycleStatus:string;role:string;cropId:string;plantedOn?:string|null}){
+export function FarmOperations({tenantId,cycleId,cycleStatus,role,cropId,plantedOn,growthStages}:{tenantId:string;cycleId:string;cycleStatus:string;role:string;cropId:string;plantedOn?:string|null;growthStages:Array<{id:string;code:string;name:string;sequenceNo:number}>}){
  const [tasks,setTasks]=useState<Task[]>([]);
  const [treatments,setTreatments]=useState<Treatment[]>([]);
  const [harvests,setHarvests]=useState<Harvest[]>([]);
@@ -158,7 +158,7 @@ export function FarmOperations({tenantId,cycleId,cycleStatus,role,cropId,planted
       const items=[1,2,3].flatMap(index=>{
        const title=String(d.get(`item${index}Title`)??"").trim();
        if(!title)return [];
-       return [{sequenceNo:index,offsetDays:Number(d.get(`item${index}Offset`)||0),taskType:String(d.get(`item${index}Type`)),title,priority:String(d.get(`item${index}Priority`)||"normal")}];
+       return [{sequenceNo:index,offsetDays:Number(d.get(`item${index}Offset`)||0),taskType:String(d.get(`item${index}Type`)),title,priority:String(d.get(`item${index}Priority`)||"normal"),growthStageId:String(d.get(`item${index}Stage`)||"")||undefined}];
       });
       if(items.length===0)throw new Error("Tambahkan minimal satu kegiatan pada template.");
       await request(`/api/v1/tenants/${tenantId}/care-templates`,{method:"POST",body:JSON.stringify({
@@ -175,6 +175,10 @@ export function FarmOperations({tenantId,cycleId,cycleStatus,role,cropId,planted
         <input name={`item${index}Offset`} type="number" min="0" max="3650" defaultValue={index===1?0:index*7} aria-label={`Hari setelah tanam kegiatan ${index}`}/>
        </div>
        <input name={`item${index}Title`} maxLength={180} placeholder="Nama kegiatan"/>
+       {growthStages.length>0&&<select name={`item${index}Stage`} defaultValue="">
+        <option value="">Semua fase pertumbuhan</option>
+        {growthStages.map(stage=><option key={stage.id} value={stage.id}>{stage.sequenceNo}. {stage.name}</option>)}
+       </select>}
        <select name={`item${index}Priority`} defaultValue="normal"><option value="low">Rendah</option><option value="normal">Normal</option><option value="high">Tinggi</option><option value="urgent">Mendesak</option></select>
       </div>)}
       <button disabled={busy}>Simpan template</button>
