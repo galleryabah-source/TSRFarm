@@ -10,6 +10,9 @@ type Task={id:string;title:string;taskType:string;status:string;priority:string;
 type TaskActivity={id:string;eventType:string;fromStatus?:string|null;toStatus:string;reason?:string|null;actorMembershipId:string;createdAt:string};
 type Treatment={id:string;materialName:string;treatmentClass:string;appliedAt:string};
 type InventoryLot={id:string;harvestRecordId:string;receivedQuantity:string|number;quantityUnit:string;availableQuantity:string|number;receivedAt:string};
+type SalesOrder={id:string;customerName?:string|null;currency:string;soldAt:string;status:string;totalAmount:string;paidAmount:string;outstandingAmount:string};
+type SalesPayment={id:string;amount:string;currency:string;paidAt:string;paymentMethod:string;referenceNumber?:string|null;notes?:string|null};
+type SaleLineDraft={key:number;inventoryLotId:string};
 type Harvest={id:string;harvestedAt:string;quantityGross:string|number;quantityNet?:string|number|null;rejectedQuantity?:string|number|null;quantityUnit:string;grade?:string|null;qualityNotes?:string|null;destination?:string|null};
 type Economy={currency:string;totalCost:string|number;totalRevenue:string|number;net:string;netMarginPercent:number|null;costEntryCount:number;revenueEntryCount:number;entryCount:number;categoryBreakdown:{entryType:"cost"|"revenue";category:string;totalAmount:string|number;entryCount:number}[]};
 type LedgerEntry={id:string;entryType:"cost"|"revenue";category:string;description?:string|null;amount:string|number;currency:string;occurredAt:string;careTaskId?:string|null;treatmentRecordId?:string|null;harvestRecordId?:string|null};
@@ -21,6 +24,11 @@ export function FarmOperations({tenantId,cycleId,cycleStatus,role,cropId,planted
  const [treatments,setTreatments]=useState<Treatment[]>([]);
  const [harvests,setHarvests]=useState<Harvest[]>([]);
  const [inventoryLots,setInventoryLots]=useState<InventoryLot[]>([]);
+ const [salesOrders,setSalesOrders]=useState<SalesOrder[]>([]);
+ const [salesPayments,setSalesPayments]=useState<Record<string,SalesPayment[]>>({});
+ const [expandedSaleId,setExpandedSaleId]=useState<string|null>(null);
+ const [saleLines,setSaleLines]=useState<SaleLineDraft[]>([{key:0,inventoryLotId:""}]);
+ const [nextSaleLineKey,setNextSaleLineKey]=useState(1);
  const [economics,setEconomics]=useState<Economy[]>([]);
  const [ledgerEntries,setLedgerEntries]=useState<LedgerEntry[]>([]);
  const [careTemplates,setCareTemplates]=useState<CareTemplate[]>([]);
@@ -37,6 +45,8 @@ export function FarmOperations({tenantId,cycleId,cycleStatus,role,cropId,planted
  const canLedgerWrite=["owner","admin","farm_manager"].includes(role);
  const canInventoryRead=["owner","admin","farm_manager","agronomist","field_worker","viewer"].includes(role);
  const canInventoryWrite=["owner","admin","farm_manager"].includes(role);
+ const canSalesRead=["owner","admin","farm_manager","agronomist","field_worker","viewer"].includes(role);
+ const canSalesWrite=["owner","admin","farm_manager"].includes(role);
  const [busy,setBusy]=useState(false);
  const [error,setError]=useState("");
  const [notice,setNotice]=useState("");
@@ -59,7 +69,9 @@ export function FarmOperations({tenantId,cycleId,cycleStatus,role,cropId,planted
    request<Envelope<Harvest[]>>(`${base}/harvests`),
    canLedgerRead?request<Envelope<Economy[]>>(`${base}/economics`):Promise.resolve({data:[]} as Envelope<Economy[]>),
    canLedgerRead?request<Envelope<LedgerEntry[]>>(`${base}/ledger`):Promise.resolve({data:[]} as Envelope<LedgerEntry[]>),
-   request<Envelope<CareTemplate[]>>(`/api/v1/tenants/${tenantId}/care-templates`)
+   request<Envelope<CareTemplate[]>>(`/api/v1/tenants/${tenantId}/care-templates`),
+   canInventoryRead?request<Envelope<InventoryLot[]>>(`${base}/inventory`):Promise.resolve({data:[]} as Envelope<InventoryLot[]>),
+   canSalesRead?request<Envelope<SalesOrder[]>>(`${base}/sales`):Promise.resolve({data:[]} as Envelope<SalesOrder[]>)
   ]);
   if(results[0].status==="fulfilled")setTasks(results[0].value.data);
   if(results[1].status==="fulfilled")setTreatments(results[1].value.data);
@@ -71,8 +83,10 @@ export function FarmOperations({tenantId,cycleId,cycleStatus,role,cropId,planted
    setCareTemplates(matching);
    setSelectedTemplateVersionId(current=>matching.some(t=>t.versionId===current)?current:(matching[0]?.versionId??""));
   }
+  if(results[6].status==="fulfilled")setInventoryLots(results[6].value.data);
+  if(results[7].status==="fulfilled")setSalesOrders(results[7].value.data);
   if(results.some(result=>result.status==="rejected"))setError("Sebagian data operasional tidak dapat dimuat dengan hak akses peran ini.");
- },[tenantId,cycleId,request,canLedgerRead,canInventoryRead,cropId]);
+ },[tenantId,cycleId,request,canLedgerRead,canInventoryRead,canSalesRead,cropId]);
  useEffect(()=>{let active=true;refresh().catch(e=>{if(active)setError(e instanceof Error?e.message:"Gagal memuat operasional siklus.");});return()=>{active=false;};},[refresh]);
  async function submit(event:FormEvent<HTMLFormElement>,action:(data:FormData)=>Promise<void>,message:string){
   event.preventDefault();const form=event.currentTarget;setBusy(true);setError("");setNotice("");
