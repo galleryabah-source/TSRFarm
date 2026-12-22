@@ -19,7 +19,7 @@ BEGIN
  IF NOT EXISTS(SELECT 1 FROM pg_roles WHERE rolname='app_agronomy_evidence_reader' AND NOT rolcanlogin AND NOT rolbypassrls AND NOT rolsuper) THEN
   RAISE EXCEPTION 'Evidence reader role is not isolated';
  END IF;
- SELECT count(*) INTO n FROM information_schema.columns WHERE table_schema='tsrfarm' AND table_name='approved_agronomy_evidence' AND column_name IN ('crop_id','claim_id','statement','domain','risk_class','sources');
- IF n<>6 THEN RAISE EXCEPTION 'Approved evidence projection columns are incomplete'; END IF;
+ SELECT count(*) INTO n FROM information_schema.columns WHERE table_schema='tsrfarm' AND table_name='approved_agronomy_evidence' AND column_name IN ('crop_id','crop_variety_id','growth_stage_id','applicability','claim_id','statement','domain','risk_class','sources');
+ IF n<>9 THEN RAISE EXCEPTION 'Approved evidence projection columns are incomplete'; END IF;
 END $$;
 ROLLBACK;
