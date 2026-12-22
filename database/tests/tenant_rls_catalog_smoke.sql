@@ -336,6 +336,17 @@ BEGIN
       actual_view_count;
   END IF;
 
+  RAISE NOTICE 'Reviewed view inventory: %',
+    (SELECT jsonb_agg(jsonb_build_object(
+      'name', relation.relname,
+      'owner', owner_role.rolname,
+      'options', relation.reloptions
+    ) ORDER BY relation.relname)
+     FROM pg_class relation
+     JOIN pg_namespace relation_schema ON relation_schema.oid = relation.relnamespace
+     JOIN pg_roles owner_role ON owner_role.oid = relation.relowner
+     WHERE relation_schema.nspname = 'tsrfarm' AND relation.relkind = 'v');
+
   IF EXISTS (
     SELECT 1
     FROM pg_class relation
