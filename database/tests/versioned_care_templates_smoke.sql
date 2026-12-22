@@ -50,11 +50,12 @@ BEGIN
 END;
 $care_template_contract$;
 
+BEGIN;
+SET LOCAL ROLE app_runtime;
+SELECT set_config('app.tenant_id','26000000-0000-0000-0000-000000000001',true);
 DO $care_template_runtime_rls$
 DECLARE visible_count integer;
 BEGIN
-  SET LOCAL ROLE app_runtime;
-  PERFORM set_config('app.tenant_id','26000000-0000-0000-0000-000000000001',true);
   SELECT count(*) INTO visible_count FROM tsrfarm.care_templates;
   IF visible_count <> 0 THEN
     RAISE EXCEPTION 'Unexpected care template rows in clean fixture';
@@ -66,5 +67,6 @@ BEGIN
   END IF;
 END;
 $care_template_runtime_rls$;
+ROLLBACK;
 
 SELECT 'versioned_care_template_contract_passed' AS result;
