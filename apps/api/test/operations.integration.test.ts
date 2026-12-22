@@ -395,9 +395,39 @@ test("agricultural operations enforce role, assignment, cycle integrity and offl
     });
     assert.equal(betaActivityAfterForeignRead.json().data.length,1);
 
+    const healthCaseUrl=`/api/v1/tenants/${tenantId}/planting-cycles/${cycleId}/plant-health-cases`;
+    const healthCaseCreated=await app.inject({
+      method:"POST",url:healthCaseUrl,headers:headers(ownerToken),
+      payload:{clientMutationId:"40000000-0000-4000-8000-000000000011",severity:"high",
+        affectedPlantPart:"leaf",symptomSummary:"Leaf yellowing with brown spots",
+        firstObservedAt:"2026-12-04T07:00:00+07:00"}
+    });
+    assert.equal(healthCaseCreated.statusCode,201);
+    const healthCaseId=healthCaseCreated.json().data.id as string;
+
+    const linkedTaskCreated=await app.inject({
+      method:"POST",url:taskUrl,headers:headers(ownerToken),
+      payload:{clientMutationId:"40000000-0000-4000-8000-000000000012",taskType:"disease_control",
+        title:"Inspect and manage leaf symptoms",plantHealthCaseId:healthCaseId}
+    });
+    assert.equal(linkedTaskCreated.statusCode,201);
+    const linkedTaskId=linkedTaskCreated.json().data.id as string;
+    assert.equal(linkedTaskCreated.json().data.plantHealthCaseId,healthCaseId);
+    const linkedTaskList=await app.inject({method:"GET",url:taskUrl,headers:headers(ownerToken)});
+    assert.equal(linkedTaskList.statusCode,200);
+    assert.equal(linkedTaskList.json().data.find((item:{id:string})=>item.id===linkedTaskId).plantHealthCaseId,healthCaseId);
+
+    const secondHealthCase=await app.inject({
+      method:"POST",url:healthCaseUrl,headers:headers(ownerToken),
+      payload:{clientMutationId:"40000000-0000-4000-8000-000000000013",severity:"moderate",
+        symptomSummary:"Wilting on lower leaves",firstObservedAt:"2026-12-04T08:00:00+07:00"}
+    });
+    assert.equal(secondHealthCase.statusCode,201);
+    const secondHealthCaseId=secondHealthCase.json().data.id as string;
+
     const treatmentPayload={
       clientMutationId:"40000000-0000-4000-8000-000000000002",
-      careTaskId:taskId,treatmentClass:"nutrient",materialName:"Compost",
+      careTaskId:linkedTaskId,plantHealthCaseId:healthCaseId,treatmentClass:"nutrient",materialName:"Compost",
       appliedAt:"2026-12-05T08:00:00+07:00",doseValue:2,doseUnit:"kg"
     };
     const treatmentUrl=`/api/v1/tenants/${tenantId}/planting-cycles/${cycleId}/treatments`;
@@ -490,6 +520,13 @@ test("agricultural operations enforce role, assignment, cycle integrity and offl
     }
     assert.equal(await auditCountForTreatment(),auditCountBeforeWrongParent,
       "wrong-parent treatment must not emit a creation audit");
+
+    const mismatchedCaseTreatment=await app.inject({
+      method:"POST",url:treatmentUrl,headers:headers(agronomistToken),
+      payload:{...treatmentPayload,clientMutationId:"40000000-0000-4000-8000-000000000014",plantHealthCaseId:secondHealthCaseId}
+    });
+    assert.equal(mismatchedCaseTreatment.statusCode,409);
+    assert.equal(mismatchedCaseTreatment.json().error.code,"CARE_TASK_CASE_MISMATCH");
 
     const treatment=await app.inject({method:"POST",url:treatmentUrl,headers:headers(agronomistToken),payload:treatmentPayload});
     assert.equal(treatment.statusCode,201);
