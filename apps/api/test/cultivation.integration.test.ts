@@ -527,8 +527,11 @@ test("cultivation lifecycle enforces crop ownership, transitions, observations a
     assert.equal(interpretation.statusCode,200);
     assert.equal(interpretation.json().data.measurements.length,1);
     assert.equal(interpretation.json().data.measurements[0].parameter_code,"ph_water");
+    assert.ok(Array.isArray(interpretation.json().data.claimEvaluations));
+    assert.equal(interpretation.json().data.ruleEngineVersion,"soil-claim-evaluator/1.0.0");
+    assert.match(interpretation.json().data.decisionBoundary,/Exact-match evidence comparison only/);
     assert.ok(["crop_not_linked","soil_results_missing","no_current_approved_evidence","evidence_available"].includes(interpretation.json().data.interpretationStatus));
-    assert.match(interpretation.json().data.decisionBoundary,/No nutrient deficiency/);
+    assert.match(interpretation.json().data.decisionBoundary,/not a diagnosis, nutrient deficiency finding/);
 
     const soilSampleList=await soilApp.inject({method:"GET",url:soilSamplesUrl,headers});
     assert.ok(soilSampleList.json().data.some((item:{id:string;sample_status:string})=>item.id===soilSampleId&&item.sample_status==="analyzed"));
