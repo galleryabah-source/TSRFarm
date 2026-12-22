@@ -152,6 +152,26 @@ export function FarmOperations({tenantId,cycleId,cycleStatus,role,plotAreaValue,
   anchor.click();
   URL.revokeObjectURL(url);
  }
+ function exportCycleReportCsv(){
+  const columns=["Bagian","Tanggal","Nama / Kategori","Status / Jenis","Kuantitas / Nominal","Satuan / Mata Uang","Keterangan"];
+  const rows:Array<unknown[]>=[
+   ["Ringkasan","","Siklus",cycleStatus,"","","ID siklus: "+cycleId],
+   ["Produktivitas","","Luas plot","","",plotAreaUnit??"","Nilai: "+(plotAreaValue??"belum dicatat")],
+   ["Produktivitas","","Hasil panen bersih ekuivalen","","",harvestMassKg===null?"tidak tersedia":"kg",harvestMassKg===null?"Periksa satuan panen":"Nilai ternormalisasi"],
+   ["Produktivitas","","Produktivitas","","",productivityKgHa===null?"tidak tersedia":"kg/ha",productivityKgHa===null?"Luas atau satuan belum tervalidasi":"Perhitungan berdasarkan data tercatat"]
+  ];
+  for(const task of tasks)rows.push(["Tugas",task.dueAt??"",task.title,task.status,"","","Prioritas: "+task.priority]);
+  for(const treatment of treatments)rows.push(["Perlakuan",treatment.appliedAt,treatment.materialName,treatment.treatmentClass,"","",""]);
+  for(const harvest of harvests)rows.push(["Panen",harvest.harvestedAt,"Hasil panen",harvest.grade??"",harvest.quantityNet??harvest.quantityGross,harvest.quantityUnit,"Kotor: "+harvest.quantityGross+"; ditolak: "+(harvest.rejectedQuantity??0)+"; tujuan: "+(harvest.destination??"")]);
+  for(const entry of ledgerEntries)rows.push(["Ekonomi",entry.occurredAt,entry.category,entry.entryType,entry.amount,entry.currency,entry.description??""]);
+  const csv="\\uFEFF"+[columns,...rows].map(row=>row.map(csvCell).join(",")).join("\\r\\n");
+  const url=URL.createObjectURL(new Blob([csv],{type:"text/csv;charset=utf-8"}));
+  const anchor=document.createElement("a");
+  anchor.href=url;
+  anchor.download="tsrfarm-laporan-siklus.csv";
+  anchor.click();
+  URL.revokeObjectURL(url);
+ }
  const harvestSummaryByUnit=Object.values(harvests.reduce<Record<string,{gross:number;net:number;rejected:number;unit:string}>>((summary,item)=>{
   const unit=item.quantityUnit.trim();
   const gross=Number(item.quantityGross)||0;
@@ -166,7 +186,7 @@ export function FarmOperations({tenantId,cycleId,cycleStatus,role,plotAreaValue,
  },{}));
  return <section className="operations-panel" aria-labelledby="operations-heading">
   <div className="operations-heading"><div><p className="eyebrow">SIKLUS OPERASIONAL</p><h3 id="operations-heading">Perawatan, perlakuan, panen & ekonomi</h3><p className="muted">Catat pekerjaan dan hasil aktual. Sistem tidak menerbitkan resep agronomi otomatis.</p></div>
-   <button type="button" className="button-quiet" disabled={busy} onClick={()=>refresh().catch(e=>setError(e instanceof Error?e.message:"Gagal memuat ulang."))}>Muat ulang</button>
+   <div className="operation-task-actions"><button type="button" className="button-quiet" disabled={busy} onClick={exportCycleReportCsv}>Ekspor laporan siklus</button><button type="button" className="button-quiet" disabled={busy} onClick={()=>refresh().catch(e=>setError(e instanceof Error?e.message:"Gagal memuat ulang."))}>Muat ulang</button></div>
   </div>
   {error&&<p className="error" role="alert">{error}</p>}{notice&&<p className="success-note" role="status">{notice}</p>}
   <div className="farm-metrics operations-summary">
