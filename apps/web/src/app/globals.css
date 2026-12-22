@@ -304,3 +304,6 @@ html,body { background:var(--canvas); }
 .growth-stage-list p { margin:6px 0 0; color:var(--muted); font-size:11px; line-height:1.55; white-space:pre-line; }
 .metric-field .metric-method { color:var(--forest); }
 @media(max-width:620px) { .growth-stage-list li { grid-template-columns:27px minmax(0,1fr); } .growth-stage-list li .state-pill { grid-column:2; justify-self:start; } }
+
+.plot-edit-actions { display:flex; justify-content:flex-end; margin:10px 0; }
+.plot-edit-form { margin:10px 0 14px; padding:13px; border:1px solid var(--line); border-radius:10px; background:#fbfdfb; }
