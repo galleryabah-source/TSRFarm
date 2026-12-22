@@ -129,7 +129,7 @@ export function FarmManagement({ tenantId, role }: { tenantId:string; role:strin
       for(const photo of pending){
         const path=`tenants/${photo.tenantId}/cycles/${photo.cycleId}/observations/${photo.observationOperationId}/${photo.id}`;
         const {error:uploadError}=await supabase.storage.from(bucket).upload(path,photo.blob,{contentType:photo.blob.type,upsert:false});
-        if(uploadError){await updateFieldPhoto({...photo,uploadError:uploadError.message});continue;}
+        if(uploadError){const failed={...photo,uploadError:uploadError.message};await updateFieldPhoto(failed);setFieldPhotos(current=>current.map(item=>item.id===photo.id?failed:item));continue;}
         const saved={...photo,storagePath:path,uploadError:undefined};
         await updateFieldPhoto(saved);
         setFieldPhotos(current=>current.map(item=>item.id===photo.id?saved:item));
