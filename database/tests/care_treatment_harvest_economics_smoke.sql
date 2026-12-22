@@ -34,6 +34,51 @@ INSERT INTO tsrfarm.care_tasks(
  '26000000-0000-0000-0000-000000000071',repeat('a',64)
 );
 
+
+DO $completion_checklist_contract$
+DECLARE
+  stored_checklist jsonb;
+BEGIN
+  SELECT completion_checklist INTO stored_checklist
+  FROM tsrfarm.care_tasks
+  WHERE id='26000000-0000-0000-0000-000000000070';
+
+  IF stored_checklist IS DISTINCT FROM '[]'::jsonb THEN
+    RAISE EXCEPTION 'New care tasks must default to an empty structured checklist';
+  END IF;
+
+  UPDATE tsrfarm.care_tasks
+  SET completion_checklist='["instruction_followed","result_verified"]'::jsonb
+  WHERE id='26000000-0000-0000-0000-000000000070';
+
+  SELECT completion_checklist INTO stored_checklist
+  FROM tsrfarm.care_tasks
+  WHERE id='26000000-0000-0000-0000-000000000070';
+
+  IF stored_checklist IS DISTINCT FROM '["instruction_followed","result_verified"]'::jsonb THEN
+    RAISE EXCEPTION 'Structured completion checklist did not persist as JSONB';
+  END IF;
+
+  BEGIN
+    UPDATE tsrfarm.care_tasks
+    SET completion_checklist='{"invalid":"object"}'::jsonb
+    WHERE id='26000000-0000-0000-0000-000000000070';
+    RAISE EXCEPTION 'Non-array completion checklist was accepted';
+  EXCEPTION WHEN check_violation THEN
+    NULL;
+  END;
+
+  BEGIN
+    UPDATE tsrfarm.care_tasks
+    SET completion_checklist=jsonb_build_array(repeat('x',4096))
+    WHERE id='26000000-0000-0000-0000-000000000070';
+    RAISE EXCEPTION 'Oversized completion checklist was accepted';
+  EXCEPTION WHEN check_violation THEN
+    NULL;
+  END;
+END;
+$completion_checklist_contract$;
+
 INSERT INTO tsrfarm.treatment_records(
  id,tenant_id,planting_cycle_id,care_task_id,treatment_class,material_name,
  applied_at,applied_by_membership_id,client_mutation_id
