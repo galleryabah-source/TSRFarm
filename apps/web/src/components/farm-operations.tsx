@@ -105,6 +105,52 @@ export function FarmOperations({tenantId,cycleId,cycleStatus,role,cropId,planted
   finally{setBusy(false);}
  }
 
+ async function loadSalePayments(orderId:string){
+  if(expandedSaleId===orderId){setExpandedSaleId(null);return;}
+  setExpandedSaleId(orderId);
+  try{
+   const result=await request<Envelope<SalesPayment[]>>(`/api/v1/tenants/${tenantId}/planting-cycles/${cycleId}/sales/${orderId}/payments`);
+   setSalesPayments(current=>({...current,[orderId]:result.data}));
+  }catch(e){setError(e instanceof Error?e.message:"Riwayat pembayaran gagal dimuat.");}
+ }
+ async function createSale(event:FormEvent<HTMLFormElement>){
+  event.preventDefault();const form=event.currentTarget;const data=new FormData(form);
+  setBusy(true);setError("");setNotice("");
+  try{
+   const items=saleLines.map(line=>({
+    inventoryLotId:line.inventoryLotId,
+    quantity:String(data.get(`quantity_${line.key}`)??"").trim(),
+    unitPrice:String(data.get(`unitPrice_${line.key}`)??"").trim()
+   }));
+   if(items.some(item=>!item.inventoryLotId||!item.quantity||!item.unitPrice))throw new Error("Lengkapi lot, kuantitas, dan harga setiap baris.");
+   if(new Set(items.map(item=>item.inventoryLotId)).size!==items.length)throw new Error("Setiap lot hanya boleh dipilih satu kali dalam satu pesanan.");
+   await request(`/api/v1/tenants/${tenantId}/planting-cycles/${cycleId}/sales`,{method:"POST",body:JSON.stringify({
+    clientMutationId:uid(),soldAt:new Date(String(data.get("soldAt"))).toISOString(),
+    currency:String(data.get("currency")||"IDR"),customerName:String(data.get("customerName")||"").trim()||undefined,items
+   })});
+   form.reset();setSaleLines([{key:0,inventoryLotId:""}]);setNextSaleLineKey(1);
+   await refresh();setNotice("Pesanan tersimpan, stok terpotong, dan pendapatan masuk ke buku besar.");
+  }catch(e){setError(e instanceof Error?e.message:"Penjualan gagal disimpan.");}
+  finally{setBusy(false);}
+ }
+ async function recordSalePayment(event:FormEvent<HTMLFormElement>,order:SalesOrder){
+  event.preventDefault();const form=event.currentTarget;const data=new FormData(form);
+  setBusy(true);setError("");setNotice("");
+  try{
+   await request(`/api/v1/tenants/${tenantId}/planting-cycles/${cycleId}/sales/${order.id}/payments`,{method:"POST",body:JSON.stringify({
+    clientMutationId:uid(),paidAt:new Date(String(data.get("paidAt"))).toISOString(),
+    amount:String(data.get("amount")??"").trim(),paymentMethod:String(data.get("paymentMethod")),
+    referenceNumber:String(data.get("referenceNumber")||"").trim()||undefined,
+    notes:String(data.get("notes")||"").trim()||undefined
+   })});
+   form.reset();await refresh();
+   const history=await request<Envelope<SalesPayment[]>>(`/api/v1/tenants/${tenantId}/planting-cycles/${cycleId}/sales/${order.id}/payments`);
+   setSalesPayments(current=>({...current,[order.id]:history.data}));
+   setNotice("Pembayaran tercatat dan saldo piutang diperbarui.");
+  }catch(e){setError(e instanceof Error?e.message:"Pembayaran gagal dicatat.");}
+  finally{setBusy(false);}
+ }
+
  async function taskAction(task:Task,action:"start"|"complete"){
   setBusy(true);setError("");setNotice("");
   try{
