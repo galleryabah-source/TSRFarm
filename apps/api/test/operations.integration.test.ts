@@ -134,6 +134,26 @@ test("agricultural operations enforce role, assignment, cycle integrity and offl
     assert.ok(generatedTasks.json().data.some((item:{title:string})=>item.title==="Water after planting"));
     assert.ok(generatedTasks.json().data.some((item:{title:string})=>item.title==="Inspect rice seedlings"));
 
+    const calendar=await app.inject({
+      method:"GET",url:`/api/v1/tenants/${tenantId}/care-calendar?from=2026-12-01&to=2026-12-31&status=active`,
+      headers:headers(ownerToken)
+    });
+    assert.equal(calendar.statusCode,200);
+    assert.ok(calendar.json().data.some((item:{title:string;cycleName:string;farmName:string})=>
+      item.title==="Water after planting"&&item.cycleName==="CI Operations Rice Cycle"&&Boolean(item.farmName)
+    ));
+    const calendarRangeRejected=await app.inject({
+      method:"GET",url:`/api/v1/tenants/${tenantId}/care-calendar?from=2026-01-01&to=2026-04-01`,
+      headers:headers(ownerToken)
+    });
+    assert.equal(calendarRangeRejected.statusCode,400);
+    const betaCalendar=await app.inject({
+      method:"GET",url:`/api/v1/tenants/${betaTenantId}/care-calendar?from=2026-12-01&to=2026-12-31`,
+      headers:headers(betaOwnerToken)
+    });
+    assert.equal(betaCalendar.statusCode,200);
+    assert.equal(betaCalendar.json().data.length,0);
+
     const betaCycleResponse=await app.inject({
       method:"POST",url:`/api/v1/tenants/${betaTenantId}/plots/${betaPlotId}/planting-cycles`,
       headers:headers(betaOwnerToken),payload:{cropId,name:"CI Operations Beta Cycle",plantedOn:"2026-12-02"}
