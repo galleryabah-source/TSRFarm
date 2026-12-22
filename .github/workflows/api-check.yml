@@ -127,6 +127,7 @@ jobs:
           psql -v ON_ERROR_STOP=1 -f database/migrations/0034_structured_care_completion_evidence.sql
           psql -v ON_ERROR_STOP=1 -f database/migrations/0035_care_task_media_assets.sql
           psql -v ON_ERROR_STOP=1 -f database/migrations/0036_care_task_media_upload_intents.sql
+          psql -v ON_ERROR_STOP=1 -f database/migrations/0037_harvest_quantity_reconciliation.sql
           psql -v ON_ERROR_STOP=1 -f database/tests/observation_media_assets_smoke.sql
           psql -v ON_ERROR_STOP=1 -f database/tests/plant_health_cases_smoke.sql
           psql -v ON_ERROR_STOP=1 -f database/tests/soil_health_samples_smoke.sql

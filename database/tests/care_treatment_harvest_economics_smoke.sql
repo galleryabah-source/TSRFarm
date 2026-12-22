@@ -186,6 +186,27 @@ INSERT INTO tsrfarm.harvest_records(
  10,9,'kg','26000000-0000-0000-0000-000000000020','26000000-0000-0000-0000-000000000091'
 );
 
+DO $harvest_quantity_reconciliation$
+BEGIN
+  BEGIN
+    INSERT INTO tsrfarm.harvest_records(
+      id,tenant_id,planting_cycle_id,harvested_at,quantity_gross,quantity_net,
+      rejected_quantity,quantity_unit,recorded_by_membership_id,client_mutation_id
+    ) VALUES (
+      '26000000-0000-0000-0000-000000000092',
+      '26000000-0000-0000-0000-000000000001',
+      '26000000-0000-0000-0000-000000000060',
+      '2026-12-21T09:30:00+07:00',12,10,4,'kg',
+      '26000000-0000-0000-0000-000000000020',
+      '26000000-0000-0000-0000-000000000093'
+    );
+    RAISE EXCEPTION 'Harvest accepted net plus rejected quantities greater than gross';
+  EXCEPTION WHEN check_violation THEN
+    NULL;
+  END;
+END;
+$harvest_quantity_reconciliation$;
+
 INSERT INTO tsrfarm.farm_ledger_entries(
  id,tenant_id,planting_cycle_id,entry_type,category,amount,currency,occurred_at,
  harvest_record_id,recorded_by_membership_id,client_mutation_id
