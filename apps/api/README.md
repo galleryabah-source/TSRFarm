@@ -4,7 +4,7 @@ Node.js 22, TypeScript, Fastify and PostgreSQL API.
 
 ## Runtime configuration
 
-Required: `DATABASE_URL` for the least-privilege application runtime role. Optional: `PORT` (default 8080), `HOST` (default 0.0.0.0), and `DATABASE_SSL=true` to enable TLS with certificate verification.
+Required: `DATABASE_URL` for the least-privilege application runtime role. Optional: `PORT` (default 8080), `HOST` (default 0.0.0.0), and `DATABASE_SSL=true` to enable TLS with certificate verification. Private field-evidence uploads additionally require `SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY`.
 
 OIDC access-token verification requires `AUTH_ISSUER` (exact JWT issuer), `AUTH_AUDIENCE` (expected audience), and `AUTH_JWKS_URL` (trusted HTTPS JWKS endpoint). The provider-neutral verifier permits asymmetric ES256, RS256 or EdDSA keys and validates signature, issuer, audience, expiry and subject. Local HTTP JWKS is permitted only for localhost development.
 
