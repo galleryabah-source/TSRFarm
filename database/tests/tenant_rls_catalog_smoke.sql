@@ -29,6 +29,8 @@ BEGIN
       ('treatment_records'),
       ('harvest_records'),
       ('farm_ledger_entries'),
+      ('inventory_lots'),
+      ('inventory_movements'),
       ('sync_operations'),
       ('sync_changes'),
       ('sync_bootstrap_sessions'),
