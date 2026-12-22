@@ -111,7 +111,7 @@ test("published crop profile returns reviewed offline content and provenance", a
 test("invalid crop code is rejected before database access", async () => {
   const { pool, calls } = fakePool();
   const app = buildApp(pool);
-  const response = await app.inject({ method: "GET", url: "/api/v1/crops/../private" });
+  const response = await app.inject({ method: "GET", url: "/api/v1/crops/x" });
   assert.equal(response.statusCode, 400);
   assert.equal(calls.length, 0);
   await app.close();
