@@ -403,7 +403,7 @@ export function FarmOperations({tenantId,cycleId,cycleStatus,role,cropId,planted
       </form>}
      </article>)}
     </div>}
-    {cycleOpen&&canSalesWrite&&<form className="operations-form sales-order-form" onSubmit={createSale}>
+    {["active","harvested"].includes(cycleStatus)&&canSalesWrite&&<form className="operations-form sales-order-form" onSubmit={createSale}>
      <label>Buat pesanan penjualan</label>
      <input name="customerName" maxLength={180} placeholder="Nama pelanggan (opsional)"/>
      <div className="operations-fields">
