@@ -109,6 +109,7 @@ done
 
 printf '\n[5/8] Running database, RLS, runtime-role and schema-isolation checks\n'
 for test_file in \
+  observation_media_assets_smoke.sql \
   care_treatment_harvest_economics_smoke.sql \
   cultivation_lifecycle_smoke.sql \
   offline_sync_schema_smoke.sql \
