@@ -89,7 +89,7 @@ COMMENT ON VIEW tsrfarm.knowledge_claim_evidence_status IS
   'Evidence read model: only active supporting sources count; claim validity windows apply; adverse reviews invalidate prior approvals until a later approval; high-risk claims require a current R4 approval.';
 
 CREATE OR REPLACE VIEW tsrfarm.knowledge_revision_evidence_status
-WITH (security_barrier=true, security_invoker=false) AS
+WITH (security_barrier=true, security_invoker=true) AS
 SELECT
   kr.id AS revision_id,
   kr.topic_id,
