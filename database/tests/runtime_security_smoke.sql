@@ -90,11 +90,15 @@ BEGIN
      OR has_table_privilege(current_user, 'tsrfarm.inventory_lots', 'UPDATE')
      OR has_table_privilege(current_user, 'tsrfarm.inventory_lots', 'DELETE')
      OR has_table_privilege(current_user, 'tsrfarm.inventory_lots', 'TRUNCATE')
+     OR has_table_privilege(current_user, 'tsrfarm.inventory_lots', 'REFERENCES')
+     OR has_table_privilege(current_user, 'tsrfarm.inventory_lots', 'TRIGGER')
      OR NOT has_table_privilege(current_user, 'tsrfarm.inventory_movements', 'SELECT')
      OR NOT has_table_privilege(current_user, 'tsrfarm.inventory_movements', 'INSERT')
      OR has_table_privilege(current_user, 'tsrfarm.inventory_movements', 'UPDATE')
      OR has_table_privilege(current_user, 'tsrfarm.inventory_movements', 'DELETE')
-     OR has_table_privilege(current_user, 'tsrfarm.inventory_movements', 'TRUNCATE') THEN
+     OR has_table_privilege(current_user, 'tsrfarm.inventory_movements', 'TRUNCATE')
+     OR has_table_privilege(current_user, 'tsrfarm.inventory_movements', 'REFERENCES')
+     OR has_table_privilege(current_user, 'tsrfarm.inventory_movements', 'TRIGGER') THEN
     RAISE EXCEPTION 'Inventory runtime grants must be SELECT/INSERT only';
   END IF;
 
@@ -565,7 +569,7 @@ DECLARE
     'observation_media_assets', 'plant_health_cases', 'plant_health_assessments', 'plant_health_followups', 'soil_samples', 'soil_test_results',
     'planting_cycle_events', 'care_tasks', 'care_task_activities', 'care_templates',
     'care_template_versions', 'care_template_items', 'treatment_records',
-    'harvest_records', 'farm_ledger_entries', 'sync_operations', 'sync_changes',
+    'harvest_records', 'farm_ledger_entries', 'inventory_lots', 'inventory_movements', 'sync_operations', 'sync_changes',
     'sync_bootstrap_sessions', 'sync_bootstrap_items', 'sync_devices',
     'sync_device_credentials', 'sync_device_enrollment_challenges',
     'crops', 'crop_varieties', 'growth_stages', 'crop_metrics',
