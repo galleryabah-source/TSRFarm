@@ -39,6 +39,7 @@ CREATE TABLE sales_order_items (
   created_at timestamptz NOT NULL DEFAULT now(),
   UNIQUE (tenant_id,id),
   UNIQUE (tenant_id,sales_order_id,inventory_lot_id),
+  UNIQUE (tenant_id,id,sales_order_id,inventory_lot_id,quantity,quantity_unit),
   FOREIGN KEY (tenant_id,planting_cycle_id,sales_order_id)
     REFERENCES sales_orders(tenant_id,planting_cycle_id,id) ON DELETE RESTRICT,
   FOREIGN KEY (tenant_id,planting_cycle_id,inventory_lot_id)
@@ -75,35 +76,24 @@ CREATE TABLE sales_payments (
 
 CREATE INDEX sales_payments_order_date ON sales_payments(tenant_id,sales_order_id,paid_at,id);
 
--- Serialize payments for an order and reject overpayment. SECURITY DEFINER is
--- constrained to a dedicated NOLOGIN owner and forced tenant RLS remains active.
-DO $role$
-BEGIN
-  IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname='sales_control_owner') THEN
-    CREATE ROLE sales_control_owner NOLOGIN NOSUPERUSER NOBYPASSRLS NOCREATEDB NOCREATEROLE NOREPLICATION NOINHERIT;
-  END IF;
-END
-$role$;
-GRANT USAGE ON SCHEMA tsrfarm TO sales_control_owner;
-GRANT SELECT ON sales_orders, sales_order_items, sales_payments TO sales_control_owner;
-
+-- Serialize payments by order without granting UPDATE or ownership privileges
+-- to the application runtime. The trigger is invoker-security and tenant-RLS bound.
 CREATE FUNCTION enforce_sales_payment_balance()
 RETURNS trigger
 LANGUAGE plpgsql
-SECURITY DEFINER
-SET search_path = pg_catalog, tsrfarm, pg_temp
+SET search_path = pg_catalog, tsrfarm
 AS $payment_guard$
 DECLARE
   v_order sales_orders%ROWTYPE;
   v_order_total numeric(18,2);
   v_paid numeric(18,2);
 BEGIN
+  PERFORM pg_advisory_xact_lock(hashtextextended(NEW.tenant_id::text || ':' || NEW.sales_order_id::text,0));
   SELECT * INTO v_order
   FROM sales_orders
   WHERE tenant_id=NEW.tenant_id
     AND planting_cycle_id=NEW.planting_cycle_id
-    AND id=NEW.sales_order_id
-  FOR UPDATE;
+    AND id=NEW.sales_order_id;
 
   IF NOT FOUND OR v_order.status <> 'confirmed' THEN
     RAISE EXCEPTION USING ERRCODE='23503', MESSAGE='Payment requires a confirmed order in the same tenant and cycle';
@@ -129,11 +119,29 @@ BEGIN
 END;
 $payment_guard$;
 
-ALTER FUNCTION enforce_sales_payment_balance() OWNER TO sales_control_owner;
 REVOKE ALL ON FUNCTION enforce_sales_payment_balance() FROM PUBLIC;
 CREATE TRIGGER sales_payment_balance_guard
 BEFORE INSERT ON sales_payments
 FOR EACH ROW EXECUTE FUNCTION enforce_sales_payment_balance();
+
+-- A stock deduction must point to the exact sales line, including lot, quantity
+-- and unit. Composite FK makes a fabricated or mismatched sale movement impossible.
+ALTER TABLE inventory_movements
+  ADD COLUMN sales_order_id uuid,
+  ADD COLUMN sales_order_item_id uuid,
+  ADD CONSTRAINT inventory_movement_sales_reference_check CHECK (
+    (movement_type='sale' AND sales_order_id IS NOT NULL AND sales_order_item_id IS NOT NULL
+      AND reference_type='sale' AND reference_id=sales_order_id)
+    OR (movement_type<>'sale' AND sales_order_id IS NULL AND sales_order_item_id IS NULL)
+  ),
+  ADD CONSTRAINT inventory_movement_sales_order_fk
+    FOREIGN KEY (tenant_id,sales_order_id)
+    REFERENCES sales_orders(tenant_id,id) ON DELETE RESTRICT,
+  ADD CONSTRAINT inventory_movement_sales_item_exact_fk
+    FOREIGN KEY (tenant_id,sales_order_item_id,sales_order_id,inventory_lot_id,quantity,quantity_unit)
+    REFERENCES sales_order_items(tenant_id,id,sales_order_id,inventory_lot_id,quantity,quantity_unit)
+    ON DELETE RESTRICT,
+  ADD CONSTRAINT inventory_movement_sales_item_unique UNIQUE (tenant_id,sales_order_item_id);
 
 ALTER TABLE sales_orders ENABLE ROW LEVEL SECURITY;
 ALTER TABLE sales_orders FORCE ROW LEVEL SECURITY;
@@ -169,6 +177,7 @@ CREATE UNIQUE INDEX farm_ledger_one_revenue_per_sales_order
   ON farm_ledger_entries(tenant_id,sales_order_id)
   WHERE sales_order_id IS NOT NULL;
 
+GRANT SELECT, INSERT ON sales_orders, sales_order_items, sales_payments TO app_runtime;
 GRANT SELECT, INSERT ON sales_orders, sales_order_items, sales_payments TO app_runtime;
 REVOKE UPDATE, DELETE, TRUNCATE, REFERENCES, TRIGGER
   ON sales_orders, sales_order_items, sales_payments FROM app_runtime;
