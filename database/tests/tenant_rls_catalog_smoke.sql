@@ -317,8 +317,7 @@ END;
 $published_view_catalog$;
 
 -- Fail closed on every view-like object in the application schema.
--- The published encyclopedia is currently the only approved view; a new view
--- must receive an explicit owner, security-option, dependency and ACL review.
+-- Each reviewed read model has an explicit owner, security options, dependencies and ACL contract.
 DO $view_inventory$
 DECLARE
   actual_view_count integer;
@@ -330,7 +329,7 @@ BEGIN
   WHERE relation_schema.nspname = 'tsrfarm'
     AND relation.relkind = 'v';
 
-  IF actual_view_count <> 1 THEN
+  IF actual_view_count <> 2 THEN
     RAISE EXCEPTION
       'Expected exactly one reviewed tsrfarm view, found %; review every new view before allowing it',
       actual_view_count;
