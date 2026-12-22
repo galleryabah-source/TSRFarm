@@ -696,6 +696,12 @@ test("agricultural operations enforce role, assignment, cycle integrity and offl
       assert.equal(salesList.json().data[0].paidAmount,"0.00");
       assert.equal(salesList.json().data[0].outstandingAmount,"80000.00");
 
+      const overStock=await salesApp.inject({
+        method:"POST",url:salesUrl,headers:headers(ownerToken),
+        payload:{...salesPayload,clientMutationId:"40000000-0000-4000-8000-000000000035",
+          items:[{inventoryLotId,quantity:"7.000000",unitPrice:"20000.00"}]}
+      });
+      assert.equal(overStock.statusCode,409,"sales API must reject allocations above current lot balance");
       const paymentUrl=`${salesUrl}/${salesOrderId}/payments`;
       const paymentPayload={
         clientMutationId:"40000000-0000-4000-8000-000000000033",
