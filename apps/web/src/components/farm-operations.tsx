@@ -11,6 +11,7 @@ type TaskActivity={id:string;eventType:string;fromStatus?:string|null;toStatus:s
 type Treatment={id:string;materialName:string;treatmentClass:string;appliedAt:string};
 type InventoryLot={id:string;harvestRecordId:string;receivedQuantity:string|number;quantityUnit:string;availableQuantity:string|number;receivedAt:string};
 type InventoryMovement={id:string;movementType:"receipt"|"adjustment_in"|"adjustment_out"|"sale"|"waste";quantity:string|number;quantityUnit:string;occurredAt:string;referenceType?:string|null;notes?:string|null};
+type InventoryStocktake={id:string;countedQuantity:string|number;expectedQuantity:string|number;varianceQuantity:string|number;quantityUnit:string;countedAt:string;notes:string;adjustmentMovementId?:string|null};
 type SalesOrder={id:string;customerName?:string|null;currency:string;soldAt:string;status:string;totalAmount:string;paidAmount:string;outstandingAmount:string};
 type SalesPayment={id:string;amount:string;currency:string;paidAt:string;paymentMethod:string;referenceNumber?:string|null;notes?:string|null};
 type SaleLineDraft={key:number;inventoryLotId:string};
@@ -26,6 +27,7 @@ export function FarmOperations({tenantId,cycleId,cycleStatus,role,cropId,planted
  const [harvests,setHarvests]=useState<Harvest[]>([]);
  const [inventoryLots,setInventoryLots]=useState<InventoryLot[]>([]);
  const [inventoryMovements,setInventoryMovements]=useState<Record<string,InventoryMovement[]>>({});
+ const [inventoryStocktakes,setInventoryStocktakes]=useState<Record<string,InventoryStocktake[]>>({});
  const [expandedInventoryLotId,setExpandedInventoryLotId]=useState<string|null>(null);
  const [salesOrders,setSalesOrders]=useState<SalesOrder[]>([]);
  const [salesPayments,setSalesPayments]=useState<Record<string,SalesPayment[]>>({});
@@ -112,10 +114,36 @@ export function FarmOperations({tenantId,cycleId,cycleStatus,role,cropId,planted
   if(expandedInventoryLotId===lotId){setExpandedInventoryLotId(null);return;}
   setExpandedInventoryLotId(lotId);
   try{
-   const result=await request<Envelope<InventoryMovement[]>>(`/api/v1/tenants/${tenantId}/planting-cycles/${cycleId}/inventory/${lotId}/movements`);
+   const [result,stocktakes]=await Promise.all([
+    request<Envelope<InventoryMovement[]>>(`/api/v1/tenants/${tenantId}/planting-cycles/${cycleId}/inventory/${lotId}/movements`),
+    request<Envelope<InventoryStocktake[]>>(`/api/v1/tenants/${tenantId}/planting-cycles/${cycleId}/inventory/${lotId}/stocktakes`)
+   ]);
    setInventoryMovements(current=>({...current,[lotId]:result.data}));
+   setInventoryStocktakes(current=>({...current,[lotId]:stocktakes.data}));
   }catch(e){setError(e instanceof Error?e.message:"Riwayat persediaan gagal dimuat.");}
  }
+ async function recordInventoryStocktake(event:FormEvent<HTMLFormElement>,lot:InventoryLot){
+  event.preventDefault();const form=event.currentTarget;const data=new FormData(form);
+  setBusy(true);setError("");setNotice("");
+  try{
+   const result=await request<Envelope<InventoryStocktake>>(`/api/v1/tenants/${tenantId}/planting-cycles/${cycleId}/inventory/${lot.id}/stocktakes`,{method:"POST",body:JSON.stringify({
+    clientMutationId:uid(),countedQuantity:String(data.get("countedQuantity")??"").trim(),
+    countedAt:new Date(String(data.get("countedAt"))).toISOString(),
+    notes:String(data.get("stocktakeNotes")??"").trim()
+   })});
+   form.reset();await refresh();
+   const [history,movements]=await Promise.all([
+    request<Envelope<InventoryStocktake[]>>(`/api/v1/tenants/${tenantId}/planting-cycles/${cycleId}/inventory/${lot.id}/stocktakes`),
+    request<Envelope<InventoryMovement[]>>(`/api/v1/tenants/${tenantId}/planting-cycles/${cycleId}/inventory/${lot.id}/movements`)
+   ]);
+   setInventoryStocktakes(current=>({...current,[lot.id]:history.data}));
+   setInventoryMovements(current=>({...current,[lot.id]:movements.data}));
+   const variance=Number(result.data.varianceQuantity);
+   setNotice(variance===0?"Stock opname selesai: jumlah fisik sesuai saldo buku.":`Stock opname selesai: selisih ${formatQuantity(Math.abs(variance))} ${lot.quantityUnit} telah dicatat sebagai mutasi stok.`);
+  }catch(e){setError(e instanceof Error?e.message:"Stock opname gagal disimpan.");}
+  finally{setBusy(false);}
+ }
+
  async function recordInventoryMovement(event:FormEvent<HTMLFormElement>,lot:InventoryLot){
   event.preventDefault();const form=event.currentTarget;const data=new FormData(form);
   setBusy(true);setError("");setNotice("");
@@ -411,6 +439,21 @@ export function FarmOperations({tenantId,cycleId,cycleStatus,role,cropId,planted
         {movement.notes&&<small>{movement.notes}</small>}
        </article>)}
       </div>}
+      {expandedInventoryLotId===lot.id&&<div className="operations-list">
+       <strong>Riwayat stock opname</strong>
+       {(inventoryStocktakes[lot.id]??[]).length===0?<small>Belum ada stock opname.</small>:(inventoryStocktakes[lot.id]??[]).map(count=><article key={count.id}>
+        <strong>Fisik {formatQuantity(Number(count.countedQuantity))} {count.quantityUnit} · Selisih {formatQuantity(Number(count.varianceQuantity))}</strong>
+        <small>Saldo buku {formatQuantity(Number(count.expectedQuantity))} {count.quantityUnit} · {new Date(count.countedAt).toLocaleString("id-ID",{timeZone:"Asia/Jakarta"})}</small>
+        <small>{count.notes}</small>
+       </article>)}
+      </div>}
+      {expandedInventoryLotId===lot.id&&["active","harvested"].includes(cycleStatus)&&canInventoryWrite&&<form className="operations-form" onSubmit={e=>void recordInventoryStocktake(e,lot)}>
+       <label>Stock opname fisik</label>
+       <input name="countedQuantity" type="number" min="0" step="0.000001" required placeholder={"Jumlah fisik ("+lot.quantityUnit+")"}/>
+       <label>Waktu penghitungan</label><input name="countedAt" type="datetime-local" required/>
+       <textarea name="stocktakeNotes" rows={2} minLength={5} maxLength={1000} required placeholder="Lokasi dan catatan penghitungan (minimal 5 karakter)"/>
+       <button disabled={busy}>Hitung selisih dan simpan opname</button>
+      </form>}
       {expandedInventoryLotId===lot.id&&["active","harvested"].includes(cycleStatus)&&canInventoryWrite&&<form className="operations-form" onSubmit={e=>void recordInventoryMovement(e,lot)}>
        <label>Penyesuaian stok / catat susut</label>
        <select name="movementType"><option value="adjustment_in">Koreksi stok masuk</option><option value="adjustment_out">Koreksi stok keluar</option><option value="waste">Susut / limbah</option></select>
