@@ -37,17 +37,17 @@ export function AnalyticsDashboard({ tenantId }: { tenantId: string }) {
     if (authError) throw authError;
     const token = data.session?.access_token;
     if (!token) throw new Error("Sesi login tidak tersedia. Silakan masuk kembali.");
-    const response = await fetch(path, { headers: { Authorization: \`Bearer \${token}\` }, cache: "no-store" });
+    const response = await fetch(path, { headers: { Authorization: `Bearer ${token}` }, cache: "no-store" });
     const payload = await response.json().catch(() => ({}));
-    if (!response.ok) throw new Error((payload as Envelope<unknown>).error?.message ?? \`Permintaan gagal (HTTP \${response.status}).\`);
+    if (!response.ok) throw new Error((payload as Envelope<unknown>).error?.message ?? `Permintaan gagal (HTTP ${response.status}).`);
     return payload as T;
   }, []);
 
   const query = useMemo(() => {
     const params = new URLSearchParams();
-    if (from) params.set("from", new Date(\`\${from}T00:00:00+07:00\`).toISOString());
+    if (from) params.set("from", new Date(`${from}T00:00:00+07:00`).toISOString());
     if (to) {
-      const end = new Date(\`\${to}T00:00:00+07:00\`);
+      const end = new Date(`${to}T00:00:00+07:00`);
       end.setDate(end.getDate() + 1);
       params.set("to", end.toISOString());
     }
@@ -60,8 +60,8 @@ export function AnalyticsDashboard({ tenantId }: { tenantId: string }) {
     setError("");
     try {
       const [summary, series] = await Promise.all([
-        request<Envelope<Overview>>(\`/api/v1/tenants/\${tenantId}/analytics/overview?\${query}\`),
-        request<Envelope<Trend[]>>(\`/api/v1/tenants/\${tenantId}/analytics/trends?\${query}\`)
+        request<Envelope<Overview>>(`/api/v1/tenants/${tenantId}/analytics/overview?${query}`),
+        request<Envelope<Trend[]>>(`/api/v1/tenants/${tenantId}/analytics/trends?${query}`)
       ]);
       setOverview(summary.data);
       setTrends(series.data);
@@ -112,11 +112,11 @@ export function AnalyticsDashboard({ tenantId }: { tenantId: string }) {
               const items = trends.filter(item => item.metric === key);
               const total = items.reduce((sum, item) => sum + Number(item.value), 0);
               return <div className="analytics-trend" key={key}><div><span>{label}</span><strong>{number(total)}</strong></div>
-                <div className="analytics-bar-track"><span style={{ width: \`\${Math.max(2, total / Math.max(1, ...trendLabels.map(([metric]) => trends.filter(item => item.metric === metric).reduce((sum, item) => sum + Number(item.value), 0))) * 100)}%\` }} /></div>
+                <div className="analytics-bar-track"><span style={{ width: `${Math.max(2, total / Math.max(1, ...trendLabels.map(([metric]) => trends.filter(item => item.metric === metric).reduce((sum, item) => sum + Number(item.value), 0))) * 100)}%` }} /></div>
                 <small>{items.length} periode tercatat</small></div>;
             })}</div> : <div className="analytics-empty">Belum ada data tren pada periode ini.</div>}
-            <div className="analytics-period-bars">{trends.slice(-18).map(item => <div key={\`\${item.metric}-\${item.period}\`} title={\`\${item.metric} · \${new Date(item.period).toLocaleDateString("id-ID")}: \${item.value}\`}>
-              <span style={{ height: \`\${Math.max(4, Number(item.value) / maxTrend * 100)}%\` }} />
+            <div className="analytics-period-bars">{trends.slice(-18).map(item => <div key={`${item.metric}-${item.period}`} title={`${item.metric} · ${new Date(item.period).toLocaleDateString("id-ID")}: ${item.value}`}>
+              <span style={{ height: `${Math.max(4, Number(item.value) / maxTrend * 100)}%` }} />
             </div>)}</div>
           </article>
           <article className="analytics-card">
