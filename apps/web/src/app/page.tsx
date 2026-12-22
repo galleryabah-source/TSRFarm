@@ -6,6 +6,7 @@ import { BrowserSyncPanel } from "@/components/browser-sync-panel";
 import { FarmManagement } from "@/components/farm-management";
 import { CropEncyclopedia } from "@/components/crop-encyclopedia";
 import { DeviceManagement } from "@/components/device-management";
+import { AnalyticsDashboard } from "@/components/analytics-dashboard";
 
 export const dynamic = "force-dynamic";
 
@@ -30,6 +31,8 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
           <small>{selected ? "Akses " + selected.role.replaceAll("_", " ") : "Tenant belum dipilih"}</small>
         </div>
         <nav className="sidebar-nav">
+          <span className="sidebar-label">ANALITIK</span>
+          <a href="#analytics-heading" className="sidebar-link"><span aria-hidden="true">▤</span> Statistik &amp; analitik</a>
           <span className="sidebar-label">OPERASIONAL</span>
           <a href="#farm-heading" className="sidebar-link active"><span aria-hidden="true">⌂</span> Ringkasan kebun</a>
           <a href="#farm-cycle" className="sidebar-link"><span aria-hidden="true">▦</span> Siklus tanam</a>
@@ -84,6 +87,7 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
             <>
               <div className="selected-tenant"><span className="status-dot" /><div><strong>{selected.tenantName}</strong><p className="muted">Akses aktif sebagai {selected.role.replaceAll("_", " ")}</p></div></div>
               <BrowserSyncPanel tenantId={selected.tenantId} tenantName={selected.tenantName} />
+              {["owner","admin","farm_manager","agronomist","viewer"].includes(selected.role) && <AnalyticsDashboard key={selected.tenantId} tenantId={selected.tenantId} />}
               <FarmManagement key={selected.tenantId} tenantId={selected.tenantId} role={selected.role} />
               <CropEncyclopedia />
               <DeviceManagement tenantId={selected.tenantId} role={selected.role} />
