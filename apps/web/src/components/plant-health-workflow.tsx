@@ -180,7 +180,7 @@ export function PlantHealthWorkflow({tenantId,cycleId,role}:{tenantId:string;cyc
      </details>}
      <details><summary>Catat treatment yang telah dilakukan</summary>
       <form className="farm-form health-follow-up-form" onSubmit={event=>submitTreatment(event,item)}>
-       <label>Tugas terkait<select name="careTaskId" defaultValue=""><option value="">Tanpa tugas terkait</option>{careTasks.filter(task=>!["cancelled"].includes(task.status)).map(task=><option key={task.id} value={task.id}>{task.title} · {task.status}</option>)}</select></label>
+       <label>Tugas terkait<select name="careTaskId" defaultValue=""><option value="">Tanpa tugas terkait</option>{careTasks.filter(task=>task.plantHealthCaseId===item.id&&!["cancelled"].includes(task.status)).map(task=><option key={task.id} value={task.id}>{task.title} · {task.status}</option>)}</select></label>
        <div className="inline-form"><label>Kelas treatment<select name="treatmentClass" defaultValue="cultural"><option value="cultural">Kultur teknis</option><option value="biological">Biologis</option><option value="mechanical">Mekanis</option><option value="nutrient">Nutrisi</option><option value="irrigation">Irigasi</option><option value="chemical">Kimia</option><option value="other">Lainnya</option></select></label>
        <label>Nama bahan/tindakan<input name="materialName" required maxLength={180} placeholder="Nama bahan atau tindakan"/></label></div>
        <label>Bahan aktif (opsional)<input name="activeIngredient" maxLength={180}/></label>
