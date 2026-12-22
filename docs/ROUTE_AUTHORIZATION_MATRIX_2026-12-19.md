@@ -1,7 +1,7 @@
 # TSRFARM — Route Authorization Matrix
 
 **Snapshot:** `security/tenant-authorization-rls-audit`, 2026-12-19  
-**Status:** 45 route patterns are registered after the cancellation/activity slice; full route × role × method × object integration acceptance remains OPEN.  
+**Status:** 58 route patterns are registered after care-template scheduling; full route × role × method × object integration acceptance remains OPEN.  
 **Purpose:** Enumerate every registered API route in the current API composition and bind it to its authentication, permission and object-scope requirements.
 
 This matrix is derived from route registration in `apps/api/src/app.ts` and route modules. It is not proof that every authorization branch has passing adversarial integration coverage. Update this inventory whenever a route is added, removed or changes its permission contract.
@@ -39,6 +39,9 @@ This matrix is derived from route registration in `apps/api/src/app.ts` and rout
 | GET | `/api/v1/tenants/:tenantId/planting-cycles/:cycleId/events` | OIDC + active membership | `cycle:read` | Cycle ID + actor tenant |
 | GET | `/api/v1/tenants/:tenantId/planting-cycles/:cycleId/care-tasks` | OIDC + active membership | `care_task:read` | Cycle ID + actor tenant |
 | POST | `/api/v1/tenants/:tenantId/planting-cycles/:cycleId/care-tasks` | OIDC + active membership | `care_task:write` | Cycle active/planned; assignee and source observation verified in same tenant/cycle; idempotency hash |
+| GET | `/api/v1/tenants/:tenantId/care-templates` | OIDC + active membership | `care_task:read` | Tenant-owned templates; published versions only |
+| POST | `/api/v1/tenants/:tenantId/care-templates` | OIDC + active membership | `care_task:write` | Crop catalog and growth-stage ownership validated; tenant template ownership |
+| POST | `/api/v1/tenants/:tenantId/planting-cycles/:cycleId/care-tasks/apply-template` | OIDC + active membership | `care_task:write` | Cycle tenant/crop match; published template version; idempotent per template item |
 | PATCH | `/api/v1/tenants/:tenantId/care-tasks/:taskId/assignment` | OIDC + active membership | `care_task:write` | Task locked in actor tenant; assignee must be active tenant membership |
 | POST | `/api/v1/tenants/:tenantId/care-tasks/:taskId/start` | OIDC + active membership | `care_task:complete` | Assigned task locked; field worker must be assignee |
 | POST | `/api/v1/tenants/:tenantId/care-tasks/:taskId/complete` | OIDC + active membership | `care_task:complete` | Assigned/in-progress task locked; field worker must be assignee; completion audit atomic |
