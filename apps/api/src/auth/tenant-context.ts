@@ -101,6 +101,13 @@ export async function withTenantContext(
     return reply.code(result.statusCode ?? 200).send(result.body);
   } catch (error) {
     if (transactionOpen) await client.query("ROLLBACK").catch(() => undefined);
+    const databaseCode = typeof error === "object" && error !== null && "code" in error
+      ? String((error as { code?: unknown }).code) : "";
+    if (databaseCode === "23514" || databaseCode === "23503" || databaseCode === "23505") {
+      return reply.code(409).send({
+        error: { code: "DATA_CONFLICT", message: "Data berubah atau tidak memenuhi aturan transaksi. Muat ulang data dan coba kembali." }
+      });
+    }
     request.log.error({ eventCode: "TENANT_REQUEST_FAILED", requestId: request.id, errorName: error instanceof Error ? error.name : "UnknownError" }, "tenant-scoped request failed");
     return reply.code(500).send({
       error: { code: "TENANT_REQUEST_FAILED", message: "Permintaan tenant tidak dapat diproses." }
