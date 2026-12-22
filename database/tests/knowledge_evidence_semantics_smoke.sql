@@ -18,6 +18,7 @@ DECLARE
   v_high_claim uuid;
   v_expired_claim uuid;
   v_revision uuid;
+  v_bad_revision uuid;
   v_count integer;
   v_ready boolean;
 BEGIN
@@ -65,6 +66,25 @@ BEGIN
   IF v_count<>0 OR v_ready THEN
     RAISE EXCEPTION 'Contradiction-only source incorrectly counted as positive evidence';
   END IF;
+
+  INSERT INTO tsrfarm.knowledge_revisions(
+    topic_id,revision_no,status,required_review_level,summary
+  )
+  VALUES (v_topic,99,'draft','R2','CI contradiction-only publication guard fixture')
+  RETURNING id INTO v_bad_revision;
+  INSERT INTO tsrfarm.knowledge_revision_claims(revision_id,claim_id)
+  VALUES (v_bad_revision,v_contradiction_claim);
+  INSERT INTO tsrfarm.knowledge_reviews(target_type,target_id,review_level,decision,reviewer_name,rationale)
+  VALUES ('revision',v_bad_revision,'R2','approved','CI Editorial Reviewer','Revision review alone cannot convert contradictory evidence into support.');
+
+  BEGIN
+    UPDATE tsrfarm.knowledge_revisions
+    SET status='published',approved_by=v_user,approved_at=clock_timestamp(),published_at=clock_timestamp()
+    WHERE id=v_bad_revision;
+    RAISE EXCEPTION 'Publication guard accepted a contradiction-only claim';
+  EXCEPTION
+    WHEN check_violation THEN NULL;
+  END;
 
   INSERT INTO tsrfarm.knowledge_claims(topic_id,claim_type,statement,evidence_class,risk_class,workflow_status)
   VALUES (v_topic,'descriptive','Mixed evidence should count supporting sources only.','official_guidance','low','approved')
