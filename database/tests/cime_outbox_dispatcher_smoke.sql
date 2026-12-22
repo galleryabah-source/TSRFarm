@@ -1,4 +1,4 @@
-\\set ON_ERROR_STOP on
+\set ON_ERROR_STOP on
 
 DO $outbox_acl$
 BEGIN
@@ -35,14 +35,14 @@ VALUES (
   '{"correlationId":"ci-outbox-dispatch"}'::jsonb,
   'queued', 0, 4, clock_timestamp()
 )
-RETURNING id AS outbox_test_event_id \\gset
+RETURNING id AS outbox_test_event_id \gset
 SELECT set_config('cime.outbox_test_id', :'outbox_test_event_id', false);
 
 SET ROLE cime_monitor_worker;
 SELECT event_id AS outbox_first_id, lease_generation AS outbox_first_generation
 FROM tsrfarm.cime_claim_outbox_events(5, 60)
 WHERE event_id = :'outbox_test_event_id'::uuid
-\\gset
+\gset
 RESET ROLE;
 
 UPDATE tsrfarm.maintenance_outbox_events
@@ -53,17 +53,17 @@ SET ROLE cime_monitor_worker;
 SELECT event_id AS outbox_second_id, lease_generation AS outbox_second_generation
 FROM tsrfarm.cime_claim_outbox_events(5, 60)
 WHERE event_id = :'outbox_test_event_id'::uuid
-\\gset
+\gset
 SELECT tsrfarm.cime_ack_outbox_event(
   :'outbox_second_id'::uuid, :'outbox_first_generation'::bigint
-) AS outbox_stale_ack \\gset
+) AS outbox_stale_ack \gset
 SELECT tsrfarm.cime_ack_outbox_event(
   :'outbox_second_id'::uuid, :'outbox_second_generation'::bigint
-) AS outbox_current_ack \\gset
+) AS outbox_current_ack \gset
 SELECT tsrfarm.cime_fail_outbox_event(
   :'outbox_second_id'::uuid, :'outbox_second_generation'::bigint,
   'SHOULD_NOT_APPLY', 'Already acknowledged event.', true
-) AS outbox_post_ack_failure \\gset
+) AS outbox_post_ack_failure \gset
 SELECT set_config('cime.outbox_stale_ack', :'outbox_stale_ack', false);
 SELECT set_config('cime.outbox_current_ack', :'outbox_current_ack', false);
 SELECT set_config('cime.outbox_post_ack_failure', coalesce(:'outbox_post_ack_failure','<null>'), false);
