@@ -295,6 +295,11 @@ BEGIN
     WHERE n.nspname='tsrfarm' AND c.relname='care_task_activities'
       AND c.relrowsecurity AND c.relforcerowsecurity
   ) THEN RAISE EXCEPTION 'care_task_activities must have ENABLE and FORCE RLS'; END IF;
+  IF NOT EXISTS (
+    SELECT 1 FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace
+    WHERE n.nspname='tsrfarm' AND c.relname='care_task_media_assets'
+      AND c.relrowsecurity AND c.relforcerowsecurity
+  ) THEN RAISE EXCEPTION 'care_task_media_assets must have ENABLE and FORCE RLS'; END IF;
   IF has_table_privilege('app_runtime','treatment_records','UPDATE')
     OR has_table_privilege('app_runtime','harvest_records','UPDATE')
     OR has_table_privilege('app_runtime','farm_ledger_entries','UPDATE')
