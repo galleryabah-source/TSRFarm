@@ -15,7 +15,7 @@ type SalesPayment={id:string;amount:string;currency:string;paidAt:string;payment
 type SaleLineDraft={key:number;inventoryLotId:string};
 type Harvest={id:string;harvestedAt:string;quantityGross:string|number;quantityNet?:string|number|null;rejectedQuantity?:string|number|null;quantityUnit:string;grade?:string|null;qualityNotes?:string|null;destination?:string|null};
 type Economy={currency:string;totalCost:string|number;totalRevenue:string|number;net:string;netMarginPercent:number|null;costEntryCount:number;revenueEntryCount:number;entryCount:number;categoryBreakdown:{entryType:"cost"|"revenue";category:string;totalAmount:string|number;entryCount:number}[]};
-type LedgerEntry={id:string;entryType:"cost"|"revenue";category:string;description?:string|null;amount:string|number;currency:string;occurredAt:string;careTaskId?:string|null;treatmentRecordId?:string|null;harvestRecordId?:string|null};
+type LedgerEntry={id:string;entryType:"cost"|"revenue";category:string;description?:string|null;amount:string|number;currency:string;occurredAt:string;careTaskId?:string|null;treatmentRecordId?:string|null;harvestRecordId?:string|null;salesOrderId?:string|null};
 type CareTemplate={id:string;cropId:string;cropName:string;name:string;description?:string|null;versionId:string;versionNo:number;items:Array<{id:string;title:string;taskType:string;offsetDays:number;priority:string}>};
 const uid=()=>crypto.randomUUID();
 
@@ -364,6 +364,68 @@ export function FarmOperations({tenantId,cycleId,cycleStatus,role,cropId,planted
       <button disabled={busy}>Simpan panen</button>
     </form>}
    </section>
+   <section className="operations-card sales-operations-card">
+    <h4>Penjualan, persediaan & piutang <span>{salesOrders.length}</span></h4>
+    <p className="muted">Penjualan mengurangi stok lot yang dipilih dan mencatat pendapatan satu kali ke buku besar. Pembayaran hanya mengurangi piutang.</p>
+    {canInventoryRead&&<div className="operations-list">
+     <strong>Persediaan tersedia</strong>
+     {inventoryLots.length===0?<small>Belum ada lot persediaan. Catat panen dan terima hasil panen terlebih dahulu.</small>:inventoryLots.map(lot=><article key={lot.id}>
+      <strong>{formatQuantity(Number(lot.availableQuantity))} {lot.quantityUnit}</strong>
+      <small>Diterima {formatQuantity(Number(lot.receivedQuantity))} {lot.quantityUnit} · {new Date(lot.receivedAt).toLocaleDateString("id-ID",{timeZone:"Asia/Jakarta"})}</small>
+     </article>)}
+    </div>}
+    {salesOrders.length===0?<p className="muted">Belum ada transaksi penjualan pada siklus ini.</p>:<div className="operations-list">
+     <strong>Riwayat penjualan</strong>
+     {salesOrders.map(order=><article key={order.id} className="sale-order-row">
+      <strong>{order.customerName||"Pelanggan umum"} · {formatMoney(Number(order.totalAmount),order.currency)}</strong>
+      <small>{new Date(order.soldAt).toLocaleString("id-ID",{timeZone:"Asia/Jakarta"})} · {order.status}</small>
+      <small>Dibayar {formatMoney(Number(order.paidAmount),order.currency)} · Sisa piutang <strong>{formatMoney(Number(order.outstandingAmount),order.currency)}</strong></small>
+      <div className="operation-task-actions">
+       <button type="button" className="button-quiet" disabled={busy} onClick={()=>void loadSalePayments(order.id)}>{expandedSaleId===order.id?"Tutup pembayaran":"Riwayat pembayaran"}</button>
+      </div>
+      {expandedSaleId===order.id&&<div className="operations-list">
+       {(salesPayments[order.id]??[]).length===0?<small>Belum ada pembayaran.</small>:(salesPayments[order.id]??[]).map(payment=><article key={payment.id}>
+        <strong>{formatMoney(Number(payment.amount),payment.currency)} · {payment.paymentMethod.replaceAll("_"," ")}</strong>
+        <small>{new Date(payment.paidAt).toLocaleString("id-ID",{timeZone:"Asia/Jakarta"})}{payment.referenceNumber?" · Ref "+payment.referenceNumber:""}</small>
+        {payment.notes&&<small>{payment.notes}</small>}
+       </article>)}
+      </div>}
+      {canSalesWrite&&Number(order.outstandingAmount)>0&&<form className="operations-form" onSubmit={e=>void recordSalePayment(e,order)}>
+       <label>Catat pembayaran · {order.currency}</label>
+       <input name="amount" type="number" min="0.01" max={order.outstandingAmount} step="0.01" required placeholder="Nominal pembayaran"/>
+       <div className="operations-fields">
+        <select name="paymentMethod"><option value="cash">Tunai</option><option value="bank_transfer">Transfer bank</option><option value="e_wallet">Dompet digital</option><option value="other">Lainnya</option></select>
+        <input name="referenceNumber" maxLength={180} placeholder="Nomor referensi (opsional)"/>
+       </div>
+       <label>Waktu pembayaran</label><input name="paidAt" type="datetime-local" required/>
+       <textarea name="notes" rows={2} maxLength={1000} placeholder="Catatan pembayaran (opsional)"/>
+       <button disabled={busy}>Simpan pembayaran</button>
+      </form>}
+     </article>)}
+    </div>}
+    {cycleOpen&&canSalesWrite&&<form className="operations-form sales-order-form" onSubmit={createSale}>
+     <label>Buat pesanan penjualan</label>
+     <input name="customerName" maxLength={180} placeholder="Nama pelanggan (opsional)"/>
+     <div className="operations-fields">
+      <select name="currency" defaultValue="IDR"><option value="IDR">IDR</option><option value="USD">USD</option></select>
+      <input name="soldAt" type="datetime-local" required aria-label="Waktu penjualan"/>
+     </div>
+     <strong>Alokasi persediaan</strong>
+     {saleLines.map(line=><div className="sale-line-fields" key={line.key}>
+      <select aria-label="Lot persediaan" value={line.inventoryLotId} onChange={e=>setSaleLines(current=>current.map(item=>item.key===line.key?{...item,inventoryLotId:e.target.value}:item))} required>
+       <option value="">Pilih lot persediaan</option>
+       {inventoryLots.filter(lot=>Number(lot.availableQuantity)>0).map(lot=><option key={lot.id} value={lot.id}>{formatQuantity(Number(lot.availableQuantity))} {lot.quantityUnit} · {new Date(lot.receivedAt).toLocaleDateString("id-ID",{timeZone:"Asia/Jakarta"})}</option>)}
+      </select>
+      <input name={"quantity_"+line.key} type="number" min="0.000001" step="0.000001" required placeholder="Jumlah"/>
+      <input name={"unitPrice_"+line.key} type="number" min="0.01" step="0.01" required placeholder="Harga satuan"/>
+      {saleLines.length>1&&<button type="button" className="button-quiet" disabled={busy} onClick={()=>setSaleLines(current=>current.filter(item=>item.key!==line.key))}>Hapus</button>}
+     </div>)}
+     <button type="button" className="button-quiet" disabled={busy||saleLines.length>=20} onClick={()=>{setSaleLines(current=>[...current,{key:nextSaleLineKey,inventoryLotId:""}]);setNextSaleLineKey(current=>current+1);}}>Tambah lot</button>
+     <small className="muted">Satuan penjualan mengikuti satuan lot. Harga satuan menggunakan mata uang pesanan. Total dihitung secara presisi oleh PostgreSQL.</small>
+     <button disabled={busy||inventoryLots.every(lot=>Number(lot.availableQuantity)<=0)}>Simpan penjualan dan kurangi stok</button>
+    </form>}
+    {!canSalesWrite&&<p className="muted">Peran ini hanya dapat membaca transaksi penjualan dan piutang.</p>}
+   </section>
    <section className="operations-card">
     <h4>Ekonomi budidaya</h4>
     {!canLedgerRead?<p className="muted">Data ekonomi tidak tersedia untuk peran ini.</p>:economics.length===0?<p className="muted">Belum ada biaya atau pendapatan.</p>:<div className="operations-list">{economics.map(e=><article key={e.currency}>
@@ -380,7 +442,7 @@ export function FarmOperations({tenantId,cycleId,cycleStatus,role,cropId,planted
       <strong>{entry.entryType==="cost"?"Biaya":"Pendapatan"} · {entry.category}</strong>
       <small>{formatMoney(Number(entry.amount),entry.currency)} · {new Date(entry.occurredAt).toLocaleString("id-ID",{timeZone:"Asia/Jakarta"})}</small>
       {entry.description&&<small>{entry.description}</small>}
-      <small>{entry.harvestRecordId?"Terkait panen":entry.treatmentRecordId?"Terkait treatment":entry.careTaskId?"Terkait tugas perawatan":"Transaksi umum"}</small>
+      <small>{entry.salesOrderId?"Terkait pesanan penjualan":entry.harvestRecordId?"Terkait panen":entry.treatmentRecordId?"Terkait treatment":entry.careTaskId?"Terkait tugas perawatan":"Transaksi umum"}</small>
      </article>)}
     </div>}
     {cycleOpen&&canLedgerWrite&&<form className="operations-form" onSubmit={e=>submit(e,async d=>{
