@@ -395,3 +395,18 @@ html,body { background:var(--canvas); }
 .observation-list-heading h4 { margin:0; }
 .observation-list-heading select { max-width:220px; }
 @media(max-width:620px) { .plant-health-overview { grid-template-columns:repeat(2,minmax(0,1fr)); } .observation-list-heading select { width:100%; max-width:none; } }
+
+
+.field-photo-capture { display:grid; gap:8px; margin:12px 0; padding:13px; border:1px dashed var(--line); border-radius:10px; background:#fafcf9; }
+.field-photo-capture h4 { margin:0; font-size:12px; }
+.field-photo-capture p { margin:0; color:var(--muted); font-size:10px; line-height:1.5; }
+.field-photo-capture label { color:var(--muted); font-size:10px; }
+.field-photo-capture input[type="file"] { width:100%; min-width:0; font-size:11px; }
+.field-photo-gallery { display:grid; gap:10px; margin:14px 0; }
+.field-photo-gallery h4 { margin:0; font-size:13px; }
+.field-photo-gallery h4 span { color:var(--muted); }
+.field-photo-gallery > div { display:grid; grid-template-columns:repeat(auto-fill,minmax(150px,1fr)); gap:9px; }
+.field-photo-gallery article { display:grid; gap:6px; min-width:0; padding:8px; border:1px solid var(--line); border-radius:9px; background:white; }
+.field-photo-gallery img { width:100%; aspect-ratio:4/3; object-fit:cover; border-radius:6px; background:#f1f4ef; }
+.field-photo-gallery small { color:var(--muted); font-size:9px; overflow-wrap:anywhere; }
+.field-photo-gallery p { margin:0; font-size:10px; }
