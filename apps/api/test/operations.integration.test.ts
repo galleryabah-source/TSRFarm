@@ -643,6 +643,26 @@ test("agricultural operations enforce role, assignment, cycle integrity and offl
       payload:{...harvestPayload,clientMutationId:"40000000-0000-4000-8000-000000000004",quantityNet:99}
     });
     assert.equal(invalidHarvest.statusCode,400);
+    const unreconciledHarvestMutationId="40000000-0000-4000-8000-000000000013";
+    const unreconciledHarvest=await app.inject({
+      method:"POST",url:harvestUrl,headers:headers(fieldWorkerToken),
+      payload:{...harvestPayload,clientMutationId:unreconciledHarvestMutationId,quantityNet:10,rejectedQuantity:4}
+    });
+    assert.equal(unreconciledHarvest.statusCode,400);
+    assert.equal(unreconciledHarvest.json().error.code,"HARVEST_QUANTITY_RECONCILIATION_FAILED");
+    const unreconciledHarvestCheck=await pool.connect();
+    try{
+      await unreconciledHarvestCheck.query("BEGIN");
+      await unreconciledHarvestCheck.query("SELECT set_config('app.tenant_id',$1,true)",[tenantId]);
+      const absent=await unreconciledHarvestCheck.query(
+        "SELECT count(*)::integer AS count FROM harvest_records WHERE tenant_id=$1 AND client_mutation_id=$2",
+        [tenantId,unreconciledHarvestMutationId]
+      );
+      assert.equal(absent.rows[0].count,0,"unreconciled harvest quantities must not persist");
+      await unreconciledHarvestCheck.query("COMMIT");
+    }finally{
+      unreconciledHarvestCheck.release();
+    }
 
     const ledgerPayload={
       clientMutationId:"40000000-0000-4000-8000-000000000005",
