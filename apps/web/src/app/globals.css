@@ -416,3 +416,10 @@ html,body { background:var(--canvas); }
 .field-photo-gallery-heading h4 { margin:0; }
 .field-photo-sync-message { margin:0; padding:8px 10px; border-radius:7px; background:#f3f7f1; color:var(--forest); font-size:10px; line-height:1.5; }
 .field-photo-gallery article small:last-child { overflow-wrap:anywhere; }
+
+
+.observation-cloud-media { display:grid; grid-template-columns:repeat(auto-fill,minmax(112px,1fr)); gap:8px; margin:10px 0; }
+.observation-cloud-media figure { display:grid; gap:4px; min-width:0; margin:0; }
+.observation-cloud-media img,.observation-media-placeholder { width:100%; aspect-ratio:4/3; object-fit:cover; border-radius:7px; background:#f1f4ef; }
+.observation-media-placeholder { display:grid; place-items:center; color:var(--muted); font-size:9px; }
+.observation-cloud-media figcaption { color:var(--muted); font-size:9px; overflow-wrap:anywhere; }
