@@ -80,7 +80,7 @@ for migration in \
   psql_file "database/migrations/$migration"
 done
 
-printf '\n[4/8] Provisioning restricted runtime test identity and applying migrations 0007–0036\n'
+printf '\n[4/8] Provisioning restricted runtime test identity and applying migrations 0007–0037\n'
 psql_file "database/tests/prepare_runtime_role.sql"
 for migration in \
   0007_tenant_identity_bootstrap_and_audit_hardening.sql \
@@ -111,7 +111,8 @@ for migration in \
   0033_versioned_care_templates.sql \
   0034_plant_health_execution_links.sql \
   0035_plant_health_effectiveness_followups.sql \
-  0036_planting_cycle_area_snapshot.sql; do
+  0036_planting_cycle_area_snapshot.sql \
+  0037_harvest_quantity_breakdown_integrity.sql; do
   psql_file "database/migrations/$migration"
 done
 
