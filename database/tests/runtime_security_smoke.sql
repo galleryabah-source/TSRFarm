@@ -83,6 +83,47 @@ BEGIN
     RAISE EXCEPTION 'Runtime login/role must not own any schema';
   END IF;
 
+  -- Inventory history is append-only. Runtime may read and insert but
+  -- cannot rewrite or erase stock facts.
+  IF NOT has_table_privilege(current_user, 'tsrfarm.inventory_lots', 'SELECT')
+     OR NOT has_table_privilege(current_user, 'tsrfarm.inventory_lots', 'INSERT')
+     OR has_table_privilege(current_user, 'tsrfarm.inventory_lots', 'UPDATE')
+     OR has_table_privilege(current_user, 'tsrfarm.inventory_lots', 'DELETE')
+     OR has_table_privilege(current_user, 'tsrfarm.inventory_lots', 'TRUNCATE')
+     OR has_table_privilege(current_user, 'tsrfarm.inventory_lots', 'REFERENCES')
+     OR has_table_privilege(current_user, 'tsrfarm.inventory_lots', 'TRIGGER')
+     OR NOT has_table_privilege(current_user, 'tsrfarm.inventory_movements', 'SELECT')
+     OR NOT has_table_privilege(current_user, 'tsrfarm.inventory_movements', 'INSERT')
+     OR has_table_privilege(current_user, 'tsrfarm.inventory_movements', 'UPDATE')
+     OR has_table_privilege(current_user, 'tsrfarm.inventory_movements', 'DELETE')
+     OR has_table_privilege(current_user, 'tsrfarm.inventory_movements', 'TRUNCATE')
+     OR has_table_privilege(current_user, 'tsrfarm.inventory_movements', 'REFERENCES')
+     OR has_table_privilege(current_user, 'tsrfarm.inventory_movements', 'TRIGGER') THEN
+    RAISE EXCEPTION 'Inventory runtime grants must be SELECT/INSERT only';
+  END IF;
+
+  BEGIN
+    EXECUTE 'UPDATE tsrfarm.inventory_lots SET received_quantity = received_quantity WHERE false';
+    RAISE EXCEPTION 'Runtime login unexpectedly updated inventory_lots';
+  EXCEPTION WHEN insufficient_privilege THEN NULL;
+  END;
+  BEGIN
+    EXECUTE 'DELETE FROM tsrfarm.inventory_movements WHERE false';
+    RAISE EXCEPTION 'Runtime login unexpectedly deleted inventory_movements';
+  EXCEPTION WHEN insufficient_privilege THEN NULL;
+  END;
+
+  IF EXISTS (
+    SELECT 1 FROM pg_roles
+    WHERE rolname='inventory_control_owner'
+      AND (rolcanlogin OR rolsuper OR rolbypassrls OR rolcreatedb OR rolcreaterole OR rolreplication OR rolinherit)
+  ) THEN
+    RAISE EXCEPTION 'Inventory lock function owner must remain a non-login, non-inheriting, RLS-bound role';
+  END IF;
+  IF pg_has_role(current_user,'inventory_control_owner','USAGE') THEN
+    RAISE EXCEPTION 'Application runtime must not inherit inventory control-owner privileges';
+  END IF;
+
   -- Runtime is an application principal, never a schema owner or DDL principal.
   IF EXISTS (
     SELECT 1 FROM pg_namespace n
@@ -528,7 +569,7 @@ DECLARE
     'observation_media_assets', 'plant_health_cases', 'plant_health_assessments', 'plant_health_followups', 'soil_samples', 'soil_test_results',
     'planting_cycle_events', 'care_tasks', 'care_task_activities', 'care_templates',
     'care_template_versions', 'care_template_items', 'treatment_records',
-    'harvest_records', 'farm_ledger_entries', 'sync_operations', 'sync_changes',
+    'harvest_records', 'farm_ledger_entries', 'inventory_lots', 'inventory_movements', 'sync_operations', 'sync_changes',
     'sync_bootstrap_sessions', 'sync_bootstrap_items', 'sync_devices',
     'sync_device_credentials', 'sync_device_enrollment_challenges',
     'crops', 'crop_varieties', 'growth_stages', 'crop_metrics',
@@ -670,7 +711,8 @@ BEGIN
         'cime_monitor_heartbeat',
         'cime_monitor_complete',
         'cime_monitor_fail',
-        'cime_monitor_acknowledge_cancel'
+        'cime_monitor_acknowledge_cancel',
+        'enforce_inventory_movement_balance'
       )
   LOOP
     audited_count := audited_count + 1;
@@ -712,6 +754,13 @@ BEGIN
         function_record.function_signature;
     END IF;
 
+    IF function_record.proname = 'enforce_inventory_movement_balance'
+       AND (NOT function_record.prosecdef
+         OR function_record.owner_name <> 'inventory_control_owner') THEN
+      RAISE EXCEPTION 'Inventory balance guard SECURITY DEFINER function has unsafe mode or owner: %',
+        function_record.function_signature;
+    END IF;
+
     IF function_record.proname NOT IN (
          'lock_active_tenant_membership',
          'lock_active_app_user',
@@ -719,7 +768,8 @@ BEGIN
          'cime_monitor_heartbeat',
          'cime_monitor_complete',
          'cime_monitor_fail',
-         'cime_monitor_acknowledge_cancel'
+         'cime_monitor_acknowledge_cancel',
+         'enforce_inventory_movement_balance'
        )
        AND function_record.prosecdef THEN
       RAISE EXCEPTION 'Trigger helper must not be SECURITY DEFINER: %',
@@ -727,13 +777,12 @@ BEGIN
     END IF;
   END LOOP;
 
-  IF audited_count <> 11 THEN
-    RAISE EXCEPTION 'Expected eleven audited trigger/identity/CIME functions, found %', audited_count;
+  IF audited_count <> 12 THEN
+    RAISE EXCEPTION 'Expected twelve audited trigger/identity/CIME/inventory functions, found %', audited_count;
   END IF;
 
-  -- Enumerate every SECURITY DEFINER function in the application schema, including the fenced cancellation acknowledgement.
-  -- Approved entry points are the two identity-lock and five CIME monitor
-  -- functions; newly added privileged functions fail closed.
+  -- Enumerate every SECURITY DEFINER function in the application schema.
+  -- Approved entry points are identity-lock, CIME monitor and inventory guard functions.
   IF EXISTS (
     SELECT 1
     FROM pg_proc p
@@ -761,6 +810,9 @@ BEGIN
         OR
         (p.proname = 'cime_monitor_acknowledge_cancel'
           AND p.oid = 'tsrfarm.cime_monitor_acknowledge_cancel(uuid,bigint)'::regprocedure)
+        OR
+        (p.proname = 'enforce_inventory_movement_balance'
+          AND p.oid = 'tsrfarm.enforce_inventory_movement_balance()'::regprocedure)
       )
   ) THEN
     RAISE EXCEPTION 'Unexpected SECURITY DEFINER function exists in tsrfarm';
@@ -770,8 +822,8 @@ BEGIN
     SELECT count(*) FROM pg_proc p
     JOIN pg_namespace n ON n.oid = p.pronamespace
     WHERE n.nspname = 'tsrfarm' AND p.prosecdef
-  ) <> 7 THEN
-    RAISE EXCEPTION 'Expected exactly seven SECURITY DEFINER functions in tsrfarm';
+  ) <> 8 THEN
+    RAISE EXCEPTION 'Expected exactly eight SECURITY DEFINER functions in tsrfarm';
   END IF;
 
   -- SECURITY DEFINER entry points must not be callable by PUBLIC. Only the
@@ -847,7 +899,7 @@ BEGIN
     RAISE EXCEPTION 'Restricted runtime role and CI login must inherit required identity lock EXECUTE';
   END IF;
 
-  -- The schema contains exactly twelve reviewed application functions. PostgreSQL
+  -- The schema contains exactly thirteen reviewed application functions. PostgreSQL
   -- grants EXECUTE to PUBLIC by default; migration 0019 revokes that default
   -- for current and future functions. Runtime may execute only the two
   -- explicitly approved identity-lock entry points.
@@ -856,8 +908,8 @@ BEGIN
     FROM pg_proc p
     JOIN pg_namespace n ON n.oid = p.pronamespace
     WHERE n.nspname = 'tsrfarm'
-  ) <> 12 THEN
-    RAISE EXCEPTION 'Unexpected application function inventory; review every new tsrfarm function';
+  ) <> 14 THEN
+    RAISE EXCEPTION 'Expected fourteen reviewed application functions after inventory migration, found a different count';
   END IF;
 
   IF EXISTS (

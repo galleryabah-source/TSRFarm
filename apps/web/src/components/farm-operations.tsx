@@ -9,6 +9,7 @@ type Envelope<T>={data:T;replayed?:boolean;error?:{message?:string}};
 type Task={id:string;title:string;taskType:string;status:string;priority:string;dueAt?:string|null;assignedMembershipId?:string|null};
 type TaskActivity={id:string;eventType:string;fromStatus?:string|null;toStatus:string;reason?:string|null;actorMembershipId:string;createdAt:string};
 type Treatment={id:string;materialName:string;treatmentClass:string;appliedAt:string};
+type InventoryLot={id:string;harvestRecordId:string;receivedQuantity:string|number;quantityUnit:string;availableQuantity:string|number;receivedAt:string};
 type Harvest={id:string;harvestedAt:string;quantityGross:string|number;quantityNet?:string|number|null;rejectedQuantity?:string|number|null;quantityUnit:string;grade?:string|null;qualityNotes?:string|null;destination?:string|null};
 type Economy={currency:string;totalCost:string|number;totalRevenue:string|number;net:string;netMarginPercent:number|null;costEntryCount:number;revenueEntryCount:number;entryCount:number;categoryBreakdown:{entryType:"cost"|"revenue";category:string;totalAmount:string|number;entryCount:number}[]};
 type LedgerEntry={id:string;entryType:"cost"|"revenue";category:string;description?:string|null;amount:string|number;currency:string;occurredAt:string;careTaskId?:string|null;treatmentRecordId?:string|null;harvestRecordId?:string|null};
@@ -19,6 +20,7 @@ export function FarmOperations({tenantId,cycleId,cycleStatus,role,cropId,planted
  const [tasks,setTasks]=useState<Task[]>([]);
  const [treatments,setTreatments]=useState<Treatment[]>([]);
  const [harvests,setHarvests]=useState<Harvest[]>([]);
+ const [inventoryLots,setInventoryLots]=useState<InventoryLot[]>([]);
  const [economics,setEconomics]=useState<Economy[]>([]);
  const [ledgerEntries,setLedgerEntries]=useState<LedgerEntry[]>([]);
  const [careTemplates,setCareTemplates]=useState<CareTemplate[]>([]);
@@ -33,6 +35,8 @@ export function FarmOperations({tenantId,cycleId,cycleStatus,role,cropId,planted
  const canHarvestWrite=["owner","admin","farm_manager","field_worker"].includes(role);
  const canLedgerRead=["owner","admin","farm_manager","agronomist","viewer"].includes(role);
  const canLedgerWrite=["owner","admin","farm_manager"].includes(role);
+ const canInventoryRead=["owner","admin","farm_manager","agronomist","field_worker","viewer"].includes(role);
+ const canInventoryWrite=["owner","admin","farm_manager"].includes(role);
  const [busy,setBusy]=useState(false);
  const [error,setError]=useState("");
  const [notice,setNotice]=useState("");
@@ -68,7 +72,7 @@ export function FarmOperations({tenantId,cycleId,cycleStatus,role,cropId,planted
    setSelectedTemplateVersionId(current=>matching.some(t=>t.versionId===current)?current:(matching[0]?.versionId??""));
   }
   if(results.some(result=>result.status==="rejected"))setError("Sebagian data operasional tidak dapat dimuat dengan hak akses peran ini.");
- },[tenantId,cycleId,request,canLedgerRead,cropId]);
+ },[tenantId,cycleId,request,canLedgerRead,canInventoryRead,cropId]);
  useEffect(()=>{let active=true;refresh().catch(e=>{if(active)setError(e instanceof Error?e.message:"Gagal memuat operasional siklus.");});return()=>{active=false;};},[refresh]);
  async function submit(event:FormEvent<HTMLFormElement>,action:(data:FormData)=>Promise<void>,message:string){
   event.preventDefault();const form=event.currentTarget;setBusy(true);setError("");setNotice("");
@@ -76,6 +80,17 @@ export function FarmOperations({tenantId,cycleId,cycleStatus,role,cropId,planted
   catch(e){setError(e instanceof Error?e.message:"Operasi gagal.");}
   finally{setBusy(false);}
  }
+ async function receiveHarvest(harvest:Harvest){
+  setBusy(true);setError("");setNotice("");
+  try{
+   await request(`/api/v1/tenants/${tenantId}/planting-cycles/${cycleId}/harvests/${harvest.id}/inventory-receipt`,{
+    method:"POST",body:JSON.stringify({clientMutationId:uid()})
+   });
+   await refresh();setNotice("Hasil panen berhasil diterima sebagai persediaan.");
+  }catch(e){setError(e instanceof Error?e.message:"Penerimaan persediaan gagal.");}
+  finally{setBusy(false);}
+ }
+
  async function taskAction(task:Task,action:"start"|"complete"){
   setBusy(true);setError("");setNotice("");
   try{
@@ -254,7 +269,18 @@ export function FarmOperations({tenantId,cycleId,cycleStatus,role,cropId,planted
     {plotHectares===null&&<p className="muted">Isi luas plot untuk menghitung produktivitas per hektare. Perhitungan memakai luas plot, bukan luas seluruh farm.</p>}
     {harvestGroups.length>1&&<p className="muted">Biaya per satuan belum dihitung karena siklus ini mencatat lebih dari satu satuan hasil panen; sistem tidak membagi total biaya ke satuan yang tidak sebanding.</p>}
     {singleCompleteYield&&economics.length>0&&<div className="unit-economics-list"><strong>Biaya per satuan hasil bersih tercatat</strong>{economics.map(item=><article key={item.currency}><span>{formatMoney(Number(item.totalCost)/singleCompleteYield.netRecorded,item.currency)} / {singleCompleteYield.unit}</span><small>{formatMoney(Number(item.totalCost),item.currency)} biaya ÷ {formatQuantity(singleCompleteYield.netRecorded)} {singleCompleteYield.unit} hasil bersih tercatat</small></article>)}</div>}
-    {harvests.length===0?<p className="muted">Belum ada catatan panen.</p>:<div className="operations-list">{harvests.map(h=><article key={h.id}><strong>{h.quantityNet??h.quantityGross} {h.quantityUnit} · {h.grade??"Tanpa grade"}</strong><small>Bruto {h.quantityGross} {h.quantityUnit}{h.rejectedQuantity!==null&&h.rejectedQuantity!==undefined?` · Ditolak ${h.rejectedQuantity} ${h.quantityUnit}`:""}</small><small>{new Date(h.harvestedAt).toLocaleString("id-ID",{timeZone:"Asia/Jakarta"})}{h.destination?` · ${h.destination}`:""}</small>{h.qualityNotes&&<small>{h.qualityNotes}</small>}</article>)}</div>}
+    {harvests.length===0?<p className="muted">Belum ada catatan panen.</p>:<div className="operations-list">{harvests.map(h=>{
+      const lot=inventoryLots.find(item=>item.harvestRecordId===h.id);
+      return <article key={h.id}>
+       <strong>{h.quantityNet??h.quantityGross} {h.quantityUnit} · {h.grade??"Tanpa grade"}</strong>
+       <small>Bruto {h.quantityGross} {h.quantityUnit}{h.rejectedQuantity!==null&&h.rejectedQuantity!==undefined?` · Ditolak ${h.rejectedQuantity} ${h.quantityUnit}`:""}</small>
+       <small>{new Date(h.harvestedAt).toLocaleString("id-ID",{timeZone:"Asia/Jakarta"})}{h.destination?` · ${h.destination}`:""}</small>
+       {h.qualityNotes&&<small>{h.qualityNotes}</small>}
+       {lot?<small>Persediaan tersedia: {formatQuantity(Number(lot.availableQuantity))} {lot.quantityUnit}</small>:
+        canInventoryWrite&&h.quantityNet!==null&&h.quantityNet!==undefined&&Number(h.quantityNet)>0&&
+        <button type="button" disabled={busy} onClick={()=>void receiveHarvest(h)}>Terima ke persediaan</button>}
+      </article>;
+     })}</div>}
     {["active","harvested"].includes(cycleStatus)&&canHarvestWrite&&<form className="operations-form" onSubmit={e=>submit(e,async d=>{
       const quantityGross=Number(d.get("quantityGross"));
       const quantityNet=d.get("quantityNet")?Number(d.get("quantityNet")):undefined;
