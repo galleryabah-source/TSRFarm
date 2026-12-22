@@ -45,7 +45,7 @@ export async function registerAnalyticsRoutes(app: FastifyInstance, pool: Pool):
           "AND ($3::timestamptz IS NULL OR occurred_at < $3) GROUP BY currency ORDER BY currency", params)
       ]);
       return { body: { data: {
-        tenantId: actor.tenantId, period: { from: from ?? null, to: to ?? null, timezone: "UTC" },
+        tenantId: actor.tenantId, period: { from: from ?? null, to: to ?? null, timezone: "Asia/Jakarta" },
         assets: assets.rows[0], plantingCycles: cycles.rows, activity: activity.rows[0],
         harvestByUnit: harvest.rows, economicsByCurrency: economics.rows,
         metricVersion: "1.0.0", generatedAt: new Date().toISOString()
@@ -60,11 +60,11 @@ export async function registerAnalyticsRoutes(app: FastifyInstance, pool: Pool):
       const { from, to, bucket = "day" } = request.query;
       if (invalidRange(from, to)) return { statusCode: 400, body: { error: { code: "INVALID_DATE_RANGE", message: "Tanggal mulai harus lebih awal dari tanggal akhir." } } };
       const sql = "SELECT period,metric,sum(value)::numeric AS value FROM (" +
-        "SELECT date_trunc($4,observed_at) AS period,'observations'::text AS metric,count(*)::numeric AS value FROM observations " +
+        "SELECT date_trunc($4,observed_at AT TIME ZONE 'Asia/Jakarta') AS period,'observations'::text AS metric,count(*)::numeric AS value FROM observations " +
         "WHERE tenant_id=$1 AND ($2::timestamptz IS NULL OR observed_at >= $2) AND ($3::timestamptz IS NULL OR observed_at < $3) GROUP BY 1 " +
-        "UNION ALL SELECT date_trunc($4,applied_at),'treatments',count(*)::numeric FROM treatment_records " +
+        "UNION ALL SELECT date_trunc($4,applied_at AT TIME ZONE 'Asia/Jakarta'),'treatments',count(*)::numeric FROM treatment_records " +
         "WHERE tenant_id=$1 AND ($2::timestamptz IS NULL OR applied_at >= $2) AND ($3::timestamptz IS NULL OR applied_at < $3) GROUP BY 1 " +
-        "UNION ALL SELECT date_trunc($4,harvested_at),'harvest_events',count(*)::numeric FROM harvest_records " +
+        "UNION ALL SELECT date_trunc($4,harvested_at AT TIME ZONE 'Asia/Jakarta'),'harvest_events',count(*)::numeric FROM harvest_records " +
         "WHERE tenant_id=$1 AND ($2::timestamptz IS NULL OR harvested_at >= $2) AND ($3::timestamptz IS NULL OR harvested_at < $3) GROUP BY 1" +
         ") events GROUP BY period,metric ORDER BY period,metric";
       const result = await client.query(sql, [actor.tenantId, from ?? null, to ?? null, bucket]);
