@@ -413,6 +413,13 @@ test("agricultural operations enforce role, assignment, cycle integrity and offl
     assert.equal(linkedTaskCreated.statusCode,201);
     const linkedTaskId=linkedTaskCreated.json().data.id as string;
     assert.equal(linkedTaskCreated.json().data.plantHealthCaseId,healthCaseId);
+    const linkedTaskReplay=await app.inject({
+      method:"POST",url:taskUrl,headers:headers(ownerToken),
+      payload:{clientMutationId:"40000000-0000-4000-8000-000000000012",taskType:"disease_control",
+        title:"Inspect and manage leaf symptoms",plantHealthCaseId:healthCaseId}
+    });
+    assert.equal(linkedTaskReplay.statusCode,200);
+    assert.equal(linkedTaskReplay.json().data.plantHealthCaseId,healthCaseId);
     const linkedTaskList=await app.inject({method:"GET",url:taskUrl,headers:headers(ownerToken)});
     assert.equal(linkedTaskList.statusCode,200);
     assert.equal(linkedTaskList.json().data.find((item:{id:string})=>item.id===linkedTaskId).plantHealthCaseId,healthCaseId);
