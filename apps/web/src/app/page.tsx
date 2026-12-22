@@ -5,6 +5,7 @@ import { selectTenant, signOut } from "@/app/actions";
 import { BrowserSyncPanel } from "@/components/browser-sync-panel";
 import { FarmManagement } from "@/components/farm-management";
 import { CropEncyclopedia } from "@/components/crop-encyclopedia";
+import { DeviceManagement } from "@/components/device-management";
 
 export const dynamic = "force-dynamic";
 
@@ -85,6 +86,7 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
               <BrowserSyncPanel tenantId={selected.tenantId} tenantName={selected.tenantName} />
               <FarmManagement key={selected.tenantId} tenantId={selected.tenantId} role={selected.role} />
               <CropEncyclopedia />
+              <DeviceManagement tenantId={selected.tenantId} role={selected.role} />
             </>
           )}
         </section>}
