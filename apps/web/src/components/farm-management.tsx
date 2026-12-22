@@ -29,6 +29,7 @@ export function FarmManagement({ tenantId, role }: { tenantId:string; role:strin
   const [cycleEvents,setCycleEvents]=useState<CycleEvent[]>([]);
   const [farmId,setFarmId]=useState("");
   const [plotId,setPlotId]=useState("");
+  const [editingPlot,setEditingPlot]=useState(false);
   const [cycleId,setCycleId]=useState("");
   const [loading,setLoading]=useState(true);
   const [saving,setSaving]=useState(false);
@@ -140,6 +141,14 @@ export function FarmManagement({ tenantId, role }: { tenantId:string; role:strin
         </section>
         <section className="farm-card"><h3>Plot / Petak</h3>
           {!farmId?<p className="muted">Pilih atau buat farm terlebih dahulu.</p>:plots.length===0?<p className="muted">Belum ada plot pada farm ini.</p>:<div className="farm-list">{plots.map(p=><button key={p.id} type="button" className={plotId===p.id?"choice active":"choice"} onClick={()=>setPlotId(p.id)}><strong>{p.name}</strong><small>{p.status} · {p.soilType||"Jenis tanah belum dicatat"}{p.areaValue&&p.areaUnit?` · ${p.areaValue} ${p.areaUnit}`:" · Luas belum dicatat"}</small></button>)}</div>}
+          {plots.some(plot=>plot.id===plotId)&&<div className="plot-edit-actions"><button type="button" className="button-quiet" onClick={()=>setEditingPlot(value=>!value)}>{editingPlot?"Tutup edit":"Edit plot terpilih"}</button></div>}
+          {editingPlot&&plots.find(plot=>plot.id===plotId)&&<form className="farm-form plot-edit-form" onSubmit={e=>submit(e,async()=>{const form=e.currentTarget;const data=new FormData(form);const payload={name:String(data.get("name")).trim(),...(String(data.get("areaValue")??"").trim()?{areaValue:Number(data.get("areaValue")),areaUnit:String(data.get("areaUnit"))}:{}) ,soilType:String(data.get("soilType")??"").trim()||undefined};await request(`/api/v1/tenants/${tenantId}/farms/${farmId}/plots/${plotId}`,{method:"PATCH",body:JSON.stringify(payload)});setEditingPlot(false);await loadPlots();},"Data plot berhasil diperbarui.")}>
+            <label>Edit data plot terpilih</label>
+            <input name="name" defaultValue={plots.find(plot=>plot.id===plotId)?.name??""} required maxLength={160}/>
+            <label>Luas petak</label><div className="farm-form-row"><input name="areaValue" type="number" min="0.0001" step="any" defaultValue={plots.find(plot=>plot.id===plotId)?.areaValue??""} placeholder="Luas petak"/><select name="areaUnit" defaultValue={plots.find(plot=>plot.id===plotId)?.areaUnit??"m2"}><option value="m2">m²</option><option value="ha">Hektare (ha)</option><option value="acre">Acre</option></select></div>
+            <label>Jenis tanah</label><input name="soilType" defaultValue={plots.find(plot=>plot.id===plotId)?.soilType??""} maxLength={120} placeholder="Contoh: lempung berpasir"/>
+            <button disabled={saving}>Simpan perubahan plot</button>
+          </form>}
           {farmId&&<form className="farm-form" onSubmit={e=>submit(e,async()=>{const form=e.currentTarget;const data=new FormData(form);await request(`/api/v1/tenants/${tenantId}/farms/${farmId}/plots`,{method:"POST",body:JSON.stringify({name:String(data.get("name")).trim(),...(String(data.get("areaValue")??"").trim()?{areaValue:Number(data.get("areaValue")),areaUnit:String(data.get("areaUnit"))}:{})})});form.reset();await loadPlots();})}>
             <label>Tambah plot</label><input name="name" placeholder="Contoh: Bedeng Cabai 01" required maxLength={160}/><label>Luas petak (opsional)</label><div className="farm-form-row"><input name="areaValue" type="number" min="0.0001" step="any" placeholder="Contoh: 250"/><select name="areaUnit" defaultValue="m2" aria-label="Satuan luas petak"><option value="m2">m²</option><option value="ha">Hektare (ha)</option><option value="acre">Acre</option></select></div><button disabled={saving}>Simpan plot</button>
           </form>}
