@@ -6,7 +6,7 @@ import { FormEvent, useCallback, useEffect, useState } from "react";
 import { createSupabaseBrowserClient } from "@/lib/supabase/client";
 
 type Envelope<T>={data:T;replayed?:boolean;error?:{message?:string}};
-type Task={id:string;title:string;taskType:string;status:string;priority:string;dueAt?:string|null;assignedMembershipId?:string|null};
+type Task={id:string;title:string;taskType:string;status:string;priority:string;dueAt?:string|null;assignedMembershipId?:string|null;completionSummary?:string|null};
 type TaskActivity={id:string;eventType:string;fromStatus?:string|null;toStatus:string;reason?:string|null;actorMembershipId:string;createdAt:string};
 type Treatment={id:string;materialName:string;treatmentClass:string;appliedAt:string};
 type Harvest={id:string;harvestedAt:string;quantityGross:string|number;quantityNet?:string|number|null;quantityUnit:string;grade?:string|null};
@@ -25,6 +25,7 @@ export function FarmOperations({tenantId,cycleId,cycleStatus,role,cropId,planted
  const [taskActivities,setTaskActivities]=useState<Record<string,TaskActivity[]>>({});
  const [cancelTargetId,setCancelTargetId]=useState<string|null>(null);
  const [cancelReason,setCancelReason]=useState("");
+ const [completionTargetId,setCompletionTargetId]=useState<string|null>(null);
  const canTaskWrite=["owner","admin","farm_manager","agronomist"].includes(role);
  const canTaskComplete=["owner","admin","farm_manager","agronomist","field_worker"].includes(role);
  const canTreatmentWrite=["owner","admin","farm_manager","agronomist"].includes(role);
@@ -72,12 +73,31 @@ export function FarmOperations({tenantId,cycleId,cycleStatus,role,cropId,planted
   catch(e){setError(e instanceof Error?e.message:"Operasi gagal.");}
   finally{setBusy(false);}
  }
- async function taskAction(task:Task,action:"start"|"complete"){
+ async function taskAction(task:Task,action:"start"){
   setBusy(true);setError("");setNotice("");
   try{
-   await request(`/api/v1/tenants/${tenantId}/care-tasks/${task.id}/${action}`,{method:"POST",body:JSON.stringify(action==="complete"?{completionSummary:"Diselesaikan melalui TSRFarm Web"}:{})});
-   await refresh();setNotice(action==="start"?"Tugas mulai dikerjakan.":"Tugas berhasil diselesaikan.");
+   await request(`/api/v1/tenants/${tenantId}/care-tasks/${task.id}/start`,{method:"POST",body:JSON.stringify({})});
+   await refresh();setNotice("Tugas mulai dikerjakan.");
   }catch(e){setError(e instanceof Error?e.message:"Perubahan tugas gagal.");}finally{setBusy(false);}
+ }
+ async function completeTask(task:Task,formData:FormData){
+  const checks=formData.getAll("completionCheck").map(String);
+  const notes=String(formData.get("completionNotes")??"").trim();
+  if(checks.length===0){setError("Pilih minimal satu pemeriksaan lapangan sebelum menyelesaikan tugas.");return;}
+  const summary=[
+   "Pemeriksaan lapangan:",
+   ...checks.map(item=>`- ${item}`),
+   notes?`Catatan petugas: ${notes}`:null
+  ].filter(Boolean).join("\\n");
+  if(summary.length>4000){setError("Ringkasan penyelesaian melebihi 4.000 karakter.");return;}
+  setBusy(true);setError("");setNotice("");
+  try{
+   await request(`/api/v1/tenants/${tenantId}/care-tasks/${task.id}/complete`,{
+    method:"POST",body:JSON.stringify({completionSummary:summary})
+   });
+   setCompletionTargetId(null);
+   await refresh();setNotice("Tugas diselesaikan. Checklist dan catatan lapangan tersimpan pada riwayat tugas.");
+  }catch(e){setError(e instanceof Error?e.message:"Penyelesaian tugas gagal.");}finally{setBusy(false);}
  }
 
  async function toggleTaskActivities(taskId:string){
@@ -127,13 +147,21 @@ export function FarmOperations({tenantId,cycleId,cycleStatus,role,cropId,planted
    <section className="operations-card">
     <h4>Tugas perawatan <span>{tasks.length}</span></h4>
     {tasks.length===0?<p className="muted">Belum ada tugas pada siklus ini.</p>:<div className="operations-list">{tasks.map(task=><article key={task.id} className="operation-row operation-task">
-      <div className="operation-task-main"><strong>{task.title}</strong><small>{task.taskType.replaceAll("_"," ")} · {task.priority} · {task.status}</small>{task.dueAt&&<small>Batas: {new Date(task.dueAt).toLocaleString("id-ID",{timeZone:"Asia/Jakarta"})}</small>}
+      <div className="operation-task-main"><strong>{task.title}</strong><small>{task.taskType.replaceAll("_"," ")} · {task.priority} · {task.status}</small>{task.dueAt&&<small>Batas: {new Date(task.dueAt).toLocaleString("id-ID",{timeZone:"Asia/Jakarta"})}</small>}{task.status==="completed"&&task.completionSummary&&<small className="task-completion-summary">Catatan penyelesaian: {task.completionSummary}</small>}
        <div className="operation-task-actions">
         {canTaskComplete&&task.status==="assigned"&&<button type="button" disabled={busy} onClick={()=>taskAction(task,"start")}>Mulai</button>}
-        {canTaskComplete&&task.status==="in_progress"&&<button type="button" disabled={busy} onClick={()=>taskAction(task,"complete")}>Selesaikan</button>}
+        {canTaskComplete&&task.status==="in_progress"&&<button type="button" disabled={busy} onClick={()=>setCompletionTargetId(completionTargetId===task.id?null:task.id)}>Selesaikan</button>}
         {cycleOpen&&canTaskWrite&&["open","assigned","in_progress"].includes(task.status)&&<button type="button" className="button-quiet" disabled={busy} onClick={()=>{setCancelTargetId(cancelTargetId===task.id?null:task.id);setCancelReason("");}}>Batalkan</button>}
         <button type="button" className="button-quiet" disabled={busy} onClick={()=>toggleTaskActivities(task.id)}>{expandedTaskId===task.id?"Tutup riwayat":"Riwayat"}</button>
        </div>
+       {completionTargetId===task.id&&<form className="task-cancel-form" onSubmit={e=>{e.preventDefault();const form=e.currentTarget;void completeTask(task,new FormData(form));}}>
+        <strong>Konfirmasi pekerjaan lapangan</strong>
+        <small className="muted">Centang pemeriksaan yang benar-benar telah dilakukan. Catatan akan tersimpan pada ringkasan penyelesaian tugas.</small>
+        {["Pekerjaan dilaksanakan sesuai instruksi tugas","Kondisi tanaman atau lahan telah diperiksa","Area kerja telah dirapikan setelah pekerjaan","Hasil pekerjaan telah diverifikasi"].map(item=><label key={item}><input type="checkbox" name="completionCheck" value={item}/> {item}</label>)}
+        <label htmlFor={`completion-notes-${task.id}`}>Catatan petugas (opsional)</label>
+        <textarea id={`completion-notes-${task.id}`} name="completionNotes" maxLength={3500} placeholder="Contoh: volume air, jumlah tanaman, kondisi sebelum/sesudah, atau kendala lapangan."/>
+        <div className="operation-task-actions"><button type="submit" disabled={busy}>Simpan penyelesaian</button><button type="button" className="button-quiet" disabled={busy} onClick={()=>setCompletionTargetId(null)}>Tutup</button></div>
+       </form>}
        {cancelTargetId===task.id&&<form className="task-cancel-form" onSubmit={e=>{e.preventDefault();void cancelTask(task);}}>
         <label htmlFor={`cancel-reason-${task.id}`}>Alasan pembatalan (minimal 8 karakter)</label>
         <textarea id={`cancel-reason-${task.id}`} value={cancelReason} onChange={e=>setCancelReason(e.target.value)} minLength={8} maxLength={1000} required placeholder="Jelaskan alasan tugas dibatalkan."/>
