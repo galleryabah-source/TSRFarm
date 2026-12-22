@@ -378,12 +378,30 @@ export async function registerOperationsRoutes(app: FastifyInstance, pool: Pool)
       const rows=await client.query(`SELECT currency,
         COALESCE(sum(amount) FILTER (WHERE entry_type='cost'),0) AS total_cost,
         COALESCE(sum(amount) FILTER (WHERE entry_type='revenue'),0) AS total_revenue,
+        count(*) FILTER (WHERE entry_type='cost')::integer AS cost_entry_count,
+        count(*) FILTER (WHERE entry_type='revenue')::integer AS revenue_entry_count,
         count(*)::integer AS entry_count
         FROM farm_ledger_entries WHERE tenant_id=$1 AND planting_cycle_id=$2 GROUP BY currency ORDER BY currency`,
         [actor.tenantId,req.params.cycleId]);
-      return {body:{data:rows.rows.map(row=>({
-        currency:row.currency,totalCost:row.total_cost,totalRevenue:row.total_revenue,
-        net: (Number(row.total_revenue)-Number(row.total_cost)).toFixed(2),entryCount:row.entry_count
-      }))}};
+      const categoryRows=await client.query(`SELECT currency,entry_type AS "entryType",category,
+        sum(amount) AS total_amount,count(*)::integer AS entry_count
+        FROM farm_ledger_entries WHERE tenant_id=$1 AND planting_cycle_id=$2
+        GROUP BY currency,entry_type,category ORDER BY currency,entry_type,sum(amount) DESC,category`,
+        [actor.tenantId,req.params.cycleId]);
+      return {body:{data:rows.rows.map(row=>{
+        const totalCost=Number(row.total_cost);
+        const totalRevenue=Number(row.total_revenue);
+        const net=totalRevenue-totalCost;
+        return {
+          currency:row.currency,totalCost:row.total_cost,totalRevenue:row.total_revenue,
+          net:net.toFixed(2),
+          netMarginPercent:totalRevenue>0?Number(((net/totalRevenue)*100).toFixed(2)):null,
+          costEntryCount:row.cost_entry_count,revenueEntryCount:row.revenue_entry_count,
+          entryCount:row.entry_count,
+          categoryBreakdown:categoryRows.rows.filter(item=>item.currency===row.currency).map(item=>({
+            entryType:item.entryType,category:item.category,totalAmount:item.total_amount,entryCount:item.entry_count
+          }))
+        };
+      })}};
     }));
 }

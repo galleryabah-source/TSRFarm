@@ -10,7 +10,7 @@ type Task={id:string;title:string;taskType:string;status:string;priority:string;
 type TaskActivity={id:string;eventType:string;fromStatus?:string|null;toStatus:string;reason?:string|null;actorMembershipId:string;createdAt:string};
 type Treatment={id:string;materialName:string;treatmentClass:string;appliedAt:string};
 type Harvest={id:string;harvestedAt:string;quantityGross:string|number;quantityNet?:string|number|null;rejectedQuantity?:string|number|null;quantityUnit:string;grade?:string|null;qualityNotes?:string|null;destination?:string|null};
-type Economy={currency:string;totalCost:string|number;totalRevenue:string|number;net:string;entryCount:number};
+type Economy={currency:string;totalCost:string|number;totalRevenue:string|number;net:string;netMarginPercent:number|null;costEntryCount:number;revenueEntryCount:number;entryCount:number;categoryBreakdown:{entryType:"cost"|"revenue";category:string;totalAmount:string|number;entryCount:number}[]};
 type LedgerEntry={id:string;entryType:"cost"|"revenue";category:string;description?:string|null;amount:string|number;currency:string;occurredAt:string;careTaskId?:string|null;treatmentRecordId?:string|null;harvestRecordId?:string|null};
 type CareTemplate={id:string;cropId:string;cropName:string;name:string;description?:string|null;versionId:string;versionNo:number;items:Array<{id:string;title:string;taskType:string;offsetDays:number;priority:string}>};
 const uid=()=>crypto.randomUUID();
@@ -281,9 +281,12 @@ export function FarmOperations({tenantId,cycleId,cycleStatus,role,cropId,planted
    <section className="operations-card">
     <h4>Ekonomi budidaya</h4>
     {!canLedgerRead?<p className="muted">Data ekonomi tidak tersedia untuk peran ini.</p>:economics.length===0?<p className="muted">Belum ada biaya atau pendapatan.</p>:<div className="operations-list">{economics.map(e=><article key={e.currency}>
-     <strong>Hasil bersih {formatMoney(Number(e.net),e.currency)}</strong>
-     <small>Biaya {formatMoney(Number(e.totalCost),e.currency)} · Pendapatan {formatMoney(Number(e.totalRevenue),e.currency)} · {e.entryCount} transaksi</small>
+     <strong>Hasil bersih tercatat {formatMoney(Number(e.net),e.currency)}</strong>
+     <small>Biaya {formatMoney(Number(e.totalCost),e.currency)} ({e.costEntryCount} transaksi) · Pendapatan {formatMoney(Number(e.totalRevenue),e.currency)} ({e.revenueEntryCount} transaksi)</small>
+     {e.netMarginPercent===null?<small>Margin belum dapat dihitung karena belum ada pendapatan tercatat.</small>:<small>Margin bersih tercatat {Number(e.netMarginPercent).toLocaleString("id-ID",{maximumFractionDigits:2})}% dari pendapatan.</small>}
      <small>{Number(e.net)>=0?"Surplus sementara":"Defisit sementara"} · belum termasuk transaksi yang belum dicatat</small>
+     {e.categoryBreakdown.filter(item=>item.entryType==="cost").length>0&&<small>Komposisi biaya: {e.categoryBreakdown.filter(item=>item.entryType==="cost").map(item=>`${item.category} ${formatMoney(Number(item.totalAmount),e.currency)}`).join(" · ")}</small>}
+     {e.categoryBreakdown.filter(item=>item.entryType==="revenue").length>0&&<small>Sumber pendapatan: {e.categoryBreakdown.filter(item=>item.entryType==="revenue").map(item=>`${item.category} ${formatMoney(Number(item.totalAmount),e.currency)}`).join(" · ")}</small>}
     </article>)}</div>}
     {canLedgerRead&&ledgerEntries.length>0&&<div className="operations-list ledger-history">
      <strong>Transaksi terakhir</strong>
@@ -299,12 +302,22 @@ export function FarmOperations({tenantId,cycleId,cycleStatus,role,cropId,planted
       await request(`/api/v1/tenants/${tenantId}/planting-cycles/${cycleId}/ledger`,{method:"POST",body:JSON.stringify({
        clientMutationId:uid(),entryType:String(d.get("entryType")),category:String(d.get("category")).trim(),
        amount:Number(d.get("amount")),currency:String(d.get("currency")||"IDR"),
+       description:String(d.get("description")||"").trim()||undefined,
        occurredAt:new Date(String(d.get("occurredAt"))).toISOString(),
        harvestRecordId:harvestId||undefined
       })});
     },"Transaksi ekonomi berhasil dicatat.")}>
       <label>Catat biaya / pendapatan</label><div className="operations-fields"><select name="entryType"><option value="cost">Biaya</option><option value="revenue">Pendapatan</option></select><select name="currency"><option>IDR</option><option>USD</option></select></div>
-      <input name="category" required minLength={2} maxLength={80} placeholder="Kategori transaksi"/>
+      <label>Kategori transaksi</label>
+      <input name="category" list="farm-ledger-categories" required minLength={2} maxLength={80} placeholder="Pilih atau ketik kategori"/>
+      <datalist id="farm-ledger-categories">
+       <option value="seed_purchase"/><option value="growing_media"/><option value="fertilizer"/>
+       <option value="pesticide"/><option value="labor"/><option value="irrigation_water"/>
+       <option value="energy_fuel"/><option value="land_rent"/><option value="tools_equipment"/>
+       <option value="transportation"/><option value="post_harvest"/><option value="packaging"/>
+       <option value="harvest_sale"/><option value="processed_product_sale"/><option value="other"/>
+      </datalist>
+      <input name="description" maxLength={1000} placeholder="Keterangan transaksi (opsional)"/>
       <input name="amount" type="number" min="0.01" step="0.01" required placeholder="Nominal"/>
       <label>Tanggal transaksi</label><input name="occurredAt" type="datetime-local" required/>
       <label>Panen sumber pendapatan (opsional)</label><select name="harvestRecordId"><option value="">Tidak terkait langsung</option>{harvests.map(h=><option key={h.id} value={h.id}>{h.quantityNet??h.quantityGross} {h.quantityUnit} · {new Date(h.harvestedAt).toLocaleDateString("id-ID")}</option>)}</select>
