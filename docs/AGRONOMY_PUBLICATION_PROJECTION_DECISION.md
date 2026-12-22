@@ -93,3 +93,32 @@ The platform needs one canonical publication authority and one deterministic del
 ## Acceptance gate
 
 This ADR can move from Proposed to Accepted only when the existing schema and publication workflow are traced, the mapping is approved, and a migration/test plan demonstrates a single source of truth without losing current crop catalog behavior.
+
+
+## Product-owner decision matrix — required before migration
+
+The following choices are intentionally left open. They are not implementation defaults. The product owner/agronomy authority must approve the rules before a schema bridge or backfill is authored.
+
+| Decision | Option A | Option B | Recommended control / consequence |
+|---|---|---|---|
+| Topic-to-crop cardinality | One canonical topic per crop profile | Multiple topics may contribute to one crop profile | Prefer explicit mapping rows with uniqueness constraints; if multiple topics are allowed, define deterministic aggregation and conflict handling. |
+| Crop-specific applicability | Only claims with exact `crop_id` | General topic claims may also apply to a crop | Never infer applicability from title/text. Require an explicit applicability mapping and retain the original claim scope. |
+| Variety and growth-stage scope | Separate payload variants | One profile with scoped claim subsets | Preserve variety/stage qualifiers in the projection; do not flatten scoped claims into universal advice. |
+| Locale | One canonical locale per profile | Multiple localized payloads | Include locale in projection identity and digest; define fallback explicitly or disable fallback. |
+| Current revision selection | Latest approved revision by publication sequence | Explicitly designated current revision | Prefer explicit current designation with a single-current constraint; timestamps alone are not a reliable precedence rule. |
+| Claim aggregation | All eligible claims from the current revision | Only claims explicitly selected for the delivery payload | Require an explicit revision-to-delivery selection so editorial context does not automatically become public advice. |
+| Adverse review / withdrawal | Immediately invalidate the entire crop payload | Invalidate only affected claims and rebuild the payload | At minimum, affected claims must disappear transactionally; whole-profile invalidation is safer where dependency lineage is incomplete. |
+| Offline payload | Full crop profile snapshot | Separate catalog summary and detailed payload | Both must be versioned and self-contained; no runtime AI dependency or network-only enrichment. |
+| Publication actor | Editorial reviewer | Agronomy authority plus editorial reviewer | Define role separation and audit identity; high-risk/R4 claims retain the stronger review gate. |
+
+### Minimum approval record
+
+Before implementation, record:
+- decision owner and approval timestamp;
+- selected option for each row, including any exceptions;
+- whether the rule applies globally or to a crop/domain subset;
+- migration/backfill compatibility implications;
+- who may publish, withdraw, supersede and restore;
+- acceptance evidence required for offline and API parity.
+
+Until that record is approved, PR #34 remains documentation/schema-governance work. No migration, inferred mapping, bulk backfill or crop API projection replacement is authorized.
