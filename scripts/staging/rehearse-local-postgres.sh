@@ -112,7 +112,7 @@ for migration in \
   0034_plant_health_execution_links.sql \
   0035_plant_health_effectiveness_followups.sql \
   0036_planting_cycle_area_snapshot.sql \
-  0037_harvest_quantity_breakdown_integrity.sql \\
+  0037_harvest_quantity_breakdown_integrity.sql \
   0038_harvest_inventory_foundation.sql; do
   psql_file "database/migrations/$migration"
 done
