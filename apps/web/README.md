@@ -26,7 +26,13 @@ The authenticated web application now includes a tenant-scoped Farm Command Cent
 
 Do not deploy publicly until the dedicated Supabase issuer/audience/JWKS configuration is verified against a real access token and the API's tenant-isolation tests pass.
 
-## User interface scope\n\n- Dashboard figures are contextual to the selected tenant, farm and plot. Empty states are intentional when operational records do not exist.\n- Navigation uses in-page anchors so existing workflows remain in one authenticated workspace; it does not create unsupported module routes.\n- Responsive styles cover desktop and narrow screens, but real-device browser UAT is still required before production release.\n\n## CI validation
+## User interface scope
+
+- Dashboard figures are contextual to the selected tenant, farm and plot. Empty states are intentional when operational records do not exist.
+- Navigation uses in-page anchors so existing workflows remain in one authenticated workspace; it does not create unsupported module routes.
+- Responsive styles cover desktop and narrow screens, but real-device browser UAT is still required before production release.
+
+## CI validation
 
 The web-check workflow runs TypeScript validation and a production Next.js build. Changes to the web application or its workflow trigger the pull-request checks.
 
