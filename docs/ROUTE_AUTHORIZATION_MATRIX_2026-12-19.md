@@ -408,3 +408,10 @@ Exact-head CI on `c07e496` completed successfully:
 - [Disposable staging rehearsal](https://github.com/galleryabah-source/TSRFarm/actions/runs/50862937373): PASS.
 
 This closes the six-role matrix only for care-task activity read and cancellation write. It does not close the full 45-route authorization matrix, nor certify production ACLs or production data.
+
+
+## Plant health case lifecycle (added 2026-12-22)
+
+| Method | Route | Permission | Boundary |
+|---|---|---|---|
+| PATCH | `/api/v1/tenants/:tenantId/planting-cycles/:cycleId/plant-health-cases/:caseId/status` | `plant_health:write` | Tenant + planting-cycle scoped; transitions are guarded; resolution requires owner/admin/agronomist and a resolution summary; successful changes are audited. |
