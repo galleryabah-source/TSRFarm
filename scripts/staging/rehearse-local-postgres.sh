@@ -107,7 +107,8 @@ for migration in \
   0029_observation_media_assets.sql \
   0030_plant_health_cases.sql \
   0031_soil_health_samples.sql \
-  0032_approved_agronomy_evidence_read_model.sql; do
+  0032_approved_agronomy_evidence_read_model.sql \
+  0033_versioned_care_templates.sql; do
   psql_file "database/migrations/$migration"
 done
 
@@ -118,6 +119,7 @@ for test_file in \
   soil_health_samples_smoke.sql \
   approved_agronomy_evidence_smoke.sql \
   care_treatment_harvest_economics_smoke.sql \
+  versioned_care_templates_smoke.sql \
   cultivation_lifecycle_smoke.sql \
   offline_sync_schema_smoke.sql \
   bootstrap_quota_lifecycle_smoke.sql \
