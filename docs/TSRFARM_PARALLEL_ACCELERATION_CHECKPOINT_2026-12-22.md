@@ -6,17 +6,17 @@ This checkpoint records verified repository evidence after the latest parallel w
 
 | Workstream / PR | Head | Verification |
 |---|---|---|
-| Security / PR #29 | `c9d35939a0487f032dddc0ff1b7add86b44e5244` | Database #1467, Web #242, staging #660, API #977 — all PASS |
-| Core Agriculture / PR #32 | `36cf174575c72859f50b6e98311bd4f291163c8e` | Database #1540, Web #286, staging #704, API #1023 — all PASS |
+| Security / PR #29 | `755bdbd7147221eb58d29ad50ca7f06560aff4a7` | Database #1543, Web #287, staging #705, API #1024 — all PASS |
+| Core Agriculture / PR #32 | `729cd2c3d69945e6b20457daa7f9c71215ec6883` | Database #1549, Web #289, staging #711, API #1030 — all PASS |
 | Web & Mobile / PR #33 | `13495471b6bc732fd11b4ffbe138e251d0eaf41b` | No exact-head PR workflow evidence returned |
 | Agronomy / PR #34 | `b345872d2be99f70efc886e9db7c6d35b4a6af20` | Database push #1541 — PASS; other exact-head workflows not established |
-| Migration ledger / PR #35 | `c2e7d1e33d6459b11793417211f7ebad82265f68` | Database #1526, API #1013, staging #694 — PASS; Web workflow not verified |
+| Migration ledger / PR #35 | `ce5eb4bc3c12cecb7de27d5abe4563ba035da373` | Database #1545, API #1026, staging #707 — PASS; Web workflow not verified |
 | Dashboard UI / PR #36 | `9074e72d94e501deace8391086d5c73bed2db499` | Web #283 — PASS; database workflow not verified |
 | CIME additive source / PR #30 | `1a4cbc3a3b45ef990c51485d462bb93670ef1b35` | No exact-head PR workflow evidence returned |
 
 ## Lane A — Core Agriculture
 
-The previous local-staging failure on PR #32 was caused by a test fixture inserting a second plot without transaction-local tenant context. The fixture now opens a transaction, sets `app.tenant_id`, inserts the plot and commits. The wrong-parent treatment test verifies rejection and absence of treatment/audit side effects. All four workflows passed on exact head `36cf174...`.
+The previous local-staging failure on PR #32 was caused by a test fixture inserting a second plot without transaction-local tenant context. The fixture now opens a transaction, sets `app.tenant_id`, inserts the plot and commits. The wrong-parent treatment test verifies rejection and absence of treatment/audit side effects. A further hardening change validates care-task, treatment and harvest ledger sources against the exact planting cycle before insert; a same-tenant wrong-cycle harvest regression verifies rejection and no ledger/audit side effects. All four workflows passed on exact head `729cd2c...`.
 
 Remaining: complete six-role × route × object authorization coverage; add wrong-parent/foreign-tenant and denied-write no-side-effect probes for every write family; verify append-only correction semantics and economics role access.
 
