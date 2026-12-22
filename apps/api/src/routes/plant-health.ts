@@ -168,6 +168,7 @@ export async function registerPlantHealthRoutes(app:FastifyInstance,pool:Pool):P
    if(Boolean(b.observationId)===Boolean(b.observation))
     return invalid("FOLLOWUP_OBSERVATION_REQUIRED","Pilih satu observasi yang sudah ada atau kirim observasi tindak lanjut baru.");
    const hash=digest({cycleId:req.params.cycleId,caseId:req.params.caseId,...b});
+   await client.query("SELECT pg_advisory_xact_lock(hashtextextended($1,0))",[actor.tenantId+":"+b.clientMutationId]);
    const prior=await client.query(
     "SELECT id,request_hash FROM plant_health_followups WHERE tenant_id=$1 AND client_mutation_id=$2",
     [actor.tenantId,b.clientMutationId]
@@ -220,7 +221,7 @@ export async function registerPlantHealthRoutes(app:FastifyInstance,pool:Pool):P
      [actor.tenantId,req.params.cycleId,b.treatmentRecordId,req.params.caseId]
     );
     if(!treatment.rows[0])return invalid("INVALID_FOLLOWUP_TREATMENT","Treatment tidak terhubung ke kasus kesehatan tanaman ini.");
-    if(new Date(observation.rows[0].observed_at).getTime()<new Date(treatment.rows[0].applied_at).getTime())
+    if(new Date(observationRow.observed_at).getTime()<new Date(treatment.rows[0].applied_at).getTime())
      return invalid("FOLLOWUP_PRECEDES_TREATMENT","Observasi tindak lanjut tidak boleh mendahului pelaksanaan treatment.");
    }
    const inserted=await client.query(`
