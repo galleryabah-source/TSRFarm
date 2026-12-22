@@ -94,6 +94,7 @@ jobs:
           psql -v ON_ERROR_STOP=1 -f database/migrations/0038_harvest_inventory_foundation.sql
           psql -v ON_ERROR_STOP=1 -f database/migrations/0039_sales_receivables_foundation.sql
           psql -v ON_ERROR_STOP=1 -f database/migrations/0040_inventory_movement_request_hash.sql
+          psql -v ON_ERROR_STOP=1 -f database/migrations/0041_inventory_stocktake_foundation.sql
 
       - name: Run observation media, plant health and soil health schema checks
         run: |
