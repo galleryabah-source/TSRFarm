@@ -181,7 +181,7 @@ export async function registerOperationsRoutes(app: FastifyInstance, pool: Pool)
       const checklist=req.body.completionChecklist??[];
       const updated=await client.query(`UPDATE care_tasks SET status='completed',completion_summary=$1,completion_checklist=$2::jsonb,completed_at=clock_timestamp(),
         completed_by_membership_id=$2,updated_at=clock_timestamp() WHERE tenant_id=$3 AND id=$4
-        RETURNING id,status,completion_summary AS "completionSummary",completed_at AS "completedAt"`,
+        RETURNING id,status,completion_summary AS "completionSummary",completion_checklist AS "completionChecklist",completed_at AS "completedAt"`,
         [req.body.completionSummary??null,JSON.stringify(checklist),actor.membershipId,actor.tenantId,task.id]);
       await client.query(`INSERT INTO care_task_activities
         (tenant_id,planting_cycle_id,care_task_id,event_type,from_status,to_status,actor_membership_id)
