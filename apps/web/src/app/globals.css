@@ -276,3 +276,11 @@ html,body { background:var(--canvas); }
 .device-one-time button { justify-self: start; padding: 8px 12px; }
 @media(max-width:900px) { .device-create-form { grid-template-columns: 1fr 1fr; } .device-create-form label { grid-column: 1/-1; } }
 @media(max-width:620px) { .device-create-form { grid-template-columns: 1fr; } .device-row { align-items: stretch; flex-direction: column; } .device-actions { justify-content: flex-start; } }
+
+.cycle-timeline { display: grid; gap: 12px; margin-top: 18px; padding: 16px; border: 1px solid var(--line); border-radius: 11px; background: white; }
+.cycle-timeline h4 { margin: 0; font-size: 14px; }
+.cycle-timeline p { margin: 4px 0 0; font-size: 11px; }
+.cycle-timeline ol { display: grid; gap: 10px; margin: 0; padding: 0 0 0 18px; }
+.cycle-timeline li { display: grid; gap: 3px; padding-left: 3px; }
+.cycle-timeline li time,.cycle-timeline li small { color: var(--muted); font-size: 11px; }
+.cycle-timeline li strong { font-size: 12px; text-transform: capitalize; }
