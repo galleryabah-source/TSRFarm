@@ -33,11 +33,16 @@ export function PlantHealthWorkflow({tenantId,cycleId,role}:{tenantId:string;cyc
    const base=`/api/v1/tenants/${tenantId}/planting-cycles/${cycleId}`;
    const headers={Authorization:`Bearer ${token}`};
    const [caseResponse,observationResponse,taskResponse,treatmentResponse]=await Promise.all([
-    fetch(`${base}/plant-health-cases`,{headers}),fetch(`${base}/observations`,{headers})
+    fetch(`${base}/plant-health-cases`,{headers}),
+    fetch(`${base}/observations`,{headers}),
+    fetch(`${base}/care-tasks`,{headers}),
+    fetch(`${base}/treatments`,{headers})
    ]);
    const [casePayload,observationPayload,taskPayload,treatmentPayload]=await Promise.all([
     caseResponse.json() as Promise<Envelope<HealthCase[]>>,
-    observationResponse.json() as Promise<Envelope<Observation[]>>
+    observationResponse.json() as Promise<Envelope<Observation[]>>,
+    taskResponse.json() as Promise<Envelope<CareTask[]>>,
+    treatmentResponse.json() as Promise<Envelope<Treatment[]>>
    ]);
    if(!caseResponse.ok||!observationResponse.ok||!taskResponse.ok||!treatmentResponse.ok)throw new Error("Data kesehatan dan tindak lanjut tanaman gagal dimuat.");
    const loadedCases=casePayload.data??[];
