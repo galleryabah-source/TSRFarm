@@ -860,8 +860,8 @@ BEGIN
     SELECT count(*) FROM pg_proc p
     JOIN pg_namespace n ON n.oid = p.pronamespace
     WHERE n.nspname = 'tsrfarm' AND p.prosecdef
-  ) <> 8 THEN
-    RAISE EXCEPTION 'Expected exactly eight SECURITY DEFINER functions in tsrfarm';
+  ) <> 9 THEN
+    RAISE EXCEPTION 'Expected exactly nine SECURITY DEFINER functions in tsrfarm';
   END IF;
 
   -- SECURITY DEFINER entry points must not be callable by PUBLIC. Only the
