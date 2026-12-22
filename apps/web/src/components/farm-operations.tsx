@@ -59,6 +59,7 @@ export function FarmOperations({tenantId,cycleId,cycleStatus,role,plotAreaValue,
  const [taskType,setTaskType]=useState("watering");
  const [taskDescription,setTaskDescription]=useState("");
  const [calendarWeekOffset,setCalendarWeekOffset]=useState(0);
+ const [taskStatusFilter,setTaskStatusFilter]=useState<"all"|"open"|"assigned"|"in_progress"|"completed"|"cancelled">("all");
  const taskTemplates=[
   {id:"field-scouting",label:"Pengamatan kondisi tanaman",type:"scouting",title:"Pengamatan kondisi tanaman",description:"Catat kondisi daun, batang, pertumbuhan, kelembapan media, dan temuan lapangan. Lampirkan observasi aktual."},
   {id:"watering-check",label:"Pemeriksaan kebutuhan air",type:"watering",title:"Pemeriksaan kebutuhan air",description:"Periksa kondisi media dan kebutuhan air tanaman. Catat kondisi aktual sebelum melakukan penyiraman."},
@@ -140,6 +141,7 @@ export function FarmOperations({tenantId,cycleId,cycleStatus,role,plotAreaValue,
  const scheduledTasks=[...tasks].filter(task=>task.scheduledFor||task.dueAt).sort((a,b)=>Date.parse(a.scheduledFor??a.dueAt??"")-Date.parse(b.scheduledFor??b.dueAt??""));
  const overdueTasks=scheduledTasks.filter(task=>!["completed","cancelled"].includes(task.status)&&Date.parse(task.dueAt??task.scheduledFor??"")<Date.now());
  const upcomingTasks=scheduledTasks.filter(task=>!["completed","cancelled"].includes(task.status)&&Date.parse(task.scheduledFor??task.dueAt??"")>=Date.now());
+ const visibleTasks=tasks.filter(task=>taskStatusFilter==="all"||task.status===taskStatusFilter);
  const calendarWeekStart=(()=>{
   const date=new Date();date.setHours(0,0,0,0);
   date.setDate(date.getDate()-((date.getDay()+6)%7)+(calendarWeekOffset*7));
@@ -250,7 +252,8 @@ export function FarmOperations({tenantId,cycleId,cycleStatus,role,plotAreaValue,
    </section>
    <section className="operations-card">
     <h4>Tugas perawatan <span>{tasks.length}</span></h4>
-    {tasks.length===0?<p className="muted">Belum ada tugas pada siklus ini.</p>:<div className="operations-list">{tasks.map(task=><article key={task.id} className="operation-row operation-task">
+    <div className="task-filter-bar" aria-label="Filter status tugas">{([{value:"all",label:"Semua"},{value:"open",label:"Terbuka"},{value:"assigned",label:"Ditugaskan"},{value:"in_progress",label:"Dikerjakan"},{value:"completed",label:"Selesai"},{value:"cancelled",label:"Dibatalkan"}] as const).map(option=><button key={option.value} type="button" className={taskStatusFilter===option.value?"task-filter-active":"button-quiet"} onClick={()=>setTaskStatusFilter(option.value)}>{option.label} ({option.value==="all"?tasks.length:tasks.filter(task=>task.status===option.value).length})</button>)}</div>
+    {tasks.length===0?<p className="muted">Belum ada tugas pada siklus ini.</p>:visibleTasks.length===0?<p className="muted">Tidak ada tugas dengan status tersebut.</p>:<div className="operations-list">{visibleTasks.map(task=><article key={task.id} className="operation-row operation-task">
       <div className="operation-task-main"><strong>{task.title}</strong><small>{task.taskType.replaceAll("_"," ")} · {task.priority} · {task.status}</small>{task.dueAt&&<small>Batas: {new Date(task.dueAt).toLocaleString("id-ID",{timeZone:"Asia/Jakarta"})}</small>}
        <div className="operation-task-actions">
         {canTaskComplete&&task.status==="assigned"&&<button type="button" disabled={busy} onClick={()=>taskAction(task,"start")}>Mulai</button>}
