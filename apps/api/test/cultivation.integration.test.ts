@@ -90,6 +90,7 @@ test("cultivation lifecycle enforces crop ownership, transitions, observations a
     // Create a real Beta-tenant cycle, then probe every cycle-scoped route
     // through Alpha credentials. Tenant membership alone must not expose
     // another tenant's cycle, even when the caller guesses its UUID.
+    const farmId = (await tenantQuery("SELECT farm_id FROM plots WHERE id=$1",[plotId])).rows[0].farm_id as string;
     const betaTenantId = "20000000-0000-4000-8000-000000000002";
     const betaPlotId = "20000000-0000-4000-8000-000000000033";
     const cropId = (await pool.query("SELECT id FROM crops WHERE code='rice'")).rows[0].id as string;
@@ -217,7 +218,6 @@ test("cultivation lifecycle enforces crop ownership, transitions, observations a
       payload: { status: "active" }
     });
     assert.equal(activate.statusCode, 200);
-    const farmId = (await tenantQuery("SELECT farm_id FROM plots WHERE id=$1",[plotId])).rows[0].farm_id as string;
     const farmPerformance = await app.inject({
       method:"GET",url:`/api/v1/tenants/${tenantId}/farms/${farmId}/planting-cycles/performance`,headers
     });
