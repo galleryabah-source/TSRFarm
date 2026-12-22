@@ -47,7 +47,7 @@ WITH latest_claim_review AS (
   GROUP BY kcs.claim_id
 )
 SELECT
-  kc.id AS claim_id,kc.crop_id,kc.claim_type,kc.statement,
+  kc.id AS claim_id,kc.crop_id,kc.crop_variety_id,kc.growth_stage_id,kc.applicability,kc.claim_type,kc.statement,
   kc.value_numeric,kc.range_min,kc.range_max,kc.value_text,kc.unit_code,
   kc.evidence_class,kc.risk_class,kc.confidence,kc.valid_from,kc.valid_until,
   kt.topic_code,kt.domain,kr.revision_no,kr.effective_from,kr.effective_until,
