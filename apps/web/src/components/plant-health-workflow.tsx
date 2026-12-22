@@ -5,13 +5,14 @@ import { createSupabaseBrowserClient } from "@/lib/supabase/client";
 
 type Observation={id:string;observedAt:string;summary?:string|null};
 type HealthCase={id:string;status:string;severity:string;symptomSummary:string;symptomDetails?:string|null;firstObservedAt:string;resolutionSummary?:string|null};
+type Assessment={id:string;assessmentKind:string;diagnosisMethod:string;candidateCauses:Array<{category:string;label:string;confidence?:number;evidence?:string}>;evidenceSummary:string;confidence?:number|null;createdAt:string};
 type Envelope<T>={data:T;error?:{message?:string}};
 const labels:Record<string,string>={open:"Baru",triaged:"Ditinjau",awaiting_evidence:"Menunggu bukti",monitoring:"Dipantau",resolved:"Selesai",dismissed:"Ditutup"};
 const severityLabels:Record<string,string>={low:"Rendah",moderate:"Sedang",high:"Tinggi",critical:"Kritis",unknown:"Belum diketahui"};
 
 export function PlantHealthWorkflow({tenantId,cycleId,role}:{tenantId:string;cycleId:string;role:string}){
  const [cases,setCases]=useState<HealthCase[]>([]);
- const [observations,setObservations]=useState<Observation[]>([]);
+ const [observations,setObservations]=useState<Observation[]>([]);\n const [assessments,setAssessments]=useState<Record<string,Assessment[]>>({});
  const [loading,setLoading]=useState(true);
  const [saving,setSaving]=useState(false);
  const [error,setError]=useState("");
@@ -34,7 +35,14 @@ export function PlantHealthWorkflow({tenantId,cycleId,role}:{tenantId:string;cyc
     observationResponse.json() as Promise<Envelope<Observation[]>>
    ]);
    if(!caseResponse.ok||!observationResponse.ok)throw new Error("Data kesehatan tanaman gagal dimuat.");
-   setCases(casePayload.data??[]);setObservations(observationPayload.data??[]);
+   const loadedCases=casePayload.data??[];
+   const assessmentEntries=await Promise.all(loadedCases.map(async item=>{
+    const response=await fetch(`${base}/plant-health-cases/${item.id}/assessments`,{headers});
+    const payload=await response.json() as Envelope<Assessment[]>;
+    if(!response.ok)throw new Error("Riwayat penilaian kasus gagal dimuat.");
+    return [item.id,payload.data??[]] as const;
+   }));
+   setCases(loadedCases);setObservations(observationPayload.data??[]);setAssessments(Object.fromEntries(assessmentEntries));
   }catch(e){setError(e instanceof Error?e.message:"Gagal memuat kasus kesehatan tanaman.");}
   finally{setLoading(false);}
  },[tenantId,cycleId,revision]);
@@ -57,6 +65,24 @@ export function PlantHealthWorkflow({tenantId,cycleId,role}:{tenantId:string;cyc
    const payload=await response.json();if(!response.ok)throw new Error(payload.error?.message??"Kasus gagal disimpan.");
    formElement.reset();setNotice("Kasus kesehatan tanaman berhasil dicatat.");setRevision(v=>v+1);
   }catch(e){setError(e instanceof Error?e.message:"Kasus gagal disimpan.");}
+  finally{setSaving(false);}
+ }
+
+ async function submitAssessment(event:FormEvent<HTMLFormElement>,item:HealthCase){
+  event.preventDefault();const formElement=event.currentTarget;setSaving(true);setError("");setNotice("");
+  try{
+   const form=new FormData(formElement);
+   const supabase=createSupabaseBrowserClient();const {data:auth,error:authError}=await supabase.auth.getSession();
+   if(authError)throw authError;const token=auth.session?.access_token;if(!token)throw new Error("Sesi login tidak tersedia.");
+   const response=await fetch(`/api/v1/tenants/${tenantId}/planting-cycles/${cycleId}/plant-health-cases/${item.id}/assessments`,{
+    method:"POST",headers:{Authorization:`Bearer ${token}`,"Content-Type":"application/json"},
+    body:JSON.stringify({assessmentKind:String(form.get("assessmentKind")),diagnosisMethod:String(form.get("diagnosisMethod")),
+     candidateCauses:[{category:String(form.get("category")),label:String(form.get("label")).trim(),evidence:String(form.get("causeEvidence")||"").trim()||undefined}],
+     evidenceSummary:String(form.get("evidenceSummary")).trim()})
+   });
+   const payload=await response.json();if(!response.ok)throw new Error(payload.error?.message??"Penilaian gagal disimpan.");
+   formElement.reset();setNotice("Penilaian diagnosis berhasil dicatat.");setRevision(v=>v+1);
+  }catch(e){setError(e instanceof Error?e.message:"Penilaian gagal disimpan.");}
   finally{setSaving(false);}
  }
  async function transition(item:HealthCase,status:string){
@@ -90,6 +116,22 @@ export function PlantHealthWorkflow({tenantId,cycleId,role}:{tenantId:string;cyc
     <div className="health-case-heading"><div><strong>{item.symptomSummary}</strong><p className="muted">{severityLabels[item.severity]??item.severity} · {new Date(item.firstObservedAt).toLocaleString("id-ID",{dateStyle:"medium",timeZone:"Asia/Jakarta"})}</p></div><span className={`state-pill state-${item.status}`}>{labels[item.status]??item.status}</span></div>
     {item.symptomDetails&&<p>{item.symptomDetails}</p>}
     {item.resolutionSummary&&<p className="muted">Penyelesaian: {item.resolutionSummary}</p>}
+    <div className="health-assessments"><strong>Riwayat pemeriksaan</strong>
+     {(assessments[item.id]??[]).length===0?<p className="muted">Belum ada penilaian diagnosis.</p>:(assessments[item.id]??[]).map(assessment=><article key={assessment.id}>
+      <small>{assessment.assessmentKind==="differential"?"Diagnosis banding":assessment.assessmentKind==="confirmed"?"Diagnosis terkonfirmasi":"Belum konklusif"} · {assessment.diagnosisMethod.replaceAll("_"," ")} · {new Date(assessment.createdAt).toLocaleString("id-ID",{dateStyle:"medium",timeStyle:"short"})}</small>
+      <p>{assessment.candidateCauses.map(cause=>cause.label).join(", ")}</p><p className="muted">{assessment.evidenceSummary}</p>
+     </article>)}
+    </div>
+    {!["resolved","dismissed"].includes(item.status)&&<form className="farm-form health-assessment-form" onSubmit={event=>submitAssessment(event,item)}>
+     <strong>Tambah penilaian</strong>
+     <div className="inline-form"><label>Jenis penilaian<select name="assessmentKind" defaultValue="differential"><option value="differential">Diagnosis banding</option><option value="inconclusive">Belum konklusif</option></select></label>
+     <label>Metode<select name="diagnosisMethod" defaultValue="manual"><option value="manual">Pemeriksaan manual</option><option value="ai_assisted">Bantuan AI</option><option value="expert_review">Tinjauan ahli</option><option value="laboratory">Laboratorium</option></select></label></div>
+     <div className="inline-form"><label>Kategori penyebab<select name="category" defaultValue="unknown"><option value="unknown">Belum diketahui</option><option value="pest">Hama</option><option value="pathogen">Patogen/penyakit</option><option value="nutrient">Nutrisi</option><option value="water">Air/irigasi</option><option value="weather">Cuaca</option><option value="mechanical">Mekanis</option><option value="other">Lainnya</option></select></label>
+     <label>Temuan/dugaan<input name="label" required minLength={2} maxLength={180} placeholder="Contoh: dugaan defisiensi nitrogen"/></label></div>
+     <label>Bukti dan dasar penilaian<textarea name="evidenceSummary" required minLength={3} maxLength={4000} rows={2} placeholder="Jelaskan bukti lapangan yang mendukung penilaian…"/></label>
+     <label>Bukti spesifik penyebab (opsional)<input name="causeEvidence" maxLength={1000}/></label>
+     <button type="submit" disabled={saving}>Simpan penilaian</button>
+    </form>}
     {!["resolved","dismissed"].includes(item.status)&&<div className="health-case-actions">
      {item.status==="open"&&<button type="button" disabled={saving} onClick={()=>transition(item,"triaged")}>Mulai pemeriksaan</button>}
      {["open","triaged"].includes(item.status)&&<button type="button" className="button-quiet" disabled={saving} onClick={()=>transition(item,"awaiting_evidence")}>Minta bukti tambahan</button>}
