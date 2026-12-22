@@ -113,6 +113,24 @@ BEGIN
   EXCEPTION WHEN insufficient_privilege THEN NULL;
   END;
 
+  IF NOT has_table_privilege(current_user,'tsrfarm.sales_orders','SELECT')
+     OR NOT has_table_privilege(current_user,'tsrfarm.sales_orders','INSERT')
+     OR has_table_privilege(current_user,'tsrfarm.sales_orders','UPDATE')
+     OR has_table_privilege(current_user,'tsrfarm.sales_orders','DELETE')
+     OR has_table_privilege(current_user,'tsrfarm.sales_orders','TRUNCATE')
+     OR NOT has_table_privilege(current_user,'tsrfarm.sales_order_items','SELECT')
+     OR NOT has_table_privilege(current_user,'tsrfarm.sales_order_items','INSERT')
+     OR has_table_privilege(current_user,'tsrfarm.sales_order_items','UPDATE')
+     OR has_table_privilege(current_user,'tsrfarm.sales_order_items','DELETE')
+     OR has_table_privilege(current_user,'tsrfarm.sales_order_items','TRUNCATE')
+     OR NOT has_table_privilege(current_user,'tsrfarm.sales_payments','SELECT')
+     OR NOT has_table_privilege(current_user,'tsrfarm.sales_payments','INSERT')
+     OR has_table_privilege(current_user,'tsrfarm.sales_payments','UPDATE')
+     OR has_table_privilege(current_user,'tsrfarm.sales_payments','DELETE')
+     OR has_table_privilege(current_user,'tsrfarm.sales_payments','TRUNCATE') THEN
+    RAISE EXCEPTION 'Sales tables must grant runtime SELECT/INSERT only';
+  END IF;
+
   IF EXISTS (
     SELECT 1 FROM pg_roles
     WHERE rolname='inventory_control_owner'
