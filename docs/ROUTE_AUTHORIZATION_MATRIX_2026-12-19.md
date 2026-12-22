@@ -1,7 +1,7 @@
 # TSRFARM — Route Authorization Matrix
 
 **Snapshot:** `security/tenant-authorization-rls-audit`, 2026-12-19  
-**Status:** 63 route patterns are registered after farm-wide productivity analytics; full route × role × method × object integration acceptance remains OPEN.  
+**Status:** 65 route patterns are registered after farm-wide productivity analytics; full route × role × method × object integration acceptance remains OPEN.  
 **Purpose:** Enumerate every registered API route in the current API composition and bind it to its authentication, permission and object-scope requirements.
 
 This matrix is derived from route registration in `apps/api/src/app.ts` and route modules. It is not proof that every authorization branch has passing adversarial integration coverage. Update this inventory whenever a route is added, removed or changes its permission contract.
@@ -52,6 +52,8 @@ This matrix is derived from route registration in `apps/api/src/app.ts` and rout
 | POST | `/api/v1/tenants/:tenantId/planting-cycles/:cycleId/treatments` | OIDC + active membership | `treatment:write` | Active cycle; optional care task must belong to same cycle; append-only; idempotency hash |
 | GET | `/api/v1/tenants/:tenantId/planting-cycles/:cycleId/harvests` | OIDC + active membership | `harvest:read` | Cycle ID + actor tenant |
 | POST | `/api/v1/tenants/:tenantId/planting-cycles/:cycleId/harvests` | OIDC + active membership | `harvest:write` | Active/harvested cycle; quantity validation; append-only; idempotency hash |
+| GET | `/api/v1/tenants/:tenantId/planting-cycles/:cycleId/inventory` | OIDC + active membership | `inventory:read` | Cycle ID + actor tenant; balance derived from append-only movement history |
+| POST | `/api/v1/tenants/:tenantId/planting-cycles/:cycleId/harvests/:harvestId/inventory-receipt` | OIDC + active membership | `inventory:write` (owner/admin/farm_manager) | Harvest must belong to same tenant/cycle; received quantity/unit/time copied from canonical net harvest; idempotent; lot + receipt movement + audit atomic |
 | GET | `/api/v1/tenants/:tenantId/planting-cycles/:cycleId/ledger` | OIDC + active membership | `ledger:read` | Cycle ID + actor tenant |
 | POST | `/api/v1/tenants/:tenantId/planting-cycles/:cycleId/ledger` | OIDC + active membership | `ledger:write` | Cycle ID + actor tenant; source resource must match same cycle; append-only; idempotency hash |
 | GET | `/api/v1/tenants/:tenantId/planting-cycles/:cycleId/economics` | OIDC + active membership | `ledger:read` | Aggregated cost/revenue by currency; no cross-currency netting |
@@ -70,7 +72,7 @@ This matrix is derived from route registration in `apps/api/src/app.ts` and rout
 | POST | `/api/v1/tenants/:tenantId/sync/bootstrap/:sessionId/invalidate` | OIDC + active membership | `device:manage` + owner/admin | Session + actor tenant; administrative recovery action, independent of device credential |
 | GET | `/api/v1/tenants/:tenantId/sync/bootstrap/:sessionId/items` | OIDC + active membership + device credential | `sync:pull` | Session + tenant + verified creating device |
 
-**Count:** 62 registered API route patterns: 2 public published-catalog reads, 1 identity discovery route, and 59 tenant routes. Recount from route registration whenever the API composition changes.
+**Count:** 65 registered API route patterns: 2 public published-catalog reads, 1 identity discovery route, and 59 tenant routes. Recount from route registration whenever the API composition changes.
 
 ## 3. Role permission matrix
 
