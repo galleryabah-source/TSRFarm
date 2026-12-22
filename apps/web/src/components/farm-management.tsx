@@ -120,16 +120,16 @@ export function FarmManagement({ tenantId, role }: { tenantId:string; role:strin
     <div className="farm-heading"><div><p className="eyebrow">PHASE 6.1.11 · OPERASIONAL</p><h2 id="farm-heading">Manajemen kebun</h2><p className="muted">Data operasional dimuat dari API tenant yang telah diverifikasi.</p>{pendingCount!==null&&<p className="muted">{pendingCount} observasi menunggu sinkronisasi pada perangkat ini.</p>}</div>
       <button className="button-quiet" type="button" onClick={()=>{setLoading(true);Promise.all([loadFarms(),loadPlots(),loadCycles(),loadObservations(),refreshPendingCount()]).catch(e=>setError(e instanceof Error?e.message:"Gagal memuat ulang.")).finally(()=>setLoading(false));}}>Muat ulang</button>
     </div>
-    <CareCalendar tenantId={tenantId} />
+    <div id="care-calendar"><CareCalendar tenantId={tenantId} /></div>
+    <nav className="command-nav" aria-label="Navigasi operasional"><a href="#command-overview">Ringkasan</a><a href="#farm-structure">Kebun & Lahan</a><a href="#planting-cycles">Siklus Tanam</a><a href="#care-calendar">Kalender</a><a href="#cycle-operations">Monitoring & Operasi</a></nav>
     {error&&<p className="error" role="alert">{error}</p>}{notice&&<p className="success-note" role="status">{notice}</p>}
     {loading?<div className="empty-state">Memuat data kebun…</div>:<>
-      <div className="farm-metrics">
-        <article><span>Farm</span><strong>{farms.length}</strong></article>
-        <article><span>Plot aktif</span><strong>{activePlots.length}</strong></article>
-        <article><span>Siklus tanam</span><strong>{cycles.length}</strong></article>
-        <article><span>Observasi</span><strong>{observations.length}</strong></article>
-      </div>
-      <div className="farm-grid">
+      <section id="command-overview" className="command-overview" aria-labelledby="command-overview-title">
+        <div className="command-overview-heading"><div><p className="eyebrow">COMMAND CENTER · OPERASIONAL</p><h3 id="command-overview-title">Ringkasan aktivitas kebun</h3><p className="muted">{farms.length} kebun terdaftar · {selectedPlot?.name??"Belum ada petak terpilih"} · {selectedCycle?.name??"Belum ada siklus terpilih"}</p></div><span className="command-live-state"><i aria-hidden="true"/> Data tenant aktif</span></div>
+        <div className="command-kpis"><article><span>Total kebun</span><strong>{farms.length}</strong><small>Organisasi terpilih</small></article><article><span>Petak aktif</span><strong>{activePlots.length}</strong><small>Dari {plots.length} petak pada kebun terpilih</small></article><article><span>Siklus tanam</span><strong>{cycles.length}</strong><small>{cycles.filter(item=>item.status==="active").length} sedang berjalan pada petak terpilih</small></article><article><span>Observasi</span><strong>{observations.length}</strong><small>{pendingCount===null?"Status antrean belum tersedia":`${pendingCount} menunggu sinkronisasi`}</small></article></div>
+        <div className="command-focus"><div><span className="command-focus-label">FOKUS BUDIDAYA</span><strong>{selectedCycle?selectedCycle.cropName+" · "+selectedCycle.name:"Pilih siklus tanam"}</strong><small>{selectedCycle?`${selectedCycle.currentStageName??"Tahap belum ditentukan"} · Status ${selectedCycle.status}`:"Pilih kebun dan petak untuk melihat aktivitas budidaya."}</small></div><a href="#planting-cycles">Buka siklus tanam <span aria-hidden="true">→</span></a></div>
+      </section>
+      <div id="farm-structure" className="farm-grid">
         <section className="farm-card"><h3>Farm / Kebun</h3>
           {farms.length===0?<p className="muted">Belum ada farm pada tenant ini.</p>:<div className="farm-list">{farms.map(f=><button key={f.id} type="button" className={farmId===f.id?"choice active":"choice"} onClick={()=>setFarmId(f.id)}><strong>{f.name}</strong><small>{f.regency||"Lokasi belum diisi"}{f.areaValue? ` · ${f.areaValue} ${f.areaUnit??""}`:""}</small></button>)}</div>}
           <form className="farm-form" onSubmit={e=>submit(e,async()=>{const form=e.currentTarget;const data=new FormData(form);await request(`/api/v1/tenants/${tenantId}/farms`,{method:"POST",body:JSON.stringify({name:String(data.get("name")).trim(),timezone:"Asia/Jakarta"})});form.reset();await loadFarms();})}>
@@ -147,14 +147,14 @@ export function FarmManagement({ tenantId, role }: { tenantId:string; role:strin
         </section>
       </div>
       {farmId&&<FarmProductivityComparison tenantId={tenantId} farmId={farmId} role={role}/>}
-      <section className="farm-card farm-cycle-card"><div className="farm-section-heading"><div><h3>Siklus tanam</h3><p className="muted">Pilih plot untuk melihat siklus dan progres budidaya.</p></div>
+      <section id="planting-cycles" className="farm-card farm-cycle-card"><div className="farm-section-heading"><div><h3>Siklus tanam</h3><p className="muted">Pilih plot untuk melihat siklus dan progres budidaya.</p></div>
         {plotId&&<form className="inline-form" onSubmit={e=>submit(e,async()=>{const form=e.currentTarget;const data=new FormData(form);await request(`/api/v1/tenants/${tenantId}/plots/${plotId}/planting-cycles`,{method:"POST",body:JSON.stringify({cropId:String(data.get("cropId")),name:String(data.get("name")).trim(),plantedOn:String(data.get("plantedOn"))||undefined})});form.reset();await loadCycles();})}>
           <select name="cropId" required defaultValue=""><option value="" disabled>Pilih tanaman</option>{crops.map(c=><option key={c.crop_id} value={c.crop_id}>{c.name}</option>)}</select><input name="name" placeholder="Nama siklus" required maxLength={160}/><input name="plantedOn" type="date" aria-label="Tanggal tanam"/><button disabled={saving||!activePlots.length}>Buat siklus</button>
         </form>}
       </div>
       {!plotId?<p className="muted">Pilih plot terlebih dahulu.</p>:cycles.length===0?<p className="muted">Belum ada siklus tanam pada plot ini.</p>:<div className="cycle-list">{cycles.map(c=><button key={c.id} type="button" className={cycleId===c.id?"cycle-item active":"cycle-item"} onClick={()=>setCycleId(c.id)}><span><strong>{c.name}</strong><small>{c.cropName} · {c.plantedOn??"Tanggal tanam belum diisi"}</small></span><span className={`state-pill state-${c.status}`}>{c.status}</span></button>)}</div>}
       {cycles.length>0&&<PlantingCyclePerformanceComparison tenantId={tenantId} cycles={cycles} role={role}/>}
-      {selectedCycle&&<div className="cycle-detail"><div><h4>{selectedCycle.name}</h4><p className="muted">{selectedCycle.cropName} · {selectedCycle.currentStageName??"Tahap belum ditetapkan"}</p></div>
+      {selectedCycle&&<div id="cycle-operations" className="cycle-detail"><div><h4>{selectedCycle.name}</h4><p className="muted">{selectedCycle.cropName} · {selectedCycle.currentStageName??"Tahap belum ditetapkan"}</p></div>
         {selectedCycle.status==="planned"&&<button type="button" disabled={saving} onClick={()=>runAction(async()=>{await request(`/api/v1/tenants/${tenantId}/planting-cycles/${cycleId}/status`,{method:"POST",body:JSON.stringify({status:"active"})});await loadCycles();})}>Aktifkan siklus</button>}
         {fieldGuide&&fieldGuide.growthStages.length>0&&selectedCycle.status==="active"&&<form className="stage-form" onSubmit={e=>submit(e,async()=>{const form=e.currentTarget;const data=new FormData(form);await request(`/api/v1/tenants/${tenantId}/planting-cycles/${cycleId}/stage`,{method:"POST",body:JSON.stringify({stageId:String(data.get("stageId"))})});await loadCycles();})}>
           <label htmlFor="cycle-stage">Tahapan pertumbuhan</label><div className="inline-form"><select id="cycle-stage" name="stageId" defaultValue={selectedCycle.currentStageId??""} required><option value="" disabled>Pilih tahapan</option>{fieldGuide.growthStages.map(stage=><option key={stage.id} value={stage.id}>{stage.sequenceNo}. {stage.name}</option>)}</select><button disabled={saving}>Simpan tahapan</button></div>
