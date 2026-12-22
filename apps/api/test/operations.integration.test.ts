@@ -193,6 +193,11 @@ test("agricultural operations enforce role, assignment, cycle integrity and offl
           status:200,headers:{"content-type":"application/json"}
         });
       }
+      if(url.includes("/storage/v1/object/tsrfarm-private-evidence/")){
+        const bytes=new Uint8Array(1024);
+        bytes.set([0xff,0xd8,0xff,0xdb]);
+        return new Response(bytes,{status:200,headers:{"content-type":"image/jpeg"}});
+      }
       if(url.includes("/storage/v1/object/info/")){
         return new Response(JSON.stringify({metadata:{size:1024,mimetype:"image/jpeg"}}),{
           status:200,headers:{"content-type":"application/json"}
