@@ -307,3 +307,22 @@ html,body { background:var(--canvas); }
 
 .plot-edit-actions { display:flex; justify-content:flex-end; margin:10px 0; }
 .plot-edit-form { margin:10px 0 14px; padding:13px; border:1px solid var(--line); border-radius:10px; background:#fbfdfb; }
+
+
+.cultivation-calendar { display:grid; gap:13px; }
+.cultivation-calendar > .farm-section-heading { margin:0; }
+.cultivation-calendar h4 { margin:0; font-size:14px; }
+.cultivation-calendar h5 { margin:0 0 8px; font-size:12px; }
+.cultivation-calendar .farm-section-heading p { margin:4px 0 0; font-size:11px; }
+.calendar-summary { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:8px; }
+.calendar-summary article { display:grid; gap:3px; padding:10px; border:1px solid var(--line); border-radius:9px; background:#fbfdfb; }
+.calendar-summary strong { color:var(--forest); font-size:19px; }
+.calendar-summary small { color:var(--muted); font-size:10px; }
+.calendar-group { display:grid; gap:7px; }
+.calendar-group article { display:grid; grid-template-columns:62px minmax(0,1fr) auto; align-items:center; gap:10px; padding:10px; border:1px solid var(--line); border-radius:9px; background:white; }
+.calendar-date { color:var(--forest); font-size:11px; font-weight:800; }
+.calendar-group article strong,.calendar-group article small { display:block; }
+.calendar-group article strong { font-size:12px; }
+.calendar-group article small,.calendar-deadline { margin-top:3px; color:var(--muted); font-size:10px; }
+.calendar-overdue article { border-color:#e8c8c1; background:#fffaf9; }
+@media(max-width:620px) { .calendar-group article { grid-template-columns:54px minmax(0,1fr); } .calendar-group article .state-pill,.calendar-deadline { grid-column:2; justify-self:start; } }
