@@ -622,6 +622,52 @@ test("agricultural operations enforce role, assignment, cycle integrity and offl
     const harvestReplay=await app.inject({method:"POST",url:harvestUrl,headers:headers(fieldWorkerToken),payload:harvestPayload});
     assert.equal(harvestReplay.statusCode,200);
 
+    const inventoryUrl=`/api/v1/tenants/${tenantId}/planting-cycles/${cycleId}/inventory`;
+    const inventoryReceiptUrl=`/api/v1/tenants/${tenantId}/planting-cycles/${cycleId}/harvests/${harvestId}/inventory-receipt`;
+    const deniedInventoryReceipt=await app.inject({
+      method:"POST",url:inventoryReceiptUrl,headers:headers(fieldWorkerToken),
+      payload:{clientMutationId:"40000000-0000-4000-8000-000000000018"}
+    });
+    assert.equal(deniedInventoryReceipt.statusCode,403,"field worker must not create inventory receipts");
+    const inventoryReceiptPayload={clientMutationId:"40000000-0000-4000-8000-000000000019"};
+    const inventoryReceipt=await app.inject({
+      method:"POST",url:inventoryReceiptUrl,headers:headers(ownerToken),payload:inventoryReceiptPayload
+    });
+    assert.equal(inventoryReceipt.statusCode,201);
+    assert.equal(Number(inventoryReceipt.json().data.availableQuantity),10);
+    const inventoryLotId=inventoryReceipt.json().data.id as string;
+    const inventoryReceiptReplay=await app.inject({
+      method:"POST",url:inventoryReceiptUrl,headers:headers(ownerToken),payload:inventoryReceiptPayload
+    });
+    assert.equal(inventoryReceiptReplay.statusCode,200);
+    assert.equal(inventoryReceiptReplay.json().data.id,inventoryLotId);
+    const inventoryList=await app.inject({
+      method:"GET",url:inventoryUrl,headers:headers(fieldWorkerToken)
+    });
+    assert.equal(inventoryList.statusCode,200);
+    assert.equal(inventoryList.json().data.length,1);
+    assert.equal(Number(inventoryList.json().data[0].availableQuantity),10);
+
+    // The database trigger serializes outbound stock movements and rejects
+    // an overdraw even when the caller bypasses the HTTP route.
+    const stockGuardClient=await pool.connect();
+    try{
+      await stockGuardClient.query("BEGIN");
+      await stockGuardClient.query("SELECT set_config('app.tenant_id',$1,true)",[tenantId]);
+      const member=(await stockGuardClient.query(
+        "SELECT id FROM tenant_memberships WHERE tenant_id=$1 ORDER BY created_at LIMIT 1",[tenantId]
+      )).rows[0];
+      await assert.rejects(stockGuardClient.query(`INSERT INTO inventory_movements
+        (tenant_id,planting_cycle_id,inventory_lot_id,movement_type,quantity,quantity_unit,occurred_at,
+         reference_type,reference_id,recorded_by_membership_id,client_mutation_id)
+        VALUES ($1,$2,$3,'sale',11,'kg',now(),'sale',$4,$5,$6)`,
+        [tenantId,cycleId,inventoryLotId,"40000000-0000-4000-8000-000000000020",member.id,
+         "40000000-0000-4000-8000-000000000021"]));
+      await stockGuardClient.query("ROLLBACK");
+    } finally {
+      stockGuardClient.release();
+    }
+
     const harvestConflict=await app.inject({
       method:"POST",url:harvestUrl,headers:headers(fieldWorkerToken),
       payload:{...harvestPayload,quantityGross:13}
