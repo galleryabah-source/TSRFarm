@@ -416,6 +416,48 @@ test("agricultural operations enforce role, assignment, cycle integrity and offl
     const ledger=await app.inject({method:"POST",url:ledgerUrl,headers:headers(ownerToken),payload:ledgerPayload});
     assert.equal(ledger.statusCode,201);
 
+    // A harvest record from another cycle in the same tenant is not a valid
+    // source for this cycle's ledger entry; reject before insert/audit.
+    const wrongCycleLedgerMutationId="40000000-0000-4000-8000-00000000000f";
+    const ledgerAuditCount=async()=>{
+      const client=await pool.connect();
+      try{
+        await client.query("BEGIN");
+        await client.query("SELECT set_config('app.tenant_id',$1,true)",[tenantId]);
+        const result=await client.query(
+          "SELECT count(*)::integer AS count FROM audit_logs WHERE tenant_id=$1 AND resource_type='farm_ledger_entry' AND action='farm_ledger_entry.created'",
+          [tenantId]
+        );
+        await client.query("COMMIT");
+        return result.rows[0].count as number;
+      }finally{
+        client.release();
+      }
+    };
+    const ledgerAuditBeforeWrongCycle=await ledgerAuditCount();
+    const wrongCycleLedger=await app.inject({
+      method:"POST",url:`/api/v1/tenants/${tenantId}/planting-cycles/${secondCycleId}/ledger`,
+      headers:headers(ownerToken),
+      payload:{...ledgerPayload,clientMutationId:wrongCycleLedgerMutationId}
+    });
+    assert.equal(wrongCycleLedger.statusCode,400);
+    assert.equal(wrongCycleLedger.json().error.code,"INVALID_LEDGER_SOURCE");
+    const wrongCycleLedgerCheck=await pool.connect();
+    try{
+      await wrongCycleLedgerCheck.query("BEGIN");
+      await wrongCycleLedgerCheck.query("SELECT set_config('app.tenant_id',$1,true)",[tenantId]);
+      const absent=await wrongCycleLedgerCheck.query(
+        "SELECT count(*)::integer AS count FROM farm_ledger_entries WHERE tenant_id=$1 AND client_mutation_id=$2",
+        [tenantId,wrongCycleLedgerMutationId]
+      );
+      assert.equal(absent.rows[0].count,0,"wrong-cycle ledger source must not persist");
+      await wrongCycleLedgerCheck.query("COMMIT");
+    }finally{
+      wrongCycleLedgerCheck.release();
+    }
+    assert.equal(await ledgerAuditCount(),ledgerAuditBeforeWrongCycle,
+      "wrong-cycle ledger source must not emit a creation audit");
+
     const ledgerReplay=await app.inject({method:"POST",url:ledgerUrl,headers:headers(ownerToken),payload:ledgerPayload});
     assert.equal(ledgerReplay.statusCode,200);
     const ledgerConflict=await app.inject({
