@@ -1,7 +1,7 @@
 # TSRFARM — Route Authorization Matrix
 
-**Snapshot:** `security/tenant-authorization-rls-audit`, 2026-12-19  
-**Status:** 65 route patterns are registered after farm-wide productivity analytics; full route × role × method × object integration acceptance remains OPEN.  
+**Snapshot:** `feature/inventory-stock-control`, 2026-12-22  
+**Status:** 71 route patterns are registered, including sales/receivables and inventory adjustment routes; full route × role × method × object integration acceptance remains OPEN.  
 **Purpose:** Enumerate every registered API route in the current API composition and bind it to its authentication, permission and object-scope requirements.
 
 This matrix is derived from route registration in `apps/api/src/app.ts` and route modules. It is not proof that every authorization branch has passing adversarial integration coverage. Update this inventory whenever a route is added, removed or changes its permission contract.
