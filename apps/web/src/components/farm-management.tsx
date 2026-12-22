@@ -80,7 +80,12 @@ export function FarmManagement({ tenantId, role }: { tenantId:string; role:strin
     const result=await request<ApiEnvelope<Observation[]>>(`/api/v1/tenants/${tenantId}/planting-cycles/${cycleId}/observations`);
     setObservations(result.data);
   },[cycleId,request,tenantId]);
-  const loadCycleEvents=useCallback(async()=>{\n    if(!cycleId){setCycleEvents([]);return;}\n    const result=await request<ApiEnvelope<CycleEvent[]>>(`/api/v1/tenants/${tenantId}/planting-cycles/${cycleId}/events`);\n    setCycleEvents(result.data);\n  },[cycleId,request,tenantId]);\n  const loadFieldGuide=useCallback(async()=>{
+  const loadCycleEvents=useCallback(async()=>{
+    if(!cycleId){setCycleEvents([]);return;}
+    const result=await request<ApiEnvelope<CycleEvent[]>>(`/api/v1/tenants/${tenantId}/planting-cycles/${cycleId}/events`);
+    setCycleEvents(result.data);
+  },[cycleId,request,tenantId]);
+  const loadFieldGuide=useCallback(async()=>{
     if(!cycleId){setFieldGuide(null);return;}
     const result=await request<ApiEnvelope<FieldGuide>>(`/api/v1/tenants/${tenantId}/planting-cycles/${cycleId}/field-guide`);
     setFieldGuide(result.data);
@@ -94,7 +99,8 @@ export function FarmManagement({ tenantId, role }: { tenantId:string; role:strin
   useEffect(()=>{let live=true;loadPlots().catch(e=>{if(live)setError(e instanceof Error?e.message:"Gagal memuat plot.");});return()=>{live=false;};},[loadPlots]);
   useEffect(()=>{let live=true;loadCycles().catch(e=>{if(live)setError(e instanceof Error?e.message:"Gagal memuat siklus.");});return()=>{live=false;};},[loadCycles]);
   useEffect(()=>{let live=true;loadObservations().catch(e=>{if(live)setError(e instanceof Error?e.message:"Gagal memuat observasi.");});return()=>{live=false;};},[loadObservations]);
-  useEffect(()=>{let live=true;loadCycleEvents().catch(e=>{if(live)setError(e instanceof Error?e.message:"Gagal memuat riwayat siklus.");});return()=>{live=false;};},[loadCycleEvents]);\n  useEffect(()=>{let live=true;loadFieldGuide().catch(e=>{if(live)setError(e instanceof Error?e.message:"Gagal memuat panduan tanaman.");});return()=>{live=false;};},[loadFieldGuide]);
+  useEffect(()=>{let live=true;loadCycleEvents().catch(e=>{if(live)setError(e instanceof Error?e.message:"Gagal memuat riwayat siklus.");});return()=>{live=false;};},[loadCycleEvents]);
+  useEffect(()=>{let live=true;loadFieldGuide().catch(e=>{if(live)setError(e instanceof Error?e.message:"Gagal memuat panduan tanaman.");});return()=>{live=false;};},[loadFieldGuide]);
   useEffect(()=>{let live=true;const refresh=()=>refreshPendingCount().catch(()=>{if(live)setPendingCount(null);});refresh();window.addEventListener("focus",refresh);window.addEventListener("tsrfarm:sync-complete",refresh);return()=>{live=false;window.removeEventListener("focus",refresh);window.removeEventListener("tsrfarm:sync-complete",refresh);};},[refreshPendingCount]);
 
   const activePlots=useMemo(()=>plots.filter(p=>p.status==="active"),[plots]);
