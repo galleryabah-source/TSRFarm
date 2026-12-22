@@ -3,11 +3,13 @@ import {useCallback,useEffect,useState} from "react";
 import {createSupabaseBrowserClient} from "@/lib/supabase/client";
 type Sample={id:string;sample_code:string;sampled_at:string;sample_status:string;sample_depth_cm:number|null;sampling_method:string;laboratory_name:string|null};
 type Result={id:string;parameter_code:string;parameter_label:string;numeric_value:string|number;unit:string;analytical_method:string;reference_min:string|number|null;reference_max:string|number|null;result_quality:string;reported_at:string};
+type EvidenceClaim={id:string;statement:string;topic_code:string;domain:string;risk_class:string;evidence_class:string;unit_code:string|null;sources:Array<{document:string;source:string;publisher:string|null;url:string|null;locator:string;trustTier:number}>};
+type EvidenceContext={sample:{crop_name:string|null;growth_stage_name:string|null;sample_code:string};measurements:Result[];approvedKnowledge:EvidenceClaim[];interpretationStatus:string;decisionBoundary:string};
 type Envelope<T>={data:T;error?:{message?:string}};
 const date=(v:string)=>new Date(v).toLocaleString("id-ID",{timeZone:"Asia/Jakarta"});
 export function SoilHealthPanel({tenantId,plotId,cycleId,role}:{tenantId:string;plotId:string;cycleId:string;role:string}){
  const [samples,setSamples]=useState<Sample[]>([]);const [results,setResults]=useState<Record<string,Result[]>>({});
- const [selected,setSelected]=useState("");const [loading,setLoading]=useState(true);const [saving,setSaving]=useState(false);const [error,setError]=useState("");const [notice,setNotice]=useState("");
+ const [selected,setSelected]=useState("");const [loading,setLoading]=useState(true);const [saving,setSaving]=useState(false);const [error,setError]=useState("");const [notice,setNotice]=useState("");const [evidence,setEvidence]=useState<Record<string,EvidenceContext>>({});const [evidenceLoading,setEvidenceLoading]=useState(false);
  const canWrite=["owner","admin","farm_manager","agronomist","field_worker"].includes(role);
  const canReport=["owner","admin","agronomist"].includes(role);
  const base="/api/v1/tenants/"+tenantId+"/plots/"+plotId+"/soil-samples";
@@ -22,6 +24,7 @@ export function SoilHealthPanel({tenantId,plotId,cycleId,role}:{tenantId:string;
  useEffect(()=>{void load();},[load]);
  const loadResults=useCallback(async(id:string)=>{try{const r=await request<Envelope<Result[]>>(base+"/"+id+"/results");setResults(x=>({...x,[id]:r.data}));}catch(e){setError(e instanceof Error?e.message:"Hasil uji tanah gagal dimuat.");}},[base,request]);
  useEffect(()=>{if(selected&&!results[selected])void loadResults(selected);},[selected,results,loadResults]);
+ async function loadEvidence(){if(!selected)return;setEvidenceLoading(true);setError("");try{const result=await request<Envelope<EvidenceContext>>(base+"/"+selected+"/interpretation-context");setEvidence(x=>({...x,[selected]:result.data}));}catch(e){setError(e instanceof Error?e.message:"Konteks bukti agronomi gagal dimuat.");}finally{setEvidenceLoading(false);}}
  async function createSample(e:React.FormEvent<HTMLFormElement>){e.preventDefault();const form=e.currentTarget;const d=new FormData(form);setSaving(true);setError("");setNotice("");try{
   await request(base,{method:"POST",body:JSON.stringify({clientMutationId:crypto.randomUUID(),sampleCode:String(d.get("code")).trim(),plantingCycleId:cycleId||undefined,sampledAt:new Date(String(d.get("sampledAt"))).toISOString(),sampleDepthCm:Number(d.get("depth"))||undefined,samplingMethod:String(d.get("method")),sampleNotes:String(d.get("notes")??"").trim()||undefined})});
   form.reset();await load();setNotice("Sampel tanah berhasil dicatat.");
@@ -45,6 +48,18 @@ export function SoilHealthPanel({tenantId,plotId,cycleId,role}:{tenantId:string;
    <div className="soil-health-list">{samples.map(s=><button type="button" key={s.id} className={selected===s.id?"soil-health-sample active":"soil-health-sample"} onClick={()=>setSelected(s.id)}><span><strong>{s.sample_code}</strong><small>{date(s.sampled_at)}</small></span><span className="soil-health-status">{s.sample_status}</span></button>)}</div>
    {current&&<div className="soil-health-detail"><strong>{current.sample_code}</strong><p className="muted">{current.sample_depth_cm??"—"} cm · {current.sampling_method} · {current.sample_status}</p>
     <h4>Hasil pengujian</h4>{history.length===0?<p className="soil-health-empty">Belum ada hasil laboratorium.</p>:<div className="soil-health-results">{history.map(r=><article key={r.id}><strong>{r.parameter_label}</strong><b>{r.numeric_value} {r.unit}</b><small>{r.analytical_method}</small>{(r.reference_min!==null||r.reference_max!==null)&&<small>Rentang referensi: {r.reference_min??"—"} – {r.reference_max??"—"} {r.unit}</small>}</article>)}</div>}
+    {canReport&&<div className="soil-health-evidence">
+     <div className="soil-health-evidence-heading"><div><strong>Evidence review agronomi</strong><p className="muted">Bandingkan hasil uji dengan klaim pengetahuan yang sudah disetujui dan masih berlaku.</p></div><button type="button" className="button-quiet" disabled={evidenceLoading} onClick={()=>void loadEvidence()}>{evidenceLoading?"Memuat…":"Tinjau bukti"}</button></div>
+     {evidence[selected]&&<div className="soil-health-evidence-body">
+      <p><strong>Status:</strong> {evidence[selected].interpretationStatus.replaceAll("_"," ")}</p>
+      <p className="soil-health-disclaimer">{evidence[selected].decisionBoundary}</p>
+      {evidence[selected].sample.crop_name&&<p><strong>Komoditas:</strong> {evidence[selected].sample.crop_name}{evidence[selected].sample.growth_stage_name?" · "+evidence[selected].sample.growth_stage_name:""}</p>}
+      {evidence[selected].approvedKnowledge.length===0?<p className="soil-health-empty">Belum ditemukan klaim soil/nutrition yang memenuhi persyaratan publikasi, validitas, dan bukti aktif untuk komoditas ini.</p>:evidence[selected].approvedKnowledge.map(claim=><article className="soil-health-claim" key={claim.id}>
+       <div><strong>{claim.topic_code}</strong><span>{claim.risk_class} · {claim.evidence_class}</span></div><p>{claim.statement}</p>
+       {claim.sources.map((source,index)=><small key={index}>{source.source}{source.publisher?" · "+source.publisher:""} · {source.locator}{source.url?" · "+source.url:""}</small>)}
+      </article>)}
+     </div>}
+    </div>}
     {canReport&&<form className="soil-health-result-form" onSubmit={addResult}><strong>Input hasil uji</strong><div className="soil-health-form-grid">
      <label>Parameter<select name="parameter" defaultValue="ph_water"><option value="ph_water">pH H₂O</option><option value="ph_kcl">pH KCl</option><option value="organic_matter">Bahan organik</option><option value="organic_carbon">Karbon organik</option><option value="nitrogen_total">Nitrogen total</option><option value="nitrogen_available">Nitrogen tersedia</option><option value="phosphorus_available">Fosfor tersedia</option><option value="potassium_available">Kalium tersedia</option><option value="cec">Kapasitas tukar kation</option><option value="electrical_conductivity">Konduktivitas listrik</option><option value="moisture">Kelembapan</option><option value="other">Lainnya</option></select></label>
      <label>Nama parameter<input name="label" required defaultValue="pH H2O"/></label>
