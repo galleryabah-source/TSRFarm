@@ -81,7 +81,7 @@ CREATE INDEX sales_payments_order_date ON sales_payments(tenant_id,sales_order_i
 CREATE FUNCTION enforce_sales_payment_balance()
 RETURNS trigger
 LANGUAGE plpgsql
-SET search_path = pg_catalog, tsrfarm
+SET search_path = pg_catalog, tsrfarm, pg_temp
 AS $payment_guard$
 DECLARE
   v_order sales_orders%ROWTYPE;
