@@ -79,6 +79,61 @@ BEGIN
 END;
 $completion_checklist_contract$;
 
+
+INSERT INTO tsrfarm.care_task_media_assets(
+ id,tenant_id,planting_cycle_id,care_task_id,storage_bucket,storage_path,
+ content_type,size_bytes,caption,created_by_membership_id
+) VALUES (
+ '26000000-0000-0000-0000-000000000110',
+ '26000000-0000-0000-0000-000000000001',
+ '26000000-0000-0000-0000-000000000060',
+ '26000000-0000-0000-0000-000000000070',
+ 'tsrfarm-private-evidence',
+ 'tenants/26000000-0000-0000-0000-000000000001/cycles/26000000-0000-0000-0000-000000000060/care-tasks/26000000-0000-0000-0000-000000000070/26000000-0000-0000-0000-000000000110.jpg',
+ 'image/jpeg',1024,'Before maintenance photo',
+ '26000000-0000-0000-0000-000000000020'
+);
+
+DO $care_task_media_constraints$
+BEGIN
+  BEGIN
+    INSERT INTO tsrfarm.care_task_media_assets(
+      id,tenant_id,planting_cycle_id,care_task_id,storage_bucket,storage_path,
+      content_type,size_bytes,created_by_membership_id
+    ) VALUES (
+      '26000000-0000-0000-0000-000000000111',
+      '26000000-0000-0000-0000-000000000001',
+      '26000000-0000-0000-0000-000000000060',
+      '26000000-0000-0000-0000-000000000070',
+      'tsrfarm-private-evidence',
+      'tenants/26000000-0000-0000-0000-000000000001/cycles/26000000-0000-0000-0000-000000000060/care-tasks/26000000-0000-0000-0000-000000000070/invalid.gif',
+      'image/gif',1024,'26000000-0000-0000-0000-000000000020'
+    );
+    RAISE EXCEPTION 'Unsupported media content type was accepted';
+  EXCEPTION WHEN check_violation THEN
+    NULL;
+  END;
+
+  BEGIN
+    INSERT INTO tsrfarm.care_task_media_assets(
+      id,tenant_id,planting_cycle_id,care_task_id,storage_bucket,storage_path,
+      content_type,size_bytes,created_by_membership_id
+    ) VALUES (
+      '26000000-0000-0000-0000-000000000112',
+      '26000000-0000-0000-0000-000000000001',
+      '26000000-0000-0000-0000-000000000060',
+      '26000000-0000-0000-0000-000000000070',
+      'tsrfarm-private-evidence',
+      'tenants/26000000-0000-0000-0000-000000000001/cycles/26000000-0000-0000-0000-000000000060/care-tasks/26000000-0000-0000-0000-000000000070/oversized.jpg',
+      'image/jpeg',5242881,'26000000-0000-0000-0000-000000000020'
+    );
+    RAISE EXCEPTION 'Media larger than 5 MiB was accepted';
+  EXCEPTION WHEN check_violation THEN
+    NULL;
+  END;
+END;
+$care_task_media_constraints$;
+
 INSERT INTO tsrfarm.treatment_records(
  id,tenant_id,planting_cycle_id,care_task_id,treatment_class,material_name,
  applied_at,applied_by_membership_id,client_mutation_id
@@ -268,7 +323,7 @@ BEGIN
   IF v_count <> 1 THEN RAISE EXCEPTION 'Runtime cannot see tenant A care-task activity'; END IF;
   PERFORM set_config('app.tenant_id','26000000-0000-0000-0000-000000000002',true);
   SELECT count(*) INTO v_count FROM tsrfarm.care_task_activities;
-  IF v_count <> 0 THEN RAISE EXCEPTION 'Runtime can see another tenant care-task activity'; END IF;
+  IF v_count <> 0 THEN RAISE EXCEPTION 'Runtime can see another tenant care-task activity'; END IF;\n  SELECT count(*) INTO v_count FROM tsrfarm.care_task_media_assets;\n  IF v_count <> 0 THEN RAISE EXCEPTION 'Runtime can see another tenant care task media'; END IF;
 END;
 $runtime_scope$;
 RESET ROLE;
