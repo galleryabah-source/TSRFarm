@@ -217,6 +217,14 @@ test("agricultural operations enforce role, assignment, cycle integrity and offl
     const startedTaskList=await app.inject({method:"GET",url:taskUrl,headers:headers(ownerToken)});
     assert.ok(startedTaskList.json().data.find((item:{id:string;startedAt?:string})=>item.id===taskId).startedAt);
 
+    const invalidCompletionEvidence=await app.inject({
+      method:"POST",url:`/api/v1/tenants/${tenantId}/care-tasks/${taskId}/complete`,
+      headers:headers(fieldWorkerToken),payload:{completionChecklist:["unverified_free_text"]}
+    });
+    assert.equal(invalidCompletionEvidence.statusCode,400,"completion evidence must use the controlled checklist vocabulary");
+    const stillInProgress=await app.inject({method:"GET",url:taskUrl,headers:headers(ownerToken)});
+    assert.equal(stillInProgress.json().data.find((item:{id:string;status:string})=>item.id===taskId).status,"in_progress",
+      "invalid completion evidence must not transition the task");
     const completed=await app.inject({
       method:"POST",url:`/api/v1/tenants/${tenantId}/care-tasks/${taskId}/complete`,
       headers:headers(fieldWorkerToken),payload:{completionSummary:"Irrigation completed and checked.",completionChecklist:["instruction_followed","crop_or_land_inspected","result_verified"]}
