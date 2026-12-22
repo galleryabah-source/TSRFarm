@@ -223,6 +223,11 @@ test("agricultural operations enforce role, assignment, cycle integrity and offl
     });
     assert.equal(completed.statusCode,200);
     assert.equal(completed.json().data.status,"completed");
+    assert.equal(completed.json().data.completionSummary,"Irrigation completed and checked.");
+    const completedTaskList=await app.inject({method:"GET",url:taskUrl,headers:headers(ownerToken)});
+    assert.equal(completedTaskList.statusCode,200);
+    assert.equal(completedTaskList.json().data.find((item:{id:string;completionSummary?:string})=>item.id===taskId).completionSummary,
+      "Irrigation completed and checked.","field completion notes must remain visible on the task record");
     const completedTaskActivities=await app.inject({
       method:"GET",url:`/api/v1/tenants/${tenantId}/care-tasks/${taskId}/activities`,
       headers:headers(ownerToken)
