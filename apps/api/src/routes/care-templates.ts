@@ -5,7 +5,7 @@ import { withTenantContext, type TenantResult } from "../auth/tenant-context.js"
 type TenantParams={tenantId:string};
 type CycleParams=TenantParams&{cycleId:string};
 type TemplateBody={
-  cropId:string;name:string;description?:string;
+  cropId:string;name:string;description?:string;templateId?:string;
   items:Array<{sequenceNo:number;offsetDays:number;taskType:string;title:string;description?:string;priority?:string;growthStageId?:string}>;
 };
 type ApplyBody={templateVersionId:string};
@@ -13,7 +13,7 @@ const uuid={type:"string",format:"uuid"};
 const tenantParams={type:"object",required:["tenantId"],additionalProperties:false,properties:{tenantId:uuid}};
 const cycleParams={type:"object",required:["tenantId","cycleId"],additionalProperties:false,properties:{tenantId:uuid,cycleId:uuid}};
 const templateBody={body:{type:"object",required:["cropId","name","items"],additionalProperties:false,properties:{
- cropId:uuid,name:{type:"string",minLength:3,maxLength:160},description:{type:"string",maxLength:2000},
+ cropId:uuid,name:{type:"string",minLength:3,maxLength:160},description:{type:"string",maxLength:2000},templateId:uuid,
  items:{type:"array",minItems:1,maxItems:100,items:{type:"object",required:["sequenceNo","offsetDays","taskType","title"],additionalProperties:false,properties:{
   sequenceNo:{type:"integer",minimum:1,maximum:100},offsetDays:{type:"integer",minimum:0,maximum:3650},
   taskType:{type:"string",enum:["watering","fertilizing","pruning","weeding","scouting","pest_control","disease_control","soil_preparation","transplanting","harvest","other"]},
@@ -58,12 +58,30 @@ export async function registerCareTemplateRoutes(app:FastifyInstance,pool:Pool):
     if(stages.rows.length!==new Set(stageIds).size)
      return {statusCode:400,body:{error:{code:"INVALID_GROWTH_STAGE",message:"Tahapan harus aktif dan berasal dari tanaman yang sama."}}};
    }
-   const template=await client.query(`INSERT INTO care_templates(tenant_id,crop_id,name,description,created_by_membership_id)
-     VALUES($1,$2,$3,$4,$5) RETURNING id`,[actor.tenantId,b.cropId,b.name.trim(),b.description??null,actor.membershipId]);
+   let templateId:string;
+   let versionNo:number;
+   if(b.templateId){
+    const existing=await client.query(`SELECT id,crop_id FROM care_templates
+      WHERE tenant_id=$1 AND id=$2 AND status='active' FOR UPDATE`,[actor.tenantId,b.templateId]);
+    if(!existing.rows[0])return missing("Template perawatan aktif");
+    if(existing.rows[0].crop_id!==b.cropId)
+     return {statusCode:400,body:{error:{code:"TEMPLATE_CROP_MISMATCH",message:"Template tidak dapat dipindahkan ke komoditas lain."}}};
+    templateId=existing.rows[0].id;
+    const next=await client.query(`SELECT COALESCE(MAX(version_no),0)+1 AS "versionNo"
+      FROM care_template_versions WHERE tenant_id=$1 AND template_id=$2`,[actor.tenantId,templateId]);
+    versionNo=Number(next.rows[0].versionNo);
+    await client.query(`UPDATE care_templates SET name=$3,description=$4,updated_at=clock_timestamp()
+      WHERE tenant_id=$1 AND id=$2`,[actor.tenantId,templateId,b.name.trim(),b.description??null]);
+   }else{
+    const created=await client.query(`INSERT INTO care_templates(tenant_id,crop_id,name,description,created_by_membership_id)
+      VALUES($1,$2,$3,$4,$5) RETURNING id`,[actor.tenantId,b.cropId,b.name.trim(),b.description??null,actor.membershipId]);
+    templateId=created.rows[0].id;
+    versionNo=1;
+   }
    const version=await client.query(`INSERT INTO care_template_versions
      (tenant_id,template_id,crop_id,version_no,status,published_at,created_by_membership_id)
-     VALUES($1,$2,$3,1,'published',clock_timestamp(),$4) RETURNING id,version_no AS "versionNo"`,
-     [actor.tenantId,template.rows[0].id,b.cropId,actor.membershipId]);
+     VALUES($1,$2,$3,$4,'published',clock_timestamp(),$5) RETURNING id,version_no AS "versionNo"`,
+     [actor.tenantId,templateId,b.cropId,versionNo,actor.membershipId]);
    for(const item of b.items){
     await client.query(`INSERT INTO care_template_items
      (tenant_id,template_version_id,crop_id,sequence_no,offset_days,task_type,title,description,priority,growth_stage_id)
@@ -73,8 +91,8 @@ export async function registerCareTemplateRoutes(app:FastifyInstance,pool:Pool):
    }
    await client.query(`INSERT INTO audit_logs(tenant_id,actor_user_id,action,resource_type,resource_id,request_id)
      VALUES($1,$2,'care_template.published','care_template',$3,$4)`,
-     [actor.tenantId,actor.userId,template.rows[0].id,req.id]);
-   return {statusCode:201,body:{data:{id:template.rows[0].id,versionId:version.rows[0].id,versionNo:1,itemCount:b.items.length,status:"published"}}};
+     [actor.tenantId,actor.userId,templateId,req.id]);
+   return {statusCode:201,body:{data:{id:templateId,versionId:version.rows[0].id,versionNo,itemCount:b.items.length,status:"published"}}};
   }));
 
  app.post<{Params:CycleParams;Body:ApplyBody}>("/api/v1/tenants/:tenantId/planting-cycles/:cycleId/care-tasks/apply-template",
