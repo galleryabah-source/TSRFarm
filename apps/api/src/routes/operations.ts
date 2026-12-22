@@ -409,7 +409,7 @@ export async function registerOperationsRoutes(app: FastifyInstance, pool: Pool)
       const cycle=await cycleState(client,actor.tenantId,req.params.cycleId); if(!cycle.rows[0]) return missing("Siklus tanam");
       const rows=await client.query(`SELECT id,entry_type AS "entryType",category,description,amount,currency,
         occurred_at AS "occurredAt",care_task_id AS "careTaskId",treatment_record_id AS "treatmentRecordId",
-        harvest_record_id AS "harvestRecordId",evidence,created_at AS "createdAt"
+        harvest_record_id AS "harvestRecordId",sales_order_id AS "salesOrderId",evidence,created_at AS "createdAt"
         FROM farm_ledger_entries WHERE tenant_id=$1 AND planting_cycle_id=$2 ORDER BY occurred_at DESC LIMIT 500`,
         [actor.tenantId,req.params.cycleId]);
       return {body:{data:rows.rows}};
@@ -599,6 +599,12 @@ export async function registerOperationsRoutes(app: FastifyInstance, pool: Pool)
         [actor.tenantId,req.params.cycleId,req.params.orderId]);
       if(!order.rows[0]) return missing("Pesanan penjualan");
       await client.query("SELECT pg_advisory_xact_lock(hashtextextended($1,0))",[actor.tenantId+":"+req.params.orderId]);
+      const balance=await client.query(`SELECT
+        COALESCE((SELECT sum(line_total) FROM sales_order_items WHERE tenant_id=$1 AND sales_order_id=$2),0)
+        - COALESCE((SELECT sum(amount) FROM sales_payments WHERE tenant_id=$1 AND sales_order_id=$2),0) AS outstanding`,
+        [actor.tenantId,req.params.orderId]);
+      const withinBalance=await client.query("SELECT $1::numeric(18,2) <= $2::numeric(18,2) AS ok",[b.amount,balance.rows[0].outstanding]);
+      if(!withinBalance.rows[0].ok) return invalid("PAYMENT_EXCEEDS_RECEIVABLE","Pembayaran melebihi sisa piutang pesanan.",409);
       const saved=await client.query(`INSERT INTO sales_payments
         (tenant_id,planting_cycle_id,sales_order_id,amount,currency,paid_at,payment_method,reference_number,notes,recorded_by_membership_id,client_mutation_id,request_hash)
         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12) ON CONFLICT (tenant_id,client_mutation_id) DO NOTHING
