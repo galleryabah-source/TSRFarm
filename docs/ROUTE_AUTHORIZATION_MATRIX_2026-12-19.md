@@ -1,7 +1,7 @@
 # TSRFARM — Route Authorization Matrix
 
 **Snapshot:** `security/tenant-authorization-rls-audit`, 2026-12-19  
-**Status:** 82 route patterns are registered, including production costing policy management; full route × role × method × object integration acceptance remains OPEN.  
+**Status:** 84 route patterns are registered, including costing decision evidence; full route × role × method × object integration acceptance remains OPEN.  
 **Purpose:** Enumerate every registered API route in the current API composition and bind it to its authentication, permission and object-scope requirements.
 
 This matrix is derived from route registration in `apps/api/src/app.ts` and route modules. It is not proof that every authorization branch has passing adversarial integration coverage. Update this inventory whenever a route is added, removed or changes its permission contract.
@@ -459,4 +459,4 @@ The Command Center panel displays this evidence bundle only for the same authori
 | POST | `/api/v1/tenants/:tenantId/production-costing-policies/:policyId/rules` | OIDC + active membership | `costing:manage`; owner/admin only | Draft policy row locked before rule insertion; DB trigger locks parent and rejects approved policy mutation |
 | POST | `/api/v1/tenants/:tenantId/production-costing-policies/:policyId/approve` | OIDC + active membership | `costing:manage`; owner/admin only | Approval actor derived from active membership; DB requires at least one rule; approved policy and rules immutable |
 
-The API exposes policy metadata and explicit allocation rules only. It does not calculate HPP, allocate ledger costs, perform currency conversion or create costing snapshots. Approved policy changes require a new version. The costing:manage permission is intentionally granted only to owner and admin; ledger read access does not imply policy approval authority.
+The API exposes policy metadata and explicit allocation rules only. It does not calculate HPP, allocate ledger costs, perform currency conversion or create costing snapshots. Approved policy changes require a new version. The costing:manage permission is intentionally granted only to owner and admin; ledger read access does not imply policy approval authority.\n\n| GET | `/api/v1/tenants/:tenantId/production-costing-policies/:policyId/decision-evidence` | OIDC + active membership | `ledger:read` | Bounded append-only evidence list scoped to exact tenant and policy version; no-store |\n| POST | `/api/v1/tenants/:tenantId/production-costing-policies/:policyId/decision-evidence` | OIDC + active membership | `costing:manage`; owner-only for `owner_decision` | Evidence approver/registrar derived from active owner membership; `accounting_review` rejected until reviewer authority and separation-of-duties policy are approved |
