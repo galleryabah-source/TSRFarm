@@ -119,3 +119,13 @@ Migration 0024 is wired into database CI, API PostgreSQL integration and disposa
 - Online and offline observation idempotency digests include the source task identifier. Observation history exposes the link, and the web field-observation form offers completed tasks from the selected cycle.
 - `tests/care_outcome_observation_link_smoke.sql` checks the composite foreign key, supporting index and runtime insert grant. API integration tests cover premature-link rejection, completed-task linking, replay safety and offline persistence.
 - This establishes traceable evidence only. It does not yet score treatment effectiveness or infer recovery; those evaluations must compare compatible canonical metrics and preserve uncertainty.
+
+
+## Care outcome evaluation — migration 0041
+
+- `0041_care_task_outcome_evaluations.sql` adds an append-only, tenant-scoped evaluation record linking one completed care task, its exact baseline observation and a follow-up observation.
+- Composite foreign keys enforce that the baseline is the task's declared source observation and that the follow-up observation references that same task, within the same tenant and planting cycle.
+- The API snapshots numeric before/after comparisons only when both observations use the same crop metric and canonical unit. It reports increase/decrease/unchanged, delta and percentage change; it does not infer whether a change is agronomically beneficial.
+- Outcome interpretation (`favorable`, `no_material_change`, `unfavorable`, `mixed`, `inconclusive`) is an explicit human assessment by owner, admin or agronomist. Field workers can read evaluation history but cannot submit expert evaluations.
+- Runtime can SELECT and INSERT evaluations but cannot UPDATE or DELETE them. Idempotency keys and audit events preserve the evaluation history.
+- `tests/care_task_outcome_evaluations_smoke.sql` verifies task/baseline/follow-up provenance and append-only runtime grants. This remains feature-branch work until CI and owner approval pass.
