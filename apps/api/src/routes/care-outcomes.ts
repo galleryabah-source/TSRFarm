@@ -128,7 +128,7 @@ export async function registerCareOutcomeRoutes(app:FastifyInstance,pool:Pool):P
           (tenant_id,planting_cycle_id,care_task_id,baseline_observation_id,followup_observation_id,
            outcome,summary,uncertainty_notes,metric_comparisons,evaluated_by_membership_id,client_mutation_id,request_hash)
          VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9::jsonb,$10,$11,$12)
-         ON CONFLICT (tenant_id,client_mutation_id) DO NOTHING
+         ON CONFLICT DO NOTHING
          RETURNING id,care_task_id AS "careTaskId",baseline_observation_id AS "baselineObservationId",
            followup_observation_id AS "followupObservationId",outcome,summary,
            uncertainty_notes AS "uncertaintyNotes",metric_comparisons AS "metricComparisons",
@@ -137,7 +137,23 @@ export async function registerCareOutcomeRoutes(app:FastifyInstance,pool:Pool):P
           req.body.outcome,payload.summary,payload.uncertaintyNotes,JSON.stringify(metrics.rows),actor.membershipId,
           req.body.clientMutationId,requestHash]
       );
-      if(!inserted.rows[0])return invalid("OUTCOME_ALREADY_EVALUATED","Evaluasi untuk observasi ini telah tercatat.",409);
+      if(!inserted.rows[0]){
+        const replay=await client.query(
+          `SELECT id,request_hash,care_task_id AS "careTaskId",baseline_observation_id AS "baselineObservationId",
+            followup_observation_id AS "followupObservationId",outcome,summary,
+            uncertainty_notes AS "uncertaintyNotes",metric_comparisons AS "metricComparisons",
+            evaluated_by_membership_id AS "evaluatedByMembershipId",evaluated_at AS "evaluatedAt"
+           FROM care_task_outcome_evaluations WHERE tenant_id=$1 AND client_mutation_id=$2`,
+          [actor.tenantId,req.body.clientMutationId]
+        );
+        if(replay.rows[0]){
+          if(replay.rows[0].request_hash!==requestHash)
+            return invalid("IDEMPOTENCY_KEY_REUSED","clientMutationId telah digunakan untuk payload evaluasi yang berbeda.",409);
+          const {request_hash:_requestHash,...data}=replay.rows[0];
+          return {body:{data,replayed:true}};
+        }
+        return invalid("OUTCOME_ALREADY_EVALUATED","Evaluasi untuk observasi ini telah tercatat.",409);
+      }
       await audit(client,actor.tenantId,actor.userId,inserted.rows[0].id,req.id);
       return {statusCode:201,body:{data:inserted.rows[0],replayed:false}};
     })
