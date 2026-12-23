@@ -421,12 +421,20 @@ export async function registerOperationsRoutes(app: FastifyInstance, pool: Pool)
              COALESCE(sum(amount) FILTER (WHERE entry_type='cost'),0)::numeric(18,2) AS total_cost,
              COALESCE(sum(amount) FILTER (WHERE entry_type='revenue'),0)::numeric(18,2) AS total_revenue,
              count(*)::integer AS entry_count
-             FROM farm_ledger_entries WHERE tenant_id=$1 AND planting_cycle_id=$2 GROUP BY currency) l) AS economics
+             FROM farm_ledger_entries WHERE tenant_id=$1 AND planting_cycle_id=$2 GROUP BY currency) l) AS economics,
+          (SELECT COALESCE(jsonb_agg(jsonb_build_object(
+            'unit',s.quantity_unit,'lots',s.lot_count,'received',s.received,'available',s.available,'sold',s.sold
+           ) ORDER BY s.quantity_unit),'[]'::jsonb)
+           FROM (SELECT quantity_unit,count(*)::integer AS lot_count,
+             sum(quantity_received)::numeric(18,6) AS received,
+             sum(quantity_available)::numeric(18,6) AS available,
+             sum(quantity_received-quantity_available)::numeric(18,6) AS sold
+             FROM harvest_stock_lots WHERE tenant_id=$1 AND planting_cycle_id=$2 GROUP BY quantity_unit) s) AS stock_by_unit
         `,[actor.tenantId,req.params.cycleId]);
       return {body:{data:{plantingCycleId:req.params.cycleId,status:cycle.rows[0].status,
         observations:result.rows[0].observation_count,careTasks:result.rows[0].care_tasks,
         treatments:result.rows[0].treatment_count,harvestByUnit:result.rows[0].harvest_by_unit,
-        economics:result.rows[0].economics}}};
+        economics:result.rows[0].economics,stockByUnit:result.rows[0].stock_by_unit}}};
     }));
 
   app.post<{Params:TenantCycleHarvestParams;Body:StockLotBody}>(
@@ -468,11 +476,18 @@ export async function registerOperationsRoutes(app: FastifyInstance, pool: Pool)
           (tenant_id,planting_cycle_id,harvest_record_id,lot_code,quantity_unit,quantity_received,quantity_available,
            received_at,notes,client_mutation_id,request_hash,created_by_membership_id)
          VALUES ($1,$2,$3,$4,$5,$6,$6,$7,$8,$9,$10,$11)
+         ON CONFLICT (tenant_id,client_mutation_id) DO NOTHING
          RETURNING id,harvest_record_id AS "harvestRecordId",lot_code AS "lotCode",
            quantity_unit AS "quantityUnit",quantity_received AS "quantityReceived",
            quantity_available AS "quantityAvailable",status,received_at AS "receivedAt"\`,
         [actor.tenantId,req.params.cycleId,req.params.harvestId,b.lotCode?.trim()??null,h.quantity_unit,
          accepted,b.receivedAt??h.harvested_at,b.notes??null,b.clientMutationId,requestHash,actor.membershipId]);
+      if(!inserted.rows[0]){
+        const existing=await client.query("SELECT id,request_hash FROM harvest_stock_lots WHERE tenant_id=$1 AND client_mutation_id=$2",[actor.tenantId,b.clientMutationId]);
+        if(!existing.rows[0]||existing.rows[0].request_hash!==requestHash)
+          return invalid("IDEMPOTENCY_KEY_REUSED","clientMutationId telah digunakan untuk penerimaan stok berbeda.",409);
+        return {body:{data:{id:existing.rows[0].id},replayed:true}};
+      }
       const lot=inserted.rows[0];
       await client.query(
         \`INSERT INTO harvest_stock_movements
@@ -542,6 +557,7 @@ export async function registerOperationsRoutes(app: FastifyInstance, pool: Pool)
           (tenant_id,planting_cycle_id,stock_lot_id,quantity,unit_price,total_amount,currency,buyer_name,notes,sold_at,
            client_mutation_id,request_hash,recorded_by_membership_id)
          VALUES ($1,$2,$3,$4,$5,round($4::numeric*$5::numeric,2),$6,$7,$8,$9,$10,$11,$12)
+         ON CONFLICT (tenant_id,client_mutation_id) DO NOTHING
          RETURNING id,stock_lot_id AS "stockLotId",quantity,unit_price AS "unitPrice",
            total_amount AS amount,currency,buyer_name AS "buyerName",sold_at AS "soldAt",created_at AS "createdAt"\`,
         [actor.tenantId,req.params.cycleId,lot.id,b.quantity,b.unitPrice,b.currency??"IDR",
@@ -570,7 +586,7 @@ export async function registerOperationsRoutes(app: FastifyInstance, pool: Pool)
          digest({saleId:posted.id,amount:posted.amount,currency:posted.currency})]);
       await audit(client,actor,"harvest_stock_sale.created","harvest_stock_sale",posted.id,req.id);
       await audit(client,actor,"farm_ledger_entry.created","farm_ledger_entry",ledger.rows[0].id,req.id);
-      return {statusCode:201,body:{data:{...posted,quantityUnit:lot.quantity_unit,remainingQuantity:Number(lot.quantity_available)-b.quantity},replayed:false}};
+      return {statusCode:201,body:{data:{...posted,quantityUnit:lot.quantity_unit,remainingQuantity:Number(balance.rows[0].remaining_quantity)},replayed:false}};
     }));
 
 }
