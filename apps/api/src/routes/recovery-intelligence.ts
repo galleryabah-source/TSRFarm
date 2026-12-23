@@ -141,8 +141,9 @@ export async function registerRecoveryIntelligenceRoutes(app: FastifyInstance, p
                  AND (i.variety_id IS NULL OR i.variety_id = $4)
                  AND (i.valid_from IS NULL OR i.valid_from <= o.observed_at::date)
                  AND (i.valid_until IS NULL OR i.valid_until >= o.observed_at::date)
-               ORDER BY (i.growth_stage_id IS NOT NULL) DESC,
+               ORDER BY ((i.growth_stage_id IS NOT NULL)::int + (i.variety_id IS NOT NULL)::int) DESC,
                  (i.variety_id IS NOT NULL) DESC,
+                 (i.growth_stage_id IS NOT NULL) DESC,
                  i.valid_from DESC NULLS LAST, i.reviewed_at DESC
                LIMIT 1
              ) interpretation ON true
