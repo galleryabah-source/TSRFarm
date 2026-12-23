@@ -984,6 +984,18 @@ test("agricultural operations enforce role, assignment, cycle integrity and offl
       Number(profitability.realizedRevenue)-Number(profitability.totalCost));
     assert.equal(Number(profitability.marginPct),
       Number(((Number(profitability.realizedRevenue)-Number(profitability.totalCost))/Number(profitability.realizedRevenue)*100).toFixed(2)));
+    const portfolioResponse=await app.inject({method:"GET",url:`/api/v1/tenants/${tenantId}/command-center`,headers:headers(ownerToken)});
+    assert.equal(portfolioResponse.statusCode,200);
+    const portfolioCycle=portfolioResponse.json().data.cycleProfitability.find((row:{plantingCycleId:string;currency:string})=>
+      row.plantingCycleId===cycleId&&row.currency==="IDR");
+    assert.ok(portfolioCycle,"command center exposes profitability by planting cycle");
+    assert.equal(Number(portfolioCycle.totalCost),Number(profitability.totalCost));
+    assert.equal(Number(portfolioCycle.realizedRevenue),Number(profitability.realizedRevenue));
+    assert.equal(Number(portfolioCycle.netProfit),Number(profitability.netProfit));
+    assert.ok(portfolioCycle.linkedCostEntries>=1);
+    assert.ok(Number(portfolioCycle.linkedCostAmount)>0);
+    assert.equal(portfolioCycle.unlinkedCostEntries,0);
+    assert.equal(Number(portfolioCycle.unlinkedCostAmount),0);
     assert.ok(Array.isArray(performance.json().data.costByCategory));
     assert.ok(performance.json().data.costByCategory.length>0);
     const inputCostTrace=performance.json().data.costAttribution.find((row:{sourceType:string;category:string})=>
@@ -1048,6 +1060,7 @@ test("agricultural operations enforce role, assignment, cycle integrity and offl
     });
     assert.equal(fieldCommandCenter.statusCode,200);
     assert.equal(fieldCommandCenter.json().data.financials,null);
+    assert.equal(fieldCommandCenter.json().data.cycleProfitability,null);
     assert.equal(fieldCommandCenter.json().data.inputInventory,null);
     assert.equal(fieldCommandCenter.json().data.access.finance,false);
     assert.ok(fieldCommandCenter.json().data.careAlerts);
