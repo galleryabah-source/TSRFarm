@@ -139,6 +139,12 @@ test("agricultural operations enforce role, assignment, cycle integrity and offl
     assert.deepEqual(inputMovements.json().data.slice(1).map((movement:{movementType:string;unitCost:string})=>[
       movement.movementType,Number(movement.unitCost)
     ]),[["receipt",200],["receipt",100]]);
+    const crossTenantMovementRead=await farmInputApp.inject({
+      method:"GET",url:`/api/v1/tenants/${betaTenantId}/farm-inputs/${inputId}/movements`,
+      headers:headers(betaOwnerToken)
+    });
+    assert.equal(crossTenantMovementRead.statusCode,404,
+      "another tenant must not discover an input item or its movement history");
     const inputEconomics=await farmInputApp.inject({
       method:"GET",url:`/api/v1/tenants/${tenantId}/planting-cycles/${cycleId}/economics`,
       headers:headers(ownerToken)
