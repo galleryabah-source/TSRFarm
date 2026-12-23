@@ -138,7 +138,7 @@ export function FarmManagement({ tenantId, role }: { tenantId:string; role:strin
         <article><span>Total siklus</span><strong>{commandCenter.cycleSummary.total}</strong><small>{commandCenter.cycleSummary.active} aktif · {commandCenter.cycleSummary.planned} direncanakan</small></article>
         <article><span>Tugas terlambat</span><strong>{commandCenter.careAlerts?.overdue??"—"}</strong><small>{commandCenter.careAlerts?.urgentOpen??"—"} prioritas mendesak</small></article>
         <article><span>Stok input menipis</span><strong>{commandCenter.inputInventory?.lowStockCount??"—"}</strong><small>{commandCenter.inputInventory?.activeItems??"—"} item aktif</small></article>
-        <article><span>Panen tersimpan</span><strong>{commandCenter.harvestStock?.reduce((sum,item)=>sum+Number(item.available),0).toLocaleString("id-ID")??"—"}</strong><small>Jumlah dirinci berdasarkan satuan</small></article>
+        <article><span>Kelompok stok panen</span><strong>{commandCenter.harvestStock?.length??"—"}</strong><small>Saldo tersedia ditampilkan terpisah menurut satuan</small></article>
       </div>
       <div className="command-center-grid">
         {commandCenter.financials&&<section><h4>Ekonomi usaha tani</h4>{commandCenter.financials.length===0?<p className="muted">Belum ada transaksi.</p>:commandCenter.financials.map(item=><article key={item.currency}><strong>{item.currency} · {Number(item.grossMargin).toLocaleString("id-ID")}</strong><small>Margin kotor · Biaya {Number(item.totalCost).toLocaleString("id-ID")} · Pendapatan {Number(item.totalRevenue).toLocaleString("id-ID")}</small></article>)}</section>}
