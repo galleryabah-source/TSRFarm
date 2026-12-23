@@ -113,7 +113,8 @@ test("cultivation lifecycle enforces crop ownership, transitions, observations a
     for (const probe of [
       { method: "GET", suffix: "observations" },
       { method: "GET", suffix: "field-guide" },
-      { method: "GET", suffix: "events" }
+      { method: "GET", suffix: "events" },
+      { method: "GET", suffix: "recovery-timeline" }
     ] as const) {
       const response = await app.inject({
         method: probe.method,
@@ -178,7 +179,7 @@ test("cultivation lifecycle enforces crop ownership, transitions, observations a
         });
         assert.equal(cycleCollection.statusCode, 200, `${role} cycle:read collection`);
 
-        for (const suffix of ["observations", "field-guide", "events"] as const) {
+        for (const suffix of ["observations", "field-guide", "events", "recovery-timeline"] as const) {
           const response = await readMatrixApp.inject({
             method: "GET",
             url: `/api/v1/tenants/${tenantId}/planting-cycles/${cycleId}/${suffix}`,
