@@ -215,7 +215,7 @@ DECLARE
 BEGIN
   -- Runtime may consume the curated global catalog, but must not change it.
   FOREACH table_name IN ARRAY ARRAY[
-    'crops', 'crop_varieties', 'growth_stages', 'crop_metrics'
+    'crops', 'crop_varieties', 'growth_stages', 'crop_metrics', 'crop_metric_interpretations'
   ] LOOP
     IF NOT has_table_privilege(current_user, format('tsrfarm.%I', table_name), 'SELECT')
        OR has_table_privilege(current_user, format('tsrfarm.%I', table_name), 'INSERT')
