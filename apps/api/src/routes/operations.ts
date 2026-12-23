@@ -441,6 +441,42 @@ export async function registerOperationsRoutes(app: FastifyInstance, pool: Pool)
              GROUP BY COALESCE(NULLIF(btrim(h.grade),''),'ungraded'),h.quantity_unit,s.currency) sales
           ) AS harvest_sales_by_grade,
           (SELECT COALESCE(jsonb_agg(jsonb_build_object(
+            'currency',p.currency,'totalCost',p.total_cost,'realizedRevenue',p.total_revenue,
+            'netProfit',p.total_revenue-p.total_cost,'marginPct',p.margin_pct,
+            'ledgerEntries',p.entry_count,'harvestSalesRevenue',p.harvest_sales_revenue,
+            'harvestSalesLedgerRevenue',p.harvest_sales_ledger_revenue,
+            'salesLedgerVariance',p.sales_ledger_variance,'otherLedgerRevenue',p.total_revenue-p.harvest_sales_ledger_revenue
+           ) ORDER BY p.currency),'[]'::jsonb)
+           FROM (
+             SELECT l.currency,l.total_cost,l.total_revenue,l.entry_count,
+               CASE WHEN l.total_revenue=0 THEN NULL
+                 ELSE round(((l.total_revenue-l.total_cost)/l.total_revenue)*100,2) END AS margin_pct,
+               COALESCE(s.sales_revenue,0)::numeric(18,2) AS harvest_sales_revenue,
+               COALESCE(l.harvest_sales_ledger_revenue,0)::numeric(18,2) AS harvest_sales_ledger_revenue,
+               (COALESCE(l.harvest_sales_ledger_revenue,0)-COALESCE(s.sales_revenue,0))::numeric(18,2) AS sales_ledger_variance
+             FROM (
+               SELECT currency,
+                 COALESCE(sum(amount) FILTER (WHERE entry_type='cost'),0)::numeric(18,2) AS total_cost,
+                 COALESCE(sum(amount) FILTER (WHERE entry_type='revenue'),0)::numeric(18,2) AS total_revenue,
+                 COALESCE(sum(amount) FILTER (WHERE entry_type='revenue' AND category='harvest-sale'),0)::numeric(18,2) AS harvest_sales_ledger_revenue,
+                 count(*)::integer AS entry_count
+               FROM farm_ledger_entries WHERE tenant_id=$1 AND planting_cycle_id=$2 GROUP BY currency
+             ) l
+             LEFT JOIN (
+               SELECT currency,sum(total_amount)::numeric(18,2) AS sales_revenue
+               FROM harvest_stock_sales WHERE tenant_id=$1 AND planting_cycle_id=$2 GROUP BY currency
+             ) s ON s.currency=l.currency
+           ) p) AS profitability_by_currency,
+          (SELECT COALESCE(jsonb_agg(jsonb_build_object(
+            'currency',c.currency,'category',c.category,'totalCost',c.total_cost,'entries',c.entry_count
+           ) ORDER BY c.currency,c.category),'[]'::jsonb)
+           FROM (
+             SELECT currency,category,sum(amount)::numeric(18,2) AS total_cost,count(*)::integer AS entry_count
+             FROM farm_ledger_entries
+             WHERE tenant_id=$1 AND planting_cycle_id=$2 AND entry_type='cost'
+             GROUP BY currency,category
+           ) c) AS cost_by_category,
+          (SELECT COALESCE(jsonb_agg(jsonb_build_object(
             'currency',l.currency,'cost',l.total_cost,'revenue',l.total_revenue,
             'net',l.total_revenue-l.total_cost,'entries',l.entry_count
            ) ORDER BY l.currency),'[]'::jsonb)
@@ -513,6 +549,8 @@ export async function registerOperationsRoutes(app: FastifyInstance, pool: Pool)
         harvestSalesByGrade:canReadLedger?result.rows[0].harvest_sales_by_grade:null,
         harvestReconciliation:canReadLedger?result.rows[0].harvest_reconciliation:null,
         economics:canReadLedger?result.rows[0].economics:null,
+        profitabilityByCurrency:canReadLedger?result.rows[0].profitability_by_currency:null,
+        costByCategory:canReadLedger?result.rows[0].cost_by_category:null,
         stockByUnit:canReadLedger?result.rows[0].stock_by_unit:null,
         access:{finance:canReadLedger,inventory:canReadLedger}}}};
     }));
