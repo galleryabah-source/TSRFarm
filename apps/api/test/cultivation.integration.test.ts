@@ -695,7 +695,7 @@ test("cultivation lifecycle enforces crop ownership, transitions, observations a
           assert.equal(data.soil.analyzedSampleCount,1);
           assert.equal(data.decisionSupport.humanReviewRequired,true);
           assert.equal(data.decisionSupport.recommendationStatus,"not_generated");
-          assert.equal(data.weather.status,"not_integrated");
+          assert.equal(data.weather.status,"location_unavailable");
           assert.equal(data.guardrails.diagnosisIsNotInferred,true);
           assert.equal(data.guardrails.noAutomaticCareTaskCreation,true);
         }
