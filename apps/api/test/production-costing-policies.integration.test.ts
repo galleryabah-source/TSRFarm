@@ -1,0 +1,206 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { createServer } from "node:http";
+import { Pool } from "pg";
+import { exportJWK, generateKeyPair, SignJWT } from "jose";
+import { buildApp } from "../src/app.js";
+
+const runtimeUrl = process.env.DATABASE_URL_RUNTIME;
+const adminUrl = process.env.DATABASE_URL;
+
+test("production costing policy API enforces tenant scope, owner/admin authority and immutable approval", {
+  skip: !runtimeUrl || !adminUrl
+}, async () => {
+  const issuer = "https://issuer-one.example.test";
+  const { publicKey, privateKey } = await generateKeyPair("ES256");
+  const jwk = await exportJWK(publicKey);
+  Object.assign(jwk, { kid: "tsrfarm-costing-ci", alg: "ES256", use: "sig" });
+  const jwksServer = createServer((_request, response) => {
+    response.writeHead(200, { "content-type": "application/json" });
+    response.end(JSON.stringify({ keys: [jwk] }));
+  });
+  await new Promise<void>(resolve => jwksServer.listen(0, "127.0.0.1", resolve));
+  const address = jwksServer.address();
+  assert.ok(address && typeof address === "object");
+
+  const previous = {
+    issuer: process.env.AUTH_ISSUER,
+    audience: process.env.AUTH_AUDIENCE,
+    jwks: process.env.AUTH_JWKS_URL
+  };
+  process.env.AUTH_ISSUER = issuer;
+  process.env.AUTH_AUDIENCE = "tsrfarm-api";
+  process.env.AUTH_JWKS_URL = `http://127.0.0.1:${address.port}/.well-known/jwks.json`;
+
+  const tokenFor = (subject: string) => new SignJWT({})
+    .setProtectedHeader({ alg: "ES256", kid: "tsrfarm-costing-ci" })
+    .setIssuer(issuer).setAudience("tsrfarm-api")
+    .setSubject(subject).setIssuedAt().setExpirationTime("5m").sign(privateKey);
+
+  const [ownerToken, adminToken, farmManagerToken, viewerToken, betaOwnerToken] = await Promise.all([
+    tokenFor("ci|alpha-owner"),
+    tokenFor("ci|alpha-admin"),
+    tokenFor("ci|alpha-farm-manager"),
+    tokenFor("ci|alpha-viewer"),
+    tokenFor("ci|beta-owner")
+  ]);
+  const runtimePool = new Pool({ connectionString: runtimeUrl, max: 2, application_name: "tsrfarm-costing-runtime-integration" });
+  const adminPool = new Pool({ connectionString: adminUrl, max: 2, application_name: "tsrfarm-costing-admin-integration" });
+  const app = buildApp(runtimePool);
+  const tenantId = "10000000-0000-4000-8000-000000000001";
+  const betaTenantId = "20000000-0000-4000-8000-000000000002";
+  let policyId: string | undefined;
+
+  try {
+    const deniedCreate = await app.inject({
+      method: "POST",
+      url: `/api/v1/tenants/${tenantId}/production-costing-policies`,
+      headers: { authorization: `Bearer ${farmManagerToken}` },
+      payload: {
+        policyCode: "CI-COSTING-POLICY", version: 1, name: "CI Costing Policy",
+        currency: "IDR", effectiveFrom: "2026-01-01"
+      }
+    });
+    assert.equal(deniedCreate.statusCode, 403);
+    assert.equal(deniedCreate.json().error.code, "PERMISSION_DENIED");
+
+    const created = await app.inject({
+      method: "POST",
+      url: `/api/v1/tenants/${tenantId}/production-costing-policies`,
+      headers: { authorization: `Bearer ${ownerToken}` },
+      payload: {
+        policyCode: "CI-COSTING-POLICY", version: 1, name: "CI Costing Policy",
+        currency: "IDR", effectiveFrom: "2026-01-01"
+      }
+    });
+    assert.equal(created.statusCode, 201);
+    policyId = created.json().data.id as string;
+    assert.equal(created.json().data.status, "draft");
+
+    const duplicate = await app.inject({
+      method: "POST",
+      url: `/api/v1/tenants/${tenantId}/production-costing-policies`,
+      headers: { authorization: `Bearer ${adminToken}` },
+      payload: {
+        policyCode: "CI-COSTING-POLICY", version: 1, name: "Duplicate Policy",
+        currency: "IDR", effectiveFrom: "2026-01-01"
+      }
+    });
+    assert.equal(duplicate.statusCode, 409);
+    assert.equal(duplicate.json().error.code, "COSTING_POLICY_VERSION_EXISTS");
+
+    const prematureApproval = await app.inject({
+      method: "POST",
+      url: `/api/v1/tenants/${tenantId}/production-costing-policies/${policyId}/approve`,
+      headers: { authorization: `Bearer ${ownerToken}` }
+    });
+    assert.equal(prematureApproval.statusCode, 409);
+    assert.equal(prematureApproval.json().error.code, "COSTING_POLICY_RULE_REQUIRED");
+
+    const invalidRule = await app.inject({
+      method: "POST",
+      url: `/api/v1/tenants/${tenantId}/production-costing-policies/${policyId}/rules`,
+      headers: { authorization: `Bearer ${ownerToken}` },
+      payload: { costCategory: "labor", allocationMethod: "labor_time" }
+    });
+    assert.equal(invalidRule.statusCode, 400);
+    assert.equal(invalidRule.json().error.code, "COSTING_DENOMINATOR_REQUIRED");
+
+    const rule = await app.inject({
+      method: "POST",
+      url: `/api/v1/tenants/${tenantId}/production-costing-policies/${policyId}/rules`,
+      headers: { authorization: `Bearer ${ownerToken}` },
+      payload: {
+        costCategory: "fertilizer", allocationMethod: "direct_source",
+        denominatorSource: "none", ruleConfig: { evidence: "exact_ledger_source" }
+      }
+    });
+    assert.equal(rule.statusCode, 201);
+    assert.equal(rule.json().data.allocationMethod, "direct_source");
+
+    const duplicateRule = await app.inject({
+      method: "POST",
+      url: `/api/v1/tenants/${tenantId}/production-costing-policies/${policyId}/rules`,
+      headers: { authorization: `Bearer ${adminToken}` },
+      payload: { costCategory: "fertilizer", allocationMethod: "direct_source" }
+    });
+    assert.equal(duplicateRule.statusCode, 409);
+    assert.equal(duplicateRule.json().error.code, "COSTING_CATEGORY_RULE_EXISTS");
+
+    const viewerRead = await app.inject({
+      method: "GET",
+      url: `/api/v1/tenants/${tenantId}/production-costing-policies/${policyId}`,
+      headers: { authorization: `Bearer ${viewerToken}` }
+    });
+    assert.equal(viewerRead.statusCode, 200);
+    assert.equal(viewerRead.json().data.rules.length, 1);
+
+    const foreignTenantRead = await app.inject({
+      method: "GET",
+      url: `/api/v1/tenants/${betaTenantId}/production-costing-policies/${policyId}`,
+      headers: { authorization: `Bearer ${betaOwnerToken}` }
+    });
+    assert.equal(foreignTenantRead.statusCode, 404);
+
+    const deniedApproval = await app.inject({
+      method: "POST",
+      url: `/api/v1/tenants/${tenantId}/production-costing-policies/${policyId}/approve`,
+      headers: { authorization: `Bearer ${farmManagerToken}` }
+    });
+    assert.equal(deniedApproval.statusCode, 403);
+
+    const approved = await app.inject({
+      method: "POST",
+      url: `/api/v1/tenants/${tenantId}/production-costing-policies/${policyId}/approve`,
+      headers: { authorization: `Bearer ${adminToken}` }
+    });
+    assert.equal(approved.statusCode, 200);
+    assert.equal(approved.json().data.status, "approved");
+
+    const immutableRuleWrite = await app.inject({
+      method: "POST",
+      url: `/api/v1/tenants/${tenantId}/production-costing-policies/${policyId}/rules`,
+      headers: { authorization: `Bearer ${ownerToken}` },
+      payload: { costCategory: "labor", allocationMethod: "direct_source" }
+    });
+    assert.equal(immutableRuleWrite.statusCode, 409);
+    assert.equal(immutableRuleWrite.json().error.code, "COSTING_POLICY_IMMUTABLE");
+
+    const repeatedApproval = await app.inject({
+      method: "POST",
+      url: `/api/v1/tenants/${tenantId}/production-costing-policies/${policyId}/approve`,
+      headers: { authorization: `Bearer ${ownerToken}` }
+    });
+    assert.equal(repeatedApproval.statusCode, 409);
+    assert.equal(repeatedApproval.json().error.code, "COSTING_POLICY_NOT_DRAFT");
+
+    const detail = await app.inject({
+      method: "GET",
+      url: `/api/v1/tenants/${tenantId}/production-costing-policies/${policyId}`,
+      headers: { authorization: `Bearer ${viewerToken}` }
+    });
+    assert.equal(detail.statusCode, 200);
+    assert.equal(detail.json().data.status, "approved");
+    assert.equal(detail.json().data.rules.length, 1);
+
+    const audit = await adminPool.query<{ count: number }>(
+      `SELECT count(*)::integer AS count FROM tsrfarm.audit_logs
+       WHERE tenant_id=$1 AND resource_type='production_costing_policy'
+         AND resource_id=$2`, [tenantId, policyId]
+    );
+    assert.equal(audit.rows[0]?.count, 3);
+  } finally {
+    await app.close();
+    await runtimePool.end();
+    await adminPool.end();
+    await new Promise<void>((resolve, reject) => {
+      jwksServer.close(error => error ? reject(error) : resolve());
+    });
+    if (previous.issuer === undefined) delete process.env.AUTH_ISSUER;
+    else process.env.AUTH_ISSUER = previous.issuer;
+    if (previous.audience === undefined) delete process.env.AUTH_AUDIENCE;
+    else process.env.AUTH_AUDIENCE = previous.audience;
+    if (previous.jwks === undefined) delete process.env.AUTH_JWKS_URL;
+    else process.env.AUTH_JWKS_URL = previous.jwks;
+  }
+});

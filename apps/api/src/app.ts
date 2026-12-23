@@ -11,6 +11,7 @@ import { registerRecoveryTimelineRoutes } from "./routes/recovery-timeline.js";
 import { registerRecoveryIntelligenceRoutes } from "./routes/recovery-intelligence.js";
 import { registerAgriculturalDecisionEvidenceRoutes } from "./routes/decision-support-evidence.js";
 import { registerFarmInputRoutes } from "./routes/farm-inputs.js";
+import { registerProductionCostingPolicyRoutes } from "./routes/production-costing-policies.js";
 import { registerCommandCenterRoutes } from "./routes/command-center.js";
 import { registerCareTaskMediaRoutes } from "./routes/care-task-media.js";
 import { registerCareTemplateRoutes } from "./routes/care-templates.js";
@@ -108,6 +109,7 @@ export function buildApp(pool: Pool): FastifyInstance {
   app.register(async (instance) => registerRecoveryIntelligenceRoutes(instance, pool));
   app.register(async (instance) => registerAgriculturalDecisionEvidenceRoutes(instance, pool));
   app.register(async (instance) => registerFarmInputRoutes(instance, pool));
+  app.register(async (instance) => registerProductionCostingPolicyRoutes(instance, pool));
   app.register(async (instance) => registerCommandCenterRoutes(instance, pool));
   app.register(async (instance) => registerCareTaskMediaRoutes(instance, pool));
   app.register(async (instance) => registerCareTemplateRoutes(instance, pool));
