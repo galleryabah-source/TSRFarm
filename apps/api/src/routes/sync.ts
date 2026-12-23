@@ -7,7 +7,7 @@ import { authenticateSyncDevice, isAuthenticatedSyncDevice } from "../auth/sync-
 type SyncParams = { tenantId: string };
 type SyncQuery = { after?: string; limit?: number };
 type SyncMetric = { cropMetricId: string; numericValue?: number; textValue?: string; booleanValue?: boolean; unit?: string };
-type ObservationPayload = { cycleId: string; observedAt: string; summary?: string; notes?: string; sourceCareTaskId?: string; metrics?: SyncMetric[] };
+type ObservationPayload = { cycleId: string; observedAt: string; summary?: string; notes?: string; sourceCareTaskId?: string; growthStageId?: string; metrics?: SyncMetric[] };
 type SyncOperation = { operationId: string; type: "observation.create"; payload: ObservationPayload };
 type SyncBatch = { operations: SyncOperation[] };
 
@@ -23,7 +23,7 @@ const batchSchema = { body: { type: "object", required: ["operations"], addition
       operationId: uuid, type: { type: "string", enum: ["observation.create"] },
       payload: { type: "object", required: ["cycleId", "observedAt"], additionalProperties: false, properties: {
         cycleId: uuid, observedAt: { type: "string", format: "date-time" },
-        summary: { type: "string", maxLength: 500 }, notes: { type: "string", maxLength: 4000 }, sourceCareTaskId: uuid,
+        summary: { type: "string", maxLength: 500 }, notes: { type: "string", maxLength: 4000 }, sourceCareTaskId: uuid, growthStageId: uuid,
         metrics: { type: "array", maxItems: 50, items: metricSchema }
       } }
     } } }
@@ -85,7 +85,7 @@ export async function registerSyncRoutes(app: FastifyInstance, pool: Pool): Prom
           // Lifecycle transitions use FOR UPDATE, so they cannot close this cycle
           // between the active-status check and observation/metric persistence.
           const cycleResult=await client.query(
-            "SELECT id,crop_id,status FROM planting_cycles WHERE id=$1 AND tenant_id=$2 FOR SHARE",
+            "SELECT id,crop_id,status,current_stage_id FROM planting_cycles WHERE id=$1 AND tenant_id=$2 FOR SHARE",
             [p.cycleId,actor.tenantId]
           );
           const cycle=cycleResult.rows[0];
@@ -94,6 +94,9 @@ export async function registerSyncRoutes(app: FastifyInstance, pool: Pool): Prom
           } else if (cycle.status !== "active") {
             result=errorResult(operation.operationId,"CYCLE_NOT_ACTIVE","Observasi hanya dapat ditambahkan pada siklus aktif.");
           } else {
+            const snapshotStageId=p.growthStageId ?? cycle.current_stage_id ?? null;
+            const stageValid=p.growthStageId ? await client.query("SELECT id FROM growth_stages WHERE id=$1 AND crop_id=$2 AND is_active=true",[p.growthStageId,cycle.crop_id]) : null;
+            const invalidGrowthStage=Boolean(p.growthStageId && !stageValid?.rows[0]);
             const sourceTask=p.sourceCareTaskId ? await client.query(
               "SELECT id,status FROM care_tasks WHERE tenant_id=$1 AND planting_cycle_id=$2 AND id=$3 FOR SHARE",
               [actor.tenantId,cycle.id,p.sourceCareTaskId]
@@ -101,7 +104,9 @@ export async function registerSyncRoutes(app: FastifyInstance, pool: Pool): Prom
             const invalidSourceTask=p.sourceCareTaskId && !sourceTask?.rows[0];
             const incompleteSourceTask=p.sourceCareTaskId && sourceTask?.rows[0]?.status!=="completed";
             const metrics=p.metrics??[];
-            if(invalidSourceTask){
+            if(invalidGrowthStage){
+              result=errorResult(operation.operationId,"INVALID_GROWTH_STAGE","Fase pertumbuhan tidak aktif atau bukan milik tanaman pada siklus ini.");
+            } else if(invalidSourceTask){
               result=errorResult(operation.operationId,"CARE_TASK_NOT_FOUND","Tugas perawatan tidak ditemukan pada siklus ini.");
             } else if(incompleteSourceTask){
               result=errorResult(operation.operationId,"CARE_TASK_NOT_COMPLETED","Observasi tindak lanjut hanya dapat ditautkan ke tugas perawatan yang telah selesai.");
@@ -133,15 +138,15 @@ export async function registerSyncRoutes(app: FastifyInstance, pool: Pool): Prom
                   const clientMutationId=deterministicMutationId(actor.tenantId,deviceId,operation.operationId);
                   const observationHash=createHash("sha256").update(JSON.stringify({
                     cycleId:cycle.id,observedAt:p.observedAt,summary:p.summary??null,
-                    notes:p.notes??null,sourceCareTaskId:p.sourceCareTaskId??null,metrics
+                    notes:p.notes??null,sourceCareTaskId:p.sourceCareTaskId??null,growthStageId:p.growthStageId??null,metrics
                   })).digest("hex");
                   const inserted=await client.query(
                     `INSERT INTO observations
-                      (tenant_id,planting_cycle_id,observed_at,source,summary,notes,source_care_task_id,observer_id,client_mutation_id,request_hash)
-                     VALUES ($1,$2,$3,'manual',$4,$5,$6,$7,$8,$9)
+                      (tenant_id,planting_cycle_id,crop_id,growth_stage_id,observed_at,source,summary,notes,source_care_task_id,observer_id,client_mutation_id,request_hash)
+                     VALUES ($1,$2,$3,$4,$5,'manual',$6,$7,$8,$9,$10,$11)
                      ON CONFLICT (tenant_id,client_mutation_id) DO NOTHING
                      RETURNING id`,
-                    [actor.tenantId,cycle.id,p.observedAt,p.summary??null,p.notes??null,p.sourceCareTaskId??null,actor.userId,clientMutationId,observationHash]
+                    [actor.tenantId,cycle.id,cycle.crop_id,snapshotStageId,p.observedAt,p.summary??null,p.notes??null,p.sourceCareTaskId??null,actor.userId,clientMutationId,observationHash]
                   );
                   let observationId=inserted.rows[0]?.id as string|undefined;
                   let replayed=false;
