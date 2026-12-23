@@ -452,19 +452,24 @@ export async function registerOperationsRoutes(app: FastifyInstance, pool: Pool)
                CASE WHEN l.total_revenue=0 THEN NULL
                  ELSE round(((l.total_revenue-l.total_cost)/l.total_revenue)*100,2) END AS margin_pct,
                COALESCE(s.sales_revenue,0)::numeric(18,2) AS harvest_sales_revenue,
-               COALESCE(l.harvest_sales_ledger_revenue,0)::numeric(18,2) AS harvest_sales_ledger_revenue,
-               (COALESCE(l.harvest_sales_ledger_revenue,0)-COALESCE(s.sales_revenue,0))::numeric(18,2) AS sales_ledger_variance
+               COALESCE(s.sales_ledger_revenue,0)::numeric(18,2) AS harvest_sales_ledger_revenue,
+               (COALESCE(s.sales_ledger_revenue,0)-COALESCE(s.sales_revenue,0))::numeric(18,2) AS sales_ledger_variance
              FROM (
                SELECT currency,
                  COALESCE(sum(amount) FILTER (WHERE entry_type='cost'),0)::numeric(18,2) AS total_cost,
                  COALESCE(sum(amount) FILTER (WHERE entry_type='revenue'),0)::numeric(18,2) AS total_revenue,
-                 COALESCE(sum(amount) FILTER (WHERE entry_type='revenue' AND category='harvest-sale'),0)::numeric(18,2) AS harvest_sales_ledger_revenue,
                  count(*)::integer AS entry_count
                FROM farm_ledger_entries WHERE tenant_id=$1 AND planting_cycle_id=$2 GROUP BY currency
              ) l
              LEFT JOIN (
-               SELECT currency,sum(total_amount)::numeric(18,2) AS sales_revenue
-               FROM harvest_stock_sales WHERE tenant_id=$1 AND planting_cycle_id=$2 GROUP BY currency
+               SELECT s.currency,sum(s.total_amount)::numeric(18,2) AS sales_revenue,
+                 COALESCE(sum(e.amount),0)::numeric(18,2) AS sales_ledger_revenue
+               FROM harvest_stock_sales s
+               LEFT JOIN farm_ledger_entries e ON e.tenant_id=s.tenant_id
+                 AND e.planting_cycle_id=s.planting_cycle_id AND e.entry_type='revenue'
+                 AND e.evidence->>'sourceSaleId'=s.id::text
+               WHERE s.tenant_id=$1 AND s.planting_cycle_id=$2
+               GROUP BY s.currency
              ) s ON s.currency=l.currency
            ) p) AS profitability_by_currency,
           (SELECT COALESCE(jsonb_agg(jsonb_build_object(
@@ -727,7 +732,8 @@ export async function registerOperationsRoutes(app: FastifyInstance, pool: Pool)
         `INSERT INTO farm_ledger_entries
           (tenant_id,planting_cycle_id,entry_type,category,description,amount,currency,occurred_at,
            harvest_record_id,recorded_by_membership_id,evidence,client_mutation_id,request_hash)
-         VALUES ($1,$2,'revenue','harvest-sale',$3,$4,$5,$6,$7,$8,'{}'::jsonb,
+         VALUES ($1,$2,'revenue','harvest-sale',$3,$4,$5,$6,$7,$8,
+           jsonb_build_object('sourceType','harvest_stock_sale','sourceSaleId',$9::text),
            md5($9::text || ':ledger')::uuid,$10)
          RETURNING id`,
         [actor.tenantId,req.params.cycleId,
