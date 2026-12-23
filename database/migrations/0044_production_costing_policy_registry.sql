@@ -98,6 +98,13 @@ BEGIN
     RAISE EXCEPTION 'approved production costing policies are immutable'
       USING ERRCODE='55000';
   END IF;
+  IF NEW.status='approved' AND OLD.status<>'approved' AND NOT EXISTS (
+    SELECT 1 FROM production_costing_policy_rules
+    WHERE tenant_id=NEW.tenant_id AND policy_id=NEW.id
+  ) THEN
+    RAISE EXCEPTION 'a costing policy requires at least one rule before approval'
+      USING ERRCODE='23514';
+  END IF;
   IF TG_OP='DELETE' THEN
     RETURN OLD;
   END IF;
