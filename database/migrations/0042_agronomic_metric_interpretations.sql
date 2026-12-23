@@ -24,7 +24,7 @@ CREATE TABLE crop_metric_interpretations (
   valid_from date,
   valid_until date,
   created_at timestamptz NOT NULL DEFAULT clock_timestamp(),
-  UNIQUE NULLS NOT DISTINCT (crop_metric_id,variety_id,growth_stage_id),
+  UNIQUE NULLS NOT DISTINCT (crop_metric_id,variety_id,growth_stage_id,valid_from),
   FOREIGN KEY (crop_metric_id,crop_id)
     REFERENCES crop_metrics(id,crop_id) ON DELETE RESTRICT,
   FOREIGN KEY (variety_id,crop_id)
