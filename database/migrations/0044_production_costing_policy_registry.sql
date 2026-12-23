@@ -91,7 +91,7 @@ CREATE POLICY production_costing_policy_rules_tenant_scope
 CREATE FUNCTION prevent_approved_costing_policy_mutation()
 RETURNS trigger
 LANGUAGE plpgsql
-SET search_path = tsrfarm, pg_temp
+SET search_path = pg_catalog, tsrfarm, pg_temp
 AS $$
 BEGIN
   IF OLD.status='approved' THEN
@@ -119,7 +119,7 @@ CREATE TRIGGER production_costing_policy_immutable
 CREATE FUNCTION prevent_approved_costing_rule_mutation()
 RETURNS trigger
 LANGUAGE plpgsql
-SET search_path = tsrfarm, pg_temp
+SET search_path = pg_catalog, tsrfarm, pg_temp
 AS $$
 DECLARE
   policy_status text;
