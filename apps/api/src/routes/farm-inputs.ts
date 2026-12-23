@@ -80,8 +80,8 @@ export async function registerFarmInputRoutes(app:FastifyInstance,pool:Pool):Pro
         : invalid("IDEMPOTENCY_KEY_REUSED","clientMutationId telah dipakai untuk mutasi berbeda.",409);
       const inserted=await client.query(`
         INSERT INTO farm_input_movements(tenant_id,input_item_id,movement_type,quantity_delta,unit_cost,currency,occurred_at,notes,client_mutation_id,request_hash,created_by_membership_id)
-        VALUES($1,$2,'receipt',$3,$4,$5,$6,$7,$8,$9,$10) RETURNING id,quantity_delta AS quantity,occurred_at AS "occurredAt",created_at AS "createdAt"`,
-        [actor.tenantId,req.params.itemId,b.quantity,item.rows[0].default_unit_cost,item.rows[0].currency,b.occurredAt,b.notes??null,b.clientMutationId,hash,actor.membershipId]);
+        VALUES($1,$2,'receipt',$3,$4,$5,$6,$7,$8,$9,$10) RETURNING id,quantity_delta AS quantity,unit_cost AS "unitCost",occurred_at AS "occurredAt",created_at AS "createdAt"`,
+        [actor.tenantId,req.params.itemId,b.quantity,b.unitCost??item.rows[0].default_unit_cost,item.rows[0].currency,b.occurredAt,b.notes??null,b.clientMutationId,hash,actor.membershipId]);
       await client.query("INSERT INTO audit_logs(tenant_id,actor_user_id,action,resource_type,resource_id,request_id) VALUES($1,$2,'farm_input.received','farm_input_movement',$3,$4)",
         [actor.tenantId,actor.userId,inserted.rows[0].id,req.id]);
       return {statusCode:201,body:{data:inserted.rows[0],replayed:false}};
