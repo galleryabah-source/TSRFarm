@@ -13,6 +13,14 @@ type PolicyBody = {
   effectiveFrom: string;
   effectiveTo?: string;
 };
+type DecisionEvidenceBody = {
+  evidenceKind: "owner_decision" | "accounting_review";
+  decision: "approved" | "rejected";
+  matrixRevision: string;
+  evidenceReference: string;
+  decisionNote: string;
+  decidedAt: string;
+};
 type RuleBody = {
   costCategory: string;
   allocationMethod: "direct_source" | "cultivated_area" | "labor_time" |
@@ -42,6 +50,19 @@ const policyBody = {
     currency: { type: "string", pattern: "^[A-Z]{3}$" },
     effectiveFrom: { type: "string", format: "date" },
     effectiveTo: { type: "string", format: "date" }
+  }
+};
+const decisionEvidenceBody = {
+  type: "object",
+  required: ["evidenceKind","decision","matrixRevision","evidenceReference","decisionNote","decidedAt"],
+  additionalProperties: false,
+  properties: {
+    evidenceKind: { type: "string", enum: ["owner_decision","accounting_review"] },
+    decision: { type: "string", enum: ["approved","rejected"] },
+    matrixRevision: { type: "string", minLength: 1, maxLength: 80 },
+    evidenceReference: { type: "string", minLength: 3, maxLength: 500 },
+    decisionNote: { type: "string", minLength: 3, maxLength: 2000 },
+    decidedAt: { type: "string", format: "date-time" }
   }
 };
 const ruleBody = {
@@ -261,7 +282,23 @@ export async function registerProductionCostingPolicyRoutes(
     (req, reply) => withTenantContext(req, reply, pool, req.params.tenantId, "ledger:read",
       async (client, actor) => {
         const result = await client.query(`
-          SELECT p.status, count(r.id)::integer AS "ruleCount"
+          SELECT p.status, count(r.id)::integer AS "ruleCount",
+            COALESCE((
+              SELECT e.decision='approved'
+              FROM costing_decision_evidence e
+              WHERE e.tenant_id=p.tenant_id AND e.policy_id=p.id
+                AND e.evidence_kind='owner_decision'
+              ORDER BY e.decided_at DESC,e.registered_at DESC,e.id DESC
+              LIMIT 1
+            ),false) AS "ownerDecisionEvidenceRegistered",
+            COALESCE((
+              SELECT e.decision='approved'
+              FROM costing_decision_evidence e
+              WHERE e.tenant_id=p.tenant_id AND e.policy_id=p.id
+                AND e.evidence_kind='accounting_review'
+              ORDER BY e.decided_at DESC,e.registered_at DESC,e.id DESC
+              LIMIT 1
+            ),false) AS "accountingReviewEvidenceRegistered"
           FROM production_costing_policies p
           LEFT JOIN production_costing_policy_rules r
             ON r.tenant_id=p.tenant_id AND r.policy_id=p.id
@@ -272,10 +309,8 @@ export async function registerProductionCostingPolicyRoutes(
         const readiness = evaluateCostingReadiness({
           policyStatus: result.rows[0].status,
           ruleCount: result.rows[0].ruleCount,
-          // The current schema does not yet store signed decision-matrix
-          // evidence. Missing evidence must be represented as false.
-          ownerDecisionEvidenceRegistered: false,
-          accountingReviewEvidenceRegistered: false
+          ownerDecisionEvidenceRegistered: result.rows[0].ownerDecisionEvidenceRegistered,
+          accountingReviewEvidenceRegistered: result.rows[0].accountingReviewEvidenceRegistered
         });
         reply.header("Cache-Control", "no-store");
         return { body: { data: readiness } };
