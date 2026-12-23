@@ -100,6 +100,7 @@ jobs:
           psql -v ON_ERROR_STOP=1 -f database/migrations/0044_production_costing_policy_registry.sql
           psql -v ON_ERROR_STOP=1 -f database/migrations/0045_harden_production_costing_policy_rule_immutability.sql
           psql -v ON_ERROR_STOP=1 -f database/migrations/0046_costing_method_denominator_contract.sql
+          psql -v ON_ERROR_STOP=1 -f database/migrations/0047_costing_decision_evidence_registry.sql
 
       - name: Run observation media, plant health and soil health schema checks
         run: |
@@ -130,7 +131,9 @@ jobs:
         run: psql -v ON_ERROR_STOP=1 -f database/tests/observation_historical_growth_stage_smoke.sql
 
       - name: Run production costing policy registry checks
-        run: psql -v ON_ERROR_STOP=1 -f database/tests/production_costing_policy_smoke.sql
+        run: |
+          psql -v ON_ERROR_STOP=1 -f database/tests/production_costing_policy_smoke.sql
+          psql -v ON_ERROR_STOP=1 -f database/tests/costing_decision_evidence_smoke.sql
 
       - name: Run versioned care template checks
         run: psql -v ON_ERROR_STOP=1 -f database/tests/versioned_care_templates_smoke.sql
