@@ -440,3 +440,10 @@ The route inventory and integration tests now include the three media routes. Ex
 `GET /api/v1/tenants/:tenantId/planting-cycles/:cycleId/decision-support-evidence` requires an active tenant membership with `plant_health:read`, plus explicit `soil_health:interpret` and `cycle:read` role checks. It returns only data scoped to the authenticated tenant and exact planting cycle: plant-health cases with their latest assessment, soil samples linked to the cycle's plot and cycle ID, and current approved source-backed crop knowledge.
 
 The response is an evidence bundle, not an agronomic prescription. It marks missing evidence, reports that weather is not integrated, and never generates diagnosis, fertilizer/pesticide doses or care tasks. The route is read-only and uses the existing canonical records and approved-knowledge view; no migration or production data mutation is required. The full six-role × object authorization matrix remains OPEN pending dedicated integration probes.
+
+
+### Agricultural Decision-Support evidence route — exact-head integration coverage
+
+The cycle-scoped `GET /api/v1/tenants/:tenantId/planting-cycles/:cycleId/decision-support-evidence` route requires `plant_health:read`, `soil_health:interpret` and `cycle:read`. PostgreSQL-backed integration coverage verifies successful evidence reads for owner, admin and agronomist; 403 for farm_manager, field_worker and viewer; and 404 when an Alpha tenant attempts to read a Beta tenant cycle. The test also asserts that the response contains the expected plant-health case and soil sample, retains human review, does not generate recommendations, and reports weather as not integrated.
+
+The Command Center panel displays this evidence bundle only for the same authorized roles. UI visibility is not an authorization boundary; the API remains authoritative. Exact-head backend checks on the current slice passed, while the latest Web Application Checks run is still pending.
