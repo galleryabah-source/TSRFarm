@@ -28,25 +28,26 @@ export async function registerCommandCenterRoutes(app: FastifyInstance, pool: Po
           count(*) FILTER (WHERE status='failed')::integer AS failed,
           count(*) FILTER (WHERE status='cancelled')::integer AS cancelled
           FROM planting_cycles WHERE tenant_id=$1`, [actor.tenantId]),
-        canReadCare ? client.query(`SELECT
-          count(*) FILTER (WHERE status IN ('open','assigned','in_progress') AND due_at < now())::integer AS overdue,
-          count(*) FILTER (WHERE status IN ('open','assigned','in_progress')
-            AND due_at >= now() AND due_at < now() + interval '7 days')::integer AS due_next_7_days,
-          count(*) FILTER (WHERE status IN ('open','assigned','in_progress') AND priority='urgent')::integer AS urgent_open,
-          COALESCE(jsonb_agg(jsonb_build_object(
-            'id',id,'title',title,'status',status,'priority',priority,'dueAt',due_at,
-            'plantingCycleId',planting_cycle_id,'plantingCycleName',cycle_name
-          ) ORDER BY due_at ASC) FILTER (
-            WHERE status IN ('open','assigned','in_progress') AND due_at < now()
-          ), '[]'::jsonb) AS overdue_items
-          FROM (
+        canReadCare ? client.query(`WITH task_rollup AS (
+            SELECT
+              count(*) FILTER (WHERE status IN ('open','assigned','in_progress') AND due_at < now())::integer AS overdue,
+              count(*) FILTER (WHERE status IN ('open','assigned','in_progress')
+                AND due_at >= now() AND due_at < now() + interval '7 days')::integer AS due_next_7_days,
+              count(*) FILTER (WHERE status IN ('open','assigned','in_progress') AND priority='urgent')::integer AS urgent_open
+            FROM care_tasks WHERE tenant_id=$1
+          ), overdue_items AS (
             SELECT t.id,t.title,t.status,t.priority,t.due_at,t.planting_cycle_id,c.name AS cycle_name
             FROM care_tasks t
             JOIN planting_cycles c ON c.tenant_id=t.tenant_id AND c.id=t.planting_cycle_id
-            WHERE t.tenant_id=$1
-            ORDER BY t.due_at ASC NULLS LAST
-            LIMIT 1000
-          ) tasks`, [actor.tenantId]) : Promise.resolve({ rows: [{ overdue: null, due_next_7_days: null, urgent_open: null, overdue_items: null }] }),
+            WHERE t.tenant_id=$1 AND t.status IN ('open','assigned','in_progress') AND t.due_at < now()
+            ORDER BY t.due_at ASC LIMIT 20
+          )
+          SELECT r.overdue,r.due_next_7_days,r.urgent_open,
+            COALESCE((SELECT jsonb_agg(jsonb_build_object(
+              'id',id,'title',title,'status',status,'priority',priority,'dueAt',due_at,
+              'plantingCycleId',planting_cycle_id,'plantingCycleName',cycle_name
+            ) ORDER BY due_at ASC) FROM overdue_items), '[]'::jsonb) AS overdue_items
+          FROM task_rollup r`, [actor.tenantId]) : Promise.resolve({ rows: [{ overdue: null, due_next_7_days: null, urgent_open: null, overdue_items: null }] }),
         canReadLedger ? client.query(`SELECT
           count(*)::integer AS active_items,
           count(*) FILTER (WHERE quantity_on_hand <= reorder_level)::integer AS low_stock_count,
