@@ -965,6 +965,41 @@ test("agricultural operations enforce role, assignment, cycle integrity and offl
     assert.equal(Number(performance.json().data.stockByUnit[0].available),7);
     assert.equal(Number(performance.json().data.stockByUnit[0].sold),3);
 
+    const commandCenterUrl=`/api/v1/tenants/${tenantId}/command-center`;
+    const commandCenter=await app.inject({
+      method:"GET",url:commandCenterUrl,headers:headers(ownerToken)
+    });
+    assert.equal(commandCenter.statusCode,200);
+    const commandData=commandCenter.json().data;
+    assert.equal(typeof commandData.asOf,"string");
+    assert.ok(commandData.cycleSummary.active>=1);
+    assert.equal(commandData.inputInventory.activeItems,1);
+    assert.equal(commandData.inputInventory.lowStockCount,0);
+    assert.ok(Array.isArray(commandData.harvestStock));
+    const commandFinance=commandData.financials.find((row:{currency:string})=>row.currency==="IDR");
+    assert.ok(commandFinance);
+    assert.equal(Number(commandFinance.totalRevenue),295000);
+    assert.equal(Number(commandFinance.grossMargin),
+      Number(commandFinance.totalRevenue)-Number(commandFinance.totalCost));
+    assert.equal(commandData.access.finance,true);
+
+    // A field worker can use the farm command center but must not receive
+    // financial or input-inventory details without ledger:read.
+    const fieldCommandCenter=await app.inject({
+      method:"GET",url:commandCenterUrl,headers:headers(fieldWorkerToken)
+    });
+    assert.equal(fieldCommandCenter.statusCode,200);
+    assert.equal(fieldCommandCenter.json().data.financials,null);
+    assert.equal(fieldCommandCenter.json().data.inputInventory,null);
+    assert.equal(fieldCommandCenter.json().data.access.finance,false);
+    assert.ok(fieldCommandCenter.json().data.careAlerts);
+
+    const foreignTenantCommandCenter=await app.inject({
+      method:"GET",url:`/api/v1/tenants/${betaTenantId}/command-center`,
+      headers:headers(ownerToken)
+    });
+    assert.equal(foreignTenantCommandCenter.statusCode,403);
+
     // Economics is a tenant-scoped financial read model. Verify the complete
     // role boundary rather than relying on a single viewer-positive probe.
     const economicsRoleMatrix=[
