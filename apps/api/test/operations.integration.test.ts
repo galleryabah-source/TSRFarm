@@ -59,9 +59,10 @@ test("agricultural operations enforce role, assignment, cycle integrity and offl
     });
     assert.equal(activated.statusCode,200);
 
+    const farmInputApp=buildApp(pool);
     // Farm input inventory: actual receipt prices feed weighted-average costing;
     // consumption, stock decrement and cycle ledger posting commit atomically.
-    const inputCreated=await app.inject({
+    const inputCreated=await farmInputApp.inject({
       method:"POST",url:`/api/v1/tenants/${tenantId}/farm-inputs`,
       headers:headers(ownerToken),payload:{
         sku:"CI-FERTILIZER-001",name:"Pupuk uji integrasi",category:"fertilizer",
@@ -70,7 +71,7 @@ test("agricultural operations enforce role, assignment, cycle integrity and offl
     });
     assert.equal(inputCreated.statusCode,201);
     const inputId=inputCreated.json().data.id as string;
-    const receiptOne=await app.inject({
+    const receiptOne=await farmInputApp.inject({
       method:"POST",url:`/api/v1/tenants/${tenantId}/farm-inputs/${inputId}/receipts`,
       headers:headers(ownerToken),payload:{
         clientMutationId:"60000000-0000-4000-8000-000000000001",
@@ -78,7 +79,7 @@ test("agricultural operations enforce role, assignment, cycle integrity and offl
       }
     });
     assert.equal(receiptOne.statusCode,201);
-    const receiptTwo=await app.inject({
+    const receiptTwo=await farmInputApp.inject({
       method:"POST",url:`/api/v1/tenants/${tenantId}/farm-inputs/${inputId}/receipts`,
       headers:headers(ownerToken),payload:{
         clientMutationId:"60000000-0000-4000-8000-000000000002",
@@ -86,7 +87,7 @@ test("agricultural operations enforce role, assignment, cycle integrity and offl
       }
     });
     assert.equal(receiptTwo.statusCode,201);
-    const inventoryBeforeUse=await app.inject({
+    const inventoryBeforeUse=await farmInputApp.inject({
       method:"GET",url:`/api/v1/tenants/${tenantId}/farm-inputs`,headers:headers(ownerToken)
     });
     const listedInput=inventoryBeforeUse.json().data.find((item:{id:string})=>item.id===inputId);
@@ -97,14 +98,14 @@ test("agricultural operations enforce role, assignment, cycle integrity and offl
       clientMutationId:"60000000-0000-4000-8000-000000000003",
       quantity:4,occurredAt:"2026-12-12T03:00:00.000Z",notes:"Pemupukan uji integrasi"
     };
-    const consumed=await app.inject({
+    const consumed=await farmInputApp.inject({
       method:"POST",url:`/api/v1/tenants/${tenantId}/planting-cycles/${cycleId}/farm-inputs/${inputId}/consumptions`,
       headers:headers(ownerToken),payload:consumptionPayload
     });
     assert.equal(consumed.statusCode,201);
     assert.equal(Number(consumed.json().data.amount),600,
       "four kilograms at the weighted average unit cost of IDR 150 must post IDR 600");
-    const consumedReplay=await app.inject({
+    const consumedReplay=await farmInputApp.inject({
       method:"POST",url:`/api/v1/tenants/${tenantId}/planting-cycles/${cycleId}/farm-inputs/${inputId}/consumptions`,
       headers:headers(ownerToken),payload:consumptionPayload
     });
@@ -112,7 +113,7 @@ test("agricultural operations enforce role, assignment, cycle integrity and offl
     assert.equal(consumedReplay.json().replayed,true);
     assert.equal(consumedReplay.json().data.id,consumed.json().data.id);
 
-    const overspend=await app.inject({
+    const overspend=await farmInputApp.inject({
       method:"POST",url:`/api/v1/tenants/${tenantId}/planting-cycles/${cycleId}/farm-inputs/${inputId}/consumptions`,
       headers:headers(ownerToken),payload:{
         clientMutationId:"60000000-0000-4000-8000-000000000004",
@@ -120,13 +121,13 @@ test("agricultural operations enforce role, assignment, cycle integrity and offl
       }
     });
     assert.equal(overspend.statusCode,409);
-    const inventoryAfterUse=await app.inject({
+    const inventoryAfterUse=await farmInputApp.inject({
       method:"GET",url:`/api/v1/tenants/${tenantId}/farm-inputs`,headers:headers(ownerToken)
     });
     const remainingInput=inventoryAfterUse.json().data.find((item:{id:string})=>item.id===inputId);
     assert.equal(Number(remainingInput.quantityOnHand),16,
       "idempotent replay and rejected overspend must not change the inventory balance");
-    const inputEconomics=await app.inject({
+    const inputEconomics=await farmInputApp.inject({
       method:"GET",url:`/api/v1/tenants/${tenantId}/planting-cycles/${cycleId}/economics`,
       headers:headers(ownerToken)
     });
