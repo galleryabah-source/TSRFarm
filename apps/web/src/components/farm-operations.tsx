@@ -6,7 +6,10 @@ import { FormEvent, useCallback, useEffect, useState } from "react";
 import { createSupabaseBrowserClient } from "@/lib/supabase/client";
 
 type Envelope<T>={data:T;replayed?:boolean;error?:{message?:string}};
-type Task={id:string;title:string;taskType:string;status:string;priority:string;dueAt?:string|null;assignedMembershipId?:string|null;completionSummary?:string|null;completionChecklist?:string[]};
+type Task={id:string;title:string;taskType:string;status:string;priority:string;dueAt?:string|null;assignedMembershipId?:string|null;sourceObservationId?:string|null;completionSummary?:string|null;completionChecklist?:string[]};
+type OutcomeMetric={metricName:string;unit?:string|null;baselineValue:string;followupValue:string;delta:string;percentChange?:string|null;change:"increased"|"decreased"|"unchanged"};
+type OutcomeEvaluation={id:string;outcome:string;summary:string;uncertaintyNotes?:string|null;evaluatedAt:string;metricComparisons:OutcomeMetric[]};
+type FollowupObservation={id:string;observedAt:string;summary?:string|null;sourceCareTaskId?:string|null};
 type TaskActivity={id:string;eventType:string;fromStatus?:string|null;toStatus:string;reason?:string|null;actorMembershipId:string;createdAt:string};
 // Media view URLs are short-lived; reopening the task refreshes the signed URLs.
 type TaskMedia={id:string;contentType:string;sizeBytes:number;caption?:string|null;uploadedAt:string;viewUrl:string;viewUrlExpiresInSeconds:number};
@@ -42,11 +45,15 @@ export function FarmOperations({tenantId,cycleId,cycleStatus,role,cropId,planted
  const [expandedTaskId,setExpandedTaskId]=useState<string|null>(null);
  const [taskActivities,setTaskActivities]=useState<Record<string,TaskActivity[]>>({});
  const [taskMedia,setTaskMedia]=useState<Record<string,TaskMedia[]>>({});
+ const [outcomeEvaluations,setOutcomeEvaluations]=useState<Record<string,OutcomeEvaluation[]>>({});
+ const [followupObservations,setFollowupObservations]=useState<Record<string,FollowupObservation[]>>({});
+ const [outcomeTargetId,setOutcomeTargetId]=useState<string|null>(null);
  const [cancelTargetId,setCancelTargetId]=useState<string|null>(null);
  const [cancelReason,setCancelReason]=useState("");
  const [completionTargetId,setCompletionTargetId]=useState<string|null>(null);
  const canTaskWrite=["owner","admin","farm_manager","agronomist"].includes(role);
  const canTaskComplete=["owner","admin","farm_manager","agronomist","field_worker"].includes(role);
+ const canOutcomeAssess=["owner","admin","agronomist"].includes(role);
  const canTreatmentWrite=["owner","admin","farm_manager","agronomist"].includes(role);
  const canHarvestWrite=["owner","admin","farm_manager","field_worker"].includes(role);
  const canLedgerRead=["owner","admin","farm_manager","agronomist","viewer"].includes(role);
@@ -168,6 +175,40 @@ export function FarmOperations({tenantId,cycleId,cycleStatus,role,cropId,planted
   else setError(history.reason instanceof Error?history.reason.message:"Riwayat tugas gagal dimuat.");
   if(media.status==="fulfilled")setTaskMedia(current=>({...current,[taskId]:media.value.data}));
   else setError(media.reason instanceof Error?media.reason.message:"Bukti foto gagal dimuat.");
+  const selectedTask=tasks.find(item=>item.id===taskId);
+  if(selectedTask?.status==="completed"&&selectedTask.sourceObservationId){
+   const base="/api/v1/tenants/"+tenantId+"/planting-cycles/"+cycleId+"/care-tasks/"+taskId+"/outcome-evaluations";
+   const [evaluations,observations]=await Promise.allSettled([
+    request<Envelope<OutcomeEvaluation[]>>(base),
+    request<Envelope<FollowupObservation[]>>("/api/v1/tenants/"+tenantId+"/planting-cycles/"+cycleId+"/observations")
+   ]);
+   if(evaluations.status==="fulfilled")setOutcomeEvaluations(current=>({...current,[taskId]:evaluations.value.data}));
+   else setError(evaluations.reason instanceof Error?evaluations.reason.message:"Evaluasi hasil perawatan gagal dimuat.");
+   if(observations.status==="fulfilled")setFollowupObservations(current=>({...current,[taskId]:observations.value.data.filter(item=>item.sourceCareTaskId===taskId)}));
+   else setError(observations.reason instanceof Error?observations.reason.message:"Observasi tindak lanjut gagal dimuat.");
+  }
+ }
+ async function submitOutcomeEvaluation(task:Task,data:FormData){
+  const followupObservationId=String(data.get("followupObservationId")??"");
+  const summary=String(data.get("outcomeSummary")??"").trim();
+  const uncertaintyNotes=String(data.get("uncertaintyNotes")??"").trim();
+  if(!followupObservationId)throw new Error("Pilih observasi tindak lanjut yang tertaut pada tugas ini.");
+  if(summary.length<3)throw new Error("Ringkasan evaluasi minimal 3 karakter.");
+  setBusy(true);setError("");setNotice("");
+  try{
+   const base="/api/v1/tenants/"+tenantId+"/planting-cycles/"+cycleId+"/care-tasks/"+task.id+"/outcome-evaluations";
+   const result=await request<Envelope<OutcomeEvaluation>>(base,{
+    method:"POST",body:JSON.stringify({clientMutationId:uid(),followupObservationId,
+      outcome:String(data.get("outcome")),summary,uncertaintyNotes:uncertaintyNotes||undefined})
+   });
+   const history=await request<Envelope<OutcomeEvaluation[]>>(base);
+   setOutcomeEvaluations(current=>({...current,[task.id]:history.data}));
+   setOutcomeTargetId(null);
+   setNotice(result.data.metricComparisons.length
+    ? "Evaluasi agronomis tersimpan beserta perbandingan metrik kanonis."
+    : "Evaluasi agronomis tersimpan. Belum ada metrik numerik sebanding; interpretasi tetap berbasis bukti kualitatif.");
+  }catch(e){setError(e instanceof Error?e.message:"Evaluasi hasil perawatan gagal disimpan.");}
+  finally{setBusy(false);}
  }
 
  async function uploadTaskEvidence(task:Task,file:File){
@@ -275,6 +316,34 @@ export function FarmOperations({tenantId,cycleId,cycleStatus,role,cropId,planted
          <strong>{activity.eventType.replaceAll("_"," ")}</strong><small>{activity.fromStatus?activity.fromStatus+" → ":""}{activity.toStatus} · {new Date(activity.createdAt).toLocaleString("id-ID",{timeZone:"Asia/Jakarta"})}</small>
          {activity.reason&&<small>Alasan: {activity.reason}</small>}
         </div>)}
+       </div>}
+       {expandedTaskId===task.id&&task.status==="completed"&&task.sourceObservationId&&<div className="care-outcome-panel">
+        <div className="task-evidence-heading"><strong>Evaluasi hasil perawatan</strong><small className="muted">Perbandingan observasi awal dan tindak lanjut. Perubahan angka tidak otomatis berarti perbaikan agronomis.</small></div>
+        {(outcomeEvaluations[task.id]??[]).length===0?<small className="muted">Belum ada evaluasi agronomis untuk tugas ini.</small>:(outcomeEvaluations[task.id]??[]).map(evaluation=><article key={evaluation.id} className="care-outcome-record">
+         <strong>{({favorable:"Menguntungkan",no_material_change:"Tidak ada perubahan bermakna",unfavorable:"Tidak menguntungkan",mixed:"Hasil campuran",inconclusive:"Belum konklusif"} as Record<string,string>)[evaluation.outcome]??evaluation.outcome}</strong>
+         <small>{new Date(evaluation.evaluatedAt).toLocaleString("id-ID",{timeZone:"Asia/Jakarta"})}</small>
+         <p>{evaluation.summary}</p>
+         {evaluation.metricComparisons.map(metric=><small key={metric.metricName}>{metric.metricName}: {metric.baselineValue} → {metric.followupValue} {metric.unit??""} ({metric.change}, Δ {metric.delta}{metric.unit?" "+metric.unit:""})</small>)}
+         {evaluation.uncertaintyNotes&&<small className="muted">Batas interpretasi: {evaluation.uncertaintyNotes}</small>}
+        </article>)}
+        {canOutcomeAssess&&<button type="button" className="button-quiet" disabled={busy} onClick={()=>setOutcomeTargetId(outcomeTargetId===task.id?null:task.id)}>{outcomeTargetId===task.id?"Tutup formulir evaluasi":"Catat evaluasi agronomis"}</button>}
+        {outcomeTargetId===task.id&&canOutcomeAssess&&<form className="task-cancel-form" onSubmit={e=>{e.preventDefault();const form=e.currentTarget;void submitOutcomeEvaluation(task,new FormData(form));}}>
+         <label htmlFor={"outcome-followup-"+task.id}>Observasi tindak lanjut</label>
+         <select id={"outcome-followup-"+task.id} name="followupObservationId" required defaultValue="">
+          <option value="">Pilih observasi yang tertaut pada tugas ini</option>
+          {(followupObservations[task.id]??[]).map(item=><option key={item.id} value={item.id}>{new Date(item.observedAt).toLocaleString("id-ID",{timeZone:"Asia/Jakarta"})} · {item.summary??"Tanpa catatan"}</option>)}
+         </select>
+         <label htmlFor={"outcome-result-"+task.id}>Interpretasi agronomis</label>
+         <select id={"outcome-result-"+task.id} name="outcome" defaultValue="inconclusive">
+          <option value="favorable">Menguntungkan</option><option value="no_material_change">Tidak ada perubahan bermakna</option>
+          <option value="unfavorable">Tidak menguntungkan</option><option value="mixed">Hasil campuran</option><option value="inconclusive">Belum konklusif</option>
+         </select>
+         <label htmlFor={"outcome-summary-"+task.id}>Ringkasan evaluasi</label>
+         <textarea id={"outcome-summary-"+task.id} name="outcomeSummary" minLength={3} maxLength={4000} required placeholder="Jelaskan bukti dan pertimbangan agronomis."/>
+         <label htmlFor={"outcome-uncertainty-"+task.id}>Ketidakpastian / tindak lanjut (opsional)</label>
+         <textarea id={"outcome-uncertainty-"+task.id} name="uncertaintyNotes" maxLength={2000} placeholder="Catat faktor lain, keterbatasan sampel, atau kebutuhan observasi berikutnya."/>
+         <div className="operation-task-actions"><button type="submit" disabled={busy||(followupObservations[task.id]??[]).length===0}>Simpan evaluasi</button><small className="muted">{(followupObservations[task.id]??[]).length===0?"Belum ada observasi tindak lanjut yang tertaut.":"Evaluasi disimpan sebagai catatan append-only."}</small></div>
+        </form>}
        </div>}
       </div>
     </article>)}</div>}
