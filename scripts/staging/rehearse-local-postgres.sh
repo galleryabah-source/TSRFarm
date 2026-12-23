@@ -80,7 +80,7 @@ for migration in \
   psql_file "database/migrations/$migration"
 done
 
-printf '\n[4/8] Provisioning restricted runtime test identity and applying migrations 0007–0046\n'
+printf '\n[4/8] Provisioning restricted runtime test identity and applying migrations 0007–0047\n'
 psql_file "database/tests/prepare_runtime_role.sql"
 for migration in \
   0007_tenant_identity_bootstrap_and_audit_hardening.sql \
@@ -121,7 +121,8 @@ for migration in \
   0043_observation_historical_growth_stage.sql \
   0044_production_costing_policy_registry.sql \
   0045_harden_production_costing_policy_rule_immutability.sql \
-  0046_costing_method_denominator_contract.sql; do
+  0046_costing_method_denominator_contract.sql \
+  0047_costing_decision_evidence_registry.sql; do
   psql_file "database/migrations/$migration"
 done
 
@@ -146,7 +147,8 @@ for test_file in \
   knowledge_maintenance_schema_smoke.sql \
   cime_monitor_worker_smoke.sql \
   sync_device_identity_smoke.sql \
-  production_costing_policy_smoke.sql; do
+  production_costing_policy_smoke.sql \
+  costing_decision_evidence_smoke.sql; do
   psql_file "database/tests/$test_file"
 done
 psql_file "database/tests/issuer_aware_identity_smoke.sql"
