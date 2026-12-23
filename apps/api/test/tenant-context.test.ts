@@ -8,7 +8,7 @@ test("tenant role matrix grants exactly the declared least-privilege permissions
     "cycle:read", "cycle:write", "observation:read", "observation:write",
     "care_task:read", "care_task:write", "care_task:complete", "care_task:assess",
     "treatment:read", "treatment:write", "harvest:read", "harvest:write",
-    "ledger:read", "ledger:write", "sync:push", "sync:pull", "device:manage",
+    "ledger:read", "ledger:write", "costing:manage", "sync:push", "sync:pull", "device:manage",
     "plant_health:read", "plant_health:write", "plant_health:assess",
     "soil_health:read", "soil_health:write", "soil_health:interpret"
   ];
@@ -16,7 +16,7 @@ test("tenant role matrix grants exactly the declared least-privilege permissions
   const expected: Record<string, ReadonlySet<TenantPermission>> = {
     owner: new Set(permissions),
     admin: new Set(permissions),
-    farm_manager: new Set(permissions.filter(permission => !["device:manage", "plant_health:assess", "care_task:assess", "soil_health:interpret"].includes(permission))),
+    farm_manager: new Set(permissions.filter(permission => !["costing:manage", "device:manage", "plant_health:assess", "care_task:assess", "soil_health:interpret"].includes(permission))),
     agronomist: new Set([
       "farm:read", "plot:read", "plot:write", "cycle:read", "cycle:write",
       "observation:read", "observation:write", "care_task:read", "care_task:write",
@@ -47,6 +47,13 @@ test("tenant role matrix grants exactly the declared least-privilege permissions
   }
 });
 
+
+test("production costing policy management is restricted to tenant owner and admin", () => {
+  for (const role of ["owner", "admin", "farm_manager", "agronomist", "field_worker", "viewer", "unknown"]) {
+    assert.equal(roleCan(role, "costing:manage"), role === "owner" || role === "admin",
+      `unexpected costing policy management permission for ${role}`);
+  }
+});
 
 test("agricultural decision-support evidence requires both plant-health and soil-interpretation authority", () => {
   const permitted = ["owner", "admin", "agronomist"];
