@@ -21,7 +21,7 @@ Provide a tenant-owned inventory ledger for cultivation inputs (seed, fertilizer
 |---|---|---|---|
 | GET | `/api/v1/tenants/:tenantId/farm-inputs` | `ledger:read` | List catalog and computed stock balance |
 | POST | `/api/v1/tenants/:tenantId/farm-inputs` | `ledger:write` | Create an input item |
-| POST | `/api/v1/tenants/:tenantId/farm-inputs/:itemId/receipts` | `ledger:write` | Receive stock |
+| GET | `/api/v1/tenants/:tenantId/farm-inputs/:itemId/movements` | `ledger:read` | Read bounded append-only movement history |\n| POST | `/api/v1/tenants/:tenantId/farm-inputs/:itemId/receipts` | `ledger:write` | Receive stock |
 | POST | `/api/v1/tenants/:tenantId/planting-cycles/:cycleId/farm-inputs/:itemId/consumptions` | `ledger:write` | Consume stock and post cycle cost atomically |
 
 All endpoints run inside `withTenantContext`; both tables use ENABLE and FORCE RLS. The browser never writes directly to either table.
@@ -39,4 +39,4 @@ All endpoints run inside `withTenantContext`; both tables use ENABLE and FORCE R
 
 ## Current scope boundary
 
-This delivery includes the database contract, API endpoints, and a cycle workspace for catalog creation, stock receipt, stock balance and treatment-linked consumption. Receipt costs are captured per delivery; consumption uses weighted-average costing. Offline-sync payload integration, supplier/purchase-order workflows, stock adjustments with reason codes and a full inventory movement history remain follow-up work. Production migration and deployment are not authorized by this Draft PR.
+This delivery includes the database contract, API endpoints, and a cycle workspace for catalog creation, stock receipt, stock balance and treatment-linked consumption. Receipt costs are captured per delivery; consumption uses weighted-average costing. Offline-sync payload integration, supplier/purchase-order workflows, stock adjustments with reason codes and advanced stock adjustments with reason codes remain follow-up work. Production migration and deployment are not authorized by this Draft PR.
