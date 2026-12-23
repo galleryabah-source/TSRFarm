@@ -372,6 +372,18 @@ test("cultivation lifecycle enforces crop ownership, transitions, observations a
       summary: "CI field observation",
       metrics: [{ cropMetricId: "30000000-0000-4000-8000-000000000002", numericValue: 18.5, unit: "cm" }]
     };
+    const wrongUnit = await app.inject({
+      method: "POST", url: `/api/v1/tenants/${tenantId}/planting-cycles/${cycleId}/observations`, headers,
+      payload: {
+        clientMutationId: "40000000-0000-4000-8000-000000000099",
+        observedAt: "2026-12-09T02:59:00.000Z",
+        summary: "Metric with non-canonical unit must be rejected",
+        metrics: [{ cropMetricId: "30000000-0000-4000-8000-000000000002", numericValue: 18.5, unit: "inch" }]
+      }
+    });
+    assert.equal(wrongUnit.statusCode, 400);
+    assert.equal(wrongUnit.json().error.code, "METRIC_UNIT_MISMATCH");
+
     const first = await app.inject({
       method: "POST", url: `/api/v1/tenants/${tenantId}/planting-cycles/${cycleId}/observations`, headers, payload
     });
