@@ -410,6 +410,66 @@ export function FarmOperations({tenantId,cycleId,cycleStatus,role,cropId,planted
      </article>)}</div>}
     {!canStockSell&&<p className="muted">Pencatatan penjualan memerlukan hak akses pembukuan.</p>}
    </section>
+   <section className="operations-card farm-input-card">
+    <h4>Persediaan sarana produksi <span>{farmInputs.length} jenis</span></h4>
+    <p className="muted">Saldo dihitung dari riwayat penerimaan dan pemakaian. Biaya pemakaian masuk ke ekonomi siklus menggunakan harga pokok rata-rata tertimbang.</p>
+    {!canLedgerRead?<p className="muted">Data persediaan tidak tersedia untuk peran ini.</p>:farmInputs.length===0?<p className="muted">Belum ada bahan pertanian. Tambahkan katalog bahan terlebih dahulu.</p>:<div className="farm-input-list">
+     {farmInputs.map(item=><article key={item.id} className="farm-input-item">
+      <div className="farm-input-item-heading">
+       <div><strong>{item.name}</strong><small>{item.sku} · {item.category.replaceAll("_"," ")} · {item.currency} {Number(item.defaultUnitCost).toLocaleString("id-ID")}/{item.quantityUnit}</small></div>
+       <span className={item.lowStock?"farm-input-low":"farm-input-ok"}>{item.lowStock?"Stok menipis":"Stok aman"}</span>
+      </div>
+      <div className="farm-input-balance"><strong>{Number(item.quantityOnHand).toLocaleString("id-ID")} {item.quantityUnit}</strong><small>Batas minimum {Number(item.reorderLevel).toLocaleString("id-ID")} {item.quantityUnit}</small></div>
+      {canLedgerWrite&&<div className="farm-input-actions">
+       <form className="operations-form" onSubmit={e=>submit(e,async d=>{
+        await request("/api/v1/tenants/"+tenantId+"/farm-inputs/"+item.id+"/receipts",{method:"POST",body:JSON.stringify({
+         clientMutationId:uid(),quantity:Number(d.get("quantity")),unitCost:Number(d.get("unitCost")),
+         occurredAt:new Date(String(d.get("occurredAt"))).toISOString(),notes:String(d.get("notes")||"").trim()||undefined
+        })});
+       },"Penerimaan "+item.name+" berhasil dicatat.")}>
+        <label>Terima stok</label>
+        <div className="operations-fields"><input name="quantity" type="number" min="0.000001" step="any" required placeholder={"Jumlah ("+item.quantityUnit+")"}/><input name="unitCost" type="number" min="0" step="0.0001" required defaultValue={Number(item.defaultUnitCost)} placeholder="Harga pokok per satuan"/></div>
+        <input name="occurredAt" type="datetime-local" required aria-label="Tanggal penerimaan stok"/>
+        <input name="notes" maxLength={2000} placeholder="Pemasok / nomor nota (opsional)"/>
+        <button disabled={busy}>Simpan penerimaan</button>
+       </form>
+       {cycleOpen&&<form className="operations-form" onSubmit={e=>submit(e,async d=>{
+        await request("/api/v1/tenants/"+tenantId+"/planting-cycles/"+cycleId+"/farm-inputs/"+item.id+"/consumptions",{method:"POST",body:JSON.stringify({
+         clientMutationId:uid(),quantity:Number(d.get("quantity")),
+         occurredAt:new Date(String(d.get("occurredAt"))).toISOString(),
+         treatmentRecordId:String(d.get("treatmentRecordId")||"")||undefined,
+         notes:String(d.get("notes")||"").trim()||undefined
+        })});
+       },"Pemakaian "+item.name+" dicatat dan biaya masuk ke ekonomi siklus.")}>
+        <label>Pakai pada siklus ini</label>
+        <input name="quantity" type="number" min="0.000001" max={Number(item.quantityOnHand)} step="any" required placeholder={"Jumlah ("+item.quantityUnit+")"}/>
+        <label>Terkait perlakuan (opsional)</label>
+        <select name="treatmentRecordId" defaultValue=""><option value="">Tidak terkait perlakuan tertentu</option>{treatments.map(t=><option key={t.id} value={t.id}>{t.materialName} · {new Date(t.appliedAt).toLocaleDateString("id-ID",{timeZone:"Asia/Jakarta"})}</option>)}</select>
+        <input name="occurredAt" type="datetime-local" required aria-label="Tanggal pemakaian bahan"/>
+        <input name="notes" maxLength={2000} placeholder="Lokasi / petak / catatan pemakaian (opsional)"/>
+        <button disabled={busy||Number(item.quantityOnHand)<=0}>Catat pemakaian & biaya</button>
+       </form>}
+      </div>}
+     </article>)}
+    </div>}
+    {canLedgerWrite&&<form className="operations-form farm-input-create" onSubmit={e=>submit(e,async d=>{
+     await request("/api/v1/tenants/"+tenantId+"/farm-inputs",{method:"POST",body:JSON.stringify({
+      sku:String(d.get("sku")).trim(),name:String(d.get("name")).trim(),category:String(d.get("category")),
+      quantityUnit:String(d.get("quantityUnit")).trim(),defaultUnitCost:Number(d.get("defaultUnitCost")),
+      currency:String(d.get("currency")||"IDR"),reorderLevel:Number(d.get("reorderLevel")||0),
+      notes:String(d.get("notes")||"").trim()||undefined
+     })});
+    },"Jenis sarana produksi berhasil ditambahkan.")}>
+     <label>Tambah jenis sarana produksi</label>
+     <div className="operations-fields"><input name="sku" required minLength={1} maxLength={64} placeholder="Kode / SKU"/><input name="name" required minLength={2} maxLength={180} placeholder="Nama bahan"/></div>
+     <div className="operations-fields"><select name="category" defaultValue="fertilizer"><option value="seed">Benih</option><option value="fertilizer">Pupuk</option><option value="soil_amendment">Pembenah tanah</option><option value="pesticide">Pestisida</option><option value="biological_control">Pengendali hayati</option><option value="growing_media">Media tanam</option><option value="irrigation_supply">Perlengkapan irigasi</option><option value="packaging">Kemasan</option><option value="other">Lainnya</option></select><input name="quantityUnit" required maxLength={32} placeholder="Satuan, mis. kg, liter, pack"/></div>
+     <div className="operations-fields"><input name="defaultUnitCost" type="number" min="0" step="0.0001" defaultValue="0" required placeholder="Harga pokok awal per satuan"/><input name="reorderLevel" type="number" min="0" step="any" defaultValue="0" required placeholder="Batas stok minimum"/></div>
+     <select name="currency" defaultValue="IDR"><option value="IDR">IDR</option><option value="USD">USD</option></select>
+     <input name="notes" maxLength={2000} placeholder="Catatan (opsional)"/>
+     <button disabled={busy}>Tambah ke katalog</button>
+    </form>}
+    {!canLedgerWrite&&<p className="muted">Pencatatan persediaan dan pemakaian memerlukan hak akses pembukuan.</p>}
+   </section>
    <section className="operations-card">
     <h4>Ekonomi budidaya</h4>
     {!canLedgerRead?<p className="muted">Data ekonomi tidak tersedia untuk peran ini.</p>:economics.length===0?<p className="muted">Belum ada biaya atau pendapatan.</p>:<div className="operations-list">{economics.map(e=><article key={e.currency}><strong>{e.currency} · {Number(e.net).toLocaleString("id-ID")}</strong><small>Biaya {Number(e.totalCost).toLocaleString("id-ID")} · Pendapatan {Number(e.totalRevenue).toLocaleString("id-ID")} · {e.entryCount} transaksi</small></article>)}</div>}
