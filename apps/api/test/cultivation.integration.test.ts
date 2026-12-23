@@ -209,7 +209,7 @@ test("cultivation lifecycle enforces crop ownership, transitions, observations a
       assert.ok(Array.isArray(recoveryIntelligence.json().data.careEvaluations));
       assert.equal(recoveryIntelligence.json().data.guardrails.numericDeltaIsNotDiagnosis, true);
       assert.equal(recoveryIntelligence.json().data.guardrails.automatedTreatmentRecommendations, false);
-      assert.equal(recoveryIntelligence.json().data.guardrails.historicalGrowthStageUnavailable, false);
+      assert.equal(recoveryIntelligence.json().data.guardrails.legacyObservationStageMayBeUnknown, true);
       assert.equal(recoveryIntelligence.json().data.guardrails.historicalGrowthStageCapturedAtObservation, true);
     } finally {
       await readMatrixApp.close();
