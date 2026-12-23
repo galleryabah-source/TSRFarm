@@ -127,3 +127,8 @@ Coverage reporting must show total catalogued, profiles in review, published pro
 ### Recovery Timeline read model
 
 The cycle-scoped Recovery Timeline API provides a chronological, tenant-isolated view of field observations, metric measurements, care-task provenance and human-reviewed care outcome evaluations. It is a read model only: it does not assign agronomic benefit to numeric deltas, fill missing observations, or infer a diagnosis. Results are bounded and support timestamp-based pagination. Metric interpretation must come from a current, approved, source-backed catalog entry; absent that evidence, the timeline remains neutral.
+
+
+### Recovery Intelligence Engine
+
+The read-only Recovery Intelligence endpoint groups canonical numeric observations into bounded per-metric trends, links human-reviewed care outcome evaluations, and selects only approved, source-backed metric interpretations valid on each observation date. Variety-specific entries take precedence over crop-wide entries. Stage-specific interpretations are withheld until historical growth stage is stored on observations; current cycle stage is never backfilled into historical evidence. Without a matching approved interpretation, the metric remains `observe_only`. The engine does not diagnose plants or create treatment tasks.

@@ -114,7 +114,8 @@ test("cultivation lifecycle enforces crop ownership, transitions, observations a
       { method: "GET", suffix: "observations" },
       { method: "GET", suffix: "field-guide" },
       { method: "GET", suffix: "events" },
-      { method: "GET", suffix: "recovery-timeline" }
+      { method: "GET", suffix: "recovery-timeline" },
+      { method: "GET", suffix: "recovery-intelligence" }
     ] as const) {
       const response = await app.inject({
         method: probe.method,
@@ -179,7 +180,7 @@ test("cultivation lifecycle enforces crop ownership, transitions, observations a
         });
         assert.equal(cycleCollection.statusCode, 200, `${role} cycle:read collection`);
 
-        for (const suffix of ["observations", "field-guide", "events", "recovery-timeline"] as const) {
+        for (const suffix of ["observations", "field-guide", "events", "recovery-timeline", "recovery-intelligence"] as const) {
           const response = await readMatrixApp.inject({
             method: "GET",
             url: `/api/v1/tenants/${tenantId}/planting-cycles/${cycleId}/${suffix}`,
@@ -197,6 +198,17 @@ test("cultivation lifecycle enforces crop ownership, transitions, observations a
       assert.equal(recoveryTimeline.json().data.cycle.id, cycleId);
       assert.ok(Array.isArray(recoveryTimeline.json().data.timeline));
       assert.equal(recoveryTimeline.json().data.pagination.limit, 25);
+      const recoveryIntelligence = await readMatrixApp.inject({
+        method: "GET",
+        url: `/api/v1/tenants/${tenantId}/planting-cycles/${cycleId}/recovery-intelligence?limit=20`,
+        headers
+      });
+      assert.equal(recoveryIntelligence.statusCode, 200);
+      assert.equal(recoveryIntelligence.json().data.cycle.id, cycleId);
+      assert.ok(Array.isArray(recoveryIntelligence.json().data.metricTrends));
+      assert.ok(Array.isArray(recoveryIntelligence.json().data.careEvaluations));
+      assert.equal(recoveryIntelligence.json().data.guardrails.numericDeltaIsNotDiagnosis, true);
+      assert.equal(recoveryIntelligence.json().data.guardrails.automatedTreatmentRecommendations, false);
     } finally {
       await readMatrixApp.close();
     }
