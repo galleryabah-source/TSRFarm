@@ -120,7 +120,8 @@ for migration in \
   0042_agronomic_metric_interpretations.sql \
   0043_observation_historical_growth_stage.sql \
   0044_production_costing_policy_registry.sql \
-  0045_harden_production_costing_policy_rule_immutability.sql; do
+  0045_harden_production_costing_policy_rule_immutability.sql \
+  0046_costing_method_denominator_contract.sql; do
   psql_file "database/migrations/$migration"
 done
 
