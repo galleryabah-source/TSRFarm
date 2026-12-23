@@ -4,6 +4,7 @@ import { getIdentity } from "@/lib/api/identity";
 import { selectTenant, signOut } from "@/app/actions";
 import { BrowserSyncPanel } from "@/components/browser-sync-panel";
 import { FarmManagement } from "@/components/farm-management";
+import { CostingManagementPanel } from "@/components/costing-management-panel";
 
 export const dynamic = "force-dynamic";
 
@@ -61,6 +62,7 @@ export default async function HomePage({
             </div>
             <BrowserSyncPanel tenantId={selected.tenantId} tenantName={selected.tenantName} />
             <FarmManagement key={selected.tenantId} tenantId={selected.tenantId} role={selected.role} />
+            {["owner", "admin", "farm_manager", "agronomist", "viewer"].includes(selected.role) && <CostingManagementPanel key={`costing-${selected.tenantId}`} tenantId={selected.tenantId} role={selected.role} />}
           </>
         )}
       </section>}

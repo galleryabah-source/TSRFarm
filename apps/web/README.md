@@ -26,6 +26,14 @@ This is the first authenticated web shell, not the completed farm operations UI.
 
 Do not deploy publicly until the dedicated Supabase issuer/audience/JWKS configuration is verified against a real access token and the API's tenant-isolation tests pass.
 
+## Production costing policy management
+
+The selected tenant workspace includes a costing policy panel for memberships with `ledger:read`. Tenant owners and administrators can create draft policy versions, add explicit allocation rules, and approve a version. Other ledger readers can inspect policy definitions but cannot change or approve them.
+
+The browser calls the same-origin Next.js API proxy. The proxy allowlists only the costing policy list, detail, create, add-rule and approve routes; the Fastify API revalidates the active tenant membership and the dedicated `costing:manage` permission on every write.
+
+The panel is a policy registry interface only. It does not calculate HPP, allocate ledger costs, create costing snapshots or replace accounting approval. Denominators and units must be explicitly entered; the chosen allocation method adjusts the suggested denominator and unit but the policy owner remains responsible for the actual accounting basis.
+
 ## CI validation
 
 The web-check workflow runs TypeScript validation and a production Next.js build. Changes to the web application or its workflow trigger the pull-request checks.
