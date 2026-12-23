@@ -152,3 +152,33 @@ footer { padding: 30px 0; color: #829087; font-size: 12px; }
 .task-evidence-grid img { display:block; width:100%; aspect-ratio:4/3; object-fit:cover; background:#eef2ee; }
 .task-evidence-grid figcaption { padding:6px 7px; color:var(--muted); font-size:10px; line-height:1.4; overflow-wrap:anywhere; }
 @media(max-width:520px){.task-evidence-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.task-evidence-upload{width:100%;flex-wrap:wrap}.task-evidence-upload input{max-width:100%}}
+
+
+.farm-input-card>.muted { margin:4px 0 12px; font-size:12px; line-height:1.5; }
+.farm-input-list { display:grid; gap:12px; max-height:560px; overflow:auto; }
+.farm-input-item { display:grid; gap:10px; padding:12px; border:1px solid var(--line); border-radius:10px; background:#fbfdfb; }
+.farm-input-item-heading { display:flex; align-items:flex-start; justify-content:space-between; gap:10px; }
+.farm-input-item-heading strong,.farm-input-item-heading small,.farm-input-balance strong,.farm-input-balance small { display:block; }
+.farm-input-item-heading strong { font-size:13px; }
+.farm-input-item-heading small,.farm-input-balance small { margin-top:4px; color:var(--muted); font-size:11px; line-height:1.4; }
+.farm-input-ok,.farm-input-low { flex:none; padding:5px 8px; border-radius:999px; font-size:10px; font-weight:750; }
+.farm-input-ok { color:#176b43; background:#e5f4e9; }
+.farm-input-low { color:#95520d; background:#fff1db; }
+.farm-input-balance { display:flex; align-items:baseline; justify-content:space-between; gap:10px; padding:9px 10px; border-radius:8px; background:white; }
+.farm-input-balance strong { font-size:17px; letter-spacing:-.03em; }
+.farm-input-actions { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px; }
+.farm-input-actions .operations-form { min-width:0; margin:0; padding:10px; border:1px solid var(--line); border-radius:9px; background:white; }
+.farm-input-create { padding:12px; border:1px dashed #b9c9bd; border-radius:10px; background:#fbfdfb; }
+.farm-input-card .operations-form button { width:100%; justify-self:stretch; }
+@media(max-width:760px){.farm-input-actions{grid-template-columns:1fr}.farm-input-balance{align-items:flex-start;flex-direction:column;gap:2px}}
+
+
+.farm-input-history-toggle { justify-self:start; padding:7px 10px; font-size:11px; }
+.farm-input-history { display:grid; gap:8px; padding:10px; border:1px solid var(--line); border-radius:9px; background:white; }
+.farm-input-movement { display:grid; grid-template-columns:minmax(0,1fr) auto; gap:4px 10px; padding-bottom:8px; border-bottom:1px solid var(--line); }
+.farm-input-movement:last-child { padding-bottom:0; border-bottom:0; }
+.farm-input-movement>div { min-width:0; }
+.farm-input-movement strong,.farm-input-movement small { display:block; }
+.farm-input-movement strong { font-size:11px; }
+.farm-input-movement small { margin-top:3px; color:var(--muted); font-size:10px; line-height:1.4; overflow-wrap:anywhere; }
+.farm-input-movement>small { grid-column:1 / -1; }

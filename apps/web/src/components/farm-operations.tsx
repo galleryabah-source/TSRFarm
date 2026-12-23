@@ -15,6 +15,8 @@ type Harvest={id:string;harvestedAt:string;quantityGross:string|number;quantityN
 type Economy={currency:string;totalCost:string|number;totalRevenue:string|number;net:string;entryCount:number};
 type StockLot={id:string;harvestRecordId:string;lotCode?:string|null;quantityUnit:string;quantityReceived:string|number;quantityAvailable:string|number;status:string;receivedAt:string;harvestedAt:string;grade?:string|null;saleCount:number};
 type StockSale={id:string;quantity:string|number;unitPrice:string|number;amount:string|number;currency:string;buyerName?:string|null;soldAt:string;createdAt:string};
+type FarmInputItem={id:string;sku:string;name:string;category:string;quantityUnit:string;defaultUnitCost:string|number;currency:string;reorderLevel:string|number;isActive:boolean;notes?:string|null;quantityOnHand:string|number;lowStock:boolean};
+type FarmInputMovement={id:string;movementType:string;quantityDelta:string|number;unitCost:string|number;currency:string;plantingCycleId?:string|null;plantingCycleName?:string|null;treatmentRecordId?:string|null;ledgerEntryId?:string|null;occurredAt:string;notes?:string|null};
 type CareTemplate={id:string;cropId:string;cropName:string;name:string;description?:string|null;versionId:string;versionNo:number;items:Array<{id:string;title:string;taskType:string;offsetDays:number;priority:string}>};
 const uid=()=>crypto.randomUUID();
 const completionChecks=[
@@ -31,6 +33,9 @@ export function FarmOperations({tenantId,cycleId,cycleStatus,role,cropId,planted
  const [economics,setEconomics]=useState<Economy[]>([]);
  const [stockLots,setStockLots]=useState<StockLot[]>([]);
  const [stockSales,setStockSales]=useState<Record<string,StockSale[]>>({});
+ const [farmInputs,setFarmInputs]=useState<FarmInputItem[]>([]);
+ const [expandedFarmInputId,setExpandedFarmInputId]=useState<string|null>(null);
+ const [farmInputMovements,setFarmInputMovements]=useState<Record<string,FarmInputMovement[]>>({});
  const [expandedStockLotId,setExpandedStockLotId]=useState<string|null>(null);
  const [careTemplates,setCareTemplates]=useState<CareTemplate[]>([]);
  const [selectedTemplateVersionId,setSelectedTemplateVersionId]=useState("");
@@ -70,13 +75,15 @@ export function FarmOperations({tenantId,cycleId,cycleStatus,role,cropId,planted
    request<Envelope<Harvest[]>>(`${base}/harvests`),
    canLedgerRead?request<Envelope<Economy[]>>(`${base}/economics`):Promise.resolve({data:[]} as Envelope<Economy[]>),
    request<Envelope<StockLot[]>>(`${base}/stock-lots`),
-   request<Envelope<CareTemplate[]>>(`/api/v1/tenants/${tenantId}/care-templates`)
+   request<Envelope<CareTemplate[]>>(`/api/v1/tenants/${tenantId}/care-templates`),
+   canLedgerRead?request<Envelope<FarmInputItem[]>>(`/api/v1/tenants/${tenantId}/farm-inputs`):Promise.resolve({data:[]} as Envelope<FarmInputItem[]>)
   ]);
   if(results[0].status==="fulfilled")setTasks(results[0].value.data);
   if(results[1].status==="fulfilled")setTreatments(results[1].value.data);
   if(results[2].status==="fulfilled")setHarvests(results[2].value.data);
   if(results[3].status==="fulfilled")setEconomics(results[3].value.data);
   if(results[4].status==="fulfilled")setStockLots(results[4].value.data);
+  if(results[6].status==="fulfilled")setFarmInputs(results[6].value.data);
   if(results[5].status==="fulfilled"){
    const matching=results[5].value.data.filter(template=>template.cropId===cropId);
    setCareTemplates(matching);
@@ -129,6 +136,16 @@ export function FarmOperations({tenantId,cycleId,cycleStatus,role,cropId,planted
    setNotice("Hasil panen diterima sebagai lot persediaan. Kuantitas stok diambil dari catatan panen yang tervalidasi.");
   }catch(e){setError(e instanceof Error?e.message:"Penerimaan stok panen gagal.");}
   finally{setBusy(false);}
+ }
+ async function toggleFarmInputMovements(itemId:string){
+  if(expandedFarmInputId===itemId){setExpandedFarmInputId(null);return;}
+  setExpandedFarmInputId(itemId);
+  try{
+   const history=await request<Envelope<FarmInputMovement[]>>(
+    `/api/v1/tenants/${tenantId}/farm-inputs/${itemId}/movements`
+   );
+   setFarmInputMovements(current=>({...current,[itemId]:history.data}));
+  }catch(e){setError(e instanceof Error?e.message:"Riwayat pergerakan stok gagal dimuat.");}
  }
  async function toggleStockSales(lotId:string){
   if(expandedStockLotId===lotId){setExpandedStockLotId(null);return;}
@@ -405,6 +422,74 @@ export function FarmOperations({tenantId,cycleId,cycleStatus,role,cropId,planted
       </form>}
      </article>)}</div>}
     {!canStockSell&&<p className="muted">Pencatatan penjualan memerlukan hak akses pembukuan.</p>}
+   </section>
+   <section className="operations-card farm-input-card">
+    <h4>Persediaan sarana produksi <span>{farmInputs.length} jenis</span></h4>
+    <p className="muted">Saldo dihitung dari riwayat penerimaan dan pemakaian. Biaya pemakaian masuk ke ekonomi siklus menggunakan harga pokok rata-rata tertimbang.</p>
+    {!canLedgerRead?<p className="muted">Data persediaan tidak tersedia untuk peran ini.</p>:farmInputs.length===0?<p className="muted">Belum ada bahan pertanian. Tambahkan katalog bahan terlebih dahulu.</p>:<div className="farm-input-list">
+     {farmInputs.map(item=><article key={item.id} className="farm-input-item">
+      <div className="farm-input-item-heading">
+       <div><strong>{item.name}</strong><small>{item.sku} · {item.category.replaceAll("_"," ")} · {item.currency} {Number(item.defaultUnitCost).toLocaleString("id-ID")}/{item.quantityUnit}</small></div>
+       <span className={item.lowStock?"farm-input-low":"farm-input-ok"}>{item.lowStock?"Stok menipis":"Stok aman"}</span>
+      </div>
+      <div className="farm-input-balance"><strong>{Number(item.quantityOnHand).toLocaleString("id-ID")} {item.quantityUnit}</strong><small>Batas minimum {Number(item.reorderLevel).toLocaleString("id-ID")} {item.quantityUnit}</small></div>
+      {canLedgerRead&&<button type="button" className="button-quiet farm-input-history-toggle" disabled={busy} onClick={()=>void toggleFarmInputMovements(item.id)}>{expandedFarmInputId===item.id?"Tutup riwayat stok":"Riwayat pergerakan stok"}</button>}
+      {expandedFarmInputId===item.id&&<div className="farm-input-history">
+       {(farmInputMovements[item.id]??[]).length===0?<small className="muted">Belum ada pergerakan stok.</small>:(farmInputMovements[item.id]??[]).map(movement=><div key={movement.id} className="farm-input-movement">
+        <div><strong>{movement.movementType==="receipt"?"Penerimaan":movement.movementType==="consumption"?"Pemakaian":movement.movementType==="return"?"Pengembalian":"Penyesuaian"}</strong><small>{new Date(movement.occurredAt).toLocaleString("id-ID",{timeZone:"Asia/Jakarta"})} · {movement.plantingCycleName??"Persediaan umum"}</small></div>
+        <strong>{Number(movement.quantityDelta)>0?"+":""}{Number(movement.quantityDelta).toLocaleString("id-ID")} {item.quantityUnit}</strong>
+        <small>{movement.currency} {Number(movement.unitCost).toLocaleString("id-ID")}/{item.quantityUnit}{movement.notes?" · "+movement.notes:""}</small>
+       </div>)}
+      </div>}
+      {canLedgerWrite&&<div className="farm-input-actions">
+       <form className="operations-form" onSubmit={e=>submit(e,async d=>{
+        await request("/api/v1/tenants/"+tenantId+"/farm-inputs/"+item.id+"/receipts",{method:"POST",body:JSON.stringify({
+         clientMutationId:uid(),quantity:Number(d.get("quantity")),unitCost:Number(d.get("unitCost")),
+         occurredAt:new Date(String(d.get("occurredAt"))).toISOString(),notes:String(d.get("notes")||"").trim()||undefined
+        })});
+       },"Penerimaan "+item.name+" berhasil dicatat.")}>
+        <label>Terima stok</label>
+        <div className="operations-fields"><input name="quantity" type="number" min="0.000001" step="any" required placeholder={"Jumlah ("+item.quantityUnit+")"}/><input name="unitCost" type="number" min="0.0001" step="0.0001" required defaultValue={Number(item.defaultUnitCost)} placeholder="Harga pokok per satuan"/></div>
+        <input name="occurredAt" type="datetime-local" required aria-label="Tanggal penerimaan stok"/>
+        <input name="notes" maxLength={2000} placeholder="Pemasok / nomor nota (opsional)"/>
+        <button disabled={busy}>Simpan penerimaan</button>
+       </form>
+       {cycleOpen&&<form className="operations-form" onSubmit={e=>submit(e,async d=>{
+        await request("/api/v1/tenants/"+tenantId+"/planting-cycles/"+cycleId+"/farm-inputs/"+item.id+"/consumptions",{method:"POST",body:JSON.stringify({
+         clientMutationId:uid(),quantity:Number(d.get("quantity")),
+         occurredAt:new Date(String(d.get("occurredAt"))).toISOString(),
+         treatmentRecordId:String(d.get("treatmentRecordId")||"")||undefined,
+         notes:String(d.get("notes")||"").trim()||undefined
+        })});
+       },"Pemakaian "+item.name+" dicatat dan biaya masuk ke ekonomi siklus.")}>
+        <label>Pakai pada siklus ini</label>
+        <input name="quantity" type="number" min="0.000001" max={Number(item.quantityOnHand)} step="any" required placeholder={"Jumlah ("+item.quantityUnit+")"}/>
+        <label>Terkait perlakuan (opsional)</label>
+        <select name="treatmentRecordId" defaultValue=""><option value="">Tidak terkait perlakuan tertentu</option>{treatments.map(t=><option key={t.id} value={t.id}>{t.materialName} · {new Date(t.appliedAt).toLocaleDateString("id-ID",{timeZone:"Asia/Jakarta"})}</option>)}</select>
+        <input name="occurredAt" type="datetime-local" required aria-label="Tanggal pemakaian bahan"/>
+        <input name="notes" maxLength={2000} placeholder="Lokasi / petak / catatan pemakaian (opsional)"/>
+        <button disabled={busy||Number(item.quantityOnHand)<=0}>Catat pemakaian & biaya</button>
+       </form>}
+      </div>}
+     </article>)}
+    </div>}
+    {canLedgerWrite&&<form className="operations-form farm-input-create" onSubmit={e=>submit(e,async d=>{
+     await request("/api/v1/tenants/"+tenantId+"/farm-inputs",{method:"POST",body:JSON.stringify({
+      sku:String(d.get("sku")).trim(),name:String(d.get("name")).trim(),category:String(d.get("category")),
+      quantityUnit:String(d.get("quantityUnit")).trim(),defaultUnitCost:Number(d.get("defaultUnitCost")),
+      currency:String(d.get("currency")||"IDR"),reorderLevel:Number(d.get("reorderLevel")||0),
+      notes:String(d.get("notes")||"").trim()||undefined
+     })});
+    },"Jenis sarana produksi berhasil ditambahkan.")}>
+     <label>Tambah jenis sarana produksi</label>
+     <div className="operations-fields"><input name="sku" required minLength={1} maxLength={64} placeholder="Kode / SKU"/><input name="name" required minLength={2} maxLength={180} placeholder="Nama bahan"/></div>
+     <div className="operations-fields"><select name="category" defaultValue="fertilizer"><option value="seed">Benih</option><option value="fertilizer">Pupuk</option><option value="soil_amendment">Pembenah tanah</option><option value="pesticide">Pestisida</option><option value="biological_control">Pengendali hayati</option><option value="growing_media">Media tanam</option><option value="irrigation_supply">Perlengkapan irigasi</option><option value="packaging">Kemasan</option><option value="other">Lainnya</option></select><input name="quantityUnit" required maxLength={32} placeholder="Satuan, mis. kg, liter, pack"/></div>
+     <div className="operations-fields"><input name="defaultUnitCost" type="number" min="0" step="0.0001" defaultValue="0" required placeholder="Harga pokok awal per satuan"/><input name="reorderLevel" type="number" min="0" step="any" defaultValue="0" required placeholder="Batas stok minimum"/></div>
+     <select name="currency" defaultValue="IDR"><option value="IDR">IDR</option><option value="USD">USD</option></select>
+     <input name="notes" maxLength={2000} placeholder="Catatan (opsional)"/>
+     <button disabled={busy}>Tambah ke katalog</button>
+    </form>}
+    {!canLedgerWrite&&<p className="muted">Pencatatan persediaan dan pemakaian memerlukan hak akses pembukuan.</p>}
    </section>
    <section className="operations-card">
     <h4>Ekonomi budidaya</h4>

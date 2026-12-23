@@ -129,6 +129,7 @@ jobs:
           psql -v ON_ERROR_STOP=1 -f database/migrations/0036_care_task_media_upload_intents.sql
           psql -v ON_ERROR_STOP=1 -f database/migrations/0037_harvest_quantity_reconciliation.sql
           psql -v ON_ERROR_STOP=1 -f database/migrations/0038_harvest_stock_and_sales_ledger.sql
+          psql -v ON_ERROR_STOP=1 -f database/migrations/0039_farm_input_inventory.sql
           psql -v ON_ERROR_STOP=1 -f database/tests/observation_media_assets_smoke.sql
           psql -v ON_ERROR_STOP=1 -f database/tests/plant_health_cases_smoke.sql
           psql -v ON_ERROR_STOP=1 -f database/tests/soil_health_samples_smoke.sql
@@ -136,6 +137,7 @@ jobs:
           psql -v ON_ERROR_STOP=1 -f database/tests/cime_monitor_worker_smoke.sql
           psql -v ON_ERROR_STOP=1 -f database/tests/care_treatment_harvest_economics_smoke.sql
           psql -v ON_ERROR_STOP=1 -f database/tests/harvest_stock_and_sales_smoke.sql
+          psql -v ON_ERROR_STOP=1 -f database/tests/farm_input_inventory_smoke.sql
           psql -v ON_ERROR_STOP=1 -f database/tests/versioned_care_templates_smoke.sql
           bash scripts/staging/test-cime-worker-login-concurrency.sh
 
