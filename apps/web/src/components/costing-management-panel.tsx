@@ -14,6 +14,7 @@ type Rule = {
   denominatorSource: string; denominatorUnit?: string | null; ruleConfig?: Record<string, unknown>;
 };
 type Detail = Omit<Policy, "ruleCount"> & { approvedByMembershipId?: string | null; rules: Rule[] };
+type Readiness = { status: "blocked" | "ready"; hppEnabled: false; blockers: string[]; policyMetadata: { approved: boolean; rulesPresent: boolean; ruleCount: number }; approvals: { ownerDecisionEvidenceRegistered: boolean; accountingReviewEvidenceRegistered: boolean } };
 type Method = "direct_source" | "cultivated_area" | "labor_time" | "machine_time" | "accepted_output_quantity" | "joint_output";
 type Denominator = "plot_area_snapshot" | "recorded_labor_entries" | "recorded_machine_usage" | "accepted_harvest_quantity";
 
@@ -51,6 +52,7 @@ export function CostingManagementPanel({ tenantId, role }: { tenantId: string; r
   const [policies, setPolicies] = useState<Policy[]>([]);
   const [selectedId, setSelectedId] = useState("");
   const [detail, setDetail] = useState<Detail | null>(null);
+  const [readiness, setReadiness] = useState<Readiness | null>(null);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
@@ -122,8 +124,26 @@ export function CostingManagementPanel({ tenantId, role }: { tenantId: string; r
     }
   }, [request, tenantId]);
 
+  const loadReadiness = useCallback(async (policyId: string) => {
+    if (!policyId) { setReadiness(null); return; }
+    try {
+      const result = await request<Envelope<Readiness>>(
+        `/api/v1/tenants/${tenantId}/production-costing-policies/${policyId}/readiness`
+      );
+      setReadiness(result.data);
+    } catch {
+      // A failed readiness request must never be interpreted as ready.
+      setReadiness({
+        status: "blocked", hppEnabled: false, blockers: ["READINESS_CHECK_UNAVAILABLE"],
+        policyMetadata: { approved: false, rulesPresent: false, ruleCount: 0 },
+        approvals: { ownerDecisionEvidenceRegistered: false, accountingReviewEvidenceRegistered: false }
+      });
+    }
+  }, [request, tenantId]);
+
   useEffect(() => { void loadPolicies(); }, [loadPolicies]);
   useEffect(() => { void loadDetail(selectedId); }, [loadDetail, selectedId]);
+  useEffect(() => { void loadReadiness(selectedId); }, [loadReadiness, selectedId]);
 
   const selected = useMemo(() => policies.find(item => item.id === selectedId) ?? null, [policies, selectedId]);
 
@@ -244,6 +264,12 @@ export function CostingManagementPanel({ tenantId, role }: { tenantId: string; r
                 </div>
                 <div className="costing-effective"><small>Masa berlaku</small><strong>{detail.effectiveFrom} – {detail.effectiveTo ?? "Tidak ditentukan"}</strong></div>
               </div>
+
+              <aside className="costing-note" role="status" aria-label="Hasil evaluasi kesiapan HPP">
+                <strong>Evaluasi server: {readiness?.status === "ready" ? "SIAP DITINJAU" : "TERBLOKIR"}</strong>
+                <p>HPP aktif: tidak. Evaluasi ini tidak mengaktifkan kalkulasi atau publikasi.</p>
+                {readiness ? <ul>{readiness.blockers.map(code => <li key={code}>{code}</li>)}</ul> : <p>Memeriksa kesiapan kebijakan…</p>}
+              </aside>
 
               <div className="costing-rule-heading"><h4>Aturan alokasi biaya</h4><span>{detail.rules.length} aturan</span></div>
               {detail.rules.length === 0 ? <p className="muted">Belum ada aturan. Tambahkan minimal satu aturan sebelum kebijakan dapat disetujui.</p> :
