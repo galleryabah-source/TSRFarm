@@ -926,6 +926,15 @@ test("cultivation lifecycle enforces crop ownership, transitions, observations a
       });
       assert.equal(incompleteCursor.statusCode,400);
       assert.equal(incompleteCursor.json().error.code,"INVALID_TIMELINE_CURSOR");
+      const intelligenceAfterSnapshots=await timelineCursorApp.inject({
+        method:"GET",url:`/api/v1/tenants/${tenantId}/planting-cycles/${cycleId}/recovery-intelligence?limit=50`,headers
+      });
+      assert.equal(intelligenceAfterSnapshots.statusCode,200);
+      const heightTrend=intelligenceAfterSnapshots.json().data.metricTrends.find((metric:{metricCode:string})=>metric.metricCode==="ci-plant-height");
+      assert.ok(heightTrend);
+      assert.ok(heightTrend.points.some((point:{growthStageId:string|null})=>point.growthStageId==="30000000-0000-4000-8000-000000000001"));
+      assert.equal(heightTrend.assessment.status,"observe_only",
+        "without an approved interpretation, stage-aware metric history must remain neutral");
     } finally {
       await timelineCursorApp.close();
     }
