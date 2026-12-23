@@ -113,7 +113,8 @@ for migration in \
   0035_care_task_media_assets.sql \
   0036_care_task_media_upload_intents.sql \
   0037_harvest_quantity_reconciliation.sql \
-  0038_harvest_stock_and_sales_ledger.sql; do
+  0038_harvest_stock_and_sales_ledger.sql \
+  0039_farm_input_inventory.sql; do
   psql_file "database/migrations/$migration"
 done
 
@@ -125,6 +126,7 @@ for test_file in \
   approved_agronomy_evidence_smoke.sql \
   care_treatment_harvest_economics_smoke.sql \
   harvest_stock_and_sales_smoke.sql \
+  farm_input_inventory_smoke.sql \
   versioned_care_templates_smoke.sql \
   cultivation_lifecycle_smoke.sql \
   offline_sync_schema_smoke.sql \
