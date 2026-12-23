@@ -959,6 +959,10 @@ test("agricultural operations enforce role, assignment, cycle integrity and offl
     assert.equal(typeof performance.json().data.observations,"number");
     assert.equal(typeof performance.json().data.careTasks.total,"number");
     assert.ok(Array.isArray(performance.json().data.harvestByUnit));
+    assert.ok(Array.isArray(performance.json().data.harvestQualityByGrade));
+    assert.deepEqual(performance.json().data.harvestQualityByGrade,[{
+      grade:"A",unit:"kg",records:1,gross:"12.000000",netRecorded:"10.000000",rejected:"2.000000"
+    }]);
     assert.ok(Array.isArray(performance.json().data.economics));
     assert.ok(Array.isArray(performance.json().data.stockByUnit));
     assert.equal(performance.json().data.stockByUnit[0].unit,"kg");
@@ -979,6 +983,8 @@ test("agricultural operations enforce role, assignment, cycle integrity and offl
     assert.deepEqual(fieldWorkerPerformance.json().data.access,{finance:false,inventory:false});
     assert.ok(Array.isArray(fieldWorkerPerformance.json().data.harvestByUnit),
       "field workers retain access to operational harvest quantities");
+    assert.deepEqual(fieldWorkerPerformance.json().data.harvestQualityByGrade,performance.json().data.harvestQualityByGrade,
+      "harvest quality remains operational data and is available without financial permissions");
 
     const commandCenterUrl=`/api/v1/tenants/${tenantId}/command-center`;
     const commandCenter=await app.inject({
