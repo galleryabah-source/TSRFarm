@@ -89,7 +89,7 @@ export function PlantHealthPanel({tenantId,cycleId,cycleStatus,role,observations
       const title=String(d.get("title")).trim();
       const priority=String(d.get("priority"));
       const dueAt=String(d.get("dueAt")??"");
-      const description=["Tindak lanjut kasus kesehatan tanaman "+item.id+".",item.symptom_summary,item.symptom_details||"", "Catatan: tugas ini merupakan tindak lanjut pemeriksaan, bukan konfirmasi diagnosis."].filter(Boolean).join("\\n");
+      const description=["Tindak lanjut kasus kesehatan tanaman "+item.id+".",item.symptom_summary,item.symptom_details||"", "Catatan: tugas ini merupakan tindak lanjut pemeriksaan, bukan konfirmasi diagnosis."].filter(Boolean).join("\n");
       await request("/api/v1/tenants/"+tenantId+"/planting-cycles/"+cycleId+"/care-tasks",{method:"POST",body:JSON.stringify({clientMutationId:uid(),taskType,title,description,priority,dueAt:dueAt?new Date(dueAt).toISOString():undefined,sourceObservationId:item.source_observation_id||undefined})});
       setFollowUpTargetId(null);
       window.dispatchEvent(new CustomEvent("tsrfarm:care-task-created"));
