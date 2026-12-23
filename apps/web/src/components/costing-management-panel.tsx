@@ -253,7 +253,7 @@ export function CostingManagementPanel({ tenantId, role }: { tenantId: string; r
                   <h4>Tambah aturan</h4>
                   <div className="costing-fields">
                     <label>Kategori biaya<input value={costCategory} onChange={event => setCostCategory(event.target.value)} required minLength={2} maxLength={64} placeholder="Contoh: pupuk, tenaga_kerja" /></label>
-                    <label>Metode alokasi<select value={method} onChange={event => setMethod(event.target.value as Method)}>{Object.entries(methodLabels).map(([value,label]) => <option key={value} value={value}>{label}</option>)}</select></label>
+                    <label>Metode alokasi<select value={method} onChange={event => { const next = event.target.value as Method; setMethod(next); const source = denominatorByMethod[next]?.[0]; if (source) setDenominator(source); setDenominatorUnit(next === "cultivated_area" ? "m2" : next === "labor_time" || next === "machine_time" ? "jam" : "kg"); }}>{Object.entries(methodLabels).map(([value,label]) => <option key={value} value={value}>{label}</option>)}</select></label>
                     {method !== "direct_source" && <>
                       <label>Sumber denominator<select value={denominator} onChange={event => setDenominator(event.target.value as Denominator)}>{allowedDenominators.map(value => <option key={value} value={value}>{denominatorLabels[value]}</option>)}</select></label>
                       <label>Satuan denominator<input value={denominatorUnit} onChange={event => setDenominatorUnit(event.target.value)} required minLength={1} maxLength={32} placeholder="mis. m2, jam, kg" /></label>
