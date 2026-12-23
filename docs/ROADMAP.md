@@ -176,3 +176,8 @@ The cycle performance read model now reports realized profitability by currency 
 ### Cost Source Traceability
 
 Cycle performance now groups recorded costs by their operational source: farm-input consumption (linked through the exact input movement ledger_entry_id), treatment record, care task, or explicitly unlinked. Source joins remain tenant- and cycle-scoped. The view does not infer missing source relationships or allocate costs to harvest grades or output quantities. Financial access remains guarded by `ledger:read`.
+
+
+### Farm Portfolio Profitability
+
+The tenant command center now presents ledger-backed profitability per planting cycle and currency. It includes total cost, realized revenue, net profit, ledger entry count, and recorded cost-source traceability (linked vs unlinked entries and amounts). It deliberately does not allocate cycle-level costs to individual harvests or output units. The endpoint preserves `ledger:read` gating and is tested against the canonical cycle performance read model.

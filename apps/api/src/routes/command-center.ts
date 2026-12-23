@@ -18,7 +18,7 @@ export async function registerCommandCenterRoutes(app: FastifyInstance, pool: Po
       const canReadLedger = roleCan(actor.role, "ledger:read");
       const canReadCare = roleCan(actor.role, "care_task:read");
 
-      const [clock, cycles, care, inventory, stock, finance, recentSales] = await Promise.all([
+      const [clock, cycles, care, inventory, stock, finance, cycleProfitability, recentSales] = await Promise.all([
         client.query("SELECT now() AS as_of"),
         client.query(`SELECT
           count(*)::integer AS total,
@@ -82,6 +82,48 @@ export async function registerCommandCenterRoutes(app: FastifyInstance, pool: Po
           COALESCE(sum(amount) FILTER (WHERE entry_type='revenue'),0)::numeric(18,2) AS total_revenue,
           count(*)::integer AS entry_count
           FROM farm_ledger_entries WHERE tenant_id=$1 GROUP BY currency ORDER BY currency`, [actor.tenantId]) : Promise.resolve({ rows: [] }),
+        canReadLedger ? client.query(`WITH ledger_totals AS (
+            SELECT planting_cycle_id,currency,
+              COALESCE(sum(amount) FILTER (WHERE entry_type='cost'),0)::numeric(18,2) AS total_cost,
+              COALESCE(sum(amount) FILTER (WHERE entry_type='revenue'),0)::numeric(18,2) AS total_revenue,
+              count(*)::integer AS entry_count
+            FROM farm_ledger_entries WHERE tenant_id=$1 GROUP BY planting_cycle_id,currency
+          ), cost_trace AS (
+            SELECT e.planting_cycle_id,e.currency,
+              count(*) FILTER (WHERE EXISTS (
+                SELECT 1 FROM farm_input_movements fim
+                WHERE fim.tenant_id=e.tenant_id AND fim.planting_cycle_id=e.planting_cycle_id
+                  AND fim.ledger_entry_id=e.id AND fim.movement_type='consumption'
+              ) OR e.treatment_record_id IS NOT NULL OR e.care_task_id IS NOT NULL)::integer AS linked_cost_entries,
+              count(*) FILTER (WHERE NOT EXISTS (
+                SELECT 1 FROM farm_input_movements fim
+                WHERE fim.tenant_id=e.tenant_id AND fim.planting_cycle_id=e.planting_cycle_id
+                  AND fim.ledger_entry_id=e.id AND fim.movement_type='consumption'
+              ) AND e.treatment_record_id IS NULL AND e.care_task_id IS NULL)::integer AS unlinked_cost_entries,
+              COALESCE(sum(e.amount) FILTER (WHERE EXISTS (
+                SELECT 1 FROM farm_input_movements fim
+                WHERE fim.tenant_id=e.tenant_id AND fim.planting_cycle_id=e.planting_cycle_id
+                  AND fim.ledger_entry_id=e.id AND fim.movement_type='consumption'
+              ) OR e.treatment_record_id IS NOT NULL OR e.care_task_id IS NOT NULL),0)::numeric(18,2) AS linked_cost_amount,
+              COALESCE(sum(e.amount) FILTER (WHERE NOT EXISTS (
+                SELECT 1 FROM farm_input_movements fim
+                WHERE fim.tenant_id=e.tenant_id AND fim.planting_cycle_id=e.planting_cycle_id
+                  AND fim.ledger_entry_id=e.id AND fim.movement_type='consumption'
+              ) AND e.treatment_record_id IS NULL AND e.care_task_id IS NULL),0)::numeric(18,2) AS unlinked_cost_amount
+            FROM farm_ledger_entries e
+            WHERE e.tenant_id=$1 AND e.entry_type='cost'
+            GROUP BY e.planting_cycle_id,e.currency
+          )
+          SELECT c.id AS planting_cycle_id,c.name AS planting_cycle_name,c.status,
+            l.currency,l.total_cost,l.total_revenue,(l.total_revenue-l.total_cost)::numeric(18,2) AS net_profit,
+            l.entry_count,COALESCE(t.linked_cost_entries,0)::integer AS linked_cost_entries,
+            COALESCE(t.unlinked_cost_entries,0)::integer AS unlinked_cost_entries,
+            COALESCE(t.linked_cost_amount,0)::numeric(18,2) AS linked_cost_amount,
+            COALESCE(t.unlinked_cost_amount,0)::numeric(18,2) AS unlinked_cost_amount
+          FROM ledger_totals l
+          JOIN planting_cycles c ON c.tenant_id=$1 AND c.id=l.planting_cycle_id
+          LEFT JOIN cost_trace t ON t.planting_cycle_id=l.planting_cycle_id AND t.currency=l.currency
+          ORDER BY c.name,l.currency`, [actor.tenantId]) : Promise.resolve({ rows: [] }),
         canReadLedger ? client.query(`SELECT s.id,s.quantity,s.unit_price AS unit_price,
           s.total_amount AS amount,s.currency,s.buyer_name AS buyer_name,s.sold_at AS sold_at,
           c.id AS planting_cycle_id,c.name AS planting_cycle_name
@@ -118,6 +160,13 @@ export async function registerCommandCenterRoutes(app: FastifyInstance, pool: Po
               currency: row.currency, totalCost: row.total_cost, totalRevenue: row.total_revenue,
               grossMargin: (Number(row.total_revenue) - Number(row.total_cost)).toFixed(2),
               entryCount: row.entry_count
+            })) : null,
+            cycleProfitability: canReadLedger ? cycleProfitability.rows.map(row => ({
+              plantingCycleId: row.planting_cycle_id, plantingCycleName: row.planting_cycle_name,
+              status: row.status, currency: row.currency, totalCost: row.total_cost,
+              realizedRevenue: row.total_revenue, netProfit: row.net_profit, ledgerEntries: row.entry_count,
+              linkedCostEntries: row.linked_cost_entries, unlinkedCostEntries: row.unlinked_cost_entries,
+              linkedCostAmount: row.linked_cost_amount, unlinkedCostAmount: row.unlinked_cost_amount
             })) : null,
             recentSales: canReadLedger ? recentSales.rows.map(row => ({
               id: row.id, quantity: row.quantity, unitPrice: row.unit_price, amount: row.amount,
