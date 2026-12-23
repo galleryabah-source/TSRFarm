@@ -961,7 +961,7 @@ test("agricultural operations enforce role, assignment, cycle integrity and offl
     assert.ok(Array.isArray(performance.json().data.harvestByUnit));
     assert.ok(Array.isArray(performance.json().data.harvestQualityByGrade));
     assert.deepEqual(performance.json().data.harvestQualityByGrade,[{
-      grade:"A",unit:"kg",records:1,gross:"12.000000",netRecorded:"10.000000",rejected:"2.000000"
+      grade:"A",unit:"kg",records:1,gross:12,netRecorded:10,rejected:2
     }]);
     assert.ok(Array.isArray(performance.json().data.economics));
     assert.ok(Array.isArray(performance.json().data.stockByUnit));
