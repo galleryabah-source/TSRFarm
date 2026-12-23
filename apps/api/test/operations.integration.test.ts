@@ -59,6 +59,81 @@ test("agricultural operations enforce role, assignment, cycle integrity and offl
     });
     assert.equal(activated.statusCode,200);
 
+    // Farm input inventory: actual receipt prices feed weighted-average costing;
+    // consumption, stock decrement and cycle ledger posting commit atomically.
+    const inputCreated=await app.inject({
+      method:"POST",url:`/api/v1/tenants/${tenantId}/farm-inputs`,
+      headers:headers(ownerToken),payload:{
+        sku:"CI-FERTILIZER-001",name:"Pupuk uji integrasi",category:"fertilizer",
+        quantityUnit:"kg",defaultUnitCost:100,currency:"IDR",reorderLevel:2
+      }
+    });
+    assert.equal(inputCreated.statusCode,201);
+    const inputId=inputCreated.json().data.id as string;
+    const receiptOne=await app.inject({
+      method:"POST",url:`/api/v1/tenants/${tenantId}/farm-inputs/${inputId}/receipts`,
+      headers:headers(ownerToken),payload:{
+        clientMutationId:"60000000-0000-4000-8000-000000000001",
+        quantity:10,unitCost:100,occurredAt:"2026-12-10T03:00:00.000Z"
+      }
+    });
+    assert.equal(receiptOne.statusCode,201);
+    const receiptTwo=await app.inject({
+      method:"POST",url:`/api/v1/tenants/${tenantId}/farm-inputs/${inputId}/receipts`,
+      headers:headers(ownerToken),payload:{
+        clientMutationId:"60000000-0000-4000-8000-000000000002",
+        quantity:10,unitCost:200,occurredAt:"2026-12-11T03:00:00.000Z"
+      }
+    });
+    assert.equal(receiptTwo.statusCode,201);
+    const inventoryBeforeUse=await app.inject({
+      method:"GET",url:`/api/v1/tenants/${tenantId}/farm-inputs`,headers:headers(ownerToken)
+    });
+    const listedInput=inventoryBeforeUse.json().data.find((item:{id:string})=>item.id===inputId);
+    assert.equal(Number(listedInput.quantityOnHand),20);
+    assert.equal(listedInput.lowStock,false);
+
+    const consumptionPayload={
+      clientMutationId:"60000000-0000-4000-8000-000000000003",
+      quantity:4,occurredAt:"2026-12-12T03:00:00.000Z",notes:"Pemupukan uji integrasi"
+    };
+    const consumed=await app.inject({
+      method:"POST",url:`/api/v1/tenants/${tenantId}/planting-cycles/${cycleId}/farm-inputs/${inputId}/consumptions`,
+      headers:headers(ownerToken),payload:consumptionPayload
+    });
+    assert.equal(consumed.statusCode,201);
+    assert.equal(Number(consumed.json().data.amount),600,
+      "four kilograms at the weighted average unit cost of IDR 150 must post IDR 600");
+    const consumedReplay=await app.inject({
+      method:"POST",url:`/api/v1/tenants/${tenantId}/planting-cycles/${cycleId}/farm-inputs/${inputId}/consumptions`,
+      headers:headers(ownerToken),payload:consumptionPayload
+    });
+    assert.equal(consumedReplay.statusCode,200);
+    assert.equal(consumedReplay.json().replayed,true);
+    assert.equal(consumedReplay.json().data.id,consumed.json().data.id);
+
+    const overspend=await app.inject({
+      method:"POST",url:`/api/v1/tenants/${tenantId}/planting-cycles/${cycleId}/farm-inputs/${inputId}/consumptions`,
+      headers:headers(ownerToken),payload:{
+        clientMutationId:"60000000-0000-4000-8000-000000000004",
+        quantity:17,occurredAt:"2026-12-13T03:00:00.000Z"
+      }
+    });
+    assert.equal(overspend.statusCode,409);
+    const inventoryAfterUse=await app.inject({
+      method:"GET",url:`/api/v1/tenants/${tenantId}/farm-inputs`,headers:headers(ownerToken)
+    });
+    const remainingInput=inventoryAfterUse.json().data.find((item:{id:string})=>item.id===inputId);
+    assert.equal(Number(remainingInput.quantityOnHand),16,
+      "idempotent replay and rejected overspend must not change the inventory balance");
+    const inputEconomics=await app.inject({
+      method:"GET",url:`/api/v1/tenants/${tenantId}/planting-cycles/${cycleId}/economics`,
+      headers:headers(ownerToken)
+    });
+    const idrEconomics=inputEconomics.json().data.find((item:{currency:string})=>item.currency==="IDR");
+    assert.ok(Number(idrEconomics.totalCost)>=600,
+      "farm input consumption must be reflected in cycle cost economics");
+
     const templateResponse=await app.inject({
       method:"POST",url:`/api/v1/tenants/${tenantId}/care-templates`,
       headers:headers(ownerToken),payload:{
