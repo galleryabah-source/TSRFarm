@@ -17,7 +17,9 @@ on:
       - ".github/workflows/api-check.yml"
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.event.pull_request.head.ref || github.ref_name }}
+  # Keep push and pull_request runs independent; each event supersedes only
+  # an older run of the same workflow for the same branch.
+  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.event.pull_request.head.ref || github.ref_name }}
   cancel-in-progress: true
 
 permissions:
@@ -137,7 +139,9 @@ jobs:
           psql -v ON_ERROR_STOP=1 -f database/migrations/0044_production_costing_policy_registry.sql
           psql -v ON_ERROR_STOP=1 -f database/migrations/0045_harden_production_costing_policy_rule_immutability.sql
           psql -v ON_ERROR_STOP=1 -f database/migrations/0046_costing_method_denominator_contract.sql
+          psql -v ON_ERROR_STOP=1 -f database/migrations/0047_costing_decision_evidence_registry.sql
           psql -v ON_ERROR_STOP=1 -f database/tests/production_costing_policy_smoke.sql
+          psql -v ON_ERROR_STOP=1 -f database/tests/costing_decision_evidence_smoke.sql
           psql -v ON_ERROR_STOP=1 -f database/tests/observation_media_assets_smoke.sql
           psql -v ON_ERROR_STOP=1 -f database/tests/plant_health_cases_smoke.sql
           psql -v ON_ERROR_STOP=1 -f database/tests/soil_health_samples_smoke.sql

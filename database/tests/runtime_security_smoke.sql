@@ -529,7 +529,7 @@ DECLARE
     'planting_cycle_events', 'care_tasks', 'care_task_activities', 'care_templates',
     'care_template_versions', 'care_template_items', 'care_task_outcome_evaluations', 'treatment_records',
     'harvest_records', 'farm_ledger_entries', 'harvest_stock_lots', 'harvest_stock_sales', 'harvest_stock_movements', 'farm_input_items', 'farm_input_movements', 'production_costing_policies',
-    'production_costing_policy_rules', 'sync_operations', 'sync_changes',
+    'production_costing_policy_rules', 'costing_decision_evidence', 'sync_operations', 'sync_changes',
     'sync_bootstrap_sessions', 'sync_bootstrap_items', 'sync_devices',
     'sync_device_credentials', 'sync_device_enrollment_challenges',
     'crops', 'crop_varieties', 'growth_stages', 'crop_metrics', 'crop_metric_interpretations',
@@ -850,16 +850,16 @@ BEGIN
     RAISE EXCEPTION 'Restricted runtime role and CI login must inherit required identity lock EXECUTE';
   END IF;
 
-  -- The schema contains exactly thirteen reviewed application functions. PostgreSQL
-  -- grants EXECUTE to PUBLIC by default; migration 0019 revokes that default
-  -- for current and future functions. Runtime may execute only the two
-  -- explicitly approved identity-lock entry points.
+  -- The schema contains exactly fourteen reviewed application functions.
+  -- This includes the append-only costing decision evidence trigger function.
+  -- PostgreSQL grants EXECUTE to PUBLIC by default; migrations revoke that
+  -- default. Runtime may execute only the two approved identity-lock entry points.
   IF (
     SELECT count(*)
     FROM pg_proc p
     JOIN pg_namespace n ON n.oid = p.pronamespace
     WHERE n.nspname = 'tsrfarm'
-  ) <> 13 THEN
+  ) <> 14 THEN
     RAISE EXCEPTION 'Unexpected application function inventory; review every new tsrfarm function';
   END IF;
 

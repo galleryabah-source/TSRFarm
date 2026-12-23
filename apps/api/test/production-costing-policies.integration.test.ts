@@ -187,6 +187,111 @@ test("production costing policy API enforces tenant scope, owner/admin authority
     assert.equal(approved.statusCode, 200);
     assert.equal(approved.json().data.status, "approved");
 
+
+    const adminOwnerEvidenceDenied = await app.inject({
+      method: "POST",
+      url: `/api/v1/tenants/${tenantId}/production-costing-policies/${policyId}/decision-evidence`,
+      headers: { authorization: `Bearer ${adminToken}` },
+      payload: {
+        evidenceKind: "owner_decision", decision: "approved",
+        matrixRevision: "costing-matrix-v1",
+        evidenceReference: "document:owner-decision-001",
+        decisionNote: "Owner decision signed and archived",
+        decidedAt: "2026-12-24T00:00:00.000Z"
+      }
+    });
+    assert.equal(adminOwnerEvidenceDenied.statusCode, 403);
+    assert.equal(adminOwnerEvidenceDenied.json().error.code, "OWNER_DECISION_REQUIRES_TENANT_OWNER");
+
+    const accountingEvidenceClosed = await app.inject({
+      method: "POST",
+      url: `/api/v1/tenants/${tenantId}/production-costing-policies/${policyId}/decision-evidence`,
+      headers: { authorization: `Bearer ${ownerToken}` },
+      payload: {
+        evidenceKind: "accounting_review", decision: "approved",
+        matrixRevision: "costing-matrix-v1",
+        evidenceReference: "document:accounting-review-001",
+        decisionNote: "Review awaiting designated reviewer",
+        decidedAt: "2026-12-24T00:00:00.000Z"
+      }
+    });
+    assert.equal(accountingEvidenceClosed.statusCode, 409);
+    assert.equal(accountingEvidenceClosed.json().error.code, "ACCOUNTING_REVIEW_AUTHORITY_UNCONFIGURED");
+
+    const ownerEvidence = await app.inject({
+      method: "POST",
+      url: `/api/v1/tenants/${tenantId}/production-costing-policies/${policyId}/decision-evidence`,
+      headers: { authorization: `Bearer ${ownerToken}` },
+      payload: {
+        evidenceKind: "owner_decision", decision: "approved",
+        matrixRevision: "costing-matrix-v1",
+        evidenceReference: "document:owner-decision-001",
+        decisionNote: "Owner decision signed and archived",
+        decidedAt: "2026-12-24T00:00:00.000Z"
+      }
+    });
+    assert.equal(ownerEvidence.statusCode, 201);
+    assert.equal(ownerEvidence.json().data.approverMembershipId, ownerEvidence.json().data.registeredByMembershipId);
+
+    const evidenceRead = await app.inject({
+      method: "GET",
+      url: `/api/v1/tenants/${tenantId}/production-costing-policies/${policyId}/decision-evidence`,
+      headers: { authorization: `Bearer ${viewerToken}` }
+    });
+    assert.equal(evidenceRead.statusCode, 200);
+    assert.equal(evidenceRead.json().data.length, 1);
+
+    const readinessAfterOwnerDecision = await app.inject({
+      method: "GET",
+      url: `/api/v1/tenants/${tenantId}/production-costing-policies/${policyId}/readiness`,
+      headers: { authorization: `Bearer ${viewerToken}` }
+    });
+    assert.equal(readinessAfterOwnerDecision.statusCode, 200);
+    assert.equal(readinessAfterOwnerDecision.json().data.approvals.ownerDecisionEvidenceRegistered, true);
+    assert.equal(readinessAfterOwnerDecision.json().data.approvals.accountingReviewEvidenceRegistered, false);
+    assert.ok(readinessAfterOwnerDecision.json().data.blockers.includes("ACCOUNTING_REVIEW_EVIDENCE_NOT_REGISTERED"));
+    assert.equal(readinessAfterOwnerDecision.json().data.hppEnabled, false);
+
+    const supersedingRejection = await app.inject({
+      method: "POST",
+      url: `/api/v1/tenants/${tenantId}/production-costing-policies/${policyId}/decision-evidence`,
+      headers: { authorization: `Bearer ${ownerToken}` },
+      payload: {
+        evidenceKind: "owner_decision", decision: "rejected",
+        matrixRevision: "costing-matrix-v1",
+        evidenceReference: "document:owner-decision-002",
+        decisionNote: "Owner rejected this policy revision pending correction",
+        decidedAt: "2026-12-24T00:00:00.000Z"
+      }
+    });
+    assert.equal(supersedingRejection.statusCode, 201);
+
+    const readinessAfterRejection = await app.inject({
+      method: "GET",
+      url: `/api/v1/tenants/${tenantId}/production-costing-policies/${policyId}/readiness`,
+      headers: { authorization: `Bearer ${viewerToken}` }
+    });
+    assert.equal(readinessAfterRejection.statusCode, 200);
+    assert.equal(readinessAfterRejection.json().data.approvals.ownerDecisionEvidenceRegistered, false);
+    assert.ok(readinessAfterRejection.json().data.blockers.includes("OWNER_DECISION_EVIDENCE_NOT_REGISTERED"));
+    assert.equal(readinessAfterRejection.json().data.hppEnabled, false);
+
+    const evidenceAfterSupersedingDecision = await app.inject({
+      method: "GET",
+      url: `/api/v1/tenants/${tenantId}/production-costing-policies/${policyId}/decision-evidence`,
+      headers: { authorization: `Bearer ${viewerToken}` }
+    });
+    assert.equal(evidenceAfterSupersedingDecision.statusCode, 200);
+    assert.equal(evidenceAfterSupersedingDecision.json().data.length, 2);
+    assert.equal(evidenceAfterSupersedingDecision.json().data[0].decision, "rejected");
+
+    const foreignEvidenceRead = await app.inject({
+      method: "GET",
+      url: `/api/v1/tenants/${betaTenantId}/production-costing-policies/${policyId}/decision-evidence`,
+      headers: { authorization: `Bearer ${betaOwnerToken}` }
+    });
+    assert.equal(foreignEvidenceRead.statusCode, 404);
+
     const immutableRuleWrite = await app.inject({
       method: "POST",
       url: `/api/v1/tenants/${tenantId}/production-costing-policies/${policyId}/rules`,
@@ -218,7 +323,7 @@ test("production costing policy API enforces tenant scope, owner/admin authority
        WHERE tenant_id=$1 AND resource_type='production_costing_policy'
          AND resource_id=$2`, [tenantId, policyId]
     );
-    assert.equal(audit.rows[0]?.count, 3);
+    assert.equal(audit.rows[0]?.count, 5);
   } finally {
     await app.close();
     await runtimePool.end();

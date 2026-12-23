@@ -13,6 +13,14 @@ type PolicyBody = {
   effectiveFrom: string;
   effectiveTo?: string;
 };
+type DecisionEvidenceBody = {
+  evidenceKind: "owner_decision" | "accounting_review";
+  decision: "approved" | "rejected";
+  matrixRevision: string;
+  evidenceReference: string;
+  decisionNote: string;
+  decidedAt: string;
+};
 type RuleBody = {
   costCategory: string;
   allocationMethod: "direct_source" | "cultivated_area" | "labor_time" |
@@ -42,6 +50,19 @@ const policyBody = {
     currency: { type: "string", pattern: "^[A-Z]{3}$" },
     effectiveFrom: { type: "string", format: "date" },
     effectiveTo: { type: "string", format: "date" }
+  }
+};
+const decisionEvidenceBody = {
+  type: "object",
+  required: ["evidenceKind","decision","matrixRevision","evidenceReference","decisionNote","decidedAt"],
+  additionalProperties: false,
+  properties: {
+    evidenceKind: { type: "string", enum: ["owner_decision","accounting_review"] },
+    decision: { type: "string", enum: ["approved","rejected"] },
+    matrixRevision: { type: "string", minLength: 1, maxLength: 80 },
+    evidenceReference: { type: "string", minLength: 3, maxLength: 500 },
+    decisionNote: { type: "string", minLength: 3, maxLength: 2000 },
+    decidedAt: { type: "string", format: "date-time" }
   }
 };
 const ruleBody = {
@@ -261,7 +282,23 @@ export async function registerProductionCostingPolicyRoutes(
     (req, reply) => withTenantContext(req, reply, pool, req.params.tenantId, "ledger:read",
       async (client, actor) => {
         const result = await client.query(`
-          SELECT p.status, count(r.id)::integer AS "ruleCount"
+          SELECT p.status, count(r.id)::integer AS "ruleCount",
+            COALESCE((
+              SELECT e.decision='approved'
+              FROM costing_decision_evidence e
+              WHERE e.tenant_id=p.tenant_id AND e.policy_id=p.id
+                AND e.evidence_kind='owner_decision'
+              ORDER BY e.registered_at DESC,e.id DESC
+              LIMIT 1
+            ),false) AS "ownerDecisionEvidenceRegistered",
+            COALESCE((
+              SELECT e.decision='approved'
+              FROM costing_decision_evidence e
+              WHERE e.tenant_id=p.tenant_id AND e.policy_id=p.id
+                AND e.evidence_kind='accounting_review'
+              ORDER BY e.registered_at DESC,e.id DESC
+              LIMIT 1
+            ),false) AS "accountingReviewEvidenceRegistered"
           FROM production_costing_policies p
           LEFT JOIN production_costing_policy_rules r
             ON r.tenant_id=p.tenant_id AND r.policy_id=p.id
@@ -272,13 +309,88 @@ export async function registerProductionCostingPolicyRoutes(
         const readiness = evaluateCostingReadiness({
           policyStatus: result.rows[0].status,
           ruleCount: result.rows[0].ruleCount,
-          // The current schema does not yet store signed decision-matrix
-          // evidence. Missing evidence must be represented as false.
-          ownerDecisionEvidenceRegistered: false,
-          accountingReviewEvidenceRegistered: false
+          ownerDecisionEvidenceRegistered: result.rows[0].ownerDecisionEvidenceRegistered,
+          accountingReviewEvidenceRegistered: result.rows[0].accountingReviewEvidenceRegistered
         });
         reply.header("Cache-Control", "no-store");
         return { body: { data: readiness } };
       })
   );
+
+  app.get<{ Params: PolicyParams }>(
+    "/api/v1/tenants/:tenantId/production-costing-policies/:policyId/decision-evidence",
+    { schema: { params: policyParams } },
+    (req, reply) => withTenantContext(req, reply, pool, req.params.tenantId, "ledger:read",
+      async (client, actor) => {
+        const policy = await client.query(
+          "SELECT id FROM production_costing_policies WHERE tenant_id=$1 AND id=$2",
+          [actor.tenantId, req.params.policyId]
+        );
+        if (!policy.rows[0]) return missing();
+        const evidence = await client.query(`
+          SELECT id,evidence_kind AS "evidenceKind",decision,matrix_revision AS "matrixRevision",
+            evidence_reference AS "evidenceReference",decision_note AS "decisionNote",
+            approver_membership_id AS "approverMembershipId",
+            registered_by_membership_id AS "registeredByMembershipId",
+            decided_at AS "decidedAt",registered_at AS "registeredAt"
+          FROM costing_decision_evidence
+          WHERE tenant_id=$1 AND policy_id=$2
+          ORDER BY registered_at DESC,id DESC
+          LIMIT 100`, [actor.tenantId, req.params.policyId]);
+        return { body: { data: evidence.rows } };
+      })
+  );
+
+  app.post<{ Params: PolicyParams; Body: DecisionEvidenceBody }>(
+    "/api/v1/tenants/:tenantId/production-costing-policies/:policyId/decision-evidence",
+    { schema: { params: policyParams, body: decisionEvidenceBody } },
+    (req, reply) => withTenantContext(req, reply, pool, req.params.tenantId, "costing:manage",
+      async (client, actor) => {
+        const policy = await client.query(
+          "SELECT id FROM production_costing_policies WHERE tenant_id=$1 AND id=$2",
+          [actor.tenantId, req.params.policyId]
+        );
+        if (!policy.rows[0]) return missing();
+
+        const evidence = req.body;
+        if (evidence.evidenceKind === "owner_decision" && actor.role !== "owner") {
+          return invalid(
+            "OWNER_DECISION_REQUIRES_TENANT_OWNER",
+            "Bukti keputusan pemilik hanya dapat dicatat oleh owner tenant.",
+            403
+          );
+        }
+        if (evidence.evidenceKind === "accounting_review") {
+          return conflict(
+            "ACCOUNTING_REVIEW_AUTHORITY_UNCONFIGURED",
+            "Otoritas reviewer akuntansi dan pemisahan tugas belum ditetapkan."
+          );
+        }
+
+        const inserted = await client.query(`
+          INSERT INTO costing_decision_evidence
+            (tenant_id,policy_id,evidence_kind,decision,matrix_revision,evidence_reference,
+             decision_note,approver_membership_id,registered_by_membership_id,decided_at)
+          VALUES($1,$2,$3,$4,$5,$6,$7,$8,$8,$9)
+          RETURNING id,evidence_kind AS "evidenceKind",decision,matrix_revision AS "matrixRevision",
+            evidence_reference AS "evidenceReference",decision_note AS "decisionNote",
+            approver_membership_id AS "approverMembershipId",
+            registered_by_membership_id AS "registeredByMembershipId",
+            decided_at AS "decidedAt",registered_at AS "registeredAt"`,
+          [actor.tenantId, policy.rows[0].id, evidence.evidenceKind, evidence.decision,
+            evidence.matrixRevision.trim(), evidence.evidenceReference.trim(),
+            evidence.decisionNote.trim(), actor.membershipId, evidence.decidedAt]
+        );
+        await client.query(`
+          INSERT INTO audit_logs(tenant_id,actor_user_id,action,resource_type,resource_id,request_id,metadata)
+          VALUES($1,$2,'production_costing_policy.decision_evidence_registered',
+            'production_costing_policy',$3,$4,$5::jsonb)`,
+          [actor.tenantId, actor.userId, policy.rows[0].id, req.id,
+            JSON.stringify({ evidenceId: inserted.rows[0].id, evidenceKind: evidence.evidenceKind,
+              decision: evidence.decision, matrixRevision: evidence.matrixRevision })]
+        );
+        return { statusCode: 201, body: { data: inserted.rows[0] } };
+      })
+  );
+
 }
