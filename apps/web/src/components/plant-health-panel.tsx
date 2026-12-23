@@ -15,6 +15,7 @@ export function PlantHealthPanel({tenantId,cycleId,cycleStatus,role,observations
  const [cases,setCases]=useState<HealthCase[]>([]);
  const [assessments,setAssessments]=useState<Record<string,Assessment[]>>({});
  const [expandedId,setExpandedId]=useState<string|null>(null);
+ const [followUpTargetId,setFollowUpTargetId]=useState<string|null>(null);
  const [busy,setBusy]=useState(false);
  const [error,setError]=useState("");
  const [notice,setNotice]=useState("");
@@ -81,6 +82,26 @@ export function PlantHealthPanel({tenantId,cycleId,cycleStatus,role,observations
     </button>
     {item.symptom_details&&<p>{item.symptom_details}</p>}
     {item.source_observation_id&&<small className="muted">Tertaut ke observasi: {item.source_observation_id}</small>}
+    {canCreate&&cycleStatus==="active"&&item.status!=="resolved"&&item.status!=="dismissed"&&<div className="plant-health-followup">
+     <button type="button" className="button-quiet" disabled={busy} onClick={()=>setFollowUpTargetId(followUpTargetId===item.id?null:item.id)}>{followUpTargetId===item.id?"Tutup formulir":"Buat tugas tindak lanjut"}</button>
+     {followUpTargetId===item.id&&<form className="operations-form" onSubmit={e=>submit(e,async d=>{
+      const taskType=String(d.get("taskType"));
+      const title=String(d.get("title")).trim();
+      const priority=String(d.get("priority"));
+      const dueAt=String(d.get("dueAt")??"");
+      const description=["Tindak lanjut kasus kesehatan tanaman "+item.id+".",item.symptom_summary,item.symptom_details||"", "Catatan: tugas ini merupakan tindak lanjut pemeriksaan, bukan konfirmasi diagnosis."].filter(Boolean).join("\\n");
+      await request("/api/v1/tenants/"+tenantId+"/planting-cycles/"+cycleId+"/care-tasks",{method:"POST",body:JSON.stringify({clientMutationId:uid(),taskType,title,description,priority,dueAt:dueAt?new Date(dueAt).toISOString():undefined,sourceObservationId:item.source_observation_id||undefined})});
+      setFollowUpTargetId(null);
+      window.dispatchEvent(new CustomEvent("tsrfarm:care-task-created"));
+     },"Tugas tindak lanjut berhasil dibuat dan ditautkan ke observasi sumber bila tersedia.")}>
+      <label>Nama tugas<input name="title" required maxLength={180} defaultValue={"Tindak lanjut: "+item.symptom_summary.slice(0,150)}/></label>
+      <label>Jenis tugas<select name="taskType" defaultValue="scouting"><option value="scouting">Pemeriksaan / scouting</option><option value="disease_control">Pengendalian penyakit</option><option value="pest_control">Pengendalian hama</option><option value="other">Lainnya</option></select></label>
+      <label>Prioritas<select name="priority" defaultValue={item.severity==="critical"?"urgent":item.severity==="high"?"high":item.severity==="low"?"low":"normal"}><option value="low">Rendah</option><option value="normal">Normal</option><option value="high">Tinggi</option><option value="urgent">Mendesak</option></select></label>
+      <label>Batas waktu (opsional)<input name="dueAt" type="datetime-local"/></label>
+      <small className="muted">Tugas akan masuk ke daftar perawatan siklus. Kasus kesehatan tetap menjadi catatan sumber.</small>
+      <button type="submit" disabled={busy}>Simpan tugas tindak lanjut</button>
+     </form>}
+    </div>}
     {expandedId===item.id&&<div className="plant-health-assessments">
      <h5>Penilaian dan diagnosis</h5>
      {(assessments[item.id]??[]).length===0?<p className="muted">Belum ada penilaian. Temuan belum dapat dianggap sebagai diagnosis.</p>:(assessments[item.id]??[]).map(a=><div className="plant-health-assessment" key={a.id}>
