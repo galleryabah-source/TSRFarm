@@ -115,7 +115,8 @@ for migration in \
   0037_harvest_quantity_reconciliation.sql \
   0038_harvest_stock_and_sales_ledger.sql \
   0039_farm_input_inventory.sql \
-  0040_care_outcome_observation_linkage.sql; do
+  0040_care_outcome_observation_linkage.sql \
+  0041_care_task_outcome_evaluations.sql; do
   psql_file "database/migrations/$migration"
 done
 
@@ -129,6 +130,7 @@ for test_file in \
   harvest_stock_and_sales_smoke.sql \
   farm_input_inventory_smoke.sql \
   care_outcome_observation_link_smoke.sql \
+  care_task_outcome_evaluations_smoke.sql \
   versioned_care_templates_smoke.sql \
   cultivation_lifecycle_smoke.sql \
   offline_sync_schema_smoke.sql \

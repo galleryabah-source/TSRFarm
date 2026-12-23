@@ -1,7 +1,7 @@
 # TSRFARM — Route Authorization Matrix
 
 **Snapshot:** `security/tenant-authorization-rls-audit`, 2026-12-19  
-**Status:** 72 route patterns are registered after command-center and farm-input delivery; full route × role × method × object integration acceptance remains OPEN.  
+**Status:** 74 route patterns are registered, including care outcome evaluation read/write endpoints; full route × role × method × object integration acceptance remains OPEN.  
 **Purpose:** Enumerate every registered API route in the current API composition and bind it to its authentication, permission and object-scope requirements.
 
 This matrix is derived from route registration in `apps/api/src/app.ts` and route modules. It is not proof that every authorization branch has passing adversarial integration coverage. Update this inventory whenever a route is added, removed or changes its permission contract.
@@ -46,6 +46,8 @@ This matrix is derived from route registration in `apps/api/src/app.ts` and rout
 | PATCH | `/api/v1/tenants/:tenantId/care-tasks/:taskId/assignment` | OIDC + active membership | `care_task:write` | Task locked in actor tenant; assignee must be active tenant membership |
 | POST | `/api/v1/tenants/:tenantId/care-tasks/:taskId/start` | OIDC + active membership | `care_task:complete` | Assigned task locked; field worker must be assignee |
 | POST | `/api/v1/tenants/:tenantId/care-tasks/:taskId/complete` | OIDC + active membership | `care_task:complete` | Assigned/in-progress task locked; field worker must be assignee; completion audit atomic |
+| GET | `/api/v1/tenants/:tenantId/planting-cycles/:cycleId/care-tasks/:taskId/outcome-evaluations` | OIDC + active membership | `care_task:read` | Task/cycle/tenant scoped; immutable evaluation history |
+| POST | `/api/v1/tenants/:tenantId/planting-cycles/:cycleId/care-tasks/:taskId/outcome-evaluations` | OIDC + active membership | `care_task:assess` + owner/admin/agronomist | Completed task; exact baseline and linked follow-up observation; canonical-unit metric snapshot; explicit human interpretation; append-only and idempotent |
 | POST | `/api/v1/tenants/:tenantId/care-tasks/:taskId/cancel` | OIDC + active membership | `care_task:write` | Open/assigned/in-progress task locked; reason, actor and timestamp required; activity + audit atomic; terminal state |
 | GET | `/api/v1/tenants/:tenantId/care-tasks/:taskId/activities` | OIDC + active membership | `care_task:read` | Task ID + actor tenant; append-only activity history; bounded result |
 | GET | `/api/v1/tenants/:tenantId/planting-cycles/:cycleId/treatments` | OIDC + active membership | `treatment:read` | Cycle ID + actor tenant |
