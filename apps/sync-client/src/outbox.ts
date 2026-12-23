@@ -7,6 +7,7 @@ export type OfflineSyncOperation = {
     observedAt: string;
     summary?: string;
     notes?: string;
+    sourceCareTaskId?: string;
     metrics?: Array<{cropMetricId:string;numericValue?:number;textValue?:string;booleanValue?:boolean;unit?:string}>;
   };
   status: SyncOperationStatus;
