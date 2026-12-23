@@ -166,3 +166,8 @@ The planting-cycle performance read model now reconciles recorded harvest qualit
 ### Harvest-to-stock reconciliation
 
 The cycle performance read model now reconciles each harvest record against its stock receipt, stock movement ledger and linked sales. It exposes expected accepted harvest quantity, received quantity, sold quantity, available quantity, movement net quantity and explicit variances. A record is labelled `not_received`, `balanced` or `mismatch`; no automatic stock correction or inferred quantity is performed. The reconciliation read model is protected by the existing `ledger:read` inventory/financial boundary and is tenant/cycle scoped.
+
+
+### Cycle Profitability Engine
+
+The cycle performance read model now reports realized profitability by currency using immutable farm-ledger entries: recorded costs, recorded revenue, net profit and margin percentage. It separately compares harvest-sale revenue posted to the ledger against the canonical harvest stock sales records and exposes any variance. Cost composition is grouped by ledger category and currency. No costs are allocated across crops, grades or unlike harvest units without an explicit allocation policy; no forecast or unsold-stock value is represented as realized revenue. All financial outputs remain protected by `ledger:read`.
