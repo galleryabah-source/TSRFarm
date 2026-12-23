@@ -163,6 +163,7 @@ export async function registerCultivationRoutes(app: FastifyInstance, pool: Pool
       if(cycle.status!=="active") return {statusCode:409,body:{error:{code:"CYCLE_NOT_ACTIVE",message:"Observasi hanya dapat ditambahkan pada siklus aktif."}}};
       const b=req.body;
       const metrics=b.metrics??[];
+      let definitionById=new Map<string,{valueType:string;canonicalUnit:string|null}>();
       if(metrics.some(m=>[m.numericValue,m.textValue,m.booleanValue].filter(v=>v!==undefined).length!==1))
         return {statusCode:400,body:{error:{code:"INVALID_METRIC_VALUE",message:"Setiap metrik harus memiliki tepat satu nilai."}}};
       if(metrics.length){
@@ -173,7 +174,7 @@ export async function registerCultivationRoutes(app: FastifyInstance, pool: Pool
         // violate the catalog's read-only runtime grant.
         const valid=await client.query("SELECT id,value_type,canonical_unit FROM crop_metrics WHERE crop_id=$1 AND is_active=true AND id=ANY($2::uuid[])",[cycle.crop_id,ids]);
         if(valid.rows.length!==ids.length) return {statusCode:400,body:{error:{code:"INVALID_CROP_METRIC",message:"Metrik tidak aktif atau bukan milik tanaman pada siklus ini."}}};
-        const definitionById=new Map(valid.rows.map(row=>[row.id,{valueType:row.value_type,canonicalUnit:row.canonical_unit as string|null}]));
+        definitionById=new Map(valid.rows.map(row=>[row.id,{valueType:row.value_type,canonicalUnit:row.canonical_unit as string|null}]));
         if(metrics.some(metric => {
           const definition=definitionById.get(metric.cropMetricId);
           const supplied=metric.numericValue!==undefined?"number":metric.textValue!==undefined?"text":"boolean";
