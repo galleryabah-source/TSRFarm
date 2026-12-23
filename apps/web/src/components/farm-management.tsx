@@ -27,6 +27,15 @@ type RecoveryIntelligenceData = {
   careEvaluations:Array<{evaluationId:string;careTaskTitle:string;outcome:string;summary:string;uncertaintyNotes?:string|null;evaluatedAt:string}>;
   guardrails:{numericDeltaIsNotDiagnosis:boolean;automatedTreatmentRecommendations:boolean;legacyObservationStageMayBeUnknown:boolean};
 };
+type DecisionSupportEvidence = {
+  cycle:{id:string;cropName:string;varietyName?:string|null;growthStageName?:string|null};
+  plantHealth:{cases:Array<{id:string;status:string;severity:string;affectedPlantPart:string;symptomSummary:string;firstObservedAt:string;latestAssessmentId?:string|null;assessmentKind?:string|null;evidenceSummary?:string|null;uncertaintyNotes?:string|null}>;openCaseCount:number;unresolvedCriticalOrHighCount:number};
+  soil:{samples:Array<{id:string;sampleCode:string;sampledAt:string;status:string;sampleDepthCm?:number|null;samplingMethod:string;measurements:Array<{id:string;parameterCode:string;parameterLabel:string;value:number|string;unit:string;method:string;quality:string;reportedAt:string}>}>;analyzedSampleCount:number};
+  approvedKnowledge:Array<{id:string;claimType:string;statement:string;valueNumeric?:number|null;rangeMin?:number|null;rangeMax?:number|null;valueText?:string|null;unitCode?:string|null;evidenceClass:string;riskClass:string;validFrom?:string|null;validUntil?:string|null;domain:string;revisionNo:number;sources:Array<{source?:string;publisher?:string;url?:string;locator?:string}>}>;
+  weather:{status:string;reason:string};
+  decisionSupport:{status:string;recommendationStatus:string;humanReviewRequired:boolean;reasons:string[]};
+  guardrails:{diagnosisIsNotInferred:boolean;fertilizerOrPesticideDoseIsNotGenerated:boolean;noAutomaticCareTaskCreation:boolean};
+};
 type CommandCenterData = {
   asOf:string;
   cycleSummary:{total:number;planned:number;active:number;harvested:number;failed:number;cancelled:number};
@@ -61,6 +70,9 @@ export function FarmManagement({ tenantId, role }: { tenantId:string; role:strin
   const [commandCenter,setCommandCenter]=useState<CommandCenterData|null>(null);
   const [recoveryIntelligence,setRecoveryIntelligence]=useState<RecoveryIntelligenceData|null>(null);
   const [recoveryLoading,setRecoveryLoading]=useState(false);
+  const [decisionEvidence,setDecisionEvidence]=useState<DecisionSupportEvidence|null>(null);
+  const [decisionEvidenceLoading,setDecisionEvidenceLoading]=useState(false);
+  const canReadDecisionEvidence=["owner","admin","agronomist"].includes(role);
 
   const request = useCallback(async <T,>(path:string, init:RequestInit={}) : Promise<T> => {
     const supabase=createSupabaseBrowserClient();
@@ -95,6 +107,15 @@ export function FarmManagement({ tenantId, role }: { tenantId:string; role:strin
       setRecoveryIntelligence(result.data);
     }finally{setRecoveryLoading(false);}
   },[cycleId,request,tenantId]);
+  const loadDecisionEvidence=useCallback(async()=>{
+    if(!cycleId||!canReadDecisionEvidence){setDecisionEvidence(null);setDecisionEvidenceLoading(false);return;}
+    setDecisionEvidenceLoading(true);
+    try{
+      const path="/api/v1/tenants/"+tenantId+"/planting-cycles/"+cycleId+"/decision-support-evidence";
+      const result=await request<ApiEnvelope<DecisionSupportEvidence>>(path);
+      setDecisionEvidence(result.data);
+    }finally{setDecisionEvidenceLoading(false);}
+  },[canReadDecisionEvidence,cycleId,request,tenantId]);
 
   const loadFarms=useCallback(async()=>{
     const result=await request<ApiEnvelope<Farm[]>>(`/api/v1/tenants/${tenantId}/farms`);
@@ -150,6 +171,7 @@ export function FarmManagement({ tenantId, role }: { tenantId:string; role:strin
   useEffect(()=>{let live=true;if(!cycleId){setRecoveryIntelligence(null);setRecoveryLoading(false);return()=>{live=false;};}setRecoveryLoading(true);request<ApiEnvelope<RecoveryIntelligenceData>>(`/api/v1/tenants/${tenantId}/planting-cycles/${cycleId}/recovery-intelligence?limit=50`).then(result=>{if(live)setRecoveryIntelligence(result.data);}).catch(e=>{if(live){setRecoveryIntelligence(null);setError(e instanceof Error?e.message:"Gagal memuat Recovery Intelligence.");}}).finally(()=>{if(live)setRecoveryLoading(false);});return()=>{live=false;};},[cycleId,request,tenantId]);
   useEffect(()=>{let live=true;const refresh=()=>refreshPendingCount().catch(()=>{if(live)setPendingCount(null);});refresh();window.addEventListener("focus",refresh);window.addEventListener("tsrfarm:sync-complete",refresh);return()=>{live=false;window.removeEventListener("focus",refresh);window.removeEventListener("tsrfarm:sync-complete",refresh);};},[refreshPendingCount]);
   useEffect(()=>{const refresh=()=>loadRecoveryIntelligence().catch(e=>setError(e instanceof Error?e.message:"Gagal memperbarui Recovery Intelligence."));window.addEventListener("focus",refresh);window.addEventListener("tsrfarm:sync-complete",refresh);return()=>{window.removeEventListener("focus",refresh);window.removeEventListener("tsrfarm:sync-complete",refresh);};},[loadRecoveryIntelligence]);
+  useEffect(()=>{let live=true;loadDecisionEvidence().catch(e=>{if(live){setDecisionEvidence(null);setError(e instanceof Error?e.message:"Gagal memuat bukti Decision Support.");}});const refresh=()=>loadDecisionEvidence().catch(e=>{if(live)setError(e instanceof Error?e.message:"Gagal memperbarui bukti Decision Support.");});window.addEventListener("focus",refresh);window.addEventListener("tsrfarm:sync-complete",refresh);return()=>{live=false;window.removeEventListener("focus",refresh);window.removeEventListener("tsrfarm:sync-complete",refresh);};},[loadDecisionEvidence]);
 
   const activePlots=useMemo(()=>plots.filter(p=>p.status==="active"),[plots]);
   const selectedCycle=cycles.find(c=>c.id===cycleId)??null;
@@ -168,11 +190,11 @@ export function FarmManagement({ tenantId, role }: { tenantId:string; role:strin
 
   return <section className="farm-management" aria-labelledby="farm-heading">
     <div className="farm-heading"><div><p className="eyebrow">PHASE 6.1.11 · OPERASIONAL</p><h2 id="farm-heading">Manajemen kebun</h2><p className="muted">Data operasional dimuat dari API tenant yang telah diverifikasi.</p>{pendingCount!==null&&<p className="muted">{pendingCount} observasi menunggu sinkronisasi pada perangkat ini.</p>}</div>
-      <button className="button-quiet" type="button" onClick={()=>{setLoading(true);Promise.all([loadFarms(),loadPlots(),loadCycles(),loadObservations(),refreshPendingCount(),loadCommandCenter(),loadRecoveryIntelligence()]).catch(e=>setError(e instanceof Error?e.message:"Gagal memuat ulang.")).finally(()=>setLoading(false));}}>Muat ulang</button>
+      <button className="button-quiet" type="button" onClick={()=>{setLoading(true);Promise.all([loadFarms(),loadPlots(),loadCycles(),loadObservations(),refreshPendingCount(),loadCommandCenter(),loadRecoveryIntelligence(),loadDecisionEvidence()]).catch(e=>setError(e instanceof Error?e.message:"Gagal memuat ulang.")).finally(()=>setLoading(false));}}>Muat ulang</button>
     </div>
     {error&&<p className="error" role="alert">{error}</p>}{notice&&<p className="success-note" role="status">{notice}</p>}
     {commandCenter&&<section className="command-center" aria-labelledby="command-center-heading">
-      <div className="command-center-heading"><div><p className="eyebrow">COMMAND CENTER · LIVE TENANT READ MODEL</p><h3 id="command-center-heading">Ringkasan operasional kebun</h3><p className="muted">Pembaruan data: {new Date(commandCenter.asOf).toLocaleString("id-ID",{dateStyle:"medium",timeStyle:"short",timeZone:"Asia/Jakarta"})}</p></div><button type="button" className="button-quiet" onClick={()=>Promise.all([loadCommandCenter(),loadRecoveryIntelligence()]).catch(e=>setError(e instanceof Error?e.message:"Gagal memuat ringkasan operasional."))}>Perbarui ringkasan</button></div>
+      <div className="command-center-heading"><div><p className="eyebrow">COMMAND CENTER · LIVE TENANT READ MODEL</p><h3 id="command-center-heading">Ringkasan operasional kebun</h3><p className="muted">Pembaruan data: {new Date(commandCenter.asOf).toLocaleString("id-ID",{dateStyle:"medium",timeStyle:"short",timeZone:"Asia/Jakarta"})}</p></div><button type="button" className="button-quiet" onClick={()=>Promise.all([loadCommandCenter(),loadRecoveryIntelligence(),loadDecisionEvidence()]).catch(e=>setError(e instanceof Error?e.message:"Gagal memuat ringkasan operasional."))}>Perbarui ringkasan</button></div>
       <div className="command-center-metrics">
         <article><span>Total siklus</span><strong>{commandCenter.cycleSummary.total}</strong><small>{commandCenter.cycleSummary.active} aktif · {commandCenter.cycleSummary.planned} direncanakan</small></article>
         <article><span>Tugas terlambat</span><strong>{commandCenter.careAlerts?.overdue??"—"}</strong><small>{commandCenter.careAlerts?.urgentOpen??"—"} prioritas mendesak</small></article>
@@ -208,6 +230,35 @@ export function FarmManagement({ tenantId, role }: { tenantId:string; role:strin
             {recoveryIntelligence.careEvaluations.length===0?<p className="muted">Belum ada evaluasi hasil perawatan oleh agronom.</p>:recoveryIntelligence.careEvaluations.slice(0,3).map(item=><article key={item.evaluationId}><strong>{item.careTaskTitle} · {item.outcome}</strong><small>{item.summary}</small>{item.uncertaintyNotes&&<small className="muted">Catatan ketidakpastian: {item.uncertaintyNotes}</small>}</article>)}
           </div>
           <p className="recovery-guardrail">Perubahan angka bukan diagnosis atau bukti keberhasilan. TSRFarm tidak membuat tindakan perawatan otomatis dari ringkasan ini.</p>
+        </>}
+      </section>}
+      {selectedCycle&&canReadDecisionEvidence&&<section className="decision-support-panel" aria-label="Agricultural Decision Support">
+        <div className="command-center-recovery-heading">
+          <div><p className="eyebrow">AGRICULTURAL INTELLIGENCE · EVIDENCE AGGREGATOR</p><h4>Decision Support · {selectedCycle.name}</h4><p className="muted">{selectedCycle.cropName} · {decisionEvidence?.cycle.growthStageName??selectedCycle.currentStageName??"Fase belum ditetapkan"}</p></div>
+          <button type="button" className="button-quiet" disabled={decisionEvidenceLoading} onClick={()=>loadDecisionEvidence().catch(e=>setError(e instanceof Error?e.message:"Gagal memperbarui bukti."))}>Perbarui bukti</button>
+        </div>
+        {decisionEvidenceLoading?<p className="muted">Menggabungkan bukti agronomis…</p>:!decisionEvidence?<p className="muted">Bukti belum tersedia. Periksa koneksi dan kewenangan akun.</p>:<>
+          <div className="decision-support-status">
+            <strong>{decisionEvidence.decisionSupport.status==="evidence_available_review_required"?"Bukti tersedia · perlu tinjauan ahli":"Bukti belum mencukupi"}</strong>
+            <span>{decisionEvidence.plantHealth.openCaseCount} kasus terbuka · {decisionEvidence.soil.analyzedSampleCount} sampel tanah dianalisis · {decisionEvidence.approvedKnowledge.length} klaim pengetahuan disetujui</span>
+          </div>
+          <div className="decision-support-grid">
+            <article><h5>Kesehatan tanaman</h5>
+              <p>{decisionEvidence.plantHealth.unresolvedCriticalOrHighCount} kasus berat/kritis belum terselesaikan</p>
+              {decisionEvidence.plantHealth.cases.length===0?<small className="muted">Belum ada kasus kesehatan tanaman.</small>:decisionEvidence.plantHealth.cases.slice(0,4).map(item=><div className="decision-support-item" key={item.id}><strong>{item.symptomSummary}</strong><small>{item.severity} · {item.status} · {new Date(item.firstObservedAt).toLocaleDateString("id-ID",{timeZone:"Asia/Jakarta"})}</small>{item.evidenceSummary&&<small>{item.evidenceSummary}</small>}{item.uncertaintyNotes&&<small className="muted">Ketidakpastian: {item.uncertaintyNotes}</small>}</div>)}
+            </article>
+            <article><h5>Bukti tanah</h5>
+              {decisionEvidence.soil.samples.length===0?<small className="muted">Belum ada sampel yang terhubung ke siklus ini.</small>:decisionEvidence.soil.samples.slice(0,3).map(sample=><div className="decision-support-item" key={sample.id}><strong>{sample.sampleCode} · {sample.status}</strong><small>{new Date(sample.sampledAt).toLocaleDateString("id-ID",{timeZone:"Asia/Jakarta"})} · {sample.samplingMethod}</small>{sample.measurements.slice(0,5).map(m=><small key={m.id}>{m.parameterLabel}: {m.value} {m.unit} · {m.quality}</small>)}</div>)}
+            </article>
+            <article><h5>Pengetahuan disetujui</h5>
+              {decisionEvidence.approvedKnowledge.length===0?<small className="muted">Belum ada klaim pengetahuan aktif untuk tanaman ini.</small>:decisionEvidence.approvedKnowledge.slice(0,4).map(claim=><div className="decision-support-item" key={claim.id}><strong>{claim.domain} · {claim.riskClass}</strong><small>{claim.statement}</small><small>Revisi {claim.revisionNo} · {claim.evidenceClass}</small>{claim.sources?.[0]?.url&&<a href={claim.sources[0].url} target="_blank" rel="noreferrer">Lihat sumber</a>}</div>)}
+            </article>
+          </div>
+          <div className="decision-support-gaps"><strong>Konteks yang belum tersedia / perlu diperiksa</strong>
+            {decisionEvidence.decisionSupport.reasons.length===0?<p className="muted">Tidak ada kekurangan bukti yang ditandai oleh aggregator.</p>:<ul>{decisionEvidence.decisionSupport.reasons.map(reason=><li key={reason}>{reason.replaceAll("_"," ")}</li>)}</ul>}
+            <p><strong>Cuaca:</strong> {decisionEvidence.weather.status==="not_integrated"?"Belum terhubung":decisionEvidence.weather.status}. {decisionEvidence.weather.reason}</p>
+          </div>
+          <p className="recovery-guardrail">Status ini bukan diagnosis atau rekomendasi tindakan. Interpretasi dan keputusan budidaya tetap memerlukan bukti yang sesuai serta tinjauan agronomis. Tidak ada dosis input atau tugas perawatan otomatis yang dibuat.</p>
         </>}
       </section>}
     </section>}

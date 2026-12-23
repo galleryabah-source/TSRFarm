@@ -137,3 +137,13 @@ The read-only Recovery Intelligence endpoint groups canonical numeric observatio
 ### Command Center Recovery Intelligence Integration
 
 The tenant Command Center now presents the selected planting cycle's Recovery Intelligence read model: latest canonical metric values, recorded historical growth stage, approved interpretation state and human-reviewed care outcome summaries. It refreshes after browser focus and successful offline synchronization. The panel is evidence-only: unmatched metrics remain observe-only, numeric changes are not presented as diagnosis or treatment success, and no automated care action is created.
+
+
+### Agricultural Decision-Support Evidence Aggregator
+
+A read-only cycle-scoped API now composes plant-health case history, latest assessments, cycle-linked soil laboratory samples and current approved crop knowledge into one evidence bundle. It reports evidence gaps and explicitly marks weather context as unavailable until a weather adapter is implemented. This slice does not generate a diagnosis or prescription, infer universal soil thresholds, create care tasks, or mutate canonical records. Access requires plant-health read plus soil interpretation authority; all tenant records remain scoped through the authenticated transaction.
+
+
+### Command Center — Agricultural Decision Support
+
+The Command Center adds a cycle-scoped evidence panel for authorized owner, admin and agronomist roles. It presents open plant-health cases and latest assessment evidence, cycle-linked soil samples and measurements, current approved crop knowledge with source links, evidence gaps and weather integration status. The panel is read-only and role-gated; the API remains authoritative. A missing weather adapter is stated explicitly. The interface does not convert observations or soil values into diagnosis, input dosage or automatic care tasks.
