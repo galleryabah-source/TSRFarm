@@ -26,6 +26,9 @@ type MetricPoint = {
   metricName: string;
   observationId: string;
   observedAt: string;
+  growthStageId: string | null;
+  growthStageCode: string | null;
+  growthStageName: string | null;
   value: string;
   unit: string | null;
   canonicalUnit: string | null;
@@ -63,7 +66,7 @@ function assessTrend(points: MetricPoint[]) {
   }
   if (!previous) return { status: "insufficient_observations", signal: "unknown" };
   if (previous.unit !== latest.unit || previous.canonicalUnit !== latest.canonicalUnit ||
-      previous.interpretationId !== latest.interpretationId) {
+      previous.interpretationId !== latest.interpretationId || previous.growthStageId !== latest.growthStageId) {
     return { status: "observe_only", signal: "unknown", reason: "incompatible_measurement_or_interpretation_context" };
   }
 
@@ -100,13 +103,15 @@ export async function registerRecoveryIntelligenceRoutes(app: FastifyInstance, p
         if (!cycle) return missing;
 
         const limit = Math.min(Math.max(Number(req.query.limit ?? 100), 2), 250);
-        // Interpretations are selected as-of each observation date. Stage-specific
-        // catalog entries are deliberately excluded because observations do not
-        // persist their historical growth stage; current stage is not backfilled.
+        // Interpretations are selected as-of each observation date and the exact
+        // stage snapshot stored with that observation; current cycle stage is never substituted.
         const metricResult = await client.query<MetricPoint>(
           `WITH metric_points AS (
              SELECT cm.id AS "cropMetricId", cm.code AS "metricCode", cm.name AS "metricName",
                o.id AS "observationId", o.observed_at AS "observedAt",
+               o.growth_stage_id AS "growthStageId",
+               observation_stage.code AS "growthStageCode",
+               observation_stage.name AS "growthStageName",
                om.numeric_value::text AS value,
                COALESCE(om.unit, cm.canonical_unit) AS unit,
                cm.canonical_unit AS "canonicalUnit",
@@ -123,6 +128,8 @@ export async function registerRecoveryIntelligenceRoutes(app: FastifyInstance, p
              JOIN observation_metrics om
                ON om.tenant_id = o.tenant_id AND om.observation_id = o.id
              JOIN crop_metrics cm ON cm.id = om.crop_metric_id
+             LEFT JOIN growth_stages observation_stage
+               ON observation_stage.id = o.growth_stage_id AND observation_stage.crop_id = $3
              LEFT JOIN LATERAL (
                SELECT i.id, i.interpretation_mode, i.target_min, i.target_max,
                  i.source_reference, i.reviewed_by, i.reviewed_at, i.applicability_notes
@@ -130,11 +137,12 @@ export async function registerRecoveryIntelligenceRoutes(app: FastifyInstance, p
                WHERE i.crop_id = $3 AND i.crop_metric_id = cm.id
                  AND i.review_status = 'approved'
                  AND i.interpretation_mode <> 'observe_only'
-                 AND i.growth_stage_id IS NULL
+                 AND (i.growth_stage_id IS NULL OR i.growth_stage_id = o.growth_stage_id)
                  AND (i.variety_id IS NULL OR i.variety_id = $4)
                  AND (i.valid_from IS NULL OR i.valid_from <= o.observed_at::date)
                  AND (i.valid_until IS NULL OR i.valid_until >= o.observed_at::date)
-               ORDER BY (i.variety_id IS NOT NULL) DESC,
+               ORDER BY (i.growth_stage_id IS NOT NULL) DESC,
+                 (i.variety_id IS NOT NULL) DESC,
                  i.valid_from DESC NULLS LAST, i.reviewed_at DESC
                LIMIT 1
              ) interpretation ON true
@@ -144,7 +152,8 @@ export async function registerRecoveryIntelligenceRoutes(app: FastifyInstance, p
                AND COALESCE(om.unit, cm.canonical_unit) = cm.canonical_unit
            )
            SELECT "cropMetricId", "metricCode", "metricName", "observationId",
-             "observedAt", value, unit, "canonicalUnit", "interpretationId",
+             "observedAt", "growthStageId", "growthStageCode", "growthStageName",
+             value, unit, "canonicalUnit", "interpretationId",
              "interpretationMode", "targetMin", "targetMax", "sourceReference",
              "reviewedBy", "reviewedAt", "applicabilityNotes"
            FROM metric_points
@@ -181,7 +190,10 @@ export async function registerRecoveryIntelligenceRoutes(app: FastifyInstance, p
               sourceReference: points[points.length - 1]?.sourceReference,
               reviewedBy: points[points.length - 1]?.reviewedBy,
               reviewedAt: points[points.length - 1]?.reviewedAt,
-              applicabilityNotes: points[points.length - 1]?.applicabilityNotes
+              applicabilityNotes: points[points.length - 1]?.applicabilityNotes,
+              growthStageId: points[points.length - 1]?.growthStageId,
+              growthStageCode: points[points.length - 1]?.growthStageCode,
+              growthStageName: points[points.length - 1]?.growthStageName
             } : null
           };
         });
