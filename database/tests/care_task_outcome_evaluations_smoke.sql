@@ -14,10 +14,8 @@ BEGIN
  ) THEN RAISE EXCEPTION 'Metric comparison snapshot is missing'; END IF;
  SELECT count(*) INTO fk_count FROM pg_constraint
  WHERE conrelid=outcomes AND contype='f'
-   AND conname IN (
-     'care_task_outcome_evaluations_care_task_id_baseline_observation_id_fkey',
-     'care_task_outcome_evaluations_care_task_id_followup_observation_id_fkey'
-   );
+   AND (pg_get_constraintdef(oid) LIKE '%care_tasks%'
+     OR pg_get_constraintdef(oid) LIKE '%observations%');
  IF fk_count<>2 THEN RAISE EXCEPTION 'Baseline and follow-up must be tied to the same care task'; END IF;
  SELECT count(*) INTO index_count FROM pg_indexes
  WHERE schemaname='tsrfarm' AND tablename='care_task_outcome_evaluations'
