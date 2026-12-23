@@ -95,7 +95,7 @@ export async function registerSyncRoutes(app: FastifyInstance, pool: Pool): Prom
             result=errorResult(operation.operationId,"CYCLE_NOT_ACTIVE","Observasi hanya dapat ditambahkan pada siklus aktif.");
           } else {
             const snapshotStageId=p.growthStageId ?? cycle.current_stage_id ?? null;
-            const stageValid=p.growthStageId ? await client.query("SELECT id FROM growth_stages WHERE id=$1 AND crop_id=$2 AND is_active=true",[p.growthStageId,cycle.crop_id]) : null;
+            const stageValid=p.growthStageId ? await client.query("SELECT id FROM growth_stages WHERE id=$1 AND crop_id=$2",[p.growthStageId,cycle.crop_id]) : null;
             const invalidGrowthStage=Boolean(p.growthStageId && !stageValid?.rows[0]);
             const sourceTask=p.sourceCareTaskId ? await client.query(
               "SELECT id,status FROM care_tasks WHERE tenant_id=$1 AND planting_cycle_id=$2 AND id=$3 FOR SHARE",
