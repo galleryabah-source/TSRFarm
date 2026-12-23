@@ -414,6 +414,17 @@ export async function registerOperationsRoutes(app: FastifyInstance, pool: Pool)
              sum(rejected_quantity)::numeric(18,6) AS rejected
              FROM harvest_records WHERE tenant_id=$1 AND planting_cycle_id=$2 GROUP BY quantity_unit) h) AS harvest_by_unit,
           (SELECT COALESCE(jsonb_agg(jsonb_build_object(
+            'grade',q.grade,'unit',q.quantity_unit,'records',q.record_count,
+            'gross',q.gross,'netRecorded',q.net_recorded,'rejected',q.rejected
+           ) ORDER BY q.quantity_unit,q.grade),'[]'::jsonb)
+           FROM (SELECT COALESCE(NULLIF(btrim(grade),''),'ungraded') AS grade,quantity_unit,
+             count(*)::integer AS record_count,
+             sum(quantity_gross)::numeric(18,6) AS gross,
+             sum(quantity_net)::numeric(18,6) AS net_recorded,
+             sum(rejected_quantity)::numeric(18,6) AS rejected
+             FROM harvest_records WHERE tenant_id=$1 AND planting_cycle_id=$2
+             GROUP BY COALESCE(NULLIF(btrim(grade),''),'ungraded'),quantity_unit) q) AS harvest_quality_by_grade,
+          (SELECT COALESCE(jsonb_agg(jsonb_build_object(
             'currency',l.currency,'cost',l.total_cost,'revenue',l.total_revenue,
             'net',l.total_revenue-l.total_cost,'entries',l.entry_count
            ) ORDER BY l.currency),'[]'::jsonb)
@@ -437,6 +448,7 @@ export async function registerOperationsRoutes(app: FastifyInstance, pool: Pool)
       return {body:{data:{plantingCycleId:req.params.cycleId,status:cycle.rows[0].status,
         observations:result.rows[0].observation_count,careTasks:result.rows[0].care_tasks,
         treatments:result.rows[0].treatment_count,harvestByUnit:result.rows[0].harvest_by_unit,
+        harvestQualityByGrade:result.rows[0].harvest_quality_by_grade,
         economics:canReadLedger?result.rows[0].economics:null,
         stockByUnit:canReadLedger?result.rows[0].stock_by_unit:null,
         access:{finance:canReadLedger,inventory:canReadLedger}}}};
