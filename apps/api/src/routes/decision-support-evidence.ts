@@ -1,6 +1,7 @@
 import type { FastifyInstance } from "fastify";
 import type { Pool } from "pg";
 import { roleCan, withTenantContext } from "../auth/tenant-context.js";
+import { getWeatherContext } from "../integrations/weather/open-meteo.js";
 
 type Params = { tenantId: string; cycleId: string };
 const uuid = { type: "string", format: "uuid" };
@@ -40,8 +41,12 @@ export async function registerAgriculturalDecisionEvidenceRoutes(
              pc.variety_id AS "varietyId", pc.current_stage_id AS "currentStageId",
              c.code AS "cropCode", c.name AS "cropName",
              cv.name AS "varietyName", gs.code AS "growthStageCode",
+             f.latitude AS "farmLatitude", f.longitude AS "farmLongitude",
+             f.timezone AS "farmTimezone",
              gs.name AS "growthStageName"
            FROM planting_cycles pc
+           JOIN plots p ON p.id = pc.plot_id AND p.tenant_id = pc.tenant_id
+           JOIN farms f ON f.id = p.farm_id AND f.tenant_id = p.tenant_id
            JOIN crops c ON c.id = pc.crop_id
            LEFT JOIN crop_varieties cv ON cv.id = pc.variety_id
            LEFT JOIN growth_stages gs
@@ -136,6 +141,11 @@ export async function registerAgriculturalDecisionEvidenceRoutes(
         );
         const evidenceAvailable = cases.rows.length > 0 ||
           samples.rows.length > 0 || knowledge.rows.length > 0;
+        const weather = await getWeatherContext(
+          cycle.farmLatitude === null ? null : Number(cycle.farmLatitude),
+          cycle.farmLongitude === null ? null : Number(cycle.farmLongitude),
+          cycle.farmTimezone
+        );
 
         return {
           body: {
@@ -153,10 +163,7 @@ export async function registerAgriculturalDecisionEvidenceRoutes(
                 analyzedSampleCount: analyzedSamples.length
               },
               approvedKnowledge: knowledge.rows,
-              weather: {
-                status: "not_integrated",
-                reason: "Belum ada adapter atau sumber cuaca aktif pada modul aplikasi saat ini."
-              },
+              weather,
               decisionSupport: {
                 status: evidenceAvailable ? "evidence_available_review_required" : "insufficient_evidence",
                 recommendationStatus: "not_generated",
@@ -165,7 +172,7 @@ export async function registerAgriculturalDecisionEvidenceRoutes(
                   ...(cases.rows.length === 0 ? ["plant_health_case_missing"] : []),
                   ...(samples.rows.length === 0 ? ["cycle_linked_soil_sample_missing"] : []),
                   ...(knowledge.rows.length === 0 ? ["no_current_approved_crop_knowledge"] : []),
-                  "weather_context_not_integrated"
+                  ...(weather.status === "available" ? [] : [`weather_${weather.status}`])
                 ]
               },
               guardrails: {
