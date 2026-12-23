@@ -1,0 +1,111 @@
+"use client";
+
+import { FormEvent, useCallback, useEffect, useState } from "react";
+import { createSupabaseBrowserClient } from "@/lib/supabase/client";
+
+type Envelope<T>={data:T;error?:{message?:string}};
+type ObservationRef={id:string;observedAt:string;summary?:string|null};
+type HealthCase={id:string;status:string;severity:string;affected_plant_part?:string;symptom_summary:string;symptom_details?:string|null;first_observed_at:string;source_observation_id?:string|null;created_at:string};
+type Cause={category:string;label:string;confidence?:number;evidence?:string};
+type Assessment={id:string;assessment_kind:string;diagnosis_method:string;candidate_causes:Cause[];evidence_summary:string;confidence?:number|null;uncertainty_notes?:string|null;reviewed_at?:string|null;created_at:string};
+const uid=()=>crypto.randomUUID();
+const dateLabel=(value:string)=>new Date(value).toLocaleString("id-ID",{dateStyle:"medium",timeStyle:"short",timeZone:"Asia/Jakarta"});
+
+export function PlantHealthPanel({tenantId,cycleId,cycleStatus,role,observations}:{tenantId:string;cycleId:string;cycleStatus:string;role:string;observations:ObservationRef[]}){
+ const [cases,setCases]=useState<HealthCase[]>([]);
+ const [assessments,setAssessments]=useState<Record<string,Assessment[]>>({});
+ const [expandedId,setExpandedId]=useState<string|null>(null);
+ const [busy,setBusy]=useState(false);
+ const [error,setError]=useState("");
+ const [notice,setNotice]=useState("");
+ const canCreate=["owner","admin","farm_manager","agronomist","field_worker"].includes(role);
+ const canAssess=["owner","admin","agronomist"].includes(role);
+ const canWriteAssessment=["owner","admin","farm_manager","agronomist","field_worker"].includes(role);
+ const request=useCallback(async<T,>(path:string,init:RequestInit={}):Promise<T>=>{
+  const supabase=createSupabaseBrowserClient();
+  const {data,error:authError}=await supabase.auth.getSession();
+  if(authError)throw authError;
+  const token=data.session?.access_token;
+  if(!token)throw new Error("Sesi login tidak tersedia.");
+  const response=await fetch(path,{...init,headers:{Authorization:"Bearer "+token,...(init.body?{"Content-Type":"application/json"}:{}),...init.headers}});
+  const payload=await response.json().catch(()=>({})) as Envelope<T>;
+  if(!response.ok)throw new Error(payload.error?.message??"Permintaan gagal (HTTP "+response.status+").");
+  return payload as T;
+ },[]);
+ const base="/api/v1/tenants/"+tenantId+"/planting-cycles/"+cycleId+"/plant-health-cases";
+ const refresh=useCallback(async()=>{
+  const result=await request<Envelope<HealthCase[]>>(base);
+  setCases(result.data);
+ },[base,request]);
+ useEffect(()=>{let live=true;refresh().catch(e=>{if(live)setError(e instanceof Error?e.message:"Kasus kesehatan tanaman gagal dimuat.");});return()=>{live=false;};},[refresh]);
+ async function loadAssessments(caseId:string){
+  const result=await request<Envelope<Assessment[]>>(base+"/"+caseId+"/assessments");
+  setAssessments(current=>({...current,[caseId]:result.data}));
+ }
+ async function toggleCase(item:HealthCase){
+  if(expandedId===item.id){setExpandedId(null);return;}
+  setExpandedId(item.id);setError("");
+  try{await loadAssessments(item.id);}catch(e){setError(e instanceof Error?e.message:"Penilaian kasus gagal dimuat.");}
+ }
+ async function submit(event:FormEvent<HTMLFormElement>,action:(data:FormData)=>Promise<void>,message:string){
+  event.preventDefault();const form=event.currentTarget;setBusy(true);setError("");setNotice("");
+  try{await action(new FormData(form));form.reset();await refresh();setNotice(message);}
+  catch(e){setError(e instanceof Error?e.message:"Operasi kesehatan tanaman gagal.");}
+  finally{setBusy(false);}
+ }
+ return <section className="plant-health-panel" aria-labelledby="plant-health-heading">
+  <div className="operations-heading"><div><p className="eyebrow">CORE AGRICULTURE ENGINE · HEALTH</p><h3 id="plant-health-heading">Pemantauan kesehatan tanaman</h3><p className="muted">Catat gejala, hubungkan dengan observasi, lalu dokumentasikan penilaian dan bukti. Sistem membedakan dugaan dari diagnosis terkonfirmasi.</p></div>
+   <button type="button" className="button-quiet" disabled={busy} onClick={()=>refresh().catch(e=>setError(e instanceof Error?e.message:"Gagal memuat ulang."))}>Muat ulang</button>
+  </div>
+  {error&&<p className="error" role="alert">{error}</p>}{notice&&<p className="success-note" role="status">{notice}</p>}
+  {canCreate&&cycleStatus==="active"&&<form className="operations-form plant-health-create" onSubmit={e=>submit(e,async d=>{
+   const source=String(d.get("sourceObservationId")??"");
+   await request(base,{method:"POST",body:JSON.stringify({clientMutationId:uid(),sourceObservationId:source||undefined,severity:String(d.get("severity")),affectedPlantPart:String(d.get("affectedPlantPart")),symptomSummary:String(d.get("symptomSummary")).trim(),symptomDetails:String(d.get("symptomDetails")??"").trim()||undefined,firstObservedAt:new Date(String(d.get("firstObservedAt"))).toISOString()})});
+  },"Kasus kesehatan tanaman tercatat.")}>
+   <h4>Catat temuan kesehatan tanaman</h4>
+   <div className="operations-form-grid">
+    <label>Gejala utama<input name="symptomSummary" required minLength={3} maxLength={1000} placeholder="Contoh: bercak cokelat pada daun bawah"/></label>
+    <label>Waktu pertama terlihat<input name="firstObservedAt" type="datetime-local" required defaultValue={new Date(Date.now()-new Date().getTimezoneOffset()*60000).toISOString().slice(0,16)}/></label>
+    <label>Tingkat keparahan<select name="severity" defaultValue="unknown"><option value="unknown">Belum dinilai</option><option value="low">Ringan</option><option value="moderate">Sedang</option><option value="high">Berat</option><option value="critical">Kritis</option></select></label>
+    <label>Bagian tanaman<select name="affectedPlantPart" defaultValue="unknown"><option value="unknown">Belum diketahui</option><option value="leaf">Daun</option><option value="stem">Batang</option><option value="root">Akar</option><option value="fruit">Buah</option><option value="flower">Bunga</option><option value="whole_plant">Seluruh tanaman</option><option value="soil">Tanah/media</option></select></label>
+    <label>Hubungkan observasi sumber<select name="sourceObservationId" defaultValue=""><option value="">Tanpa tautan observasi</option>{observations.map(o=><option key={o.id} value={o.id}>{dateLabel(o.observedAt)} · {(o.summary||"Observasi").slice(0,80)}</option>)}</select></label>
+    <label className="plant-health-details">Detail gejala<textarea name="symptomDetails" rows={3} maxLength={8000} placeholder="Sebaran gejala, jumlah tanaman terdampak, kondisi cuaca, perubahan sejak observasi sebelumnya…"/></label>
+   </div>
+   <button type="submit" disabled={busy}>Simpan kasus kesehatan</button>
+  </form>}
+  <div className="plant-health-list"><h4>Riwayat kasus <span>{cases.length}</span></h4>
+   {cases.length===0?<p className="muted">Belum ada kasus kesehatan pada siklus ini.</p>:cases.map(item=><article className="plant-health-case" key={item.id}>
+    <button type="button" className="plant-health-case-toggle" aria-expanded={expandedId===item.id} onClick={()=>void toggleCase(item)}>
+     <span><strong>{item.symptom_summary}</strong><small>{dateLabel(item.first_observed_at)} · {item.affected_plant_part??"unknown"} · {item.severity}</small></span>
+     <span className={"state-pill state-"+item.status}>{item.status}</span>
+    </button>
+    {item.symptom_details&&<p>{item.symptom_details}</p>}
+    {item.source_observation_id&&<small className="muted">Tertaut ke observasi: {item.source_observation_id}</small>}
+    {expandedId===item.id&&<div className="plant-health-assessments">
+     <h5>Penilaian dan diagnosis</h5>
+     {(assessments[item.id]??[]).length===0?<p className="muted">Belum ada penilaian. Temuan belum dapat dianggap sebagai diagnosis.</p>:(assessments[item.id]??[]).map(a=><div className="plant-health-assessment" key={a.id}>
+      <div><strong>{a.assessment_kind==="confirmed"?"Terkonfirmasi":a.assessment_kind==="differential"?"Diagnosis banding":"Belum konklusif"}</strong><small>{a.diagnosis_method.replaceAll("_"," ")} · {dateLabel(a.created_at)}{a.reviewed_at?" · ditinjau ahli":""}</small></div>
+      <ul>{a.candidate_causes.map((cause,index)=><li key={index}><strong>{cause.label}</strong> · {cause.category}{cause.confidence!==undefined?" · keyakinan "+Math.round(cause.confidence*100)+"%":""}{cause.evidence?" — "+cause.evidence:""}</li>)}</ul>
+      <p>{a.evidence_summary}</p>{a.uncertainty_notes&&<small className="muted">Ketidakpastian: {a.uncertainty_notes}</small>}
+     </div>)}
+     {canWriteAssessment&&item.status!=="resolved"&&item.status!=="dismissed"&&<form className="operations-form" onSubmit={e=>submit(e,async d=>{
+      const method=String(d.get("diagnosisMethod"));
+      await request(base+"/"+item.id+"/assessments",{method:"POST",body:JSON.stringify({assessmentKind:String(d.get("assessmentKind")),diagnosisMethod:method,candidateCauses:[{category:String(d.get("category")),label:String(d.get("causeLabel")).trim(),confidence:d.get("confidence")===""?undefined:Number(d.get("confidence")),evidence:String(d.get("causeEvidence")??"").trim()||undefined}],evidenceSummary:String(d.get("evidenceSummary")).trim(),confidence:d.get("confidence")===""?undefined:Number(d.get("confidence")),uncertaintyNotes:String(d.get("uncertaintyNotes")??"").trim()||undefined})});
+      await loadAssessments(item.id);
+     },"Penilaian kasus tersimpan.")}>
+      <h5>Tambah penilaian</h5>
+      <label>Jenis penilaian<select name="assessmentKind" defaultValue="differential"><option value="differential">Diagnosis banding</option><option value="inconclusive">Belum konklusif</option><option value="confirmed" disabled={!canAssess}>Terkonfirmasi (perlu agronom/hasil laboratorium)</option></select></label>
+      <label>Metode<select name="diagnosisMethod" defaultValue="manual"><option value="manual">Pemeriksaan manual</option><option value="ai_assisted">Bantuan AI (belum terkonfirmasi)</option><option value="expert_review" disabled={!canAssess}>Tinjauan agronom</option><option value="laboratory">Hasil laboratorium</option></select></label>
+      <label>Kategori dugaan<select name="category" defaultValue="unknown"><option value="unknown">Belum diketahui</option><option value="pest">Hama</option><option value="pathogen">Patogen/penyakit</option><option value="nutrient">Nutrisi</option><option value="water">Air/irigasi</option><option value="weather">Cuaca</option><option value="mechanical">Kerusakan mekanis</option><option value="other">Lainnya</option></select></label>
+      <label>Dugaan penyebab<input name="causeLabel" required minLength={2} maxLength={180} placeholder="Contoh: kemungkinan defisiensi unsur hara"/></label>
+      <label>Keyakinan 0–1 (opsional)<input name="confidence" type="number" min="0" max="1" step="0.01"/></label>
+      <label>Bukti pendukung<textarea name="causeEvidence" rows={2} maxLength={1000}/></label>
+      <label>Ringkasan bukti wajib<textarea name="evidenceSummary" rows={3} required minLength={3} maxLength={4000} placeholder="Catat ciri visual, pola sebaran, hasil pemeriksaan atau uji laboratorium."/></label>
+      <label>Catatan ketidakpastian<textarea name="uncertaintyNotes" rows={2} maxLength={2000} placeholder="Apa yang belum diketahui atau perlu diverifikasi?"/></label>
+      <button type="submit" disabled={busy}>Simpan penilaian</button>
+     </form>}
+    </div>}
+   </article>)}
+  </div>
+ </section>;
+}
