@@ -144,6 +144,11 @@ CREATE TRIGGER production_costing_rule_immutable
   BEFORE INSERT OR UPDATE OR DELETE ON production_costing_policy_rules
   FOR EACH ROW EXECUTE FUNCTION prevent_approved_costing_rule_mutation();
 
+-- Trigger functions are invoked by PostgreSQL's trigger machinery; callers do
+-- not receive direct EXECUTE permission on these internal implementation details.
+REVOKE ALL ON FUNCTION prevent_approved_costing_policy_mutation() FROM PUBLIC;
+REVOKE ALL ON FUNCTION prevent_approved_costing_rule_mutation() FROM PUBLIC;
+
 -- The API enforces finance permissions and approval authority. Runtime has no
 -- delete capability; database RLS remains an additional tenant boundary.
 GRANT SELECT, INSERT, UPDATE ON production_costing_policies TO app_runtime;
