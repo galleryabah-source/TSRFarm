@@ -695,6 +695,15 @@ test("cultivation lifecycle enforces crop ownership, transitions, observations a
     );
     assert.equal(syncedOutcome.rows[0]?.source_care_task_id,outcomeTaskId,
       "offline sync must persist the same completed care-task provenance as online observations");
+    const offlinePrematureOutcome=await app.inject({
+      method:"POST",url:`/api/v1/tenants/${tenantId}/sync/batches`,headers:syncHeaders,
+      payload:{operations:[{operationId:"60000000-0000-4000-8000-000000000005",type:"observation.create",
+        payload:{cycleId,observedAt:"2026-12-09T04:10:00.000Z",summary:"Offline premature follow-up",
+          sourceCareTaskId:openOutcomeTask.json().data.id}}]}
+    });
+    assert.equal(offlinePrematureOutcome.statusCode,200);
+    assert.equal(offlinePrematureOutcome.json().data.counts.rejected,1);
+    assert.equal(offlinePrematureOutcome.json().data.results[0].code,"CARE_TASK_NOT_COMPLETED");
     const syncReplay = await app.inject({
       method: "POST", url: `/api/v1/tenants/${tenantId}/sync/batches`, headers: syncHeaders, payload: syncPayload
     });
