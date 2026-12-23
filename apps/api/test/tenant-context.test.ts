@@ -46,3 +46,15 @@ test("tenant role matrix grants exactly the declared least-privilege permissions
       `unknown roles must fail closed for ${permission}`);
   }
 });
+
+
+test("agricultural decision-support evidence requires both plant-health and soil-interpretation authority", () => {
+  const permitted = ["owner", "admin", "agronomist"];
+  for (const role of ["owner", "admin", "farm_manager", "agronomist", "field_worker", "viewer", "unknown"]) {
+    const allowed = roleCan(role, "plant_health:read") &&
+      roleCan(role, "soil_health:interpret") &&
+      roleCan(role, "cycle:read");
+    assert.equal(allowed, permitted.includes(role),
+      `decision-support evidence permission mismatch for ${role}`);
+  }
+});
