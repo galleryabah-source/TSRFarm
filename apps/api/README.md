@@ -16,6 +16,11 @@ For Supabase Auth, configure exact issuer, audience and JWKS URL from the select
 - `GET /readyz`: PostgreSQL readiness.
 - `GET /api/v1/crops` and `GET /api/v1/crops/:code`: public published encyclopedia lookup.
 - `GET /api/v1/identity/me`: authenticated identity and active tenant memberships.
+- `GET /api/v1/tenants/:tenantId/production-costing-policies`: list tenant costing policy versions (requires `ledger:read`).
+- `GET /api/v1/tenants/:tenantId/production-costing-policies/:policyId`: read one policy and its explicit allocation rules (requires `ledger:read`).
+- `POST /api/v1/tenants/:tenantId/production-costing-policies`: create a draft policy version (owner/admin only via `costing:manage`).
+- `POST /api/v1/tenants/:tenantId/production-costing-policies/:policyId/rules`: add an explicit rule to a draft policy (owner/admin only).
+- `POST /api/v1/tenants/:tenantId/production-costing-policies/:policyId/approve`: approve a policy version only after at least one rule exists (owner/admin only).
 - `GET /api/v1/tenants/:tenantId/farms`: list farms in an authorized tenant.
 - `POST /api/v1/tenants/:tenantId/farms`: create a farm.
 - `PATCH /api/v1/tenants/:tenantId/farms/:farmId`: update farm metadata.
@@ -51,6 +56,8 @@ All authenticated endpoints require `Authorization: Bearer <access-token>`. Tena
 | viewer | Yes | No | No | No |
 
 This is the initial API permission matrix. New actions must be explicitly added to the matrix and covered by tests; unknown roles fail closed.
+
+Production costing policy management is deliberately narrower than ledger access: only tenant `owner` and `admin` roles receive `costing:manage`. `farm_manager`, `agronomist`, `field_worker` and `viewer` may not create, edit or approve policy versions. Reading policy definitions requires `ledger:read`. The API currently supports draft creation, adding rules and approval; approved versions are immutable and changes require a new version. This registry does not calculate HPP or allocate ledger costs.
 
 ## Transaction and isolation contract
 
