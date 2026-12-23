@@ -1,5 +1,6 @@
 import type { FastifyInstance } from "fastify";
 import type { Pool } from "pg";
+import { evaluateCostingReadiness } from "../services/costing-readiness.js";
 import { withTenantContext, type TenantResult } from "../auth/tenant-context.js";
 
 type TenantParams = { tenantId: string };
@@ -251,6 +252,33 @@ export async function registerProductionCostingPolicyRoutes(
           VALUES($1,$2,'production_costing_policy.approved','production_costing_policy',$3,$4)`,
           [actor.tenantId,actor.userId,result.rows[0].id,req.id]);
         return { body: { data: result.rows[0] } };
+      })
+  );
+
+  app.get<{ Params: PolicyParams }>(
+    "/api/v1/tenants/:tenantId/production-costing-policies/:policyId/readiness",
+    { schema: { params: policyParams } },
+    (req, reply) => withTenantContext(req, reply, pool, req.params.tenantId, "ledger:read",
+      async (client, actor) => {
+        const result = await client.query(`
+          SELECT p.status, count(r.id)::integer AS "ruleCount"
+          FROM production_costing_policies p
+          LEFT JOIN production_costing_policy_rules r
+            ON r.tenant_id=p.tenant_id AND r.policy_id=p.id
+          WHERE p.tenant_id=$1 AND p.id=$2
+          GROUP BY p.id,p.status`, [actor.tenantId, req.params.policyId]);
+        if (!result.rows[0]) return missing();
+
+        const readiness = evaluateCostingReadiness({
+          policyStatus: result.rows[0].status,
+          ruleCount: result.rows[0].ruleCount,
+          // The current schema does not yet store signed decision-matrix
+          // evidence. Missing evidence must be represented as false.
+          ownerDecisionEvidenceRegistered: false,
+          accountingReviewEvidenceRegistered: false
+        });
+        reply.header("Cache-Control", "no-store");
+        return { body: { data: readiness } };
       })
   );
 }

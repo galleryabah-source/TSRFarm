@@ -77,6 +77,24 @@ test("production costing policy API enforces tenant scope, owner/admin authority
     policyId = created.json().data.id as string;
     assert.equal(created.json().data.status, "draft");
 
+    const initialReadiness = await app.inject({
+      method: "GET",
+      url: `/api/v1/tenants/${tenantId}/production-costing-policies/${policyId}/readiness`,
+      headers: { authorization: `Bearer ${viewerToken}` }
+    });
+    assert.equal(initialReadiness.statusCode, 200);
+    assert.equal(initialReadiness.json().data.status, "blocked");
+    assert.equal(initialReadiness.json().data.hppEnabled, false);
+    assert.ok(initialReadiness.json().data.blockers.includes("OWNER_DECISION_EVIDENCE_NOT_REGISTERED"));
+    assert.ok(initialReadiness.json().data.blockers.includes("COSTING_RUN_INTEGRITY_NOT_IMPLEMENTED"));
+
+    const foreignReadiness = await app.inject({
+      method: "GET",
+      url: `/api/v1/tenants/${betaTenantId}/production-costing-policies/${policyId}/readiness`,
+      headers: { authorization: `Bearer ${betaOwnerToken}` }
+    });
+    assert.equal(foreignReadiness.statusCode, 404);
+
     const duplicate = await app.inject({
       method: "POST",
       url: `/api/v1/tenants/${tenantId}/production-costing-policies`,
