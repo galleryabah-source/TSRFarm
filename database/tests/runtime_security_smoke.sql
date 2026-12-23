@@ -528,7 +528,8 @@ DECLARE
     'observation_media_assets', 'care_task_media_assets', 'care_task_media_upload_intents', 'plant_health_cases', 'plant_health_assessments', 'soil_samples', 'soil_test_results',
     'planting_cycle_events', 'care_tasks', 'care_task_activities', 'care_templates',
     'care_template_versions', 'care_template_items', 'care_task_outcome_evaluations', 'treatment_records',
-    'harvest_records', 'farm_ledger_entries', 'harvest_stock_lots', 'harvest_stock_sales', 'harvest_stock_movements', 'farm_input_items', 'farm_input_movements', 'sync_operations', 'sync_changes',
+    'harvest_records', 'farm_ledger_entries', 'harvest_stock_lots', 'harvest_stock_sales', 'harvest_stock_movements', 'farm_input_items', 'farm_input_movements', 'production_costing_policies',
+    'production_costing_policy_rules', 'sync_operations', 'sync_changes',
     'sync_bootstrap_sessions', 'sync_bootstrap_items', 'sync_devices',
     'sync_device_credentials', 'sync_device_enrollment_challenges',
     'crops', 'crop_varieties', 'growth_stages', 'crop_metrics', 'crop_metric_interpretations',
@@ -670,7 +671,9 @@ BEGIN
         'cime_monitor_heartbeat',
         'cime_monitor_complete',
         'cime_monitor_fail',
-        'cime_monitor_acknowledge_cancel'
+        'cime_monitor_acknowledge_cancel',
+        'prevent_approved_costing_policy_mutation',
+        'prevent_approved_costing_rule_mutation'
       )
   LOOP
     audited_count := audited_count + 1;
@@ -727,8 +730,8 @@ BEGIN
     END IF;
   END LOOP;
 
-  IF audited_count <> 11 THEN
-    RAISE EXCEPTION 'Expected eleven audited trigger/identity/CIME functions, found %', audited_count;
+  IF audited_count <> 13 THEN
+    RAISE EXCEPTION 'Expected thirteen audited trigger/identity/CIME/costing functions, found %', audited_count;
   END IF;
 
   -- Enumerate every SECURITY DEFINER function in the application schema, including the fenced cancellation acknowledgement.
@@ -847,7 +850,7 @@ BEGIN
     RAISE EXCEPTION 'Restricted runtime role and CI login must inherit required identity lock EXECUTE';
   END IF;
 
-  -- The schema contains exactly eleven reviewed application functions. PostgreSQL
+  -- The schema contains exactly thirteen reviewed application functions. PostgreSQL
   -- grants EXECUTE to PUBLIC by default; migration 0019 revokes that default
   -- for current and future functions. Runtime may execute only the two
   -- explicitly approved identity-lock entry points.
@@ -856,7 +859,7 @@ BEGIN
     FROM pg_proc p
     JOIN pg_namespace n ON n.oid = p.pronamespace
     WHERE n.nspname = 'tsrfarm'
-  ) <> 11 THEN
+  ) <> 13 THEN
     RAISE EXCEPTION 'Unexpected application function inventory; review every new tsrfarm function';
   END IF;
 
