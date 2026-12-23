@@ -173,14 +173,14 @@ export function CostingManagementPanel({ tenantId, role }: { tenantId: string; r
 
   async function approvePolicy() {
     if (!selected || !detail || !canManage || detail.rules.length === 0) return;
-    if (!window.confirm("Setujui versi kebijakan ini? Versi yang disetujui tidak dapat diubah.")) return;
+    if (!window.confirm("Kunci metadata registri kebijakan ini? Ini bukan persetujuan akuntansi dan tidak mengaktifkan perhitungan HPP.")) return;
     setSaving(true); setError(""); setNotice("");
     try {
       await request<Envelope<Detail>>(
         `/api/v1/tenants/${tenantId}/production-costing-policies/${selected.id}/approve`,
         { method: "POST" }
       );
-      setNotice("Kebijakan berhasil disetujui dan dikunci.");
+      setNotice("Metadata registri berhasil dikunci. Mesin HPP tetap nonaktif sampai seluruh gate akuntansi dan teknis disetujui.");
       await loadPolicies(selected.id);
       await loadDetail(selected.id);
     } catch (cause) {
@@ -194,7 +194,7 @@ export function CostingManagementPanel({ tenantId, role }: { tenantId: string; r
         <div>
           <p className="eyebrow">KEUANGAN & TATA KELOLA</p>
           <h2 id="costing-heading">Kebijakan biaya produksi</h2>
-          <p className="muted">Kelola versi kebijakan dan dasar alokasi biaya secara eksplisit sebelum mesin HPP diaktifkan.</p>
+          <p className="muted">Kelola versi registri kebijakan dan dasar alokasi biaya. Persetujuan registri tidak sama dengan persetujuan akuntansi dan tidak mengaktifkan mesin HPP.</p>
         </div>
         <div className="costing-heading-actions">
           <button type="button" className="button-quiet" onClick={() => void loadPolicies(selectedId)} disabled={loading || saving}>Muat ulang</button>
@@ -204,6 +204,11 @@ export function CostingManagementPanel({ tenantId, role }: { tenantId: string; r
 
       {error && <p className="error" role="alert">{error}</p>}
       {notice && <p className="success-note" role="status">{notice}</p>}
+      <aside className="costing-note" role="note" aria-label="Status aktivasi HPP">
+        <strong>Mesin HPP: NONAKTIF</strong>
+        <p>Fitur ini saat ini hanya menyimpan versi kebijakan dan aturan denominator. Status “Disetujui” di bawah hanya mengunci metadata registri; status tersebut bukan bukti persetujuan akuntansi, bukan persetujuan matriks keputusan, dan tidak memberi izin untuk menghitung atau menerbitkan HPP.</p>
+        <p>Aktivasi memerlukan persetujuan tertulis pemilik produk dan reviewer akuntansi, bukti keputusan untuk seluruh kategori biaya, serta kelulusan gate integritas, rekonsiliasi, otorisasi dan pengujian.</p>
+      </aside>
 
       {showPolicyForm && canManage && <form className="costing-form" onSubmit={submitPolicy}>
         <h3>Versi kebijakan baru</h3>
@@ -263,15 +268,15 @@ export function CostingManagementPanel({ tenantId, role }: { tenantId: string; r
                   <button type="submit" disabled={saving}>{saving ? "Menyimpan…" : "Tambahkan aturan"}</button>
                 </form>
                 <div className="costing-approval">
-                  <div><strong>Persetujuan kebijakan</strong><p className="muted">{detail.rules.length === 0 ? "Tambahkan aturan sebelum persetujuan tersedia." : "Setelah disetujui, header dan aturan versi ini menjadi tidak dapat diubah."}</p></div>
-                  <button type="button" onClick={() => void approvePolicy()} disabled={saving || detail.rules.length === 0}>{saving ? "Memproses…" : "Setujui & kunci versi"}</button>
+                  <div><strong>Penguncian metadata registri</strong><p className="muted">{detail.rules.length === 0 ? "Tambahkan aturan sebelum metadata dapat dikunci." : "Aksi ini hanya mengunci header dan aturan versi registri. Persetujuan akuntansi formal tetap merupakan gate terpisah."}</p></div>
+                  <button type="button" onClick={() => void approvePolicy()} disabled={saving || detail.rules.length === 0}>{saving ? "Memproses…" : "Kunci metadata versi"}</button>
                 </div>
               </>}
               {detail.status === "approved" && <p className="costing-note">Versi ini telah dikunci. Untuk perubahan, buat versi baru dengan nomor versi berikutnya.</p>}
             </>}
         </div>
       </div>
-      <p className="costing-footnote">HPP belum dihitung pada tahap ini. Kebijakan ini hanya mendefinisikan dasar dan denominator yang disetujui. Persetujuan harus mengikuti kebijakan akuntansi organisasi.</p>
+      <p className="costing-footnote"><strong>HPP NONAKTIF.</strong> Tidak ada kalkulasi biaya per unit, alokasi biaya, atau publikasi HPP pada tahap ini. Status kebijakan “Disetujui” hanya menunjukkan metadata registri telah dikunci; jangan menafsirkannya sebagai persetujuan akuntansi atau kesiapan produksi.</p>
     </section>
   );
 }
