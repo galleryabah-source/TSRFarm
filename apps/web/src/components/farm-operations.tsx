@@ -348,7 +348,7 @@ export function FarmOperations({tenantId,cycleId,cycleStatus,role,cropId,planted
        <div><strong>{h.quantityNet??h.quantityGross} {h.quantityUnit} · {h.grade??"Tanpa grade"}</strong>
         {stocked?<small>Stok: {Number(stocked.quantityAvailable).toLocaleString("id-ID")} {stocked.quantityUnit} tersedia · {stocked.status}</small>:<small>Belum diterima sebagai persediaan.</small>}
        </div>
-       {canStockReceive&&!stocked&&<button type="button" className="button-quiet" disabled={busy} onClick={()=>void receiveHarvestAsStock(h)}>Terima sebagai stok</button>}
+       {["active","harvested"].includes(cycleStatus)&&canStockReceive&&!stocked&&<button type="button" className="button-quiet" disabled={busy} onClick={()=>void receiveHarvestAsStock(h)}>Terima sebagai stok</button>}
       </article>;
     })}</div>}
     {["active","harvested"].includes(cycleStatus)&&canHarvestWrite&&<form className="operations-form" onSubmit={e=>submit(e,async d=>{
@@ -379,7 +379,7 @@ export function FarmOperations({tenantId,cycleId,cycleStatus,role,cropId,planted
         <small>{sale.buyerName??"Pembeli tidak dicatat"} · {new Date(sale.soldAt).toLocaleString("id-ID",{timeZone:"Asia/Jakarta"})}</small>
        </div>)}
       </div>}
-      {cycleOpen&&canStockSell&&lot.status==="available"&&Number(lot.quantityAvailable)>0&&<form className="operations-form stock-sale-form" onSubmit={e=>submit(e,async d=>{
+      {["active","harvested"].includes(cycleStatus)&&canStockSell&&lot.status==="available"&&Number(lot.quantityAvailable)>0&&<form className="operations-form stock-sale-form" onSubmit={e=>submit(e,async d=>{
        const soldAt=new Date(String(d.get("soldAt"))).toISOString();
        await request(`/api/v1/tenants/${tenantId}/planting-cycles/${cycleId}/stock-lots/${lot.id}/sales`,{
         method:"POST",body:JSON.stringify({
