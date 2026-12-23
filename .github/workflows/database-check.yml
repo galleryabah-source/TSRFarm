@@ -94,6 +94,7 @@ jobs:
           psql -v ON_ERROR_STOP=1 -f database/migrations/0038_harvest_stock_and_sales_ledger.sql
           psql -v ON_ERROR_STOP=1 -f database/migrations/0039_farm_input_inventory.sql
           psql -v ON_ERROR_STOP=1 -f database/migrations/0040_care_outcome_observation_linkage.sql
+          psql -v ON_ERROR_STOP=1 -f database/migrations/0041_care_task_outcome_evaluations.sql
 
       - name: Run observation media, plant health and soil health schema checks
         run: |
@@ -113,6 +114,9 @@ jobs:
 
       - name: Run care outcome observation linkage checks
         run: psql -v ON_ERROR_STOP=1 -f database/tests/care_outcome_observation_link_smoke.sql
+
+      - name: Run care task outcome evaluation checks
+        run: psql -v ON_ERROR_STOP=1 -f database/tests/care_task_outcome_evaluations_smoke.sql
 
       - name: Run versioned care template checks
         run: psql -v ON_ERROR_STOP=1 -f database/tests/versioned_care_templates_smoke.sql
