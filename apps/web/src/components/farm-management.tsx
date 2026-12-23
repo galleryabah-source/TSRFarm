@@ -56,6 +56,12 @@ type CyclePerformance = {
     status:"not_received"|"balanced"|"mismatch";
   }>|null;
   economics:Array<{currency:string;cost:string|number;revenue:string|number;net:string|number;entries:number}>|null;
+  profitabilityByCurrency:Array<{
+    currency:string;totalCost:string|number;realizedRevenue:string|number;netProfit:string|number;marginPct:string|number|null;
+    ledgerEntries:number;harvestSalesRevenue:string|number;harvestSalesLedgerRevenue:string|number;
+    salesLedgerVariance:string|number;otherLedgerRevenue:string|number;
+  }>|null;
+  costByCategory:Array<{currency:string;category:string;totalCost:string|number;entries:number}>|null;
   stockByUnit:Array<{unit:string;lots:number;received:string|number;available:string|number;sold:string|number}>|null;
   access:{finance:boolean;inventory:boolean};
 };
@@ -358,6 +364,10 @@ export function FarmManagement({ tenantId, role }: { tenantId:string; role:strin
           {cyclePerformanceLoading?<p className="muted">Memuat kinerja siklus…</p>:!cyclePerformance?<p className="muted">Data kinerja siklus belum tersedia.</p>:<>
             <h5>Kualitas hasil panen</h5>
             {cyclePerformance.harvestQualityByGrade.length===0?<p className="muted">Belum ada catatan panen.</p>:<div className="cycle-performance-table"><table><thead><tr><th>Grade</th><th>Satuan</th><th>Catatan</th><th>Bruto</th><th>Bersih tercatat</th><th>Ditolak</th></tr></thead><tbody>{cyclePerformance.harvestQualityByGrade.map((item,index)=><tr key={item.grade+"-"+item.unit+"-"+index}><td>{item.grade==="ungraded"?"Belum dinilai":item.grade}</td><td>{item.unit}</td><td>{item.records}</td><td>{Number(item.gross).toLocaleString("id-ID")}</td><td>{Number(item.netRecorded).toLocaleString("id-ID")}</td><td>{Number(item.rejected).toLocaleString("id-ID")}</td></tr>)}</tbody></table></div>}
+            <h5>Profitabilitas siklus tanam</h5>
+            {!cyclePerformance.access.finance?<p className="muted">Ringkasan profitabilitas memerlukan hak akses keuangan.</p>:!cyclePerformance.profitabilityByCurrency||cyclePerformance.profitabilityByCurrency.length===0?<p className="muted">Belum ada transaksi ledger untuk menghitung profitabilitas.</p>:<div className="cycle-performance-table"><table><thead><tr><th>Mata uang</th><th>Total biaya</th><th>Pendapatan terealisasi</th><th>Laba bersih</th><th>Margin</th><th>Selisih ledger penjualan</th></tr></thead><tbody>{cyclePerformance.profitabilityByCurrency.map(item=><tr key={item.currency}><td>{item.currency}</td><td>{Number(item.totalCost).toLocaleString("id-ID")}</td><td>{Number(item.realizedRevenue).toLocaleString("id-ID")}</td><td>{Number(item.netProfit).toLocaleString("id-ID")}</td><td>{item.marginPct===null?"—":String(Number(item.marginPct).toLocaleString("id-ID",{maximumFractionDigits:2})+"%")}</td><td>{Number(item.salesLedgerVariance).toLocaleString("id-ID")}</td></tr>)}</tbody></table></div>}
+            <h5>Komposisi biaya per kategori</h5>
+            {!cyclePerformance.access.finance?<p className="muted">Rincian biaya memerlukan hak akses keuangan.</p>:!cyclePerformance.costByCategory||cyclePerformance.costByCategory.length===0?<p className="muted">Belum ada biaya yang tercatat.</p>:<div className="cycle-performance-table"><table><thead><tr><th>Kategori</th><th>Mata uang</th><th>Jumlah transaksi</th><th>Total biaya</th></tr></thead><tbody>{cyclePerformance.costByCategory.map(item=><tr key={item.currency+"-"+item.category}><td>{item.category}</td><td>{item.currency}</td><td>{item.entries}</td><td>{Number(item.totalCost).toLocaleString("id-ID")}</td></tr>)}</tbody></table></div>}
             <h5>Hasil penjualan tertaut</h5>
             {!cyclePerformance.access.finance?<p className="muted">Rincian penjualan dan pendapatan memerlukan hak akses keuangan.</p>:!cyclePerformance.harvestSalesByGrade||cyclePerformance.harvestSalesByGrade.length===0?<p className="muted">Belum ada penjualan dari stok hasil panen.</p>:<div className="cycle-performance-table"><table><thead><tr><th>Grade asal</th><th>Satuan</th><th>Terjual</th><th>Transaksi</th><th>Mata uang</th><th>Pendapatan</th></tr></thead><tbody>{cyclePerformance.harvestSalesByGrade.map((item,index)=><tr key={item.grade+"-"+item.unit+"-"+item.currency+"-"+index}><td>{item.grade==="ungraded"?"Belum dinilai":item.grade}</td><td>{item.unit}</td><td>{Number(item.quantitySold).toLocaleString("id-ID")}</td><td>{item.saleCount}</td><td>{item.currency}</td><td>{Number(item.revenue).toLocaleString("id-ID")}</td></tr>)}</tbody></table></div>}
             <h5>Rekonsiliasi kuantitas per catatan panen</h5>
