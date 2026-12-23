@@ -141,6 +141,13 @@ footer { padding: 30px 0; color: #829087; font-size: 12px; }
 .task-activity-item small { color:var(--muted); font-size:11px; line-height:1.45; }
 
 
+.care-outcome-panel { display:grid; gap:10px; margin-top:10px; padding:12px; border:1px solid #cbd9cf; border-radius:10px; background:#f7faf7; }
+.care-outcome-panel .task-cancel-form { background:white; }
+.care-outcome-record { display:grid; gap:5px; padding:10px; border:1px solid var(--line); border-radius:8px; background:white; }
+.care-outcome-record strong { font-size:12px; }
+.care-outcome-record p { margin:0; font-size:12px; line-height:1.5; }
+.care-outcome-record small { color:var(--muted); font-size:10px; line-height:1.45; }
+.care-outcome-panel>button { justify-self:start; }
 .task-evidence-panel { display:grid; gap:10px; margin-top:10px; padding:12px; border:1px solid var(--line); border-radius:10px; background:#fbfcfb; }
 .task-evidence-heading { display:grid; gap:3px; }
 .task-evidence-heading strong { font-size:12px; }
