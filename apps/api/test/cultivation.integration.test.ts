@@ -455,7 +455,7 @@ test("cultivation lifecycle enforces crop ownership, transitions, observations a
     const outcomeTask=await app.inject({
       method:"POST",url:`/api/v1/tenants/${tenantId}/planting-cycles/${cycleId}/care-tasks`,headers,
       payload:{clientMutationId:"82000000-0000-4000-8000-000000000001",taskType:"scouting",
-        title:"Inspect recovery after treatment",assignedMembershipId:"10000000-0000-4000-8000-000000000111"}
+        title:"Inspect recovery after treatment",assignedMembershipId:"10000000-0000-4000-8000-000000000116"}
     });
     assert.equal(outcomeTask.statusCode,201);
     const outcomeTaskId=outcomeTask.json().data.id as string;
