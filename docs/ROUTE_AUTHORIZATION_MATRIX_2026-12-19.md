@@ -57,6 +57,7 @@ This matrix is derived from route registration in `apps/api/src/app.ts` and rout
 | GET | `/api/v1/tenants/:tenantId/planting-cycles/:cycleId/performance` | OIDC + active membership | `cycle:read` | Unified operational read model; harvest quantities grouped by unit and economics grouped by currency |
 | POST | `/api/v1/tenants/:tenantId/planting-cycles/:cycleId/harvests/:harvestId/stock-lot` | OIDC + active membership | `harvest:write` | Locks harvest record; derives accepted quantity; one stock lot per harvest; appends receipt movement and audit atomically |
 | GET | `/api/v1/tenants/:tenantId/planting-cycles/:cycleId/stock-lots` | OIDC + active membership | `harvest:read` | Tenant/cycle-scoped stock lots with source harvest, unit, available balance and sale count |
+| GET | `/api/v1/tenants/:tenantId/planting-cycles/:cycleId/stock-lots/:lotId/sales` | OIDC + active membership | `ledger:read` | Sales history for one tenant/cycle stock lot; buyer and financial fields are permission-gated |
 | POST | `/api/v1/tenants/:tenantId/planting-cycles/:cycleId/stock-lots/:lotId/sales` | OIDC + active membership | `ledger:write` | Locks lot; rejects overselling; atomically appends sale, stock movement and harvest revenue ledger entry; idempotency hash |
 
 | GET | `/api/v1/tenants/:tenantId/sync/devices` | OIDC + active membership | `device:manage` + owner/admin | Tenant-owned device rows |

@@ -523,6 +523,26 @@ export async function registerOperationsRoutes(app: FastifyInstance, pool: Pool)
       return {body:{data:rows.rows}};
     }));
 
+  app.get<{Params:TenantCycleLotParams}>(
+    "/api/v1/tenants/:tenantId/planting-cycles/:cycleId/stock-lots/:lotId/sales",
+    {schema:{params:tenantCycleLotParams}},
+    (req,reply)=>withTenantContext(req,reply,pool,req.params.tenantId,"ledger:read",async(client,actor)=>{
+      const cycle=await cycleState(client,actor.tenantId,req.params.cycleId);
+      if(!cycle.rows[0]) return missing("Siklus tanam");
+      const lot=await client.query(
+        "SELECT id FROM harvest_stock_lots WHERE tenant_id=$1 AND planting_cycle_id=$2 AND id=$3",
+        [actor.tenantId,req.params.cycleId,req.params.lotId]);
+      if(!lot.rows[0]) return missing("Lot stok panen");
+      const rows=await client.query(
+        `SELECT id,quantity,unit_price AS "unitPrice",total_amount AS amount,currency,
+          buyer_name AS "buyerName",sold_at AS "soldAt",created_at AS "createdAt"
+         FROM harvest_stock_sales
+         WHERE tenant_id=$1 AND planting_cycle_id=$2 AND stock_lot_id=$3
+         ORDER BY sold_at DESC,created_at DESC LIMIT 200`,
+        [actor.tenantId,req.params.cycleId,req.params.lotId]);
+      return {body:{data:rows.rows}};
+    }));
+
   app.post<{Params:TenantCycleLotParams;Body:StockSaleBody}>(
     "/api/v1/tenants/:tenantId/planting-cycles/:cycleId/stock-lots/:lotId/sales",
     {schema:{params:tenantCycleLotParams,body:{type:"object",required:["clientMutationId","quantity","unitPrice","soldAt"],additionalProperties:false,properties:{
