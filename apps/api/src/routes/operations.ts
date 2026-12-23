@@ -425,6 +425,22 @@ export async function registerOperationsRoutes(app: FastifyInstance, pool: Pool)
              FROM harvest_records WHERE tenant_id=$1 AND planting_cycle_id=$2
              GROUP BY COALESCE(NULLIF(btrim(grade),''),'ungraded'),quantity_unit) q) AS harvest_quality_by_grade,
           (SELECT COALESCE(jsonb_agg(jsonb_build_object(
+            'grade',sales.grade,'unit',sales.quantity_unit,'currency',sales.currency,
+            'saleCount',sales.sale_count,'quantitySold',sales.quantity_sold,'revenue',sales.revenue
+           ) ORDER BY sales.quantity_unit,sales.grade,sales.currency),'[]'::jsonb)
+           FROM (SELECT COALESCE(NULLIF(btrim(h.grade),''),'ungraded') AS grade,
+             h.quantity_unit,s.currency,count(*)::integer AS sale_count,
+             sum(s.quantity)::numeric(18,6) AS quantity_sold,
+             sum(s.total_amount)::numeric(18,2) AS revenue
+             FROM harvest_stock_sales s
+             JOIN harvest_stock_lots sl ON sl.tenant_id=s.tenant_id
+               AND sl.planting_cycle_id=s.planting_cycle_id AND sl.id=s.stock_lot_id
+             JOIN harvest_records h ON h.tenant_id=sl.tenant_id
+               AND h.planting_cycle_id=sl.planting_cycle_id AND h.id=sl.harvest_record_id
+             WHERE s.tenant_id=$1 AND s.planting_cycle_id=$2
+             GROUP BY COALESCE(NULLIF(btrim(h.grade),''),'ungraded'),h.quantity_unit,s.currency) sales
+          ) AS harvest_sales_by_grade,
+          (SELECT COALESCE(jsonb_agg(jsonb_build_object(
             'currency',l.currency,'cost',l.total_cost,'revenue',l.total_revenue,
             'net',l.total_revenue-l.total_cost,'entries',l.entry_count
            ) ORDER BY l.currency),'[]'::jsonb)
@@ -449,6 +465,7 @@ export async function registerOperationsRoutes(app: FastifyInstance, pool: Pool)
         observations:result.rows[0].observation_count,careTasks:result.rows[0].care_tasks,
         treatments:result.rows[0].treatment_count,harvestByUnit:result.rows[0].harvest_by_unit,
         harvestQualityByGrade:result.rows[0].harvest_quality_by_grade,
+        harvestSalesByGrade:canReadLedger?result.rows[0].harvest_sales_by_grade:null,
         economics:canReadLedger?result.rows[0].economics:null,
         stockByUnit:canReadLedger?result.rows[0].stock_by_unit:null,
         access:{finance:canReadLedger,inventory:canReadLedger}}}};

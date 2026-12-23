@@ -963,6 +963,9 @@ test("agricultural operations enforce role, assignment, cycle integrity and offl
     assert.deepEqual(performance.json().data.harvestQualityByGrade,[{
       grade:"A",unit:"kg",records:1,gross:12,netRecorded:10,rejected:2
     }]);
+    assert.deepEqual(performance.json().data.harvestSalesByGrade,[{
+      grade:"A",unit:"kg",currency:"IDR",saleCount:1,quantitySold:3,revenue:45000
+    }]);
     assert.ok(Array.isArray(performance.json().data.economics));
     assert.ok(Array.isArray(performance.json().data.stockByUnit));
     assert.equal(performance.json().data.stockByUnit[0].unit,"kg");
@@ -985,6 +988,8 @@ test("agricultural operations enforce role, assignment, cycle integrity and offl
       "field workers retain access to operational harvest quantities");
     assert.deepEqual(fieldWorkerPerformance.json().data.harvestQualityByGrade,performance.json().data.harvestQualityByGrade,
       "harvest quality remains operational data and is available without financial permissions");
+    assert.equal(fieldWorkerPerformance.json().data.harvestSalesByGrade,null,
+      "grade-linked sales quantities and revenue remain behind ledger:read");
 
     const commandCenterUrl=`/api/v1/tenants/${tenantId}/command-center`;
     const commandCenter=await app.inject({
