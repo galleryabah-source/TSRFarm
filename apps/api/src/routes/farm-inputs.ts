@@ -11,7 +11,7 @@ type ItemBody = {
   defaultUnitCost?: number; currency?: string; reorderLevel?: number; notes?: string;
 };
 type MovementBody = {
-  clientMutationId: string; quantity: number; occurredAt: string; notes?: string;
+  clientMutationId: string; quantity: number; occurredAt: string; unitCost?: number; notes?: string;
 };
 type ConsumptionBody = MovementBody & { treatmentRecordId?: string };
 const uuid = { type: "string", format: "uuid" };
@@ -67,7 +67,7 @@ export async function registerFarmInputRoutes(app:FastifyInstance,pool:Pool):Pro
 
   app.post<{Params:ItemParams;Body:MovementBody}>("/api/v1/tenants/:tenantId/farm-inputs/:itemId/receipts",
     {schema:{params:itemParams,body:{type:"object",required:["clientMutationId","quantity","occurredAt"],additionalProperties:false,properties:{
-      clientMutationId:uuid,quantity:{type:"number",exclusiveMinimum:0},occurredAt:{type:"string",format:"date-time"},notes:{type:"string",maxLength:2000}
+      clientMutationId:uuid,quantity:{type:"number",exclusiveMinimum:0},unitCost:{type:"number",minimum:0},occurredAt:{type:"string",format:"date-time"},notes:{type:"string",maxLength:2000}
     }}}},
     (req,reply)=>withTenantContext(req,reply,pool,req.params.tenantId,"ledger:write",async(client,actor)=>{
       const item=await client.query("SELECT id,default_unit_cost,currency FROM farm_input_items WHERE tenant_id=$1 AND id=$2 AND is_active FOR UPDATE",[actor.tenantId,req.params.itemId]);
@@ -109,9 +109,11 @@ export async function registerFarmInputRoutes(app:FastifyInstance,pool:Pool):Pro
         const treatment=await client.query("SELECT id FROM treatment_records WHERE tenant_id=$1 AND planting_cycle_id=$2 AND id=$3",[actor.tenantId,req.params.cycleId,b.treatmentRecordId]);
         if(!treatment.rows[0]) return invalid("INVALID_TREATMENT_SOURCE","Catatan perlakuan tidak ditemukan pada siklus ini.");
       }
-      const balance=await client.query("SELECT COALESCE(sum(quantity_delta),0)::numeric(18,6) AS available FROM farm_input_movements WHERE tenant_id=$1 AND input_item_id=$2",[actor.tenantId,req.params.itemId]);
+      const balance=await client.query(`SELECT COALESCE(sum(quantity_delta),0)::numeric(18,6) AS available,
+        CASE WHEN COALESCE(sum(quantity_delta),0)>0 THEN (sum(quantity_delta*unit_cost)/sum(quantity_delta))::numeric(18,4) ELSE 0 END AS average_unit_cost
+        FROM farm_input_movements WHERE tenant_id=$1 AND input_item_id=$2`,[actor.tenantId,req.params.itemId]);
       if(Number(b.quantity)>Number(balance.rows[0].available)) return invalid("INSUFFICIENT_FARM_INPUT_STOCK","Pemakaian melebihi persediaan input yang tersedia.",409);
-      const unitCost=Number(item.rows[0].default_unit_cost);
+      const unitCost=Number(balance.rows[0].average_unit_cost);
       const amount=Number((b.quantity*unitCost).toFixed(2));
       if(amount<=0) return invalid("INPUT_COST_REQUIRED","Tetapkan harga pokok satuan lebih besar dari nol sebelum mencatat pemakaian.");
       const ledger=await client.query(`
