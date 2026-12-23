@@ -67,7 +67,7 @@ export async function registerFarmInputRoutes(app:FastifyInstance,pool:Pool):Pro
 
   app.post<{Params:ItemParams;Body:MovementBody}>("/api/v1/tenants/:tenantId/farm-inputs/:itemId/receipts",
     {schema:{params:itemParams,body:{type:"object",required:["clientMutationId","quantity","occurredAt"],additionalProperties:false,properties:{
-      clientMutationId:uuid,quantity:{type:"number",exclusiveMinimum:0},unitCost:{type:"number",minimum:0},occurredAt:{type:"string",format:"date-time"},notes:{type:"string",maxLength:2000}
+      clientMutationId:uuid,quantity:{type:"number",exclusiveMinimum:0},unitCost:{type:"number",minimum:0.0001},occurredAt:{type:"string",format:"date-time"},notes:{type:"string",maxLength:2000}
     }}}},
     (req,reply)=>withTenantContext(req,reply,pool,req.params.tenantId,"ledger:write",async(client,actor)=>{
       const item=await client.query("SELECT id,default_unit_cost,currency FROM farm_input_items WHERE tenant_id=$1 AND id=$2 AND is_active FOR UPDATE",[actor.tenantId,req.params.itemId]);
