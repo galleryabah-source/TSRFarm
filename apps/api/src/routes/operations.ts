@@ -380,4 +380,47 @@ export async function registerOperationsRoutes(app: FastifyInstance, pool: Pool)
         net: (Number(row.total_revenue)-Number(row.total_cost)).toFixed(2),entryCount:row.entry_count
       }))}};
     }));
+
+  // A single planting-cycle read model joins operational execution and farm economics.
+  // Each component remains tenant/cycle scoped; quantities are deliberately grouped by unit
+  // and money by currency so unlike units/currencies are never added together.
+  app.get<{Params:TenantCycleParams}>("/api/v1/tenants/:tenantId/planting-cycles/:cycleId/performance",
+    {schema:{params:tenantCycleParams}},(req,reply)=>withTenantContext(req,reply,pool,req.params.tenantId,"cycle:read",async(client,actor)=>{
+      const cycle=await cycleState(client,actor.tenantId,req.params.cycleId);
+      if(!cycle.rows[0]) return missing("Siklus tanam");
+      const result=await client.query(
+        `SELECT
+          (SELECT count(*)::integer FROM observations o WHERE o.tenant_id=$1 AND o.planting_cycle_id=$2) AS observation_count,
+          (SELECT jsonb_build_object(
+            'total',count(*)::integer,
+            'open',count(*) FILTER (WHERE status IN ('open','assigned'))::integer,
+            'inProgress',count(*) FILTER (WHERE status='in_progress')::integer,
+            'completed',count(*) FILTER (WHERE status='completed')::integer,
+            'cancelled',count(*) FILTER (WHERE status='cancelled')::integer
+           ) FROM care_tasks t WHERE t.tenant_id=$1 AND t.planting_cycle_id=$2) AS care_tasks,
+          (SELECT count(*)::integer FROM treatment_records tr WHERE tr.tenant_id=$1 AND tr.planting_cycle_id=$2) AS treatment_count,
+          (SELECT COALESCE(jsonb_agg(jsonb_build_object(
+            'unit',h.quantity_unit,'records',h.record_count,'gross',h.gross,'netRecorded',h.net_recorded,'rejected',h.rejected
+           ) ORDER BY h.quantity_unit),'[]'::jsonb)
+           FROM (SELECT quantity_unit,count(*)::integer AS record_count,
+             sum(quantity_gross)::numeric(18,6) AS gross,
+             sum(quantity_net)::numeric(18,6) AS net_recorded,
+             sum(rejected_quantity)::numeric(18,6) AS rejected
+             FROM harvest_records WHERE tenant_id=$1 AND planting_cycle_id=$2 GROUP BY quantity_unit) h) AS harvest_by_unit,
+          (SELECT COALESCE(jsonb_agg(jsonb_build_object(
+            'currency',l.currency,'cost',l.total_cost,'revenue',l.total_revenue,
+            'net',l.total_revenue-l.total_cost,'entries',l.entry_count
+           ) ORDER BY l.currency),'[]'::jsonb)
+           FROM (SELECT currency,
+             COALESCE(sum(amount) FILTER (WHERE entry_type='cost'),0)::numeric(18,2) AS total_cost,
+             COALESCE(sum(amount) FILTER (WHERE entry_type='revenue'),0)::numeric(18,2) AS total_revenue,
+             count(*)::integer AS entry_count
+             FROM farm_ledger_entries WHERE tenant_id=$1 AND planting_cycle_id=$2 GROUP BY currency) l) AS economics
+        `,[actor.tenantId,req.params.cycleId]);
+      return {body:{data:{plantingCycleId:req.params.cycleId,status:cycle.rows[0].status,
+        observations:result.rows[0].observation_count,careTasks:result.rows[0].care_tasks,
+        treatments:result.rows[0].treatment_count,harvestByUnit:result.rows[0].harvest_by_unit,
+        economics:result.rows[0].economics}}};
+    }));
+
 }
