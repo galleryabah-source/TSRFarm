@@ -142,6 +142,6 @@ Migration 0024 is wired into database CI, API PostgreSQL integration and disposa
 ## Historical observation growth-stage snapshots — migration 0043
 
 - `0043_observation_historical_growth_stage.sql` adds the crop and growth-stage snapshot to append-only observations. Existing observations receive their planting-cycle crop identity, but their historical stage remains NULL because today's cycle stage cannot prove a past stage.
-- New online and offline observations capture the stage effective at observation time, or accept an explicit stage snapshot supplied by an offline client and validate it against the cycle crop.
+- Observation crop identity is NOT NULL and is constrained to the exact tenant/cycle/crop tuple. New online and offline observations capture the stage effective at the observation timestamp, or accept an explicit stage snapshot (useful for backdated/offline entries) validated against the cycle crop. The current stage is never copied onto an earlier observation when its stage-change event occurred later.
 - Composite foreign keys enforce that the observation belongs to the same tenant/cycle/crop and that its growth stage belongs to that crop. Runtime write permissions remain append-only.
 - `tests/observation_historical_growth_stage_smoke.sql` verifies schema constraints, stable timeline index and immutable runtime grants.
