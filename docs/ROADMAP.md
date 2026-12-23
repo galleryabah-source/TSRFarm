@@ -161,3 +161,8 @@ The decision-support vertical slice now includes a provider-isolated weather con
 ### Harvest-to-sale traceability in cycle performance
 
 The planting-cycle performance read model now reconciles recorded harvest quality with subsequent stock sales through the canonical relationship `harvest_records → harvest_stock_lots → harvest_stock_sales`. Sales are grouped by the originating harvest grade, quantity unit and currency, with sale count, quantity sold and recorded revenue. The aggregation uses tenant- and cycle-scoped joins and does not infer missing grades or convert unlike units/currencies. Because it includes commercial data, the sales breakdown is returned only to actors with `ledger:read`; operational harvest quality remains available to cycle readers.
+
+
+### Harvest-to-stock reconciliation
+
+The cycle performance read model now reconciles each harvest record against its stock receipt, stock movement ledger and linked sales. It exposes expected accepted harvest quantity, received quantity, sold quantity, available quantity, movement net quantity and explicit variances. A record is labelled `not_received`, `balanced` or `mismatch`; no automatic stock correction or inferred quantity is performed. The reconciliation read model is protected by the existing `ledger:read` inventory/financial boundary and is tenant/cycle scoped.

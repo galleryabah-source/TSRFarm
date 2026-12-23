@@ -456,7 +456,52 @@ export async function registerOperationsRoutes(app: FastifyInstance, pool: Pool)
              sum(quantity_received)::numeric(18,6) AS received,
              sum(quantity_available)::numeric(18,6) AS available,
              sum(quantity_received-quantity_available)::numeric(18,6) AS sold
-             FROM harvest_stock_lots WHERE tenant_id=$1 AND planting_cycle_id=$2 GROUP BY quantity_unit) s) AS stock_by_unit
+             FROM harvest_stock_lots WHERE tenant_id=$1 AND planting_cycle_id=$2 GROUP BY quantity_unit) s) AS stock_by_unit,
+          (SELECT COALESCE(jsonb_agg(jsonb_build_object(
+            'harvestRecordId',r.id,'grade',r.grade,'unit',r.quantity_unit,
+            'expectedStockQuantity',r.expected_stock_quantity,'receivedQuantity',r.received_quantity,
+            'soldQuantity',r.sold_quantity,'availableQuantity',r.available_quantity,
+            'movementNetQuantity',r.movement_net_quantity,'movementSoldQuantity',r.movement_sold_quantity,
+            'receiptVariance',r.receipt_variance,'movementBalanceVariance',r.movement_balance_variance,
+            'salesVariance',r.sales_variance,'movementSalesVariance',r.movement_sales_variance,
+            'status',r.reconciliation_status
+           ) ORDER BY r.harvested_at DESC,r.id),'[]'::jsonb)
+           FROM (
+             SELECT h.id,h.harvested_at,COALESCE(NULLIF(btrim(h.grade),''),'ungraded') AS grade,h.quantity_unit,
+               COALESCE(h.quantity_net,h.quantity_gross-COALESCE(h.rejected_quantity,0))::numeric(18,6) AS expected_stock_quantity,
+               COALESCE(sl.quantity_received,0)::numeric(18,6) AS received_quantity,
+               COALESCE(sales.sold_quantity,0)::numeric(18,6) AS sold_quantity,
+               COALESCE(sl.quantity_available,0)::numeric(18,6) AS available_quantity,
+               COALESCE(movements.movement_net_quantity,0)::numeric(18,6) AS movement_net_quantity,
+               COALESCE(movements.movement_sold_quantity,0)::numeric(18,6) AS movement_sold_quantity,
+               (COALESCE(sl.quantity_received,0)-COALESCE(h.quantity_net,h.quantity_gross-COALESCE(h.rejected_quantity,0)))::numeric(18,6) AS receipt_variance,
+               (COALESCE(movements.movement_net_quantity,0)-COALESCE(sl.quantity_available,0))::numeric(18,6) AS movement_balance_variance,
+               (COALESCE(sales.sold_quantity,0)-(COALESCE(sl.quantity_received,0)-COALESCE(sl.quantity_available,0)))::numeric(18,6) AS sales_variance,
+               (COALESCE(movements.movement_sold_quantity,0)-COALESCE(sales.sold_quantity,0))::numeric(18,6) AS movement_sales_variance,
+               CASE
+                 WHEN sl.id IS NULL THEN 'not_received'
+                 WHEN abs(COALESCE(sl.quantity_received,0)-COALESCE(h.quantity_net,h.quantity_gross-COALESCE(h.rejected_quantity,0)))>0.000001
+                   OR abs(COALESCE(movements.movement_net_quantity,0)-COALESCE(sl.quantity_available,0))>0.000001
+                   OR abs(COALESCE(sales.sold_quantity,0)-(COALESCE(sl.quantity_received,0)-COALESCE(sl.quantity_available,0)))>0.000001
+                   OR abs(COALESCE(movements.movement_sold_quantity,0)-COALESCE(sales.sold_quantity,0))>0.000001
+                 THEN 'mismatch' ELSE 'balanced'
+               END AS reconciliation_status
+             FROM harvest_records h
+             LEFT JOIN harvest_stock_lots sl ON sl.tenant_id=h.tenant_id
+               AND sl.planting_cycle_id=h.planting_cycle_id AND sl.harvest_record_id=h.id
+             LEFT JOIN LATERAL (
+               SELECT COALESCE(sum(quantity),0)::numeric(18,6) AS sold_quantity
+               FROM harvest_stock_sales s WHERE s.tenant_id=h.tenant_id
+                 AND s.planting_cycle_id=h.planting_cycle_id AND s.stock_lot_id=sl.id
+             ) sales ON true
+             LEFT JOIN LATERAL (
+               SELECT COALESCE(sum(quantity_delta),0)::numeric(18,6) AS movement_net_quantity,
+                 COALESCE(-sum(quantity_delta) FILTER (WHERE movement_type='sale'),0)::numeric(18,6) AS movement_sold_quantity
+               FROM harvest_stock_movements m WHERE m.tenant_id=h.tenant_id
+                 AND m.planting_cycle_id=h.planting_cycle_id AND m.stock_lot_id=sl.id
+             ) movements ON true
+             WHERE h.tenant_id=$1 AND h.planting_cycle_id=$2
+           ) r) AS harvest_reconciliation
         `,[actor.tenantId,req.params.cycleId]);
       // Financial and inventory aggregates require ledger:read. cycle:read alone
       // is intentionally insufficient for field workers and other operational roles.
@@ -466,6 +511,7 @@ export async function registerOperationsRoutes(app: FastifyInstance, pool: Pool)
         treatments:result.rows[0].treatment_count,harvestByUnit:result.rows[0].harvest_by_unit,
         harvestQualityByGrade:result.rows[0].harvest_quality_by_grade,
         harvestSalesByGrade:canReadLedger?result.rows[0].harvest_sales_by_grade:null,
+        harvestReconciliation:canReadLedger?result.rows[0].harvest_reconciliation:null,
         economics:canReadLedger?result.rows[0].economics:null,
         stockByUnit:canReadLedger?result.rows[0].stock_by_unit:null,
         access:{finance:canReadLedger,inventory:canReadLedger}}}};
