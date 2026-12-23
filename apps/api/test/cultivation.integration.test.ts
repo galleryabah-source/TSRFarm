@@ -372,6 +372,18 @@ test("cultivation lifecycle enforces crop ownership, transitions, observations a
       summary: "CI field observation",
       metrics: [{ cropMetricId: "30000000-0000-4000-8000-000000000002", numericValue: 18.5, unit: "cm" }]
     };
+    const wrongUnit = await app.inject({
+      method: "POST", url: `/api/v1/tenants/${tenantId}/planting-cycles/${cycleId}/observations`, headers,
+      payload: {
+        clientMutationId: "40000000-0000-4000-8000-000000000099",
+        observedAt: "2026-12-09T02:59:00.000Z",
+        summary: "Metric with non-canonical unit must be rejected",
+        metrics: [{ cropMetricId: "30000000-0000-4000-8000-000000000002", numericValue: 18.5, unit: "inch" }]
+      }
+    });
+    assert.equal(wrongUnit.statusCode, 400);
+    assert.equal(wrongUnit.json().error.code, "METRIC_UNIT_MISMATCH");
+
     const first = await app.inject({
       method: "POST", url: `/api/v1/tenants/${tenantId}/planting-cycles/${cycleId}/observations`, headers, payload
     });
@@ -625,6 +637,20 @@ test("cultivation lifecycle enforces crop ownership, transitions, observations a
     });
     assert.equal(syncReplay.statusCode, 200);
     assert.equal(syncReplay.json().data.results[0].replayed, true);
+    const offlineWrongUnit = await app.inject({
+      method: "POST", url: `/api/v1/tenants/${tenantId}/sync/batches`, headers: syncHeaders,
+      payload: { operations: [{
+        operationId: "60000000-0000-4000-8000-000000000004",
+        type: "observation.create",
+        payload: {
+          cycleId, observedAt: "2026-12-09T04:15:00.000Z", summary: "Offline metric with wrong unit",
+          metrics: [{ cropMetricId: "30000000-0000-4000-8000-000000000002", numericValue: 21, unit: "inch" }]
+        }
+      }] }
+    });
+    assert.equal(offlineWrongUnit.statusCode, 200);
+    assert.equal(offlineWrongUnit.json().data.counts.rejected, 1);
+    assert.equal(offlineWrongUnit.json().data.results[0].code, "METRIC_UNIT_MISMATCH");
     const syncConflict = await app.inject({
       method: "POST", url: `/api/v1/tenants/${tenantId}/sync/batches`, headers: syncHeaders,
       payload: { ...syncPayload, operations: [{ ...syncPayload.operations[0], payload: { ...syncPayload.operations[0].payload, summary: "Changed offline payload" } }] }

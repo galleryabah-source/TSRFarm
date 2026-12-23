@@ -103,16 +103,22 @@ export async function registerSyncRoutes(app: FastifyInstance, pool: Pool): Prom
                 result=errorResult(operation.operationId,"DUPLICATE_METRIC","Metrik yang sama tidak boleh dikirim dua kali.");
               } else {
                 const valid=ids.length ? await client.query(
-                  "SELECT id,value_type FROM crop_metrics WHERE crop_id=$1 AND is_active=true AND id=ANY($2::uuid[])",
+                  "SELECT id,value_type,canonical_unit FROM crop_metrics WHERE crop_id=$1 AND is_active=true AND id=ANY($2::uuid[])",
                   [cycle.crop_id,ids]
                 ) : {rows:[]};
-                const types=new Map(valid.rows.map((row:{id:string;value_type:string})=>[row.id,row.value_type]));
+                const definitions=new Map(valid.rows.map((row:{id:string;value_type:string;canonical_unit:string|null})=>[row.id,{valueType:row.value_type,canonicalUnit:row.canonical_unit}]));
                 const mismatch=valid.rows.length!==ids.length || metrics.some(m=>{
                   const supplied=m.numericValue!==undefined?"number":m.textValue!==undefined?"text":"boolean";
-                  return types.get(m.cropMetricId)!==supplied;
+                  return definitions.get(m.cropMetricId)?.valueType!==supplied;
+                });
+                const unitMismatch=metrics.some(m=>{
+                  const canonicalUnit=definitions.get(m.cropMetricId)?.canonicalUnit;
+                  return Boolean(canonicalUnit&&m.unit!==undefined&&m.unit!==canonicalUnit);
                 });
                 if (mismatch) {
                   result=errorResult(operation.operationId,"INVALID_CROP_METRIC","Metrik tidak aktif, bukan milik tanaman, atau tipe nilainya tidak sesuai.");
+                } else if(unitMismatch) {
+                  result=errorResult(operation.operationId,"METRIC_UNIT_MISMATCH","Satuan metrik harus mengikuti satuan kanonis pada katalog tanaman.");
                 } else {
                   const clientMutationId=deterministicMutationId(actor.tenantId,deviceId,operation.operationId);
                   const observationHash=createHash("sha256").update(JSON.stringify({
@@ -146,7 +152,7 @@ export async function registerSyncRoutes(app: FastifyInstance, pool: Pool): Prom
                         `INSERT INTO observation_metrics
                           (tenant_id,observation_id,crop_metric_id,numeric_value,text_value,boolean_value,unit)
                          VALUES ($1,$2,$3,$4,$5,$6,$7)`,
-                        [actor.tenantId,observationId,metric.cropMetricId,metric.numericValue??null,metric.textValue??null,metric.booleanValue??null,metric.unit??null]
+                        [actor.tenantId,observationId,metric.cropMetricId,metric.numericValue??null,metric.textValue??null,metric.booleanValue??null,metric.unit??definitions.get(metric.cropMetricId)?.canonicalUnit??null]
                       );
                       await client.query(
                         "INSERT INTO audit_logs (tenant_id,actor_user_id,action,resource_type,resource_id,request_id) VALUES ($1,$2,'observation.synced','observation',$3,$4)",

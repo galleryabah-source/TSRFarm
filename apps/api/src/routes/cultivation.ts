@@ -163,6 +163,7 @@ export async function registerCultivationRoutes(app: FastifyInstance, pool: Pool
       if(cycle.status!=="active") return {statusCode:409,body:{error:{code:"CYCLE_NOT_ACTIVE",message:"Observasi hanya dapat ditambahkan pada siklus aktif."}}};
       const b=req.body;
       const metrics=b.metrics??[];
+      let definitionById=new Map<string,{valueType:string;canonicalUnit:string|null}>();
       if(metrics.some(m=>[m.numericValue,m.textValue,m.booleanValue].filter(v=>v!==undefined).length!==1))
         return {statusCode:400,body:{error:{code:"INVALID_METRIC_VALUE",message:"Setiap metrik harus memiliki tepat satu nilai."}}};
       if(metrics.length){
@@ -171,13 +172,18 @@ export async function registerCultivationRoutes(app: FastifyInstance, pool: Pool
         // The crop catalog is platform-managed and runtime-read-only. Keep this as a plain
         // SELECT: SELECT FOR SHARE requires UPDATE privilege in PostgreSQL, which would
         // violate the catalog's read-only runtime grant.
-        const valid=await client.query("SELECT id,value_type FROM crop_metrics WHERE crop_id=$1 AND is_active=true AND id=ANY($2::uuid[])",[cycle.crop_id,ids]);
+        const valid=await client.query("SELECT id,value_type,canonical_unit FROM crop_metrics WHERE crop_id=$1 AND is_active=true AND id=ANY($2::uuid[])",[cycle.crop_id,ids]);
         if(valid.rows.length!==ids.length) return {statusCode:400,body:{error:{code:"INVALID_CROP_METRIC",message:"Metrik tidak aktif atau bukan milik tanaman pada siklus ini."}}};
-        const typeById=new Map(valid.rows.map(row=>[row.id,row.value_type]));
+        definitionById=new Map(valid.rows.map(row=>[row.id,{valueType:row.value_type,canonicalUnit:row.canonical_unit as string|null}]));
         if(metrics.some(metric => {
+          const definition=definitionById.get(metric.cropMetricId);
           const supplied=metric.numericValue!==undefined?"number":metric.textValue!==undefined?"text":"boolean";
-          return typeById.get(metric.cropMetricId)!==supplied;
+          return definition?.valueType!==supplied;
         })) return {statusCode:400,body:{error:{code:"METRIC_VALUE_TYPE_MISMATCH",message:"Jenis nilai tidak sesuai dengan definisi metrik tanaman."}}};
+        if(metrics.some(metric=>{
+          const canonicalUnit=definitionById.get(metric.cropMetricId)?.canonicalUnit;
+          return Boolean(canonicalUnit&&metric.unit!==undefined&&metric.unit!==canonicalUnit);
+        })) return {statusCode:400,body:{error:{code:"METRIC_UNIT_MISMATCH",message:"Satuan metrik harus mengikuti satuan kanonis pada katalog tanaman."}}};
       }
       const hash=createHash("sha256").update(JSON.stringify({cycleId:cycle.id,observedAt:b.observedAt,summary:b.summary??null,notes:b.notes??null,metrics})).digest("hex");
       const inserted=await client.query(`INSERT INTO observations
@@ -196,7 +202,7 @@ export async function registerCultivationRoutes(app: FastifyInstance, pool: Pool
       for(const metric of metrics) await client.query(`INSERT INTO observation_metrics
         (tenant_id,observation_id,crop_metric_id,numeric_value,text_value,boolean_value,unit)
         VALUES ($1,$2,$3,$4,$5,$6,$7)`,
-        [actor.tenantId,observation.id,metric.cropMetricId,metric.numericValue??null,metric.textValue??null,metric.booleanValue??null,metric.unit??null]);
+        [actor.tenantId,observation.id,metric.cropMetricId,metric.numericValue??null,metric.textValue??null,metric.booleanValue??null,metric.unit??definitionById.get(metric.cropMetricId)?.canonicalUnit??null]);
       await audit(client,actor,"observation.created","observation",observation.id,req.id);
       return {statusCode:201,body:{data:observation,replayed:false}};
     }));
