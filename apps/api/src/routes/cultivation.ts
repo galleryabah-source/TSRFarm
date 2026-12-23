@@ -159,7 +159,7 @@ export async function registerCultivationRoutes(app: FastifyInstance, pool: Pool
   app.post<{Params:CycleParams;Body:ObservationBody}>("/api/v1/tenants/:tenantId/planting-cycles/:cycleId/observations",
     {schema:{params:cycleParams,...observationBody}},(req,reply)=>withTenantContext(req,reply,pool,req.params.tenantId,"observation:write",async(client,actor)=>{
       // Keep lifecycle transitions from closing the cycle between validation and persistence.
-      const cycleResult=await client.query("SELECT id,crop_id,status,current_stage_id FROM planting_cycles WHERE id=$1 AND tenant_id=$2 FOR SHARE",[req.params.cycleId,actor.tenantId]);
+      const cycleResult=await client.query("SELECT id,crop_id,status,current_stage_id,(SELECT max(e.occurred_at) FROM planting_cycle_events e WHERE e.tenant_id=planting_cycles.tenant_id AND e.planting_cycle_id=planting_cycles.id AND e.event_type='stage_changed' AND e.to_value->>'stageId'=planting_cycles.current_stage_id::text) AS current_stage_since FROM planting_cycles WHERE id=$1 AND tenant_id=$2 FOR SHARE",[req.params.cycleId,actor.tenantId]);
       const cycle=cycleResult.rows[0]; if(!cycle) return missing("Siklus tanam");
       if(cycle.status!=="active") return {statusCode:409,body:{error:{code:"CYCLE_NOT_ACTIVE",message:"Observasi hanya dapat ditambahkan pada siklus aktif."}}};
       const b=req.body;
@@ -168,7 +168,8 @@ export async function registerCultivationRoutes(app: FastifyInstance, pool: Pool
         if(!sourceTask.rows[0]) return missing("Tugas perawatan pada siklus ini");
         if(sourceTask.rows[0].status!=="completed") return {statusCode:409,body:{error:{code:"CARE_TASK_NOT_COMPLETED",message:"Observasi tindak lanjut hanya dapat ditautkan ke tugas perawatan yang telah selesai."}}};
       }
-      const snapshotStageId=b.growthStageId ?? cycle.current_stage_id ?? null;
+      const stageEffectiveAt=cycle.current_stage_since ? new Date(cycle.current_stage_since).getTime() : null;
+      const snapshotStageId=b.growthStageId ?? (cycle.current_stage_id && stageEffectiveAt!==null && new Date(b.observedAt).getTime()>=stageEffectiveAt ? cycle.current_stage_id : null);
       if(b.growthStageId){
         const validStage=await client.query("SELECT id FROM growth_stages WHERE id=$1 AND crop_id=$2",[b.growthStageId,cycle.crop_id]);
         if(!validStage.rows[0]) return {statusCode:400,body:{error:{code:"INVALID_GROWTH_STAGE",message:"Fase pertumbuhan tidak aktif atau bukan milik tanaman pada siklus ini."}}};
