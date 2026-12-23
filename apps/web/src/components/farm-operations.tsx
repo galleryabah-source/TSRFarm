@@ -16,6 +16,7 @@ type Economy={currency:string;totalCost:string|number;totalRevenue:string|number
 type StockLot={id:string;harvestRecordId:string;lotCode?:string|null;quantityUnit:string;quantityReceived:string|number;quantityAvailable:string|number;status:string;receivedAt:string;harvestedAt:string;grade?:string|null;saleCount:number};
 type StockSale={id:string;quantity:string|number;unitPrice:string|number;amount:string|number;currency:string;buyerName?:string|null;soldAt:string;createdAt:string};
 type FarmInputItem={id:string;sku:string;name:string;category:string;quantityUnit:string;defaultUnitCost:string|number;currency:string;reorderLevel:string|number;isActive:boolean;notes?:string|null;quantityOnHand:string|number;lowStock:boolean};
+type FarmInputMovement={id:string;movementType:string;quantityDelta:string|number;unitCost:string|number;currency:string;plantingCycleId?:string|null;plantingCycleName?:string|null;treatmentRecordId?:string|null;ledgerEntryId?:string|null;occurredAt:string;notes?:string|null};
 type CareTemplate={id:string;cropId:string;cropName:string;name:string;description?:string|null;versionId:string;versionNo:number;items:Array<{id:string;title:string;taskType:string;offsetDays:number;priority:string}>};
 const uid=()=>crypto.randomUUID();
 const completionChecks=[
@@ -32,7 +33,7 @@ export function FarmOperations({tenantId,cycleId,cycleStatus,role,cropId,planted
  const [economics,setEconomics]=useState<Economy[]>([]);
  const [stockLots,setStockLots]=useState<StockLot[]>([]);
  const [stockSales,setStockSales]=useState<Record<string,StockSale[]>>({});
- const [farmInputs,setFarmInputs]=useState<FarmInputItem[]>([]);
+ const [farmInputs,setFarmInputs]=useState<FarmInputItem[]>([]);\n const [expandedFarmInputId,setExpandedFarmInputId]=useState<string|null>(null);\n const [farmInputMovements,setFarmInputMovements]=useState<Record<string,FarmInputMovement[]>>({});
  const [expandedStockLotId,setExpandedStockLotId]=useState<string|null>(null);
  const [careTemplates,setCareTemplates]=useState<CareTemplate[]>([]);
  const [selectedTemplateVersionId,setSelectedTemplateVersionId]=useState("");
@@ -133,6 +134,16 @@ export function FarmOperations({tenantId,cycleId,cycleStatus,role,cropId,planted
    setNotice("Hasil panen diterima sebagai lot persediaan. Kuantitas stok diambil dari catatan panen yang tervalidasi.");
   }catch(e){setError(e instanceof Error?e.message:"Penerimaan stok panen gagal.");}
   finally{setBusy(false);}
+ }
+ async function toggleFarmInputMovements(itemId:string){
+  if(expandedFarmInputId===itemId){setExpandedFarmInputId(null);return;}
+  setExpandedFarmInputId(itemId);
+  try{
+   const history=await request<Envelope<FarmInputMovement[]>>(
+    `/api/v1/tenants/${tenantId}/farm-inputs/${itemId}/movements`
+   );
+   setFarmInputMovements(current=>({...current,[itemId]:history.data}));
+  }catch(e){setError(e instanceof Error?e.message:"Riwayat pergerakan stok gagal dimuat.");}
  }
  async function toggleStockSales(lotId:string){
   if(expandedStockLotId===lotId){setExpandedStockLotId(null);return;}
@@ -420,6 +431,14 @@ export function FarmOperations({tenantId,cycleId,cycleStatus,role,cropId,planted
        <span className={item.lowStock?"farm-input-low":"farm-input-ok"}>{item.lowStock?"Stok menipis":"Stok aman"}</span>
       </div>
       <div className="farm-input-balance"><strong>{Number(item.quantityOnHand).toLocaleString("id-ID")} {item.quantityUnit}</strong><small>Batas minimum {Number(item.reorderLevel).toLocaleString("id-ID")} {item.quantityUnit}</small></div>
+      {canLedgerRead&&<button type="button" className="button-quiet farm-input-history-toggle" disabled={busy} onClick={()=>void toggleFarmInputMovements(item.id)}>{expandedFarmInputId===item.id?"Tutup riwayat stok":"Riwayat pergerakan stok"}</button>}
+      {expandedFarmInputId===item.id&&<div className="farm-input-history">
+       {(farmInputMovements[item.id]??[]).length===0?<small className="muted">Belum ada pergerakan stok.</small>:(farmInputMovements[item.id]??[]).map(movement=><div key={movement.id} className="farm-input-movement">
+        <div><strong>{movement.movementType==="receipt"?"Penerimaan":movement.movementType==="consumption"?"Pemakaian":movement.movementType==="return"?"Pengembalian":"Penyesuaian"}</strong><small>{new Date(movement.occurredAt).toLocaleString("id-ID",{timeZone:"Asia/Jakarta"})} · {movement.plantingCycleName??"Persediaan umum"}</small></div>
+        <strong>{Number(movement.quantityDelta)>0?"+":""}{Number(movement.quantityDelta).toLocaleString("id-ID")} {item.quantityUnit}</strong>
+        <small>{movement.currency} {Number(movement.unitCost).toLocaleString("id-ID")}/{item.quantityUnit}{movement.notes?" · "+movement.notes:""}</small>
+       </div>)}
+      </div>}
       {canLedgerWrite&&<div className="farm-input-actions">
        <form className="operations-form" onSubmit={e=>submit(e,async d=>{
         await request("/api/v1/tenants/"+tenantId+"/farm-inputs/"+item.id+"/receipts",{method:"POST",body:JSON.stringify({
