@@ -850,16 +850,16 @@ BEGIN
     RAISE EXCEPTION 'Restricted runtime role and CI login must inherit required identity lock EXECUTE';
   END IF;
 
-  -- The schema contains exactly thirteen reviewed application functions. PostgreSQL
-  -- grants EXECUTE to PUBLIC by default; migration 0019 revokes that default
-  -- for current and future functions. Runtime may execute only the two
-  -- explicitly approved identity-lock entry points.
+  -- The schema contains exactly fourteen reviewed application functions.
+  -- This includes the append-only costing decision evidence trigger function.
+  -- PostgreSQL grants EXECUTE to PUBLIC by default; migrations revoke that
+  -- default. Runtime may execute only the two approved identity-lock entry points.
   IF (
     SELECT count(*)
     FROM pg_proc p
     JOIN pg_namespace n ON n.oid = p.pronamespace
     WHERE n.nspname = 'tsrfarm'
-  ) <> 13 THEN
+  ) <> 14 THEN
     RAISE EXCEPTION 'Unexpected application function inventory; review every new tsrfarm function';
   END IF;
 
