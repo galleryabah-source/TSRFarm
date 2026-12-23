@@ -129,3 +129,11 @@ Migration 0024 is wired into database CI, API PostgreSQL integration and disposa
 - Outcome interpretation (`favorable`, `no_material_change`, `unfavorable`, `mixed`, `inconclusive`) is an explicit human assessment by owner, admin or agronomist. Field workers can read evaluation history but cannot submit expert evaluations.
 - Runtime can SELECT and INSERT evaluations but cannot UPDATE or DELETE them. Idempotency keys and audit events preserve the evaluation history.
 - `tests/care_task_outcome_evaluations_smoke.sql` verifies task/baseline/follow-up provenance and append-only runtime grants. This remains feature-branch work until CI and owner approval pass.
+
+
+## Agronomic metric interpretation catalog — migration 0042
+
+- `0042_agronomic_metric_interpretations.sql` adds a platform-curated interpretation catalog scoped by crop metric and optionally by variety and growth stage. Composite foreign keys prevent a metric, variety or stage from being attached to the wrong crop.
+- New catalog entries default to `observe_only` and `unreviewed`. Directional modes (`higher_is_better`, `lower_is_better`), target ranges and stable bands are rejected unless explicitly approved with a source reference, reviewer and review timestamp.
+- The catalog has no tenant write path: `app_runtime` receives SELECT only. No generic agronomic thresholds are seeded; each interpretation must be supported by crop-, stage- and context-appropriate evidence before publication.
+- `tests/crop_metric_interpretations_smoke.sql` verifies safe defaults, crop/variety/stage relationships and read-only runtime grants.
