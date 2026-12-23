@@ -11,7 +11,7 @@ Provide a tenant-owned inventory ledger for cultivation inputs (seed, fertilizer
 - Receipts and returns increase stock.
 - Consumption decreases stock and posts a cost ledger entry in the same PostgreSQL transaction.
 - Each consumption movement references the planting cycle and its cost ledger entry. It can optionally reference a treatment record from the same cycle.
-- The movement stores the unit-cost snapshot used for the expense calculation. Later changes to the item's default unit cost do not rewrite historical costs.
+- Each receipt stores its actual unit-cost snapshot. Consumption values the issue using the weighted-average cost of the remaining movement ledger; later catalog price changes do not rewrite historical costs.
 - The item row is locked during receipt/consumption so concurrent requests cannot overspend stock. An advisory transaction lock serializes tenant-scoped idempotency keys.
 - Movement history is append-only. Balances are computed as `SUM(quantity_delta)`.
 
@@ -34,7 +34,7 @@ All endpoints run inside `withTenantContext`; both tables use ENABLE and FORCE R
 4. A consumption cannot exceed the computed available balance.
 5. Consumption requires an active planting cycle and a positive unit cost so the expense ledger remains reconcilable.
 6. Consumption, ledger posting and audit event share one transaction: any failure rolls back all three.
-7. Quantities are never summed across unlike units; economics are grouped by currency.
+7. Quantities are never summed across unlike units; economics are grouped by currency. Receipt costs are recorded per movement and issues use weighted-average costing.
 8. No AI, IoT, network call or external storage is required for core inventory operations.
 
 ## Current scope boundary
