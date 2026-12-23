@@ -122,3 +122,8 @@ This is a content workstream, not merely an AI feature. ChatGPT-assisted researc
 | E5 | Deep crop monographs | Growth stages, ecology, soil/water, nutrition, pests/diseases, harvest and post-harvest | Claim-level evidence and agronomy approval |
 
 Coverage reporting must show total catalogued, profiles in review, published profiles, source-verified claims and missing crop groups. Do not report a batch as complete until its publication gates pass.
+
+
+### Recovery Timeline read model
+
+The cycle-scoped Recovery Timeline API provides a chronological, tenant-isolated view of field observations, metric measurements, care-task provenance and human-reviewed care outcome evaluations. It is a read model only: it does not assign agronomic benefit to numeric deltas, fill missing observations, or infer a diagnosis. Results are bounded and support timestamp-based pagination. Metric interpretation must come from a current, approved, source-backed catalog entry; absent that evidence, the timeline remains neutral.
