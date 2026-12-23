@@ -147,3 +147,12 @@ A read-only cycle-scoped API now composes plant-health case history, latest asse
 ### Command Center — Agricultural Decision Support
 
 The Command Center adds a cycle-scoped evidence panel for authorized owner, admin and agronomist roles. It presents open plant-health cases and latest assessment evidence, cycle-linked soil samples and measurements, current approved crop knowledge with source links, evidence gaps and weather integration status. The panel is read-only and role-gated; the API remains authoritative. A missing weather adapter is stated explicitly. The interface does not convert observations or soil values into diagnosis, input dosage or automatic care tasks.
+
+
+## 10. Implementation update — 2026-12-23
+The decision-support vertical slice now includes a provider-isolated weather context adapter using Open-Meteo:
+- Reads coordinates and timezone only from the tenant-owned farm linked to the selected planting cycle.
+- Returns current weather and a bounded three-day forecast with provider attribution and fetch timestamp.
+- Uses a short timeout and a ten-minute in-process cache; missing coordinates, provider failures and malformed responses remain explicit states.
+- Weather is contextual evidence only. It does not create diagnoses, fertilizer/pesticide doses, alerts or care tasks.
+- Weather values remain separate from canonical field observations and measured crop metrics.
