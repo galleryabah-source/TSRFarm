@@ -964,6 +964,21 @@ test("agricultural operations enforce role, assignment, cycle integrity and offl
     assert.equal(performance.json().data.stockByUnit[0].unit,"kg");
     assert.equal(Number(performance.json().data.stockByUnit[0].available),7);
     assert.equal(Number(performance.json().data.stockByUnit[0].sold),3);
+    assert.equal(performance.json().data.access.finance,true);
+    assert.equal(performance.json().data.access.inventory,true);
+
+    // Operational cycle access must not disclose financial or stock aggregates
+    // to a field worker who has cycle:read but does not have ledger:read.
+    const fieldWorkerPerformance=await app.inject({
+      method:"GET",url:`/api/v1/tenants/${tenantId}/planting-cycles/${cycleId}/performance`,
+      headers:headers(fieldWorkerToken)
+    });
+    assert.equal(fieldWorkerPerformance.statusCode,200);
+    assert.equal(fieldWorkerPerformance.json().data.economics,null);
+    assert.equal(fieldWorkerPerformance.json().data.stockByUnit,null);
+    assert.deepEqual(fieldWorkerPerformance.json().data.access,{finance:false,inventory:false});
+    assert.ok(Array.isArray(fieldWorkerPerformance.json().data.harvestByUnit),
+      "field workers retain access to operational harvest quantities");
 
     const commandCenterUrl=`/api/v1/tenants/${tenantId}/command-center`;
     const commandCenter=await app.inject({

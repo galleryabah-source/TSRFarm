@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import type { FastifyInstance } from "fastify";
 import type { Pool, PoolClient } from "pg";
-import { withTenantContext, type TenantResult } from "../auth/tenant-context.js";
+import { roleCan, withTenantContext, type TenantResult } from "../auth/tenant-context.js";
 
 type TenantCycleParams = { tenantId: string; cycleId: string };
 type TenantCycleHarvestParams = { tenantId: string; cycleId: string; harvestId: string };
@@ -431,10 +431,15 @@ export async function registerOperationsRoutes(app: FastifyInstance, pool: Pool)
              sum(quantity_received-quantity_available)::numeric(18,6) AS sold
              FROM harvest_stock_lots WHERE tenant_id=$1 AND planting_cycle_id=$2 GROUP BY quantity_unit) s) AS stock_by_unit
         `,[actor.tenantId,req.params.cycleId]);
+      // Financial and inventory aggregates require ledger:read. cycle:read alone
+      // is intentionally insufficient for field workers and other operational roles.
+      const canReadLedger = roleCan(actor.role, "ledger:read");
       return {body:{data:{plantingCycleId:req.params.cycleId,status:cycle.rows[0].status,
         observations:result.rows[0].observation_count,careTasks:result.rows[0].care_tasks,
         treatments:result.rows[0].treatment_count,harvestByUnit:result.rows[0].harvest_by_unit,
-        economics:result.rows[0].economics,stockByUnit:result.rows[0].stock_by_unit}}};
+        economics:canReadLedger?result.rows[0].economics:null,
+        stockByUnit:canReadLedger?result.rows[0].stock_by_unit:null,
+        access:{finance:canReadLedger,inventory:canReadLedger}}}};
     }));
 
   app.post<{Params:TenantCycleHarvestParams;Body:StockLotBody}>(
