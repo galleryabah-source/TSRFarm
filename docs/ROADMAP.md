@@ -156,3 +156,8 @@ The decision-support vertical slice now includes a provider-isolated weather con
 - Uses a short timeout and a ten-minute in-process cache; missing coordinates, provider failures and malformed responses remain explicit states.
 - Weather is contextual evidence only. It does not create diagnoses, fertilizer/pesticide doses, alerts or care tasks.
 - Weather values remain separate from canonical field observations and measured crop metrics.
+
+
+### Harvest-to-sale traceability in cycle performance
+
+The planting-cycle performance read model now reconciles recorded harvest quality with subsequent stock sales through the canonical relationship `harvest_records → harvest_stock_lots → harvest_stock_sales`. Sales are grouped by the originating harvest grade, quantity unit and currency, with sale count, quantity sold and recorded revenue. The aggregation uses tenant- and cycle-scoped joins and does not infer missing grades or convert unlike units/currencies. Because it includes commercial data, the sales breakdown is returned only to actors with `ledger:read`; operational harvest quality remains available to cycle readers.
