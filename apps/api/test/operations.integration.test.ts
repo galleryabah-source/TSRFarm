@@ -972,6 +972,20 @@ test("agricultural operations enforce role, assignment, cycle integrity and offl
       receiptVariance:0,movementBalanceVariance:0,salesVariance:0,movementSalesVariance:0,status:"balanced"
     }]);
     assert.ok(Array.isArray(performance.json().data.economics));
+    const profitability=performance.json().data.profitabilityByCurrency.find((row:{currency:string})=>row.currency==="IDR");
+    assert.ok(profitability,"cycle profitability must be grouped by currency");
+    assert.equal(Number(profitability.totalCost)>0,true);
+    assert.equal(Number(profitability.realizedRevenue),295000);
+    assert.equal(Number(profitability.harvestSalesRevenue),45000);
+    assert.equal(Number(profitability.harvestSalesLedgerRevenue),45000);
+    assert.equal(Number(profitability.salesLedgerVariance),0,
+      "recorded stock sales and the immutable harvest-sale ledger posting must reconcile");
+    assert.equal(Number(profitability.netProfit),
+      Number(profitability.realizedRevenue)-Number(profitability.totalCost));
+    assert.equal(Number(profitability.marginPct),
+      Number(((Number(profitability.realizedRevenue)-Number(profitability.totalCost))/Number(profitability.realizedRevenue)*100).toFixed(2)));
+    assert.ok(Array.isArray(performance.json().data.costByCategory));
+    assert.ok(performance.json().data.costByCategory.length>0);
     assert.ok(Array.isArray(performance.json().data.stockByUnit));
     assert.equal(performance.json().data.stockByUnit[0].unit,"kg");
     assert.equal(Number(performance.json().data.stockByUnit[0].available),7);
@@ -987,6 +1001,8 @@ test("agricultural operations enforce role, assignment, cycle integrity and offl
     });
     assert.equal(fieldWorkerPerformance.statusCode,200);
     assert.equal(fieldWorkerPerformance.json().data.economics,null);
+    assert.equal(fieldWorkerPerformance.json().data.profitabilityByCurrency,null);
+    assert.equal(fieldWorkerPerformance.json().data.costByCategory,null);
     assert.equal(fieldWorkerPerformance.json().data.stockByUnit,null);
     assert.deepEqual(fieldWorkerPerformance.json().data.access,{finance:false,inventory:false});
     assert.ok(Array.isArray(fieldWorkerPerformance.json().data.harvestByUnit),
