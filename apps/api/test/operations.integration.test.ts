@@ -713,6 +713,13 @@ test("agricultural operations enforce role, assignment, cycle integrity and offl
     assert.equal(Number(sale.json().data.amount),45000);
     assert.equal(sale.json().data.quantityUnit,"kg");
     assert.equal(Number(sale.json().data.remainingQuantity),7);
+    const saleHistory=await stockApp!.inject({
+      method:"GET",url:`/api/v1/tenants/${tenantId}/planting-cycles/${cycleId}/stock-lots/${stockLotId}/sales`,
+      headers:headers(viewerToken)
+    });
+    assert.equal(saleHistory.statusCode,200);
+    assert.equal(saleHistory.json().data.length,1);
+    assert.equal(Number(saleHistory.json().data[0].amount),45000);
     const saleReplay=await stockApp.inject({
       method:"POST",url:salesUrl,headers:headers(ownerToken),payload:salePayload
     });
