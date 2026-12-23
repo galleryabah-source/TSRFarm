@@ -54,6 +54,7 @@ This matrix is derived from route registration in `apps/api/src/app.ts` and rout
 | GET | `/api/v1/tenants/:tenantId/planting-cycles/:cycleId/ledger` | OIDC + active membership | `ledger:read` | Cycle ID + actor tenant |
 | POST | `/api/v1/tenants/:tenantId/planting-cycles/:cycleId/ledger` | OIDC + active membership | `ledger:write` | Cycle ID + actor tenant; source resource must match same cycle; append-only; idempotency hash |
 | GET | `/api/v1/tenants/:tenantId/planting-cycles/:cycleId/economics` | OIDC + active membership | `ledger:read` | Aggregated cost/revenue by currency; no cross-currency netting |
+| GET | `/api/v1/tenants/:tenantId/planting-cycles/:cycleId/performance` | OIDC + active membership | `cycle:read` | Unified operational read model; harvest quantities grouped by unit and economics grouped by currency |
 
 | GET | `/api/v1/tenants/:tenantId/sync/devices` | OIDC + active membership | `device:manage` + owner/admin | Tenant-owned device rows |
 | POST | `/api/v1/tenants/:tenantId/sync/devices` | OIDC + active membership | `device:manage` + owner/admin | Device created under actor tenant |
