@@ -10,7 +10,8 @@ type Farm = { id:string; name:string; regency?:string|null; areaValue?:number|nu
 type Plot = { id:string; farmId:string; name:string; status:string; areaValue?:number|null; areaUnit?:string|null; soilType?:string|null };
 type Cycle = { id:string; plotId:string; cropId:string; cropName:string; cropCode:string; name:string; status:string; plantedOn?:string|null; expectedHarvestOn?:string|null; currentStageId?:string|null; currentStageName?:string|null };
 type Crop = { crop_id:string; code:string; name:string };
-type Observation = { id:string; observedAt:string; summary?:string|null; notes?:string|null };
+type ObservationMetric = { cropMetricId:string; numericValue?:number|string|null; textValue?:string|null; booleanValue?:boolean|null; unit?:string|null };
+type Observation = { id:string; observedAt:string; summary?:string|null; notes?:string|null; metrics?:ObservationMetric[] };
 type FieldGuide = { cycleId:string; growthStages:Array<{id:string;code:string;name:string;sequenceNo:number;description?:string|null}>; metrics:Array<{id:string;code:string;name:string;valueType:"number"|"text"|"boolean";canonicalUnit?:string|null;description?:string|null;measurementMethod?:string|null}>; };
 type ApiEnvelope<T> = { data:T; error?:{code?:string;message?:string} };
 type CommandCenterData = {
@@ -185,7 +186,7 @@ export function FarmManagement({ tenantId, role }: { tenantId:string; role:strin
           {fieldGuide&&fieldGuide.metrics.length>0&&<div className="metric-entry"><h4>Metrik tanaman</h4>{fieldGuide.metrics.map(metric=><label className="metric-field" key={metric.id}>{metric.name}{metric.canonicalUnit? ` (${metric.canonicalUnit})`:""}{metric.description&&<small>{metric.description}</small>}{metric.valueType==="boolean"?<select name={`metric_${metric.id}`} defaultValue=""><option value="">Tidak dicatat</option><option value="true">Ya</option><option value="false">Tidak</option></select>:<input name={`metric_${metric.id}`} type={metric.valueType==="number"?"number":"text"} step={metric.valueType==="number"?"any":undefined} placeholder="Opsional"/>}</label>)}</div>}
           <button disabled={saving}>Simpan observasi</button>
         </form>}
-        <div className="observation-list"><h4>Riwayat observasi</h4>{observations.length===0?<p className="muted">Belum ada observasi.</p>:observations.map(o=><article key={o.id}><time>{new Date(o.observedAt).toLocaleString("id-ID",{dateStyle:"medium",timeStyle:"short",timeZone:"Asia/Jakarta"})}</time><p>{o.summary||o.notes||"Observasi tanpa catatan"}</p></article>)}</div>
+        <div className="observation-list"><h4>Riwayat observasi</h4>{observations.length===0?<p className="muted">Belum ada observasi.</p>:observations.map(o=><article key={o.id}><time>{new Date(o.observedAt).toLocaleString("id-ID",{dateStyle:"medium",timeStyle:"short",timeZone:"Asia/Jakarta"})}</time><p>{o.summary||o.notes||"Observasi tanpa catatan"}</p>{o.metrics&&o.metrics.length>0&&<ul className="observation-metrics">{o.metrics.map(metric=>{const definition=fieldGuide?.metrics.find(item=>item.id===metric.cropMetricId);const value=metric.numericValue??metric.textValue??(metric.booleanValue===null||metric.booleanValue===undefined?null:metric.booleanValue?"Ya":"Tidak");return <li key={metric.cropMetricId}><span>{definition?.name??"Metrik tanaman"}</span><strong>{value===null?"—":String(value)}{metric.unit?` ${metric.unit}`:definition?.canonicalUnit?` ${definition.canonicalUnit}`:""}</strong></li>;})}</ul>}</article>)}</div>
         <FarmOperations tenantId={tenantId} cycleId={cycleId} cycleStatus={selectedCycle.status} role={role} cropId={selectedCycle.cropId} plantedOn={selectedCycle.plantedOn} growthStages={fieldGuide?.growthStages??[]}/>
       </div>}
       </section>
