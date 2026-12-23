@@ -855,6 +855,10 @@ test("agricultural operations enforce role, assignment, cycle integrity and offl
     assert.equal(typeof performance.json().data.careTasks.total,"number");
     assert.ok(Array.isArray(performance.json().data.harvestByUnit));
     assert.ok(Array.isArray(performance.json().data.economics));
+    assert.ok(Array.isArray(performance.json().data.stockByUnit));
+    assert.equal(performance.json().data.stockByUnit[0].unit,"kg");
+    assert.equal(Number(performance.json().data.stockByUnit[0].available),7);
+    assert.equal(Number(performance.json().data.stockByUnit[0].sold),3);
 
     // Economics is a tenant-scoped financial read model. Verify the complete
     // role boundary rather than relying on a single viewer-positive probe.
