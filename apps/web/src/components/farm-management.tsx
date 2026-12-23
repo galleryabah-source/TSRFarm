@@ -32,7 +32,13 @@ type DecisionSupportEvidence = {
   plantHealth:{cases:Array<{id:string;status:string;severity:string;affectedPlantPart:string;symptomSummary:string;firstObservedAt:string;latestAssessmentId?:string|null;assessmentKind?:string|null;evidenceSummary?:string|null;uncertaintyNotes?:string|null}>;openCaseCount:number;unresolvedCriticalOrHighCount:number};
   soil:{samples:Array<{id:string;sampleCode:string;sampledAt:string;status:string;sampleDepthCm?:number|null;samplingMethod:string;measurements:Array<{id:string;parameterCode:string;parameterLabel:string;value:number|string;unit:string;method:string;quality:string;reportedAt:string}>}>;analyzedSampleCount:number};
   approvedKnowledge:Array<{id:string;claimType:string;statement:string;valueNumeric?:number|null;rangeMin?:number|null;rangeMax?:number|null;valueText?:string|null;unitCode?:string|null;evidenceClass:string;riskClass:string;validFrom?:string|null;validUntil?:string|null;domain:string;revisionNo:number;sources:Array<{source?:string;publisher?:string;url?:string;locator?:string}>}>;
-  weather:{status:string;reason:string};
+  weather:{
+    status:"available"|"location_unavailable"|"provider_unavailable"|"invalid_response";
+    provider:string;attribution:string;fetchedAt:string|null;timezone:string|null;
+    current:{observedAt:string;temperatureC:number|null;relativeHumidityPct:number|null;precipitationMm:number|null;windSpeedKmh:number|null}|null;
+    daily:Array<{date:string;temperatureMinC:number|null;temperatureMaxC:number|null;precipitationSumMm:number|null}>;
+    reason:string|null;
+  };
   decisionSupport:{status:string;recommendationStatus:string;humanReviewRequired:boolean;reasons:string[]};
   guardrails:{diagnosisIsNotInferred:boolean;fertilizerOrPesticideDoseIsNotGenerated:boolean;noAutomaticCareTaskCreation:boolean};
 };
@@ -256,7 +262,18 @@ export function FarmManagement({ tenantId, role }: { tenantId:string; role:strin
           </div>
           <div className="decision-support-gaps"><strong>Konteks yang belum tersedia / perlu diperiksa</strong>
             {decisionEvidence.decisionSupport.reasons.length===0?<p className="muted">Tidak ada kekurangan bukti yang ditandai oleh aggregator.</p>:<ul>{decisionEvidence.decisionSupport.reasons.map(reason=><li key={reason}>{reason.replaceAll("_"," ")}</li>)}</ul>}
-            <p><strong>Cuaca:</strong> {decisionEvidence.weather.status==="not_integrated"?"Belum terhubung":decisionEvidence.weather.status}. {decisionEvidence.weather.reason}</p>
+            <div className="decision-weather">
+              <strong>Cuaca · {decisionEvidence.weather.status==="available"?"Data tersedia":decisionEvidence.weather.status==="location_unavailable"?"Lokasi kebun belum lengkap": "Layanan cuaca belum tersedia"}</strong>
+              {decisionEvidence.weather.current&&<div className="decision-weather-current">
+                <span>{decisionEvidence.weather.current.temperatureC===null?"—":`${decisionEvidence.weather.current.temperatureC}°C`} suhu</span>
+                <span>{decisionEvidence.weather.current.relativeHumidityPct===null?"—":`${decisionEvidence.weather.current.relativeHumidityPct}%`} kelembapan</span>
+                <span>{decisionEvidence.weather.current.precipitationMm===null?"—":`${decisionEvidence.weather.current.precipitationMm} mm`} hujan</span>
+                <span>{decisionEvidence.weather.current.windSpeedKmh===null?"—":`${decisionEvidence.weather.current.windSpeedKmh} km/j`} angin</span>
+              </div>}
+              {decisionEvidence.weather.daily.length>0&&<ul>{decisionEvidence.weather.daily.map(day=><li key={day.date}>{day.date}: {day.temperatureMinC??"—"}–{day.temperatureMaxC??"—"}°C · hujan {day.precipitationSumMm??"—"} mm</li>)}</ul>}
+              {decisionEvidence.weather.reason&&<p className="muted">{decisionEvidence.weather.reason}</p>}
+              <small className="muted">{decisionEvidence.weather.attribution}</small>
+            </div>
           </div>
           <p className="recovery-guardrail">Status ini bukan diagnosis atau rekomendasi tindakan. Interpretasi dan keputusan budidaya tetap memerlukan bukti yang sesuai serta tinjauan agronomis. Tidak ada dosis input atau tugas perawatan otomatis yang dibuat.</p>
         </>}
