@@ -42,6 +42,17 @@ type DecisionSupportEvidence = {
   decisionSupport:{status:string;recommendationStatus:string;humanReviewRequired:boolean;reasons:string[]};
   guardrails:{diagnosisIsNotInferred:boolean;fertilizerOrPesticideDoseIsNotGenerated:boolean;noAutomaticCareTaskCreation:boolean};
 };
+type CyclePerformance = {
+  plantingCycleId:string;status:string;observations:number;
+  careTasks:{total:number;open:number;inProgress:number;completed:number;cancelled:number};
+  treatments:number;
+  harvestByUnit:Array<{unit:string;records:number;gross:string|number;netRecorded:string|number;rejected:string|number}>;
+  harvestQualityByGrade:Array<{grade:string;unit:string;records:number;gross:string|number;netRecorded:string|number;rejected:string|number}>;
+  harvestSalesByGrade:Array<{grade:string;unit:string;currency:string;saleCount:number;quantitySold:string|number;revenue:string|number}>|null;
+  economics:Array<{currency:string;cost:string|number;revenue:string|number;net:string|number;entries:number}>|null;
+  stockByUnit:Array<{unit:string;lots:number;received:string|number;available:string|number;sold:string|number}>|null;
+  access:{finance:boolean;inventory:boolean};
+};
 type CommandCenterData = {
   asOf:string;
   cycleSummary:{total:number;planned:number;active:number;harvested:number;failed:number;cancelled:number};
@@ -74,6 +85,8 @@ export function FarmManagement({ tenantId, role }: { tenantId:string; role:strin
   const [notice,setNotice]=useState("");
   const [pendingCount,setPendingCount]=useState<number|null>(null);
   const [commandCenter,setCommandCenter]=useState<CommandCenterData|null>(null);
+  const [cyclePerformance,setCyclePerformance]=useState<CyclePerformance|null>(null);
+  const [cyclePerformanceLoading,setCyclePerformanceLoading]=useState(false);
   const [recoveryIntelligence,setRecoveryIntelligence]=useState<RecoveryIntelligenceData|null>(null);
   const [recoveryLoading,setRecoveryLoading]=useState(false);
   const [decisionEvidence,setDecisionEvidence]=useState<DecisionSupportEvidence|null>(null);
@@ -173,6 +186,22 @@ export function FarmManagement({ tenantId, role }: { tenantId:string; role:strin
   useEffect(()=>{let live=true;loadCycles().catch(e=>{if(live)setError(e instanceof Error?e.message:"Gagal memuat siklus.");});return()=>{live=false;};},[loadCycles]);
   useEffect(()=>{let live=true;loadObservations().catch(e=>{if(live)setError(e instanceof Error?e.message:"Gagal memuat observasi.");});return()=>{live=false;};},[loadObservations]);
   useEffect(()=>{let live=true;loadFieldGuide().catch(e=>{if(live)setError(e instanceof Error?e.message:"Gagal memuat panduan tanaman.");});return()=>{live=false;};},[loadFieldGuide]);
+  useEffect(()=>{
+    let live=true;
+    if(!cycleId){setCyclePerformance(null);setCyclePerformanceLoading(false);return()=>{live=false;};}
+    setCyclePerformanceLoading(true);
+    request<ApiEnvelope<CyclePerformance>>(`/api/v1/tenants/${tenantId}/planting-cycles/${cycleId}/performance`)
+      .then(result=>{if(live)setCyclePerformance(result.data);})
+      .catch(e=>{if(live){setCyclePerformance(null);setError(e instanceof Error?e.message:"Gagal memuat kinerja siklus.");}})
+      .finally(()=>{if(live)setCyclePerformanceLoading(false);});
+    return()=>{live=false;};
+  },[cycleId,request,tenantId]);
+  useEffect(()=>{
+    const refresh=()=>{if(cycleId)request<ApiEnvelope<CyclePerformance>>(`/api/v1/tenants/${tenantId}/planting-cycles/${cycleId}/performance`).then(result=>setCyclePerformance(result.data)).catch(()=>{});};
+    window.addEventListener("focus",refresh);
+    window.addEventListener("tsrfarm:sync-complete",refresh);
+    return()=>{window.removeEventListener("focus",refresh);window.removeEventListener("tsrfarm:sync-complete",refresh);};
+  },[cycleId,request,tenantId]);
   useEffect(()=>{let live=true;loadCompletedCareTasks().catch(()=>{if(live)setCompletedCareTasks([]);});return()=>{live=false;};},[loadCompletedCareTasks]);
   useEffect(()=>{let live=true;if(!cycleId){setRecoveryIntelligence(null);setRecoveryLoading(false);return()=>{live=false;};}setRecoveryLoading(true);request<ApiEnvelope<RecoveryIntelligenceData>>(`/api/v1/tenants/${tenantId}/planting-cycles/${cycleId}/recovery-intelligence?limit=50`).then(result=>{if(live)setRecoveryIntelligence(result.data);}).catch(e=>{if(live){setRecoveryIntelligence(null);setError(e instanceof Error?e.message:"Gagal memuat Recovery Intelligence.");}}).finally(()=>{if(live)setRecoveryLoading(false);});return()=>{live=false;};},[cycleId,request,tenantId]);
   useEffect(()=>{let live=true;const refresh=()=>refreshPendingCount().catch(()=>{if(live)setPendingCount(null);});refresh();window.addEventListener("focus",refresh);window.addEventListener("tsrfarm:sync-complete",refresh);return()=>{live=false;window.removeEventListener("focus",refresh);window.removeEventListener("tsrfarm:sync-complete",refresh);};},[refreshPendingCount]);
@@ -318,6 +347,15 @@ export function FarmManagement({ tenantId, role }: { tenantId:string; role:strin
           <button disabled={saving}>Simpan observasi</button>
         </form>}
         <div className="observation-list"><h4>Riwayat observasi</h4>{observations.length===0?<p className="muted">Belum ada observasi.</p>:observations.map(o=><article key={o.id}><time>{new Date(o.observedAt).toLocaleString("id-ID",{dateStyle:"medium",timeStyle:"short",timeZone:"Asia/Jakarta"})}</time><p>{o.summary||o.notes||"Observasi tanpa catatan"}</p>{o.growthStageName&&<small className="muted">Fase saat observasi: {o.growthStageName}</small>}{o.sourceCareTaskId&&<small className="muted">Evaluasi tugas: {completedCareTasks.find(task=>task.id===o.sourceCareTaskId)?.title??"Tugas perawatan tertaut"}</small>}{o.metrics&&o.metrics.length>0&&<ul className="observation-metrics">{o.metrics.map(metric=>{const definition=fieldGuide?.metrics.find(item=>item.id===metric.cropMetricId);const value=metric.numericValue??metric.textValue??(metric.booleanValue===null||metric.booleanValue===undefined?null:metric.booleanValue?"Ya":"Tidak");return <li key={metric.cropMetricId}><span>{definition?.name??"Metrik tanaman"}</span><strong>{value===null?"—":String(value)}{metric.unit?` ${metric.unit}`:definition?.canonicalUnit?` ${definition.canonicalUnit}`:""}</strong></li>;})}</ul>}</article>)}</div>
+        <section className="farm-card" aria-labelledby="cycle-performance-heading">
+          <div className="farm-section-heading"><div><h4 id="cycle-performance-heading">Kinerja panen dan penjualan</h4><p className="muted">Ketertelusuran hasil panen berdasarkan grade dan satuan dari catatan panen hingga penjualan.</p></div><button type="button" className="button-quiet" onClick={()=>request<ApiEnvelope<CyclePerformance>>(`/api/v1/tenants/${tenantId}/planting-cycles/${cycleId}/performance`).then(result=>setCyclePerformance(result.data)).catch(e=>setError(e instanceof Error?e.message:"Gagal memperbarui kinerja siklus."))}>Perbarui</button></div>
+          {cyclePerformanceLoading?<p className="muted">Memuat kinerja siklus…</p>:!cyclePerformance?<p className="muted">Data kinerja siklus belum tersedia.</p>:<>
+            <h5>Kualitas hasil panen</h5>
+            {cyclePerformance.harvestQualityByGrade.length===0?<p className="muted">Belum ada catatan panen.</p>:<div className="table-scroll"><table><thead><tr><th>Grade</th><th>Satuan</th><th>Catatan</th><th>Bruto</th><th>Bersih tercatat</th><th>Ditolak</th></tr></thead><tbody>{cyclePerformance.harvestQualityByGrade.map((item,index)=><tr key={item.grade+"-"+item.unit+"-"+index}><td>{item.grade==="ungraded"?"Belum dinilai":item.grade}</td><td>{item.unit}</td><td>{item.records}</td><td>{Number(item.gross).toLocaleString("id-ID")}</td><td>{Number(item.netRecorded).toLocaleString("id-ID")}</td><td>{Number(item.rejected).toLocaleString("id-ID")}</td></tr>)}</tbody></table></div>}
+            <h5>Hasil penjualan tertaut</h5>
+            {!cyclePerformance.access.finance?<p className="muted">Rincian penjualan dan pendapatan memerlukan hak akses keuangan.</p>:!cyclePerformance.harvestSalesByGrade||cyclePerformance.harvestSalesByGrade.length===0?<p className="muted">Belum ada penjualan dari stok hasil panen.</p>:<div className="table-scroll"><table><thead><tr><th>Grade asal</th><th>Satuan</th><th>Terjual</th><th>Transaksi</th><th>Mata uang</th><th>Pendapatan</th></tr></thead><tbody>{cyclePerformance.harvestSalesByGrade.map((item,index)=><tr key={item.grade+"-"+item.unit+"-"+item.currency+"-"+index}><td>{item.grade==="ungraded"?"Belum dinilai":item.grade}</td><td>{item.unit}</td><td>{Number(item.quantitySold).toLocaleString("id-ID")}</td><td>{item.saleCount}</td><td>{item.currency}</td><td>{Number(item.revenue).toLocaleString("id-ID")}</td></tr>)}</tbody></table></div>}
+          </>}
+        </section>
         <FarmOperations tenantId={tenantId} cycleId={cycleId} cycleStatus={selectedCycle.status} role={role} cropId={selectedCycle.cropId} plantedOn={selectedCycle.plantedOn} growthStages={fieldGuide?.growthStages??[]}/>
         <PlantHealthPanel tenantId={tenantId} cycleId={cycleId} cycleStatus={selectedCycle.status} role={role} observations={observations.map(item=>({id:item.id,observedAt:item.observedAt,summary:item.summary}))}/>
       </div>}
