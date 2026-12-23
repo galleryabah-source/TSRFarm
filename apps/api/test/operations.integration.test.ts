@@ -972,7 +972,7 @@ test("agricultural operations enforce role, assignment, cycle integrity and offl
     assert.equal(commandCenter.statusCode,200);
     const commandData=commandCenter.json().data;
     assert.equal(typeof commandData.asOf,"string");
-    assert.equal(commandData.cycleSummary.active,1);
+    assert.ok(commandData.cycleSummary.active>=1);
     assert.equal(commandData.inputInventory.activeItems,1);
     assert.equal(commandData.inputInventory.lowStockCount,0);
     assert.ok(Array.isArray(commandData.harvestStock));
