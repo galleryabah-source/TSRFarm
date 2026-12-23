@@ -73,6 +73,7 @@ export async function registerFarmInputRoutes(app:FastifyInstance,pool:Pool):Pro
       const item=await client.query("SELECT id,default_unit_cost,currency FROM farm_input_items WHERE tenant_id=$1 AND id=$2 AND is_active FOR UPDATE",[actor.tenantId,req.params.itemId]);
       if(!item.rows[0]) return missing();
       const b=req.body, hash=digest({itemId:req.params.itemId,...b});
+      await client.query("SELECT pg_advisory_xact_lock(hashtextextended($1,0))",[actor.tenantId+":"+b.clientMutationId]);
       const existing=await client.query("SELECT id,request_hash FROM farm_input_movements WHERE tenant_id=$1 AND client_mutation_id=$2",[actor.tenantId,b.clientMutationId]);
       if(existing.rows[0]) return existing.rows[0].request_hash===hash
         ? {body:{data:{id:existing.rows[0].id},replayed:true}}
@@ -99,6 +100,7 @@ export async function registerFarmInputRoutes(app:FastifyInstance,pool:Pool):Pro
       const item=await client.query("SELECT id,name,quantity_unit,default_unit_cost,currency FROM farm_input_items WHERE tenant_id=$1 AND id=$2 AND is_active FOR UPDATE",[actor.tenantId,req.params.itemId]);
       if(!item.rows[0]) return missing();
       const b=req.body, hash=digest({cycleId:req.params.cycleId,itemId:req.params.itemId,...b});
+      await client.query("SELECT pg_advisory_xact_lock(hashtextextended($1,0))",[actor.tenantId+":"+b.clientMutationId]);
       const replay=await client.query("SELECT id,request_hash FROM farm_input_movements WHERE tenant_id=$1 AND client_mutation_id=$2",[actor.tenantId,b.clientMutationId]);
       if(replay.rows[0]) return replay.rows[0].request_hash===hash
         ? {body:{data:{id:replay.rows[0].id},replayed:true}}
