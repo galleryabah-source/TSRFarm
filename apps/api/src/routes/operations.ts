@@ -477,6 +477,45 @@ export async function registerOperationsRoutes(app: FastifyInstance, pool: Pool)
              GROUP BY currency,category
            ) c) AS cost_by_category,
           (SELECT COALESCE(jsonb_agg(jsonb_build_object(
+            'currency',x.currency,'category',x.category,'sourceType',x.source_type,
+            'sourceName',x.source_name,'sourceId',x.source_id,'treatmentRecordId',x.treatment_record_id,
+            'totalCost',x.total_cost,'entries',x.entry_count,
+            'traceability',CASE WHEN x.source_type='unlinked' THEN 'unlinked' ELSE 'linked' END
+           ) ORDER BY x.currency,x.category,x.source_type,x.source_name),'[]'::jsonb)
+           FROM (
+             SELECT e.currency,e.category,
+               CASE
+                 WHEN fim.id IS NOT NULL THEN 'farm_input'
+                 WHEN e.treatment_record_id IS NOT NULL THEN 'treatment'
+                 WHEN e.care_task_id IS NOT NULL THEN 'care_task'
+                 ELSE 'unlinked'
+               END AS source_type,
+               COALESCE(fi.name,tr.material_name,ct.title,'Biaya tanpa sumber tertaut') AS source_name,
+               COALESCE(fim.input_item_id,tr.id,ct.id) AS source_id,
+               e.treatment_record_id,
+               sum(e.amount)::numeric(18,2) AS total_cost,
+               count(*)::integer AS entry_count
+             FROM farm_ledger_entries e
+             LEFT JOIN farm_input_movements fim ON fim.tenant_id=e.tenant_id
+               AND fim.planting_cycle_id=e.planting_cycle_id AND fim.ledger_entry_id=e.id
+               AND fim.movement_type='consumption'
+             LEFT JOIN farm_input_items fi ON fi.tenant_id=fim.tenant_id AND fi.id=fim.input_item_id
+             LEFT JOIN treatment_records tr ON tr.tenant_id=e.tenant_id
+               AND tr.planting_cycle_id=e.planting_cycle_id AND tr.id=e.treatment_record_id
+             LEFT JOIN care_tasks ct ON ct.tenant_id=e.tenant_id
+               AND ct.planting_cycle_id=e.planting_cycle_id AND ct.id=e.care_task_id
+             WHERE e.tenant_id=$1 AND e.planting_cycle_id=$2 AND e.entry_type='cost'
+             GROUP BY e.currency,e.category,
+               CASE
+                 WHEN fim.id IS NOT NULL THEN 'farm_input'
+                 WHEN e.treatment_record_id IS NOT NULL THEN 'treatment'
+                 WHEN e.care_task_id IS NOT NULL THEN 'care_task'
+                 ELSE 'unlinked'
+               END,
+               COALESCE(fi.name,tr.material_name,ct.title,'Biaya tanpa sumber tertaut'),
+               COALESCE(fim.input_item_id,tr.id,ct.id),e.treatment_record_id
+           ) x) AS cost_attribution,
+          (SELECT COALESCE(jsonb_agg(jsonb_build_object(
             'currency',l.currency,'cost',l.total_cost,'revenue',l.total_revenue,
             'net',l.total_revenue-l.total_cost,'entries',l.entry_count
            ) ORDER BY l.currency),'[]'::jsonb)
@@ -551,6 +590,7 @@ export async function registerOperationsRoutes(app: FastifyInstance, pool: Pool)
         economics:canReadLedger?result.rows[0].economics:null,
         profitabilityByCurrency:canReadLedger?result.rows[0].profitability_by_currency:null,
         costByCategory:canReadLedger?result.rows[0].cost_by_category:null,
+        costAttribution:canReadLedger?result.rows[0].cost_attribution:null,
         stockByUnit:canReadLedger?result.rows[0].stock_by_unit:null,
         access:{finance:canReadLedger,inventory:canReadLedger}}}};
     }));
