@@ -753,6 +753,18 @@ test("agricultural operations enforce role, assignment, cycle integrity and offl
     assert.equal(economics.json().data[0].currency,"IDR");
     assert.equal(Number(economics.json().data[0].totalRevenue),250000);
 
+    const performance=await app.inject({
+      method:"GET",url:`/api/v1/tenants/${tenantId}/planting-cycles/${cycleId}/performance`,
+      headers:headers(viewerToken)
+    });
+    assert.equal(performance.statusCode,200);
+    assert.equal(performance.json().data.plantingCycleId,cycleId);
+    assert.equal(performance.json().data.status,"active");
+    assert.equal(typeof performance.json().data.observations,"number");
+    assert.equal(typeof performance.json().data.careTasks.total,"number");
+    assert.ok(Array.isArray(performance.json().data.harvestByUnit));
+    assert.ok(Array.isArray(performance.json().data.economics));
+
     // Economics is a tenant-scoped financial read model. Verify the complete
     // role boundary rather than relying on a single viewer-positive probe.
     const economicsRoleMatrix=[
