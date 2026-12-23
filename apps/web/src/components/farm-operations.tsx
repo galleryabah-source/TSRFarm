@@ -428,7 +428,7 @@ export function FarmOperations({tenantId,cycleId,cycleStatus,role,cropId,planted
         })});
        },"Penerimaan "+item.name+" berhasil dicatat.")}>
         <label>Terima stok</label>
-        <div className="operations-fields"><input name="quantity" type="number" min="0.000001" step="any" required placeholder={"Jumlah ("+item.quantityUnit+")"}/><input name="unitCost" type="number" min="0" step="0.0001" required defaultValue={Number(item.defaultUnitCost)} placeholder="Harga pokok per satuan"/></div>
+        <div className="operations-fields"><input name="quantity" type="number" min="0.000001" step="any" required placeholder={"Jumlah ("+item.quantityUnit+")"}/><input name="unitCost" type="number" min="0.0001" step="0.0001" required defaultValue={Number(item.defaultUnitCost)} placeholder="Harga pokok per satuan"/></div>
         <input name="occurredAt" type="datetime-local" required aria-label="Tanggal penerimaan stok"/>
         <input name="notes" maxLength={2000} placeholder="Pemasok / nomor nota (opsional)"/>
         <button disabled={busy}>Simpan penerimaan</button>
