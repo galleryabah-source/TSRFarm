@@ -531,7 +531,7 @@ DECLARE
     'harvest_records', 'farm_ledger_entries', 'harvest_stock_lots', 'harvest_stock_sales', 'harvest_stock_movements', 'farm_input_items', 'farm_input_movements', 'sync_operations', 'sync_changes',
     'sync_bootstrap_sessions', 'sync_bootstrap_items', 'sync_devices',
     'sync_device_credentials', 'sync_device_enrollment_challenges',
-    'crops', 'crop_varieties', 'growth_stages', 'crop_metrics',
+    'crops', 'crop_varieties', 'growth_stages', 'crop_metrics', 'crop_metric_interpretations',
     'published_crop_encyclopedia', 'approved_agronomy_evidence'
   ];
 BEGIN
