@@ -63,12 +63,20 @@ export async function registerCommandCenterRoutes(app: FastifyInstance, pool: Po
             WHERE i.tenant_id=$1 AND i.is_active=true
             GROUP BY i.id,i.sku,i.name,i.category,i.quantity_unit,i.reorder_level,i.currency
           ) items`, [actor.tenantId]) : Promise.resolve({ rows: [{ active_items: null, low_stock_count: null, low_stock_items: null }] }),
-        canReadLedger ? client.query(`SELECT quantity_unit,
-          count(*)::integer AS lots,
-          COALESCE(sum(quantity_received),0)::numeric(18,6) AS received,
-          COALESCE(sum(quantity_available),0)::numeric(18,6) AS available,
-          COALESCE(sum(quantity_received-quantity_available),0)::numeric(18,6) AS sold
-          FROM harvest_stock_lots WHERE tenant_id=$1 GROUP BY quantity_unit ORDER BY quantity_unit`, [actor.tenantId]) : Promise.resolve({ rows: [] }),
+        canReadLedger ? client.query(`WITH lot_totals AS (
+            SELECT quantity_unit,count(*)::integer AS lots,
+              COALESCE(sum(quantity_received),0)::numeric(18,6) AS received,
+              COALESCE(sum(quantity_available) FILTER (WHERE status='available'),0)::numeric(18,6) AS available
+            FROM harvest_stock_lots WHERE tenant_id=$1 GROUP BY quantity_unit
+          ), sold_totals AS (
+            SELECT l.quantity_unit,COALESCE(sum(s.quantity),0)::numeric(18,6) AS sold
+            FROM harvest_stock_sales s
+            JOIN harvest_stock_lots l ON l.tenant_id=s.tenant_id AND l.id=s.stock_lot_id
+            WHERE s.tenant_id=$1 GROUP BY l.quantity_unit
+          )
+          SELECT lt.quantity_unit,lt.lots,lt.received,lt.available,COALESCE(st.sold,0)::numeric(18,6) AS sold
+          FROM lot_totals lt LEFT JOIN sold_totals st ON st.quantity_unit=lt.quantity_unit
+          ORDER BY lt.quantity_unit`, [actor.tenantId]) : Promise.resolve({ rows: [] }),
         canReadLedger ? client.query(`SELECT currency,
           COALESCE(sum(amount) FILTER (WHERE entry_type='cost'),0)::numeric(18,2) AS total_cost,
           COALESCE(sum(amount) FILTER (WHERE entry_type='revenue'),0)::numeric(18,2) AS total_revenue,
