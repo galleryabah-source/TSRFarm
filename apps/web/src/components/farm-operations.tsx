@@ -15,6 +15,7 @@ type Harvest={id:string;harvestedAt:string;quantityGross:string|number;quantityN
 type Economy={currency:string;totalCost:string|number;totalRevenue:string|number;net:string;entryCount:number};
 type StockLot={id:string;harvestRecordId:string;lotCode?:string|null;quantityUnit:string;quantityReceived:string|number;quantityAvailable:string|number;status:string;receivedAt:string;harvestedAt:string;grade?:string|null;saleCount:number};
 type StockSale={id:string;quantity:string|number;unitPrice:string|number;amount:string|number;currency:string;buyerName?:string|null;soldAt:string;createdAt:string};
+type FarmInputItem={id:string;sku:string;name:string;category:string;quantityUnit:string;defaultUnitCost:string|number;currency:string;reorderLevel:string|number;isActive:boolean;notes?:string|null;quantityOnHand:string|number;lowStock:boolean};
 type CareTemplate={id:string;cropId:string;cropName:string;name:string;description?:string|null;versionId:string;versionNo:number;items:Array<{id:string;title:string;taskType:string;offsetDays:number;priority:string}>};
 const uid=()=>crypto.randomUUID();
 const completionChecks=[
@@ -31,6 +32,7 @@ export function FarmOperations({tenantId,cycleId,cycleStatus,role,cropId,planted
  const [economics,setEconomics]=useState<Economy[]>([]);
  const [stockLots,setStockLots]=useState<StockLot[]>([]);
  const [stockSales,setStockSales]=useState<Record<string,StockSale[]>>({});
+ const [farmInputs,setFarmInputs]=useState<FarmInputItem[]>([]);
  const [expandedStockLotId,setExpandedStockLotId]=useState<string|null>(null);
  const [careTemplates,setCareTemplates]=useState<CareTemplate[]>([]);
  const [selectedTemplateVersionId,setSelectedTemplateVersionId]=useState("");
@@ -70,13 +72,15 @@ export function FarmOperations({tenantId,cycleId,cycleStatus,role,cropId,planted
    request<Envelope<Harvest[]>>(`${base}/harvests`),
    canLedgerRead?request<Envelope<Economy[]>>(`${base}/economics`):Promise.resolve({data:[]} as Envelope<Economy[]>),
    request<Envelope<StockLot[]>>(`${base}/stock-lots`),
-   request<Envelope<CareTemplate[]>>(`/api/v1/tenants/${tenantId}/care-templates`)
+   request<Envelope<CareTemplate[]>>(`/api/v1/tenants/${tenantId}/care-templates`),
+   canLedgerRead?request<Envelope<FarmInputItem[]>>(`/api/v1/tenants/${tenantId}/farm-inputs`):Promise.resolve({data:[]} as Envelope<FarmInputItem[]>)
   ]);
   if(results[0].status==="fulfilled")setTasks(results[0].value.data);
   if(results[1].status==="fulfilled")setTreatments(results[1].value.data);
   if(results[2].status==="fulfilled")setHarvests(results[2].value.data);
   if(results[3].status==="fulfilled")setEconomics(results[3].value.data);
   if(results[4].status==="fulfilled")setStockLots(results[4].value.data);
+  if(results[6].status==="fulfilled")setFarmInputs(results[6].value.data);
   if(results[5].status==="fulfilled"){
    const matching=results[5].value.data.filter(template=>template.cropId===cropId);
    setCareTemplates(matching);
