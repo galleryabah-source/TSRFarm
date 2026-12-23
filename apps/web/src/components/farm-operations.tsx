@@ -91,7 +91,7 @@ export function FarmOperations({tenantId,cycleId,cycleStatus,role,cropId,planted
   }
   if(results.some(result=>result.status==="rejected"))setError("Sebagian data operasional tidak dapat dimuat dengan hak akses peran ini.");
  },[tenantId,cycleId,request,canLedgerRead,cropId]);
- useEffect(()=>{let active=true;refresh().catch(e=>{if(active)setError(e instanceof Error?e.message:"Gagal memuat operasional siklus.");});return()=>{active=false;};},[refresh]);
+ useEffect(()=>{let active=true;const reload=()=>refresh().catch(e=>{if(active)setError(e instanceof Error?e.message:"Gagal memuat operasional siklus.");});reload();window.addEventListener("tsrfarm:care-task-created",reload);return()=>{active=false;window.removeEventListener("tsrfarm:care-task-created",reload);};},[refresh]);
  async function submit(event:FormEvent<HTMLFormElement>,action:(data:FormData)=>Promise<void>,message:string){
   event.preventDefault();const form=event.currentTarget;setBusy(true);setError("");setNotice("");
   try{await action(new FormData(form));form.reset();await refresh();setNotice(message);}

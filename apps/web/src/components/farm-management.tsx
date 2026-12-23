@@ -5,6 +5,7 @@ import { createSupabaseBrowserClient } from "@/lib/supabase/client";
 import { IndexedDbDeviceIdentityStore } from "../../../sync-client/src/browser-controller";
 import { IndexedDbOutbox } from "../../../sync-client/src/outbox";
 import { FarmOperations } from "./farm-operations";
+import { PlantHealthPanel } from "./plant-health-panel";
 
 type Farm = { id:string; name:string; regency?:string|null; areaValue?:number|null; areaUnit?:string|null };
 type Plot = { id:string; farmId:string; name:string; status:string; areaValue?:number|null; areaUnit?:string|null; soilType?:string|null };
@@ -188,6 +189,7 @@ export function FarmManagement({ tenantId, role }: { tenantId:string; role:strin
         </form>}
         <div className="observation-list"><h4>Riwayat observasi</h4>{observations.length===0?<p className="muted">Belum ada observasi.</p>:observations.map(o=><article key={o.id}><time>{new Date(o.observedAt).toLocaleString("id-ID",{dateStyle:"medium",timeStyle:"short",timeZone:"Asia/Jakarta"})}</time><p>{o.summary||o.notes||"Observasi tanpa catatan"}</p>{o.metrics&&o.metrics.length>0&&<ul className="observation-metrics">{o.metrics.map(metric=>{const definition=fieldGuide?.metrics.find(item=>item.id===metric.cropMetricId);const value=metric.numericValue??metric.textValue??(metric.booleanValue===null||metric.booleanValue===undefined?null:metric.booleanValue?"Ya":"Tidak");return <li key={metric.cropMetricId}><span>{definition?.name??"Metrik tanaman"}</span><strong>{value===null?"—":String(value)}{metric.unit?` ${metric.unit}`:definition?.canonicalUnit?` ${definition.canonicalUnit}`:""}</strong></li>;})}</ul>}</article>)}</div>
         <FarmOperations tenantId={tenantId} cycleId={cycleId} cycleStatus={selectedCycle.status} role={role} cropId={selectedCycle.cropId} plantedOn={selectedCycle.plantedOn} growthStages={fieldGuide?.growthStages??[]}/>
+        <PlantHealthPanel tenantId={tenantId} cycleId={cycleId} cycleStatus={selectedCycle.status} role={role} observations={observations.map(item=>({id:item.id,observedAt:item.observedAt,summary:item.summary}))}/>
       </div>}
       </section>
     </>}
