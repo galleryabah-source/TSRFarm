@@ -433,8 +433,6 @@ test("cultivation lifecycle enforces crop ownership, transitions, observations a
     assert.equal(mediaObservation.media.length,1);
     assert.equal(mediaObservation.media[0].id,mediaPayload.mediaId);
     assert.equal(mediaObservation.clientMutationId,payload.clientMutationId);
-    const outcomeObservationInHistory=observationHistory.json().data.find((item:{id:string})=>item.id===outcomeObservation.json().data.id);
-    assert.equal(outcomeObservationInHistory.sourceCareTaskId,outcomeTaskId);
 
     const plantHealthUrl=`/api/v1/tenants/${tenantId}/planting-cycles/${cycleId}/plant-health-cases`;
     const plantHealthPayload={
@@ -494,6 +492,11 @@ test("cultivation lifecycle enforces crop ownership, transitions, observations a
     });
     assert.equal(outcomeObservation.statusCode,201);
     assert.equal(outcomeObservation.json().data.sourceCareTaskId,outcomeTaskId);
+    const outcomeHistory=await app.inject({
+      method:"GET",url:`/api/v1/tenants/${tenantId}/planting-cycles/${cycleId}/observations`,headers
+    });
+    const outcomeObservationInHistory=outcomeHistory.json().data.find((item:{id:string})=>item.id===outcomeObservation.json().data.id);
+    assert.equal(outcomeObservationInHistory.sourceCareTaskId,outcomeTaskId);
     const outcomeObservationReplay=await app.inject({
       method:"POST",url:`/api/v1/tenants/${tenantId}/planting-cycles/${cycleId}/observations`,headers,
       payload:outcomeObservationPayload
