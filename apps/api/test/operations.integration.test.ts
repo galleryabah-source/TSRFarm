@@ -986,6 +986,14 @@ test("agricultural operations enforce role, assignment, cycle integrity and offl
       Number(((Number(profitability.realizedRevenue)-Number(profitability.totalCost))/Number(profitability.realizedRevenue)*100).toFixed(2)));
     assert.ok(Array.isArray(performance.json().data.costByCategory));
     assert.ok(performance.json().data.costByCategory.length>0);
+    const inputCostTrace=performance.json().data.costAttribution.find((row:{sourceType:string;category:string})=>
+      row.sourceType==="farm_input"&&row.category==="farm-input-consumption");
+    assert.ok(inputCostTrace,"farm input consumption cost must link back to its input item");
+    assert.equal(inputCostTrace.sourceName,"Pupuk uji integrasi");
+    assert.equal(Number(inputCostTrace.totalCost),600);
+    assert.equal(inputCostTrace.traceability,"linked");
+    assert.ok(performance.json().data.costAttribution.every((row:{traceability:string})=>
+      ["linked","unlinked"].includes(row.traceability)));
     assert.ok(Array.isArray(performance.json().data.stockByUnit));
     assert.equal(performance.json().data.stockByUnit[0].unit,"kg");
     assert.equal(Number(performance.json().data.stockByUnit[0].available),7);
@@ -1003,6 +1011,7 @@ test("agricultural operations enforce role, assignment, cycle integrity and offl
     assert.equal(fieldWorkerPerformance.json().data.economics,null);
     assert.equal(fieldWorkerPerformance.json().data.profitabilityByCurrency,null);
     assert.equal(fieldWorkerPerformance.json().data.costByCategory,null);
+    assert.equal(fieldWorkerPerformance.json().data.costAttribution,null);
     assert.equal(fieldWorkerPerformance.json().data.stockByUnit,null);
     assert.deepEqual(fieldWorkerPerformance.json().data.access,{finance:false,inventory:false});
     assert.ok(Array.isArray(fieldWorkerPerformance.json().data.harvestByUnit),
