@@ -182,3 +182,24 @@ footer { padding: 30px 0; color: #829087; font-size: 12px; }
 .farm-input-movement strong { font-size:11px; }
 .farm-input-movement small { margin-top:3px; color:var(--muted); font-size:10px; line-height:1.4; overflow-wrap:anywhere; }
 .farm-input-movement>small { grid-column:1 / -1; }
+
+
+.command-center { margin:22px 0 26px; padding:20px; border:1px solid var(--line); border-radius:14px; background:linear-gradient(135deg,#f7fbf7,#fff); }
+.command-center-heading { display:flex; align-items:flex-start; justify-content:space-between; gap:16px; }
+.command-center-heading .eyebrow { margin:0 0 7px; }
+.command-center-heading h3 { margin:0; font-size:17px; }
+.command-center-heading .muted { margin:5px 0 0; font-size:11px; }
+.command-center-metrics { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:10px; margin-top:16px; }
+.command-center-metrics article { min-width:0; padding:13px; border:1px solid var(--line); border-radius:10px; background:white; }
+.command-center-metrics span,.command-center-metrics strong,.command-center-metrics small { display:block; }
+.command-center-metrics span { color:var(--muted); font-size:11px; }
+.command-center-metrics strong { margin-top:6px; font-size:24px; letter-spacing:-.04em; }
+.command-center-metrics small { margin-top:4px; color:var(--muted); font-size:10px; line-height:1.45; }
+.command-center-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px; margin-top:12px; }
+.command-center-grid>section { min-width:0; padding:13px; border:1px solid var(--line); border-radius:10px; background:white; }
+.command-center-grid h4 { margin:0 0 9px; font-size:13px; }
+.command-center-grid article { display:grid; gap:4px; padding:8px 0; border-top:1px solid var(--line); }
+.command-center-grid article strong { font-size:12px; }
+.command-center-grid article small { color:var(--muted); font-size:10px; line-height:1.45; }
+.command-center-grid p { font-size:11px; }
+@media(max-width:760px){.command-center-heading{flex-direction:column}.command-center-heading>button{width:100%}.command-center-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}.command-center-grid{grid-template-columns:1fr}}
