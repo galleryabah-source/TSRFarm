@@ -65,6 +65,26 @@ export async function registerFarmInputRoutes(app:FastifyInstance,pool:Pool):Pro
       return {statusCode:201,body:{data:result.rows[0]}};
     }));
 
+  app.get<{Params:ItemParams}>("/api/v1/tenants/:tenantId/farm-inputs/:itemId/movements",
+    {schema:{params:itemParams}},
+    (req,reply)=>withTenantContext(req,reply,pool,req.params.tenantId,"ledger:read",async(client,actor)=>{
+      const item=await client.query("SELECT id FROM farm_input_items WHERE tenant_id=$1 AND id=$2",[actor.tenantId,req.params.itemId]);
+      if(!item.rows[0]) return missing();
+      const rows=await client.query(`
+        SELECT m.id,m.movement_type AS "movementType",m.quantity_delta AS "quantityDelta",
+          m.unit_cost AS "unitCost",m.currency,m.planting_cycle_id AS "plantingCycleId",
+          c.name AS "plantingCycleName",m.treatment_record_id AS "treatmentRecordId",
+          m.ledger_entry_id AS "ledgerEntryId",m.occurred_at AS "occurredAt",
+          m.notes,m.created_at AS "createdAt"
+        FROM farm_input_movements m
+        LEFT JOIN planting_cycles c
+          ON c.tenant_id=m.tenant_id AND c.id=m.planting_cycle_id
+        WHERE m.tenant_id=$1 AND m.input_item_id=$2
+        ORDER BY m.occurred_at DESC,m.created_at DESC
+        LIMIT 100`,[actor.tenantId,req.params.itemId]);
+      return {body:{data:rows.rows}};
+    }));
+
   app.post<{Params:ItemParams;Body:MovementBody}>("/api/v1/tenants/:tenantId/farm-inputs/:itemId/receipts",
     {schema:{params:itemParams,body:{type:"object",required:["clientMutationId","quantity","occurredAt"],additionalProperties:false,properties:{
       clientMutationId:uuid,quantity:{type:"number",exclusiveMinimum:0},unitCost:{type:"number",minimum:0.0001},occurredAt:{type:"string",format:"date-time"},notes:{type:"string",maxLength:2000}
