@@ -171,3 +171,8 @@ The cycle performance read model now reconciles each harvest record against its 
 ### Cycle Profitability Engine
 
 The cycle performance read model now reports realized profitability by currency using immutable farm-ledger entries: recorded costs, recorded revenue, net profit and margin percentage. It separately compares harvest-sale revenue posted to the ledger against the canonical harvest stock sales records and exposes any variance. Cost composition is grouped by ledger category and currency. No costs are allocated across crops, grades or unlike harvest units without an explicit allocation policy; no forecast or unsold-stock value is represented as realized revenue. All financial outputs remain protected by `ledger:read`.
+
+
+### Cost Source Traceability
+
+Cycle performance now groups recorded costs by their operational source: farm-input consumption (linked through the exact input movement ledger_entry_id), treatment record, care task, or explicitly unlinked. Source joins remain tenant- and cycle-scoped. The view does not infer missing source relationships or allocate costs to harvest grades or output quantities. Financial access remains guarded by `ledger:read`.
