@@ -939,24 +939,29 @@ test("cultivation lifecycle enforces crop ownership, transitions, observations a
       await timelineCursorApp.close();
     }
 
-    const events = await app.inject({
-      method: "GET", url: `/api/v1/tenants/${tenantId}/planting-cycles/${cycleId}/events`, headers
-    });
-    assert.equal(events.statusCode, 200);
-    // Four successful cycle:write role-matrix calls each append a lifecycle event.
-    assert.equal(events.json().data.length, 7);
+    const lifecycleCloseApp=buildApp(pool);
+    try {
+      const events = await lifecycleCloseApp.inject({
+        method: "GET", url: `/api/v1/tenants/${tenantId}/planting-cycles/${cycleId}/events`, headers
+      });
+      assert.equal(events.statusCode, 200);
+      // Four successful cycle:write role-matrix calls each append a lifecycle event.
+      assert.equal(events.json().data.length, 7);
 
-    const harvest = await app.inject({
-      method: "POST", url: `/api/v1/tenants/${tenantId}/planting-cycles/${cycleId}/status`, headers,
-      payload: { status: "harvested" }
-    });
-    assert.equal(harvest.statusCode, 200);
-    const onlineAfterClosure = await app.inject({
-      method: "POST", url: `/api/v1/tenants/${tenantId}/planting-cycles/${cycleId}/observations`, headers,
-      payload: { ...payload, clientMutationId: "40000000-0000-4000-8000-000000000002", summary: "Must be rejected after harvest" }
-    });
-    assert.equal(onlineAfterClosure.statusCode, 409);
-    assert.equal(onlineAfterClosure.json().error.code, "CYCLE_NOT_ACTIVE");
+      const harvest = await lifecycleCloseApp.inject({
+        method: "POST", url: `/api/v1/tenants/${tenantId}/planting-cycles/${cycleId}/status`, headers,
+        payload: { status: "harvested" }
+      });
+      assert.equal(harvest.statusCode, 200);
+      const onlineAfterClosure = await lifecycleCloseApp.inject({
+        method: "POST", url: `/api/v1/tenants/${tenantId}/planting-cycles/${cycleId}/observations`, headers,
+        payload: { ...payload, clientMutationId: "40000000-0000-4000-8000-000000000002", summary: "Must be rejected after harvest" }
+      });
+      assert.equal(onlineAfterClosure.statusCode, 409);
+      assert.equal(onlineAfterClosure.json().error.code, "CYCLE_NOT_ACTIVE");
+    } finally {
+      await lifecycleCloseApp.close();
+    }
   } finally {
     if(outcomeEvaluationApp) await outcomeEvaluationApp.close();
     await app.close();
