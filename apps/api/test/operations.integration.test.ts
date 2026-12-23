@@ -127,6 +127,18 @@ test("agricultural operations enforce role, assignment, cycle integrity and offl
     const remainingInput=inventoryAfterUse.json().data.find((item:{id:string})=>item.id===inputId);
     assert.equal(Number(remainingInput.quantityOnHand),16,
       "idempotent replay and rejected overspend must not change the inventory balance");
+    const inputMovements=await farmInputApp.inject({
+      method:"GET",url:`/api/v1/tenants/${tenantId}/farm-inputs/${inputId}/movements`,
+      headers:headers(ownerToken)
+    });
+    assert.equal(inputMovements.statusCode,200);
+    assert.equal(inputMovements.json().data.length,3);
+    assert.equal(inputMovements.json().data[0].movementType,"consumption");
+    assert.equal(Number(inputMovements.json().data[0].quantityDelta),-4);
+    assert.equal(Number(inputMovements.json().data[0].unitCost),150);
+    assert.deepEqual(inputMovements.json().data.slice(1).map((movement:{movementType:string;unitCost:string})=>[
+      movement.movementType,Number(movement.unitCost)
+    ]),[["receipt",200],["receipt",100]]);
     const inputEconomics=await farmInputApp.inject({
       method:"GET",url:`/api/v1/tenants/${tenantId}/planting-cycles/${cycleId}/economics`,
       headers:headers(ownerToken)
