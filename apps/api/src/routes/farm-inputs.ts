@@ -123,7 +123,7 @@ export async function registerFarmInputRoutes(app:FastifyInstance,pool:Pool):Pro
         [actor.tenantId,req.params.cycleId,"Pemakaian "+item.rows[0].name,amount,item.rows[0].currency,b.occurredAt,b.treatmentRecordId??null,actor.membershipId,JSON.stringify({inputItemId:req.params.itemId,quantity:b.quantity,unit:item.rows[0].quantity_unit}),b.clientMutationId,hash]);
       const movement=await client.query(`
         INSERT INTO farm_input_movements(tenant_id,input_item_id,movement_type,quantity_delta,unit_cost,currency,planting_cycle_id,treatment_record_id,ledger_entry_id,occurred_at,notes,client_mutation_id,request_hash,created_by_membership_id)
-        VALUES($1,$2,'consumption',-$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13)
+        VALUES($1,$2,'consumption',-($3::numeric),$4,$5,$6,$7,$8,$9,$10,$11,$12,$13)
         RETURNING id,quantity_delta AS "quantityDelta",unit_cost AS "unitCost",ledger_entry_id AS "ledgerEntryId"`,
         [actor.tenantId,req.params.itemId,b.quantity,unitCost,item.rows[0].currency,req.params.cycleId,b.treatmentRecordId??null,ledger.rows[0].id,b.occurredAt,b.notes??null,b.clientMutationId,hash,actor.membershipId]);
       await client.query("INSERT INTO audit_logs(tenant_id,actor_user_id,action,resource_type,resource_id,request_id) VALUES($1,$2,'farm_input.consumed','farm_input_movement',$3,$4)",
