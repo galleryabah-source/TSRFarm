@@ -188,6 +188,15 @@ test("cultivation lifecycle enforces crop ownership, transitions, observations a
           assert.equal(response.statusCode, 200, `${role} cycle:read ${suffix}`);
         }
       }
+      const recoveryTimeline = await readMatrixApp.inject({
+        method: "GET",
+        url: `/api/v1/tenants/${tenantId}/planting-cycles/${cycleId}/recovery-timeline?limit=25`,
+        headers
+      });
+      assert.equal(recoveryTimeline.statusCode, 200);
+      assert.equal(recoveryTimeline.json().data.cycle.id, cycleId);
+      assert.ok(Array.isArray(recoveryTimeline.json().data.timeline));
+      assert.equal(recoveryTimeline.json().data.pagination.limit, 25);
     } finally {
       await readMatrixApp.close();
     }
