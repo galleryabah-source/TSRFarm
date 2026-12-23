@@ -209,6 +209,8 @@ test("cultivation lifecycle enforces crop ownership, transitions, observations a
       assert.ok(Array.isArray(recoveryIntelligence.json().data.careEvaluations));
       assert.equal(recoveryIntelligence.json().data.guardrails.numericDeltaIsNotDiagnosis, true);
       assert.equal(recoveryIntelligence.json().data.guardrails.automatedTreatmentRecommendations, false);
+      assert.equal(recoveryIntelligence.json().data.guardrails.historicalGrowthStageUnavailable, false);
+      assert.equal(recoveryIntelligence.json().data.guardrails.historicalGrowthStageCapturedAtObservation, true);
     } finally {
       await readMatrixApp.close();
     }
@@ -465,6 +467,8 @@ test("cultivation lifecycle enforces crop ownership, transitions, observations a
     assert.equal(mediaObservation.media.length,1);
     assert.equal(mediaObservation.media[0].id,mediaPayload.mediaId);
     assert.equal(mediaObservation.clientMutationId,payload.clientMutationId);
+    assert.equal(mediaObservation.growthStageId,"30000000-0000-4000-8000-000000000001");
+    assert.equal(mediaObservation.growthStageCode,"ci-stage-active");
 
     const plantHealthUrl=`/api/v1/tenants/${tenantId}/planting-cycles/${cycleId}/plant-health-cases`;
     const plantHealthPayload={
