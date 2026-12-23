@@ -112,7 +112,7 @@ for migration in \
   0034_structured_care_completion_evidence.sql \
   0035_care_task_media_assets.sql \
   0036_care_task_media_upload_intents.sql \
-  0037_harvest_quantity_reconciliation.sql; do
+  0037_harvest_quantity_reconciliation.sql \\\n  0038_harvest_stock_and_sales_ledger.sql; do
   psql_file "database/migrations/$migration"
 done
 
