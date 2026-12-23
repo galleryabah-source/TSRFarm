@@ -33,7 +33,8 @@ export function FarmOperations({tenantId,cycleId,cycleStatus,role,cropId,planted
  const [economics,setEconomics]=useState<Economy[]>([]);
  const [stockLots,setStockLots]=useState<StockLot[]>([]);
  const [stockSales,setStockSales]=useState<Record<string,StockSale[]>>({});
- const [farmInputs,setFarmInputs]=useState<FarmInputItem[]>([]);\n const [expandedFarmInputId,setExpandedFarmInputId]=useState<string|null>(null);\n const [farmInputMovements,setFarmInputMovements]=useState<Record<string,FarmInputMovement[]>>({});
+ const [farmInputs,setFarmInputs]=useState<FarmInputItem[]>([]);
+ const [expandedFarmInputId,setExpandedFarmInputId]=useState<string|null>(null);\n const [farmInputMovements,setFarmInputMovements]=useState<Record<string,FarmInputMovement[]>>({});
  const [expandedStockLotId,setExpandedStockLotId]=useState<string|null>(null);
  const [careTemplates,setCareTemplates]=useState<CareTemplate[]>([]);
  const [selectedTemplateVersionId,setSelectedTemplateVersionId]=useState("");
