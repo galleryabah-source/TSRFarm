@@ -13,6 +13,16 @@ type Crop = { crop_id:string; code:string; name:string };
 type Observation = { id:string; observedAt:string; summary?:string|null; notes?:string|null };
 type FieldGuide = { cycleId:string; growthStages:Array<{id:string;code:string;name:string;sequenceNo:number;description?:string|null}>; metrics:Array<{id:string;code:string;name:string;valueType:"number"|"text"|"boolean";canonicalUnit?:string|null;description?:string|null;measurementMethod?:string|null}>; };
 type ApiEnvelope<T> = { data:T; error?:{code?:string;message?:string} };
+type CommandCenterData = {
+  asOf:string;
+  cycleSummary:{total:number;planned:number;active:number;harvested:number;failed:number;cancelled:number};
+  careAlerts:{overdue:number;dueNext7Days:number;urgentOpen:number;overdueItems:Array<{id:string;title:string;priority:string;dueAt:string;plantingCycleName:string}>}|null;
+  inputInventory:{activeItems:number;lowStockCount:number;lowStockItems:Array<{id:string;name:string;sku:string;quantityUnit:string;quantityOnHand:string|number;reorderLevel:string|number}>}|null;
+  harvestStock:Array<{unit:string;lots:number;received:string|number;available:string|number;sold:string|number}>|null;
+  financials:Array<{currency:string;totalCost:string|number;totalRevenue:string|number;grossMargin:string;entryCount:number}>|null;
+  recentSales:Array<{id:string;quantity:string|number;amount:string|number;currency:string;buyerName?:string|null;soldAt:string;plantingCycleName:string}>|null;
+  access:{care:boolean;finance:boolean};
+};
 
 function uid() {
   return typeof crypto !== "undefined" && "randomUUID" in crypto ? crypto.randomUUID() : `${Date.now()}-${Math.random().toString(16).slice(2)}`;
@@ -33,6 +43,7 @@ export function FarmManagement({ tenantId, role }: { tenantId:string; role:strin
   const [error,setError]=useState("");
   const [notice,setNotice]=useState("");
   const [pendingCount,setPendingCount]=useState<number|null>(null);
+  const [commandCenter,setCommandCenter]=useState<CommandCenterData|null>(null);
 
   const request = useCallback(async <T,>(path:string, init:RequestInit={}) : Promise<T> => {
     const supabase=createSupabaseBrowserClient();
@@ -52,6 +63,11 @@ export function FarmManagement({ tenantId, role }: { tenantId:string; role:strin
     const pending=await outbox.pending(Date.now(),50);
     setPendingCount(pending.length);
   },[tenantId]);
+
+  const loadCommandCenter=useCallback(async()=>{
+    const result=await request<ApiEnvelope<CommandCenterData>>(`/api/v1/tenants/${tenantId}/command-center`);
+    setCommandCenter(result.data);
+  },[request,tenantId]);
 
   const loadFarms=useCallback(async()=>{
     const result=await request<ApiEnvelope<Farm[]>>(`/api/v1/tenants/${tenantId}/farms`);
@@ -87,8 +103,9 @@ export function FarmManagement({ tenantId, role }: { tenantId:string; role:strin
 
   useEffect(()=>{let live=true;setLoading(true);setError("");Promise.all([
     request<ApiEnvelope<Crop[]>>("/api/v1/crops?limit=50"),
-    loadFarms()
-  ]).then(([cropResult])=>{if(live)setCrops(cropResult.data);}).catch(e=>{if(live)setError(e instanceof Error?e.message:"Gagal memuat data.");}).finally(()=>{if(live)setLoading(false);});return()=>{live=false;};},[request,loadFarms]);
+    loadFarms(),
+    loadCommandCenter()
+  ]).then(([cropResult])=>{if(live)setCrops(cropResult.data);}).catch(e=>{if(live)setError(e instanceof Error?e.message:"Gagal memuat data.");}).finally(()=>{if(live)setLoading(false);});return()=>{live=false;};},[request,loadFarms,loadCommandCenter]);
   useEffect(()=>{let live=true;loadPlots().catch(e=>{if(live)setError(e instanceof Error?e.message:"Gagal memuat plot.");});return()=>{live=false;};},[loadPlots]);
   useEffect(()=>{let live=true;loadCycles().catch(e=>{if(live)setError(e instanceof Error?e.message:"Gagal memuat siklus.");});return()=>{live=false;};},[loadCycles]);
   useEffect(()=>{let live=true;loadObservations().catch(e=>{if(live)setError(e instanceof Error?e.message:"Gagal memuat observasi.");});return()=>{live=false;};},[loadObservations]);
@@ -112,9 +129,24 @@ export function FarmManagement({ tenantId, role }: { tenantId:string; role:strin
 
   return <section className="farm-management" aria-labelledby="farm-heading">
     <div className="farm-heading"><div><p className="eyebrow">PHASE 6.1.11 · OPERASIONAL</p><h2 id="farm-heading">Manajemen kebun</h2><p className="muted">Data operasional dimuat dari API tenant yang telah diverifikasi.</p>{pendingCount!==null&&<p className="muted">{pendingCount} observasi menunggu sinkronisasi pada perangkat ini.</p>}</div>
-      <button className="button-quiet" type="button" onClick={()=>{setLoading(true);Promise.all([loadFarms(),loadPlots(),loadCycles(),loadObservations(),refreshPendingCount()]).catch(e=>setError(e instanceof Error?e.message:"Gagal memuat ulang.")).finally(()=>setLoading(false));}}>Muat ulang</button>
+      <button className="button-quiet" type="button" onClick={()=>{setLoading(true);Promise.all([loadFarms(),loadPlots(),loadCycles(),loadObservations(),refreshPendingCount(),loadCommandCenter()]).catch(e=>setError(e instanceof Error?e.message:"Gagal memuat ulang.")).finally(()=>setLoading(false));}}>Muat ulang</button>
     </div>
     {error&&<p className="error" role="alert">{error}</p>}{notice&&<p className="success-note" role="status">{notice}</p>}
+    {commandCenter&&<section className="command-center" aria-labelledby="command-center-heading">
+      <div className="command-center-heading"><div><p className="eyebrow">COMMAND CENTER · LIVE TENANT READ MODEL</p><h3 id="command-center-heading">Ringkasan operasional kebun</h3><p className="muted">Pembaruan data: {new Date(commandCenter.asOf).toLocaleString("id-ID",{dateStyle:"medium",timeStyle:"short",timeZone:"Asia/Jakarta"})}</p></div><button type="button" className="button-quiet" onClick={()=>loadCommandCenter().catch(e=>setError(e instanceof Error?e.message:"Gagal memuat Command Center."))}>Perbarui ringkasan</button></div>
+      <div className="command-center-metrics">
+        <article><span>Total siklus</span><strong>{commandCenter.cycleSummary.total}</strong><small>{commandCenter.cycleSummary.active} aktif · {commandCenter.cycleSummary.planned} direncanakan</small></article>
+        <article><span>Tugas terlambat</span><strong>{commandCenter.careAlerts?.overdue??"—"}</strong><small>{commandCenter.careAlerts?.urgentOpen??"—"} prioritas mendesak</small></article>
+        <article><span>Stok input menipis</span><strong>{commandCenter.inputInventory?.lowStockCount??"—"}</strong><small>{commandCenter.inputInventory?.activeItems??"—"} item aktif</small></article>
+        <article><span>Panen tersimpan</span><strong>{commandCenter.harvestStock?.reduce((sum,item)=>sum+Number(item.available),0).toLocaleString("id-ID")??"—"}</strong><small>Jumlah dirinci berdasarkan satuan</small></article>
+      </div>
+      <div className="command-center-grid">
+        {commandCenter.financials&&<section><h4>Ekonomi usaha tani</h4>{commandCenter.financials.length===0?<p className="muted">Belum ada transaksi.</p>:commandCenter.financials.map(item=><article key={item.currency}><strong>{item.currency} · {Number(item.grossMargin).toLocaleString("id-ID")}</strong><small>Margin kotor · Biaya {Number(item.totalCost).toLocaleString("id-ID")} · Pendapatan {Number(item.totalRevenue).toLocaleString("id-ID")}</small></article>)}</section>}
+        {commandCenter.careAlerts&&<section><h4>Perlu tindak lanjut</h4><p>{commandCenter.careAlerts.dueNext7Days} tugas jatuh tempo 7 hari ke depan</p>{commandCenter.careAlerts.overdueItems.length===0?<p className="muted">Tidak ada tugas terlambat.</p>:commandCenter.careAlerts.overdueItems.slice(0,5).map(task=><article key={task.id}><strong>{task.title}</strong><small>{task.plantingCycleName} · Tenggat {new Date(task.dueAt).toLocaleDateString("id-ID",{timeZone:"Asia/Jakarta"})}</small></article>)}</section>}
+        {commandCenter.inputInventory&&<section><h4>Stok sarana produksi</h4>{commandCenter.inputInventory.lowStockItems.length===0?<p className="muted">Tidak ada stok di bawah batas minimum.</p>:commandCenter.inputInventory.lowStockItems.slice(0,6).map(item=><article key={item.id}><strong>{item.name}</strong><small>{Number(item.quantityOnHand).toLocaleString("id-ID")} {item.quantityUnit} · batas minimum {Number(item.reorderLevel).toLocaleString("id-ID")}</small></article>)}</section>}
+        {commandCenter.harvestStock&&<section><h4>Persediaan hasil panen</h4>{commandCenter.harvestStock.length===0?<p className="muted">Belum ada panen diterima sebagai stok.</p>:commandCenter.harvestStock.map(item=><article key={item.unit}><strong>{Number(item.available).toLocaleString("id-ID")} {item.unit} tersedia</strong><small>{Number(item.received).toLocaleString("id-ID")} diterima · {Number(item.sold).toLocaleString("id-ID")} terjual</small></article>)}</section>}
+      </div>
+    </section>}
     {loading?<div className="empty-state">Memuat data kebun…</div>:<>
       <div className="farm-metrics">
         <article><span>Farm</span><strong>{farms.length}</strong></article>
