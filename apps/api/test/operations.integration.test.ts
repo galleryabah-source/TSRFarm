@@ -136,6 +136,8 @@ test("agricultural operations enforce role, assignment, cycle integrity and offl
     assert.equal(inputMovements.json().data[0].movementType,"consumption");
     assert.equal(Number(inputMovements.json().data[0].quantityDelta),-4);
     assert.equal(Number(inputMovements.json().data[0].unitCost),150);
+    assert.ok(inputMovements.json().data[0].ledgerEntryId,
+      "consumption movement must retain a direct link to its immutable cost ledger entry");
     assert.deepEqual(inputMovements.json().data.slice(1).map((movement:{movementType:string;unitCost:string})=>[
       movement.movementType,Number(movement.unitCost)
     ]),[["receipt",200],["receipt",100]]);
