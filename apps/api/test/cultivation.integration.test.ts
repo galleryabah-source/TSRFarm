@@ -417,6 +417,14 @@ test("cultivation lifecycle enforces crop ownership, transitions, observations a
     assert.equal(first.json().replayed, false);
     assert.equal(first.json().data.growthStageId, "30000000-0000-4000-8000-000000000001",
       "observation must snapshot the cycle stage at observation time");
+    const backdatedWithoutStage=await app.inject({
+      method:"POST",url:`/api/v1/tenants/${tenantId}/planting-cycles/${cycleId}/observations`,headers,
+      payload:{clientMutationId:"40000000-0000-4000-8000-000000000097",
+        observedAt:"2026-12-08T03:00:00.000Z",summary:"Backdated observation must not inherit today's stage"}
+    });
+    assert.equal(backdatedWithoutStage.statusCode,201);
+    assert.equal(backdatedWithoutStage.json().data.growthStageId,null,
+      "a backdated observation must not inherit a stage that became current later");
     const invalidStageSnapshot=await app.inject({
       method:"POST",url:`/api/v1/tenants/${tenantId}/planting-cycles/${cycleId}/observations`,headers,
       payload:{clientMutationId:"40000000-0000-4000-8000-000000000098",
@@ -907,6 +915,12 @@ test("cultivation lifecycle enforces crop ownership, transitions, observations a
       assert.equal(secondPage.json().data.timeline.length,1);
       assert.notEqual(secondPage.json().data.timeline[0].id,firstPage.json().data.timeline[0].id,
         "composite cursor must not repeat records with identical timestamps");
+      const fullPage=await timelineCursorApp.inject({
+        method:"GET",url:`/api/v1/tenants/${tenantId}/planting-cycles/${cycleId}/recovery-timeline?limit=250`,headers
+      });
+      assert.equal(fullPage.statusCode,200);
+      assert.equal(fullPage.json().data.pagination.hasMore,false,
+        "hasMore must be false when the bounded result contains no extra row");
       const incompleteCursor=await timelineCursorApp.inject({
         method:"GET",url:`/api/v1/tenants/${tenantId}/planting-cycles/${cycleId}/recovery-timeline?before=${encodeURIComponent(cursor.nextBefore)}`,headers
       });
