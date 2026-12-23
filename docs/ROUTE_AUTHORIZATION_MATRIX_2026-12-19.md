@@ -46,6 +46,8 @@ This matrix is derived from route registration in `apps/api/src/app.ts` and rout
 | PATCH | `/api/v1/tenants/:tenantId/care-tasks/:taskId/assignment` | OIDC + active membership | `care_task:write` | Task locked in actor tenant; assignee must be active tenant membership |
 | POST | `/api/v1/tenants/:tenantId/care-tasks/:taskId/start` | OIDC + active membership | `care_task:complete` | Assigned task locked; field worker must be assignee |
 | POST | `/api/v1/tenants/:tenantId/care-tasks/:taskId/complete` | OIDC + active membership | `care_task:complete` | Assigned/in-progress task locked; field worker must be assignee; completion audit atomic |
+| GET | `/api/v1/tenants/:tenantId/planting-cycles/:cycleId/care-tasks/:taskId/outcome-evaluations` | OIDC + active membership | `care_task:read` | Task/cycle/tenant scoped; immutable evaluation history |
+| POST | `/api/v1/tenants/:tenantId/planting-cycles/:cycleId/care-tasks/:taskId/outcome-evaluations` | OIDC + active membership | `care_task:assess` + owner/admin/agronomist | Completed task; exact baseline and linked follow-up observation; canonical-unit metric snapshot; explicit human interpretation; append-only and idempotent |
 | POST | `/api/v1/tenants/:tenantId/care-tasks/:taskId/cancel` | OIDC + active membership | `care_task:write` | Open/assigned/in-progress task locked; reason, actor and timestamp required; activity + audit atomic; terminal state |
 | GET | `/api/v1/tenants/:tenantId/care-tasks/:taskId/activities` | OIDC + active membership | `care_task:read` | Task ID + actor tenant; append-only activity history; bounded result |
 | GET | `/api/v1/tenants/:tenantId/planting-cycles/:cycleId/treatments` | OIDC + active membership | `treatment:read` | Cycle ID + actor tenant |
