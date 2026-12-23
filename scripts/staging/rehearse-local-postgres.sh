@@ -80,7 +80,7 @@ for migration in \
   psql_file "database/migrations/$migration"
 done
 
-printf '\n[4/8] Provisioning restricted runtime test identity and applying migrations 0007–0045\n'
+printf '\n[4/8] Provisioning restricted runtime test identity and applying migrations 0007–0046\n'
 psql_file "database/tests/prepare_runtime_role.sql"
 for migration in \
   0007_tenant_identity_bootstrap_and_audit_hardening.sql \
@@ -120,7 +120,8 @@ for migration in \
   0042_agronomic_metric_interpretations.sql \
   0043_observation_historical_growth_stage.sql \
   0044_production_costing_policy_registry.sql \
-  0045_harden_production_costing_policy_rule_immutability.sql; do
+  0045_harden_production_costing_policy_rule_immutability.sql \
+  0046_costing_method_denominator_contract.sql; do
   psql_file "database/migrations/$migration"
 done
 

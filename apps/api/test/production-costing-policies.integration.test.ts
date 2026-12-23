@@ -106,6 +106,18 @@ test("production costing policy API enforces tenant scope, owner/admin authority
     assert.equal(invalidRule.statusCode, 400);
     assert.equal(invalidRule.json().error.code, "COSTING_DENOMINATOR_REQUIRED");
 
+    const mismatchedDenominator = await app.inject({
+      method: "POST",
+      url: `/api/v1/tenants/${tenantId}/production-costing-policies/${policyId}/rules`,
+      headers: { authorization: `Bearer ${ownerToken}` },
+      payload: {
+        costCategory: "labor", allocationMethod: "labor_time",
+        denominatorSource: "plot_area_snapshot", denominatorUnit: "m2"
+      }
+    });
+    assert.equal(mismatchedDenominator.statusCode, 400);
+    assert.equal(mismatchedDenominator.json().error.code, "COSTING_METHOD_DENOMINATOR_MISMATCH");
+
     const rule = await app.inject({
       method: "POST",
       url: `/api/v1/tenants/${tenantId}/production-costing-policies/${policyId}/rules`,

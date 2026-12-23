@@ -94,6 +94,22 @@ BEGIN
 END;
 $$;
 
+-- The database itself must reject denominator sources that do not match the method.
+DO $costing_denominator$
+BEGIN
+  BEGIN
+    INSERT INTO production_costing_policy_rules
+      (tenant_id,policy_id,cost_category,allocation_method,denominator_source,denominator_unit)
+    VALUES
+      ('a1000000-0000-4000-8000-000000000001',
+       'a4000000-0000-4000-8000-000000000002',
+       'invalid-labor-basis','labor_time','plot_area_snapshot','m2');
+    RAISE EXCEPTION 'method/denominator mismatch unexpectedly succeeded';
+  EXCEPTION WHEN check_violation THEN
+    NULL;
+  END;
+END;
+$costing_denominator$;
 INSERT INTO production_costing_policy_rules
  (tenant_id,policy_id,cost_category,allocation_method,denominator_source)
 VALUES
