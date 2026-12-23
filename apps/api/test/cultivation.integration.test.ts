@@ -455,7 +455,7 @@ test("cultivation lifecycle enforces crop ownership, transitions, observations a
     const outcomeTask=await app.inject({
       method:"POST",url:`/api/v1/tenants/${tenantId}/planting-cycles/${cycleId}/care-tasks`,headers,
       payload:{clientMutationId:"82000000-0000-4000-8000-000000000001",taskType:"scouting",
-        title:"Inspect recovery after treatment",assignedMembershipId:"10000000-0000-4000-8000-000000000116"}
+        title:"Inspect recovery after treatment",assignedMembershipId:"10000000-0000-4000-8000-000000000116",sourceObservationId:first.json().data.id}
     });
     assert.equal(outcomeTask.statusCode,201);
     const outcomeTaskId=outcomeTask.json().data.id as string;
@@ -485,7 +485,7 @@ test("cultivation lifecycle enforces crop ownership, transitions, observations a
     assert.equal(prematureOutcome.json().error.code,"CARE_TASK_NOT_COMPLETED");
 
     const outcomeObservationPayload={clientMutationId:"82000000-0000-4000-8000-000000000004",
-      observedAt:"2026-12-10T04:00:00.000Z",summary:"Follow-up after care task completion",sourceCareTaskId:outcomeTaskId};
+      observedAt:new Date(Date.now()+60_000).toISOString(),summary:"Follow-up after care task completion",sourceCareTaskId:outcomeTaskId,metrics:[{cropMetricId:"30000000-0000-4000-8000-000000000002",numericValue:21,unit:"cm"}]};
     const outcomeObservation=await app.inject({
       method:"POST",url:`/api/v1/tenants/${tenantId}/planting-cycles/${cycleId}/observations`,headers,
       payload:outcomeObservationPayload
@@ -504,6 +504,38 @@ test("cultivation lifecycle enforces crop ownership, transitions, observations a
     assert.equal(outcomeObservationReplay.statusCode,200);
     assert.equal(outcomeObservationReplay.json().replayed,true);
     assert.equal(outcomeObservationReplay.json().data.sourceCareTaskId,outcomeTaskId);
+
+    const outcomeEvaluationUrl=`/api/v1/tenants/${tenantId}/planting-cycles/${cycleId}/care-tasks/${outcomeTaskId}/outcome-evaluations`;
+    const evaluationPayload={clientMutationId:"83000000-0000-4000-8000-000000000001",
+      followupObservationId:outcomeObservation.json().data.id,outcome:"favorable",
+      summary:"Agronom menilai pertumbuhan tinggi tanaman membaik berdasarkan pengukuran tindak lanjut.",
+      uncertaintyNotes:"Satu indikator kuantitatif; perlu pengamatan lanjutan untuk memastikan tren."};
+    const workerEvaluationDenied=await app.inject({method:"POST",url:outcomeEvaluationUrl,
+      headers:{authorization:`Bearer ${roleTokens.field_worker}`},payload:evaluationPayload});
+    assert.equal(workerEvaluationDenied.statusCode,403);
+    const viewerEvaluationDenied=await app.inject({method:"POST",url:outcomeEvaluationUrl,
+      headers:{authorization:`Bearer ${viewerToken}`},payload:evaluationPayload});
+    assert.equal(viewerEvaluationDenied.statusCode,403);
+    const outcomeEvaluation=await app.inject({method:"POST",url:outcomeEvaluationUrl,
+      headers:{authorization:`Bearer ${roleTokens.agronomist}`},payload:evaluationPayload});
+    assert.equal(outcomeEvaluation.statusCode,201);
+    assert.equal(outcomeEvaluation.json().data.outcome,"favorable");
+    assert.equal(outcomeEvaluation.json().data.metricComparisons.length,1);
+    assert.equal(outcomeEvaluation.json().data.metricComparisons[0].change,"increased");
+    assert.equal(Number(outcomeEvaluation.json().data.metricComparisons[0].delta),2.5);
+    const evaluationReplay=await app.inject({method:"POST",url:outcomeEvaluationUrl,
+      headers:{authorization:`Bearer ${roleTokens.agronomist}`},payload:evaluationPayload});
+    assert.equal(evaluationReplay.statusCode,200);
+    assert.equal(evaluationReplay.json().replayed,true);
+    assert.equal(evaluationReplay.json().data.id,outcomeEvaluation.json().data.id);
+    const duplicateEvaluation=await app.inject({method:"POST",url:outcomeEvaluationUrl,
+      headers:{authorization:`Bearer ${roleTokens.agronomist}`},
+      payload:{...evaluationPayload,clientMutationId:"83000000-0000-4000-8000-000000000002"}});
+    assert.equal(duplicateEvaluation.statusCode,409);
+    const evaluationHistory=await app.inject({method:"GET",url:outcomeEvaluationUrl,
+      headers:{authorization:`Bearer ${roleTokens.field_worker}`}});
+    assert.equal(evaluationHistory.statusCode,200);
+    assert.equal(evaluationHistory.json().data.length,1);
 
     const plantHealthReplay=await app.inject({method:"POST",url:plantHealthUrl,headers,payload:plantHealthPayload});
     assert.equal(plantHealthReplay.statusCode,200);
