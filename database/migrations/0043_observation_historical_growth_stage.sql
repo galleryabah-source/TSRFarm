@@ -23,6 +23,9 @@ WHERE pc.tenant_id = o.tenant_id
   AND o.crop_id IS NULL;
 
 ALTER TABLE observations
+  ALTER COLUMN crop_id SET NOT NULL;
+
+ALTER TABLE observations
   ADD CONSTRAINT observations_tenant_cycle_crop_fk
   FOREIGN KEY (tenant_id, planting_cycle_id, crop_id)
   REFERENCES planting_cycles (tenant_id, id, crop_id)
