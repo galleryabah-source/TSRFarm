@@ -395,6 +395,7 @@ test("cultivation lifecycle enforces crop ownership, transitions, observations a
       clientMutationId: "40000000-0000-4000-8000-000000000001",
       observedAt: "2026-12-09T03:00:00.000Z",
       summary: "CI field observation",
+      growthStageId: "30000000-0000-4000-8000-000000000001",
       metrics: [{ cropMetricId: "30000000-0000-4000-8000-000000000002", numericValue: 18.5, unit: "cm" }]
     };
     const wrongUnit = await app.inject({
