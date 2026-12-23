@@ -460,7 +460,7 @@ export async function registerOperationsRoutes(app: FastifyInstance, pool: Pool)
       }
       const harvest=await client.query(
         `SELECT id,quantity_gross,quantity_net,rejected_quantity,quantity_unit,harvested_at
-         FROM harvest_records WHERE tenant_id=$1 AND planting_cycle_id=$2 AND id=$3 FOR UPDATE`,
+         FROM harvest_records WHERE tenant_id=$1 AND planting_cycle_id=$2 AND id=$3`,
         [actor.tenantId,req.params.cycleId,req.params.harvestId]);
       if(!harvest.rows[0]) return missing("Catatan panen");
       const prior=await client.query(
@@ -476,7 +476,7 @@ export async function registerOperationsRoutes(app: FastifyInstance, pool: Pool)
           (tenant_id,planting_cycle_id,harvest_record_id,lot_code,quantity_unit,quantity_received,quantity_available,
            received_at,notes,client_mutation_id,request_hash,created_by_membership_id)
          VALUES ($1,$2,$3,$4,$5,$6,$6,$7,$8,$9,$10,$11)
-         ON CONFLICT (tenant_id,client_mutation_id) DO NOTHING
+         ON CONFLICT DO NOTHING
          RETURNING id,harvest_record_id AS "harvestRecordId",lot_code AS "lotCode",
            quantity_unit AS "quantityUnit",quantity_received AS "quantityReceived",
            quantity_available AS "quantityAvailable",status,received_at AS "receivedAt"`,
@@ -484,9 +484,14 @@ export async function registerOperationsRoutes(app: FastifyInstance, pool: Pool)
          accepted,b.receivedAt??h.harvested_at,b.notes??null,b.clientMutationId,requestHash,actor.membershipId]);
       if(!inserted.rows[0]){
         const existing=await client.query("SELECT id,request_hash FROM harvest_stock_lots WHERE tenant_id=$1 AND client_mutation_id=$2",[actor.tenantId,b.clientMutationId]);
-        if(!existing.rows[0]||existing.rows[0].request_hash!==requestHash)
-          return invalid("IDEMPOTENCY_KEY_REUSED","clientMutationId telah digunakan untuk penerimaan stok berbeda.",409);
-        return {body:{data:{id:existing.rows[0].id},replayed:true}};
+        if(existing.rows[0]){
+          if(existing.rows[0].request_hash!==requestHash)
+            return invalid("IDEMPOTENCY_KEY_REUSED","clientMutationId telah digunakan untuk penerimaan stok berbeda.",409);
+          return {body:{data:{id:existing.rows[0].id},replayed:true}};
+        }
+        const stocked=await client.query("SELECT id FROM harvest_stock_lots WHERE tenant_id=$1 AND harvest_record_id=$2",[actor.tenantId,req.params.harvestId]);
+        if(stocked.rows[0]) return invalid("HARVEST_ALREADY_STOCKED","Catatan panen ini sudah diterima sebagai stok.",409);
+        return invalid("STOCK_LOT_CONFLICT","Kode lot stok telah digunakan pada tenant ini.",409);
       }
       const lot=inserted.rows[0];
       await client.query(
