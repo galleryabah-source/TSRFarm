@@ -288,7 +288,7 @@ export async function registerProductionCostingPolicyRoutes(
               FROM costing_decision_evidence e
               WHERE e.tenant_id=p.tenant_id AND e.policy_id=p.id
                 AND e.evidence_kind='owner_decision'
-              ORDER BY e.decided_at DESC,e.registered_at DESC,e.id DESC
+              ORDER BY e.registered_at DESC,e.id DESC
               LIMIT 1
             ),false) AS "ownerDecisionEvidenceRegistered",
             COALESCE((
@@ -296,7 +296,7 @@ export async function registerProductionCostingPolicyRoutes(
               FROM costing_decision_evidence e
               WHERE e.tenant_id=p.tenant_id AND e.policy_id=p.id
                 AND e.evidence_kind='accounting_review'
-              ORDER BY e.decided_at DESC,e.registered_at DESC,e.id DESC
+              ORDER BY e.registered_at DESC,e.id DESC
               LIMIT 1
             ),false) AS "accountingReviewEvidenceRegistered"
           FROM production_costing_policies p
