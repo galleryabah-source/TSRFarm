@@ -453,6 +453,7 @@ test("cultivation lifecycle enforces crop ownership, transitions, observations a
     const plantHealthCaseId=plantHealthCreated.json().data.id as string;
 
     // A follow-up observation may reference only a completed care task from this exact cycle.
+    outcomeEvaluationApp=buildApp(pool);
     const outcomeTask=await outcomeEvaluationApp.inject({
       method:"POST",url:`/api/v1/tenants/${tenantId}/planting-cycles/${cycleId}/care-tasks`,headers,
       payload:{clientMutationId:"82000000-0000-4000-8000-000000000001",taskType:"scouting",
@@ -507,7 +508,6 @@ test("cultivation lifecycle enforces crop ownership, transitions, observations a
     assert.equal(outcomeObservationReplay.json().data.sourceCareTaskId,outcomeTaskId);
 
     const outcomeEvaluationUrl=`/api/v1/tenants/${tenantId}/planting-cycles/${cycleId}/care-tasks/${outcomeTaskId}/outcome-evaluations`;
-    outcomeEvaluationApp=buildApp(pool);
     const evaluationPayload={clientMutationId:"83000000-0000-4000-8000-000000000001",
       followupObservationId:outcomeObservation.json().data.id,outcome:"favorable",
       summary:"Agronom menilai pertumbuhan tinggi tanaman membaik berdasarkan pengukuran tindak lanjut.",
