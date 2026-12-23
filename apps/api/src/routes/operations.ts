@@ -539,7 +539,7 @@ export async function registerOperationsRoutes(app: FastifyInstance, pool: Pool)
       if(Number((b.quantity*b.unitPrice).toFixed(2))<=0)
         return invalid("SALE_AMOUNT_TOO_SMALL","Nilai penjualan setelah pembulatan harus lebih besar dari nol.");
       const replay=await client.query(
-        "SELECT id,stock_lot_id AS \"stockLotId\",quantity,total_amount AS amount,currency,sold_at AS \"soldAt\" FROM harvest_stock_sales WHERE tenant_id=$1 AND client_mutation_id=$2 FOR UPDATE",
+        "SELECT id,stock_lot_id AS \"stockLotId\",quantity,total_amount AS amount,currency,sold_at AS \"soldAt\" FROM harvest_stock_sales WHERE tenant_id=$1 AND client_mutation_id=$2",
         [actor.tenantId,b.clientMutationId]);
       if(replay.rows[0]){
         const existing=await client.query("SELECT request_hash FROM harvest_stock_sales WHERE tenant_id=$1 AND id=$2",[actor.tenantId,replay.rows[0].id]);
