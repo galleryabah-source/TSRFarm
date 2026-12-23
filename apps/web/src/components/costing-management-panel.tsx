@@ -32,6 +32,14 @@ const denominatorByMethod: Partial<Record<Method, Denominator[]>> = {
   accepted_output_quantity: ["accepted_harvest_quantity"],
   joint_output: ["accepted_harvest_quantity"]
 };
+function localDateInputValue() {
+  const now = new Date();
+  const year = now.getFullYear();
+  const month = String(now.getMonth() + 1).padStart(2, "0");
+  const day = String(now.getDate()).padStart(2, "0");
+  return `${year}-${month}-${day}`;
+}
+
 const denominatorLabels: Record<Denominator, string> = {
   plot_area_snapshot: "Snapshot luas plot",
   recorded_labor_entries: "Catatan waktu tenaga kerja",
@@ -52,7 +60,7 @@ export function CostingManagementPanel({ tenantId, role }: { tenantId: string; r
   const [version, setVersion] = useState("1");
   const [name, setName] = useState("");
   const [currency, setCurrency] = useState("IDR");
-  const [effectiveFrom, setEffectiveFrom] = useState(new Date().toISOString().slice(0, 10));
+  const [effectiveFrom, setEffectiveFrom] = useState(localDateInputValue());
   const [effectiveTo, setEffectiveTo] = useState("");
   const [costCategory, setCostCategory] = useState("");
   const [method, setMethod] = useState<Method>("direct_source");
@@ -91,16 +99,15 @@ export function CostingManagementPanel({ tenantId, role }: { tenantId: string; r
         `/api/v1/tenants/${tenantId}/production-costing-policies`
       );
       setPolicies(result.data);
-      const nextId = preferredId && result.data.some(item => item.id === preferredId)
+      setSelectedId(current => preferredId && result.data.some(item => item.id === preferredId)
         ? preferredId
-        : result.data.some(item => item.id === selectedId) ? selectedId : result.data[0]?.id ?? "";
-      setSelectedId(nextId);
+        : result.data.some(item => item.id === current) ? current : result.data[0]?.id ?? "");
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Gagal memuat kebijakan costing.");
     } finally {
       setLoading(false);
     }
-  }, [request, selectedId, tenantId]);
+  }, [request, tenantId]);
 
   const loadDetail = useCallback(async (policyId: string) => {
     if (!policyId) { setDetail(null); return; }
@@ -204,7 +211,7 @@ export function CostingManagementPanel({ tenantId, role }: { tenantId: string; r
           <label>Kode kebijakan<input value={policyCode} onChange={event => setPolicyCode(event.target.value)} minLength={2} maxLength={64} required /></label>
           <label>Versi<input type="number" min="1" step="1" value={version} onChange={event => setVersion(event.target.value)} required /></label>
           <label className="costing-field-wide">Nama kebijakan<input value={name} onChange={event => setName(event.target.value)} minLength={3} maxLength={180} required placeholder="Contoh: Kebijakan biaya produksi musim tanam 2027" /></label>
-          <label>Mata uang<select value={currency} onChange={event => setCurrency(event.target.value)}><option value="IDR">IDR – Rupiah</option><option value="USD">USD – US Dollar</option><option value="MYR">MYR – Ringgit</option></select></label>
+          <label>Mata uang (kode ISO 4217)<input value={currency} onChange={event => setCurrency(event.target.value.toUpperCase().replace(/[^A-Z]/g, "").slice(0, 3))} pattern="[A-Z]{3}" minLength={3} maxLength={3} required placeholder="IDR" /></label>
           <label>Berlaku mulai<input type="date" value={effectiveFrom} onChange={event => setEffectiveFrom(event.target.value)} required /></label>
           <label>Berlaku sampai (opsional)<input type="date" value={effectiveTo} min={effectiveFrom} onChange={event => setEffectiveTo(event.target.value)} /></label>
         </div>
