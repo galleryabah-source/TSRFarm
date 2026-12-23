@@ -68,6 +68,14 @@ const missing = (): TenantResult => ({
 });
 const conflict = (code: string, message: string): TenantResult => invalid(code, message, 409);
 
+const REQUIRED_DENOMINATOR: Partial<Record<RuleBody["allocationMethod"], string>> = {
+  cultivated_area: "plot_area_snapshot",
+  labor_time: "recorded_labor_entries",
+  machine_time: "recorded_machine_usage",
+  accepted_output_quantity: "accepted_harvest_quantity",
+  joint_output: "accepted_harvest_quantity"
+};
+
 export async function registerProductionCostingPolicyRoutes(
   app: FastifyInstance, pool: Pool
 ): Promise<void> {
@@ -172,6 +180,12 @@ export async function registerProductionCostingPolicyRoutes(
         }
         if (!direct && (!denominatorSource || denominatorSource === "none" || !denominatorUnit)) {
           return invalid("COSTING_DENOMINATOR_REQUIRED", "Metode alokasi ini memerlukan sumber denominator dan satuan yang eksplisit.");
+        }
+        if (!direct && denominatorSource !== REQUIRED_DENOMINATOR[b.allocationMethod]) {
+          return invalid(
+            "COSTING_METHOD_DENOMINATOR_MISMATCH",
+            "Sumber denominator tidak sesuai dengan metode alokasi yang dipilih."
+          );
         }
         try {
           const inserted = await client.query(`
