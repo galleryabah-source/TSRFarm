@@ -1,7 +1,7 @@
 # TSRFARM — Route Authorization Matrix
 
 **Snapshot:** `security/tenant-authorization-rls-audit`, 2026-12-19  
-**Status:** 74 route patterns are registered, including care outcome evaluation read/write endpoints; full route × role × method × object integration acceptance remains OPEN.  
+**Status:** 75 route patterns are registered, including care outcome evaluation and recovery timeline read endpoints; full route × role × method × object integration acceptance remains OPEN.  
 **Purpose:** Enumerate every registered API route in the current API composition and bind it to its authentication, permission and object-scope requirements.
 
 This matrix is derived from route registration in `apps/api/src/app.ts` and route modules. It is not proof that every authorization branch has passing adversarial integration coverage. Update this inventory whenever a route is added, removed or changes its permission contract.
@@ -38,6 +38,7 @@ This matrix is derived from route registration in `apps/api/src/app.ts` and rout
 | POST | `/api/v1/tenants/:tenantId/planting-cycles/:cycleId/observations` | OIDC + active membership | `observation:write` | Cycle ID + actor tenant; client mutation idempotency |
 | GET | `/api/v1/tenants/:tenantId/planting-cycles/:cycleId/field-guide` | OIDC + active membership | `cycle:read` | Cycle ID + actor tenant; published knowledge only |
 | GET | `/api/v1/tenants/:tenantId/planting-cycles/:cycleId/events` | OIDC + active membership | `cycle:read` | Cycle ID + actor tenant |
+| GET | `/api/v1/tenants/:tenantId/planting-cycles/:cycleId/recovery-timeline` | OIDC + active membership | `cycle:read` | Tenant/cycle-scoped observation chronology, canonical metric values and linked human care evaluations; bounded cursor pagination; no inferred agronomic benefit |
 | GET | `/api/v1/tenants/:tenantId/planting-cycles/:cycleId/care-tasks` | OIDC + active membership | `care_task:read` | Cycle ID + actor tenant |
 | POST | `/api/v1/tenants/:tenantId/planting-cycles/:cycleId/care-tasks` | OIDC + active membership | `care_task:write` | Cycle active/planned; assignee and source observation verified in same tenant/cycle; idempotency hash |
 | GET | `/api/v1/tenants/:tenantId/care-templates` | OIDC + active membership | `care_task:read` | Tenant-owned templates; published versions only |
