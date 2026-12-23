@@ -170,7 +170,7 @@ export async function registerCultivationRoutes(app: FastifyInstance, pool: Pool
       }
       const snapshotStageId=b.growthStageId ?? cycle.current_stage_id ?? null;
       if(b.growthStageId){
-        const validStage=await client.query("SELECT id FROM growth_stages WHERE id=$1 AND crop_id=$2 AND is_active=true",[b.growthStageId,cycle.crop_id]);
+        const validStage=await client.query("SELECT id FROM growth_stages WHERE id=$1 AND crop_id=$2",[b.growthStageId,cycle.crop_id]);
         if(!validStage.rows[0]) return {statusCode:400,body:{error:{code:"INVALID_GROWTH_STAGE",message:"Fase pertumbuhan tidak aktif atau bukan milik tanaman pada siklus ini."}}};
       }
       const metrics=b.metrics??[];
