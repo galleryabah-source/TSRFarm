@@ -221,7 +221,7 @@ export async function registerRecoveryIntelligenceRoutes(app: FastifyInstance, p
               careEvaluations: evaluations.rows,
               guardrails: {
                 interpretationRequiresApprovedCatalog: true,
-                historicalGrowthStageUnavailable: false,
+                legacyObservationStageMayBeUnknown: true,
                 historicalGrowthStageCapturedAtObservation: true,
                 numericDeltaIsNotDiagnosis: true,
                 missingEvidenceIsNotImputed: true,
