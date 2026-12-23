@@ -21,6 +21,9 @@ const missing: TenantResult = {
 };
 
 type MetricPoint = {
+  cropMetricId: string;
+  metricCode: string;
+  metricName: string;
   observationId: string;
   observedAt: string;
   value: string;
@@ -101,72 +104,66 @@ export async function registerRecoveryIntelligenceRoutes(app: FastifyInstance, p
         // catalog entries are deliberately excluded because observations do not
         // persist their historical growth stage; current stage is not backfilled.
         const metricResult = await client.query<MetricPoint>(
-          `SELECT o.id AS "observationId", o.observed_at AS "observedAt",
-            om.numeric_value::text AS value,
-            COALESCE(om.unit, cm.canonical_unit) AS unit,
-            cm.canonical_unit AS "canonicalUnit",
-            interpretation.id AS "interpretationId",
-            interpretation.interpretation_mode AS "interpretationMode",
-            interpretation.target_min::text AS "targetMin",
-            interpretation.target_max::text AS "targetMax",
-            interpretation.source_reference AS "sourceReference",
-            interpretation.reviewed_by AS "reviewedBy",
-            interpretation.reviewed_at AS "reviewedAt",
-            interpretation.applicability_notes AS "applicabilityNotes"
-           FROM observations o
-           JOIN observation_metrics om
-             ON om.tenant_id = o.tenant_id AND om.observation_id = o.id
-           JOIN crop_metrics cm ON cm.id = om.crop_metric_id
-           LEFT JOIN LATERAL (
-             SELECT i.id, i.interpretation_mode, i.target_min, i.target_max,
-               i.source_reference, i.reviewed_by, i.reviewed_at, i.applicability_notes
-             FROM crop_metric_interpretations i
-             WHERE i.crop_id = $3 AND i.crop_metric_id = cm.id
-               AND i.review_status = 'approved'
-               AND i.interpretation_mode <> 'observe_only'
-               AND i.growth_stage_id IS NULL
-               AND (i.variety_id IS NULL OR i.variety_id = $4)
-               AND (i.valid_from IS NULL OR i.valid_from <= o.observed_at::date)
-               AND (i.valid_until IS NULL OR i.valid_until >= o.observed_at::date)
-             ORDER BY (i.variety_id IS NOT NULL) DESC,
-               i.valid_from DESC NULLS LAST, i.reviewed_at DESC
-             LIMIT 1
-           ) interpretation ON true
-           WHERE o.tenant_id = $1 AND o.planting_cycle_id = $2
-             AND cm.value_type = 'number' AND om.numeric_value IS NOT NULL
-             AND cm.canonical_unit IS NOT NULL
-             AND COALESCE(om.unit, cm.canonical_unit) = cm.canonical_unit
-           ORDER BY cm.id, o.observed_at, o.id
-           LIMIT $5`,
-          [actor.tenantId, req.params.cycleId, cycle.cropId, cycle.varietyId, limit * 100]
+          `WITH metric_points AS (
+             SELECT cm.id AS "cropMetricId", cm.code AS "metricCode", cm.name AS "metricName",
+               o.id AS "observationId", o.observed_at AS "observedAt",
+               om.numeric_value::text AS value,
+               COALESCE(om.unit, cm.canonical_unit) AS unit,
+               cm.canonical_unit AS "canonicalUnit",
+               interpretation.id AS "interpretationId",
+               interpretation.interpretation_mode AS "interpretationMode",
+               interpretation.target_min::text AS "targetMin",
+               interpretation.target_max::text AS "targetMax",
+               interpretation.source_reference AS "sourceReference",
+               interpretation.reviewed_by AS "reviewedBy",
+               interpretation.reviewed_at AS "reviewedAt",
+               interpretation.applicability_notes AS "applicabilityNotes",
+               row_number() OVER (PARTITION BY cm.id ORDER BY o.observed_at DESC, o.id DESC) AS point_rank
+             FROM observations o
+             JOIN observation_metrics om
+               ON om.tenant_id = o.tenant_id AND om.observation_id = o.id
+             JOIN crop_metrics cm ON cm.id = om.crop_metric_id
+             LEFT JOIN LATERAL (
+               SELECT i.id, i.interpretation_mode, i.target_min, i.target_max,
+                 i.source_reference, i.reviewed_by, i.reviewed_at, i.applicability_notes
+               FROM crop_metric_interpretations i
+               WHERE i.crop_id = $3 AND i.crop_metric_id = cm.id
+                 AND i.review_status = 'approved'
+                 AND i.interpretation_mode <> 'observe_only'
+                 AND i.growth_stage_id IS NULL
+                 AND (i.variety_id IS NULL OR i.variety_id = $4)
+                 AND (i.valid_from IS NULL OR i.valid_from <= o.observed_at::date)
+                 AND (i.valid_until IS NULL OR i.valid_until >= o.observed_at::date)
+               ORDER BY (i.variety_id IS NOT NULL) DESC,
+                 i.valid_from DESC NULLS LAST, i.reviewed_at DESC
+               LIMIT 1
+             ) interpretation ON true
+             WHERE o.tenant_id = $1 AND o.planting_cycle_id = $2
+               AND cm.value_type = 'number' AND om.numeric_value IS NOT NULL
+               AND cm.canonical_unit IS NOT NULL
+               AND COALESCE(om.unit, cm.canonical_unit) = cm.canonical_unit
+           )
+           SELECT "cropMetricId", "metricCode", "metricName", "observationId",
+             "observedAt", value, unit, "canonicalUnit", "interpretationId",
+             "interpretationMode", "targetMin", "targetMax", "sourceReference",
+             "reviewedBy", "reviewedAt", "applicabilityNotes"
+           FROM metric_points
+           WHERE point_rank <= $5
+           ORDER BY "metricCode", "observedAt", "observationId"`,
+          [actor.tenantId, req.params.cycleId, cycle.cropId, cycle.varietyId, limit]
         );
 
         const grouped = new Map<string, { cropMetricId: string; metricCode: string; metricName: string; unit: string; points: MetricPoint[] }>();
-        // Re-fetch labels in the same tenant-scoped query so grouping never depends
-        // on client-supplied metric identifiers.
-        const labels = await client.query(
-          `SELECT DISTINCT cm.id AS "cropMetricId", cm.code AS "metricCode",
-             cm.name AS "metricName", cm.canonical_unit AS unit
-           FROM observations o
-           JOIN observation_metrics om ON om.tenant_id=o.tenant_id AND om.observation_id=o.id
-           JOIN crop_metrics cm ON cm.id=om.crop_metric_id
-           WHERE o.tenant_id=$1 AND o.planting_cycle_id=$2 AND cm.value_type='number'
-             AND om.numeric_value IS NOT NULL AND cm.canonical_unit IS NOT NULL
-             AND COALESCE(om.unit,cm.canonical_unit)=cm.canonical_unit`,
-          [actor.tenantId, req.params.cycleId]
-        );
-        const labelById = new Map(labels.rows.map(row => [row.cropMetricId, row]));
         for (const row of metricResult.rows) {
-          const metricId = (row as MetricPoint & { cropMetricId?: string }).cropMetricId;
-          if (!metricId) continue;
-          const label = labelById.get(metricId);
-          if (!label) continue;
-          const group = grouped.get(metricId) ?? {
-            cropMetricId: metricId, metricCode: label.metricCode,
-            metricName: label.metricName, unit: label.unit, points: []
+          const group = grouped.get(row.cropMetricId) ?? {
+            cropMetricId: row.cropMetricId,
+            metricCode: row.metricCode,
+            metricName: row.metricName,
+            unit: row.canonicalUnit ?? row.unit ?? "",
+            points: []
           };
           group.points.push(row);
-          grouped.set(metricId, group);
+          grouped.set(row.cropMetricId, group);
         }
 
         const metricTrends = [...grouped.values()].map(metric => {
