@@ -16,6 +16,14 @@ BEGIN
     RAISE EXCEPTION 'Observation historical crop/stage snapshot columns are missing';
   END IF;
 
+  IF EXISTS (
+    SELECT 1 FROM information_schema.columns
+    WHERE table_schema='tsrfarm' AND table_name='observations'
+      AND column_name='crop_id' AND is_nullable<>'NO'
+  ) THEN
+    RAISE EXCEPTION 'Observation crop identity must be NOT NULL';
+  END IF;
+
   IF NOT EXISTS (
     SELECT 1 FROM pg_constraint
     WHERE conrelid=observation_relation AND conname='observations_growth_stage_crop_fk'
