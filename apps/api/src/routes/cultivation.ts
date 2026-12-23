@@ -11,7 +11,7 @@ type CycleBody = {
   expectedHarvestOn?: string; populationCount?: number; cultivationMethod?: string; notes?: string;
 };
 type ObservationBody = {
-  clientMutationId: string; observedAt: string; summary?: string; notes?: string;
+  clientMutationId: string; observedAt: string; summary?: string; notes?: string; sourceCareTaskId?: string;
   metrics?: Array<{ cropMetricId: string; numericValue?: number; textValue?: string; booleanValue?: boolean; unit?: string }>;
 };
 type StageBody = { stageId: string };
@@ -37,7 +37,7 @@ const cycleBody = { body: { type: "object", required: ["cropId", "name"], additi
 } } };
 const observationBody = { body: { type: "object", required: ["clientMutationId", "observedAt"], additionalProperties: false, properties: {
   clientMutationId: uuid, observedAt: { type: "string", format: "date-time" },
-  summary: { type: "string", maxLength: 500 }, notes: { type: "string", maxLength: 4000 },
+  summary: { type: "string", maxLength: 500 }, notes: { type: "string", maxLength: 4000 }, sourceCareTaskId: uuid,
   metrics: { type: "array", maxItems: 50, items: { type: "object", required: ["cropMetricId"], additionalProperties: false, properties: {
     cropMetricId: uuid, numericValue: { type: "number" }, textValue: { type: "string", maxLength: 500 },
     booleanValue: { type: "boolean" }, unit: { type: "string", maxLength: 40 }
@@ -129,7 +129,7 @@ export async function registerCultivationRoutes(app: FastifyInstance, pool: Pool
       const cycle=await client.query("SELECT id FROM planting_cycles WHERE id=$1 AND tenant_id=$2",[req.params.cycleId,actor.tenantId]);
       if(!cycle.rows[0]) return missing("Siklus tanam");
       const rows=await client.query(`SELECT o.id,o.planting_cycle_id AS "plantingCycleId",o.observed_at AS "observedAt",
-        o.source,o.summary,o.notes,o.client_mutation_id AS "clientMutationId",o.observer_id AS "observerId",o.created_at AS "createdAt",
+        o.source,o.summary,o.notes,o.source_care_task_id AS "sourceCareTaskId",o.client_mutation_id AS "clientMutationId",o.observer_id AS "observerId",o.created_at AS "createdAt",
         COALESCE((
           SELECT jsonb_agg(jsonb_build_object(
             'cropMetricId',om.crop_metric_id,
@@ -162,6 +162,11 @@ export async function registerCultivationRoutes(app: FastifyInstance, pool: Pool
       const cycle=cycleResult.rows[0]; if(!cycle) return missing("Siklus tanam");
       if(cycle.status!=="active") return {statusCode:409,body:{error:{code:"CYCLE_NOT_ACTIVE",message:"Observasi hanya dapat ditambahkan pada siklus aktif."}}};
       const b=req.body;
+      if(b.sourceCareTaskId){
+        const sourceTask=await client.query("SELECT id,status FROM care_tasks WHERE tenant_id=$1 AND planting_cycle_id=$2 AND id=$3 FOR SHARE",[actor.tenantId,cycle.id,b.sourceCareTaskId]);
+        if(!sourceTask.rows[0]) return missing("Tugas perawatan pada siklus ini");
+        if(sourceTask.rows[0].status!=="completed") return {statusCode:409,body:{error:{code:"CARE_TASK_NOT_COMPLETED",message:"Observasi tindak lanjut hanya dapat ditautkan ke tugas perawatan yang telah selesai."}}};
+      }
       const metrics=b.metrics??[];
       let definitionById=new Map<string,{valueType:string;canonicalUnit:string|null}>();
       if(metrics.some(m=>[m.numericValue,m.textValue,m.booleanValue].filter(v=>v!==undefined).length!==1))
@@ -185,17 +190,17 @@ export async function registerCultivationRoutes(app: FastifyInstance, pool: Pool
           return Boolean(canonicalUnit&&metric.unit!==undefined&&metric.unit!==canonicalUnit);
         })) return {statusCode:400,body:{error:{code:"METRIC_UNIT_MISMATCH",message:"Satuan metrik harus mengikuti satuan kanonis pada katalog tanaman."}}};
       }
-      const hash=createHash("sha256").update(JSON.stringify({cycleId:cycle.id,observedAt:b.observedAt,summary:b.summary??null,notes:b.notes??null,metrics})).digest("hex");
+      const hash=createHash("sha256").update(JSON.stringify({cycleId:cycle.id,observedAt:b.observedAt,summary:b.summary??null,notes:b.notes??null,sourceCareTaskId:b.sourceCareTaskId??null,metrics})).digest("hex");
       const inserted=await client.query(`INSERT INTO observations
-        (tenant_id,planting_cycle_id,observed_at,source,summary,notes,observer_id,client_mutation_id,request_hash)
-        VALUES ($1,$2,$3,'manual',$4,$5,$6,$7,$8)
+        (tenant_id,planting_cycle_id,observed_at,source,summary,notes,source_care_task_id,observer_id,client_mutation_id,request_hash)
+        VALUES ($1,$2,$3,'manual',$4,$5,$6,$7,$8,$9)
         ON CONFLICT (tenant_id,client_mutation_id) DO NOTHING
-        RETURNING id,planting_cycle_id AS "plantingCycleId",observed_at AS "observedAt",source,summary,notes,created_at AS "createdAt"`,
-        [actor.tenantId,cycle.id,b.observedAt,b.summary??null,b.notes??null,actor.userId,b.clientMutationId,hash]);
+        RETURNING id,planting_cycle_id AS "plantingCycleId",observed_at AS "observedAt",source,summary,notes,source_care_task_id AS "sourceCareTaskId",created_at AS "createdAt"`,
+        [actor.tenantId,cycle.id,b.observedAt,b.summary??null,b.notes??null,b.sourceCareTaskId??null,actor.userId,b.clientMutationId,hash]);
       if(!inserted.rows[0]){
         const existing=await client.query("SELECT id,request_hash FROM observations WHERE tenant_id=$1 AND client_mutation_id=$2",[actor.tenantId,b.clientMutationId]);
         if(!existing.rows[0] || existing.rows[0].request_hash!==hash) return {statusCode:409,body:{error:{code:"IDEMPOTENCY_KEY_REUSED",message:"clientMutationId telah digunakan untuk payload yang berbeda."}}};
-        const replay=await client.query(`SELECT id,planting_cycle_id AS "plantingCycleId",observed_at AS "observedAt",source,summary,notes,created_at AS "createdAt" FROM observations WHERE id=$1 AND tenant_id=$2`,[existing.rows[0].id,actor.tenantId]);
+        const replay=await client.query(`SELECT id,planting_cycle_id AS "plantingCycleId",observed_at AS "observedAt",source,summary,notes,source_care_task_id AS "sourceCareTaskId",created_at AS "createdAt" FROM observations WHERE id=$1 AND tenant_id=$2`,[existing.rows[0].id,actor.tenantId]);
         return {body:{data:replay.rows[0],replayed:true}};
       }
       const observation=inserted.rows[0];
