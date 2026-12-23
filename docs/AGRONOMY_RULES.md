@@ -52,3 +52,12 @@ Consider soil/media, crop stage, root zone, water source, weather, drainage and 
 
 ## 10. Human review
 Agronomists should be able to confirm, reject or mark uncertain; add evidence; correct crop/stage context; request inspection; record follow-up outcomes; and flag outdated/inapplicable sources.
+
+## 11. Metric interpretation and recovery signals
+
+- A numeric increase or decrease is a measurement delta, not a benefit label.
+- Metric directionality is crop-, variety- and growth-stage-dependent. Do not infer a universal direction from the metric name.
+- The curated catalog defaults to `observe_only`. Directional interpretation, target ranges and stable bands require an explicit approval record with a source reference, reviewer and review timestamp.
+- If no current approved interpretation matches the crop, variety and growth stage, the intelligence layer must present the raw trend neutrally and state that agronomic direction is unknown.
+- Do not extrapolate beyond the approved applicability window or substitute a broader crop-level rule when a more specific reviewed rule conflicts.
+- Recovery summaries must retain observation dates, task linkage, measurement units, source provenance and human outcome assessments. Missing follow-up evidence must remain visible as missing, not be imputed.
