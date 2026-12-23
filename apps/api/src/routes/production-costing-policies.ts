@@ -205,6 +205,22 @@ export async function registerProductionCostingPolicyRoutes(
     { schema: { params: policyParams } },
     (req, reply) => withTenantContext(req, reply, pool, req.params.tenantId, "costing:manage",
       async (client, actor) => {
+        const policy = await client.query(`
+          SELECT p.id,p.status,
+            EXISTS (
+              SELECT 1 FROM production_costing_policy_rules r
+              WHERE r.tenant_id=p.tenant_id AND r.policy_id=p.id
+            ) AS has_rules
+          FROM production_costing_policies p
+          WHERE p.tenant_id=$1 AND p.id=$2
+          FOR UPDATE`, [actor.tenantId,req.params.policyId]);
+        if (!policy.rows[0]) return missing();
+        if (policy.rows[0].status !== "draft") {
+          return conflict("COSTING_POLICY_NOT_DRAFT", "Hanya kebijakan draft yang dapat disetujui.");
+        }
+        if (!policy.rows[0].has_rules) {
+          return conflict("COSTING_POLICY_RULE_REQUIRED", "Tambahkan minimal satu aturan costing sebelum menyetujui kebijakan.");
+        }
         const result = await client.query(`
           UPDATE production_costing_policies
           SET status='approved',approved_by_membership_id=$3,approved_at=clock_timestamp(),
@@ -214,11 +230,7 @@ export async function registerProductionCostingPolicyRoutes(
             effective_from AS "effectiveFrom",effective_to AS "effectiveTo",approved_at AS "approvedAt"`,
           [actor.tenantId,req.params.policyId,actor.membershipId]);
         if (!result.rows[0]) {
-          const existing = await client.query(
-            "SELECT status FROM production_costing_policies WHERE tenant_id=$1 AND id=$2",
-            [actor.tenantId,req.params.policyId]);
-          if (!existing.rows[0]) return missing();
-          return conflict("COSTING_POLICY_NOT_DRAFT", "Hanya kebijakan draft yang dapat disetujui.");
+          return conflict("COSTING_POLICY_NOT_DRAFT", "Kebijakan berubah sebelum proses persetujuan selesai; muat ulang dan periksa statusnya.");
         }
         await client.query(`
           INSERT INTO audit_logs(tenant_id,actor_user_id,action,resource_type,resource_id,request_id)
