@@ -60,6 +60,13 @@ export async function registerCareOutcomeRoutes(app:FastifyInstance,pool:Pool):P
       if(!task)return missing("Tugas perawatan");
       if(task.status!=="completed")return invalid("CARE_TASK_NOT_COMPLETED","Evaluasi hanya dapat dibuat setelah tugas perawatan selesai.",409);
       if(!task.baselineObservationId)return invalid("CARE_TASK_BASELINE_REQUIRED","Tugas ini tidak memiliki observasi awal sebagai pembanding.",409);
+      const baseline=await client.query(
+        "SELECT observed_at AS \"observedAt\" FROM observations WHERE tenant_id=$1 AND planting_cycle_id=$2 AND id=$3",
+        [actor.tenantId,req.params.cycleId,task.baselineObservationId]
+      );
+      if(!baseline.rows[0])return invalid("CARE_TASK_BASELINE_REQUIRED","Observasi awal tugas tidak tersedia.",409);
+      if(new Date(baseline.rows[0].observedAt).getTime()>new Date(task.completedAt).getTime())
+        return invalid("BASELINE_AFTER_COMPLETION","Observasi awal harus terjadi sebelum tugas diselesaikan.",409);
 
       const followup=await client.query(
         `SELECT id,observed_at AS "observedAt",source_care_task_id AS "sourceCareTaskId"
