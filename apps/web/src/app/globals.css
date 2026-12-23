@@ -171,3 +171,14 @@ footer { padding: 30px 0; color: #829087; font-size: 12px; }
 .farm-input-create { padding:12px; border:1px dashed #b9c9bd; border-radius:10px; background:#fbfdfb; }
 .farm-input-card .operations-form button { width:100%; justify-self:stretch; }
 @media(max-width:760px){.farm-input-actions{grid-template-columns:1fr}.farm-input-balance{align-items:flex-start;flex-direction:column;gap:2px}}
+
+
+.farm-input-history-toggle { justify-self:start; padding:7px 10px; font-size:11px; }
+.farm-input-history { display:grid; gap:8px; padding:10px; border:1px solid var(--line); border-radius:9px; background:white; }
+.farm-input-movement { display:grid; grid-template-columns:minmax(0,1fr) auto; gap:4px 10px; padding-bottom:8px; border-bottom:1px solid var(--line); }
+.farm-input-movement:last-child { padding-bottom:0; border-bottom:0; }
+.farm-input-movement>div { min-width:0; }
+.farm-input-movement strong,.farm-input-movement small { display:block; }
+.farm-input-movement strong { font-size:11px; }
+.farm-input-movement small { margin-top:3px; color:var(--muted); font-size:10px; line-height:1.4; overflow-wrap:anywhere; }
+.farm-input-movement>small { grid-column:1 / -1; }
