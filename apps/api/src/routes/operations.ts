@@ -4,6 +4,8 @@ import type { Pool, PoolClient } from "pg";
 import { withTenantContext, type TenantResult } from "../auth/tenant-context.js";
 
 type TenantCycleParams = { tenantId: string; cycleId: string };
+type TenantCycleHarvestParams = { tenantId: string; cycleId: string; harvestId: string };
+type TenantCycleLotParams = { tenantId: string; cycleId: string; lotId: string };
 type TenantTaskParams = { tenantId: string; taskId: string };
 type CareTaskBody = {
   clientMutationId: string; taskType: string; title: string; description?: string;
@@ -26,6 +28,8 @@ type HarvestBody = {
   grade?: string; qualityNotes?: string; destination?: string;
   evidence?: Record<string, unknown>;
 };
+type StockLotBody = { clientMutationId: string; lotCode?: string; receivedAt?: string; notes?: string };
+type StockSaleBody = { clientMutationId: string; quantity: number; unitPrice: number; currency?: string; buyerName?: string; soldAt: string; notes?: string };
 type LedgerBody = {
   clientMutationId: string; entryType: "cost" | "revenue"; category: string;
   description?: string; amount: number; currency?: string; occurredAt: string;
@@ -36,6 +40,8 @@ type LedgerBody = {
 const uuid = { type: "string", format: "uuid" };
 const tenantCycleParams = { type: "object", required: ["tenantId","cycleId"], additionalProperties: false, properties: { tenantId: uuid, cycleId: uuid } };
 const tenantTaskParams = { type: "object", required: ["tenantId","taskId"], additionalProperties: false, properties: { tenantId: uuid, taskId: uuid } };
+const tenantCycleHarvestParams = { type:"object",required:["tenantId","cycleId","harvestId"],additionalProperties:false,properties:{tenantId:uuid,cycleId:uuid,harvestId:uuid} };
+const tenantCycleLotParams = { type:"object",required:["tenantId","cycleId","lotId"],additionalProperties:false,properties:{tenantId:uuid,cycleId:uuid,lotId:uuid} };
 const missing = (resource: string): TenantResult => ({ statusCode: 404, body: { error: { code: "RESOURCE_NOT_FOUND", message: resource + " tidak ditemukan." } } });
 const invalid = (code: string, message: string, statusCode = 400): TenantResult => ({ statusCode, body: { error: { code, message } } });
 const COMPLETION_CHECKLIST_CODES = new Set(["instruction_followed","crop_or_land_inspected","work_area_cleaned","result_verified"]);
@@ -421,6 +427,150 @@ export async function registerOperationsRoutes(app: FastifyInstance, pool: Pool)
         observations:result.rows[0].observation_count,careTasks:result.rows[0].care_tasks,
         treatments:result.rows[0].treatment_count,harvestByUnit:result.rows[0].harvest_by_unit,
         economics:result.rows[0].economics}}};
+    }));
+
+  app.post<{Params:TenantCycleHarvestParams;Body:StockLotBody}>(
+    "/api/v1/tenants/:tenantId/planting-cycles/:cycleId/harvests/:harvestId/stock-lot",
+    {schema:{params:tenantCycleHarvestParams,body:{type:"object",required:["clientMutationId"],additionalProperties:false,properties:{
+      clientMutationId:uuid,lotCode:{type:"string",minLength:1,maxLength:80},
+      receivedAt:{type:"string",format:"date-time"},notes:{type:"string",maxLength:2000}
+    }}}},
+    (req,reply)=>withTenantContext(req,reply,pool,req.params.tenantId,"harvest:write",async(client,actor)=>{
+      const cycle=await cycleState(client,actor.tenantId,req.params.cycleId);
+      if(!cycle.rows[0]) return missing("Siklus tanam");
+      if(!["active","harvested"].includes(cycle.rows[0].status))
+        return invalid("CYCLE_NOT_STOCKABLE","Penerimaan stok hanya dapat dilakukan pada siklus aktif atau fase panen.",409);
+      const b=req.body, requestHash=digest({cycleId:req.params.cycleId,harvestId:req.params.harvestId,...b});
+      const replay=await client.query(
+        "SELECT id,quantity_received AS \"quantityReceived\",quantity_available AS \"quantityAvailable\",quantity_unit AS \"quantityUnit\",status FROM harvest_stock_lots WHERE tenant_id=$1 AND client_mutation_id=$2",
+        [actor.tenantId,b.clientMutationId]);
+      if(replay.rows[0]){
+        const existing=await client.query("SELECT request_hash FROM harvest_stock_lots WHERE tenant_id=$1 AND id=$2",[actor.tenantId,replay.rows[0].id]);
+        if(existing.rows[0]?.request_hash!==requestHash)
+          return invalid("IDEMPOTENCY_KEY_REUSED","clientMutationId telah digunakan untuk penerimaan stok berbeda.",409);
+        return {body:{data:replay.rows[0],replayed:true}};
+      }
+      const harvest=await client.query(
+        \`SELECT id,quantity_gross,quantity_net,rejected_quantity,quantity_unit,harvested_at
+         FROM harvest_records WHERE tenant_id=$1 AND planting_cycle_id=$2 AND id=$3 FOR UPDATE\`,
+        [actor.tenantId,req.params.cycleId,req.params.harvestId]);
+      if(!harvest.rows[0]) return missing("Catatan panen");
+      const prior=await client.query(
+        "SELECT id FROM harvest_stock_lots WHERE tenant_id=$1 AND harvest_record_id=$2",
+        [actor.tenantId,req.params.harvestId]);
+      if(prior.rows[0]) return invalid("HARVEST_ALREADY_STOCKED","Catatan panen ini sudah diterima sebagai stok.",409);
+      const h=harvest.rows[0];
+      const accepted=Number(h.quantity_net??(Number(h.quantity_gross)-Number(h.rejected_quantity??0)));
+      if(!Number.isFinite(accepted)||accepted<=0)
+        return invalid("NO_ACCEPTED_HARVEST_QUANTITY","Hasil panen tidak memiliki kuantitas bersih yang dapat diterima sebagai stok.",409);
+      const inserted=await client.query(
+        \`INSERT INTO harvest_stock_lots
+          (tenant_id,planting_cycle_id,harvest_record_id,lot_code,quantity_unit,quantity_received,quantity_available,
+           received_at,notes,client_mutation_id,request_hash,created_by_membership_id)
+         VALUES ($1,$2,$3,$4,$5,$6,$6,$7,$8,$9,$10,$11)
+         RETURNING id,harvest_record_id AS "harvestRecordId",lot_code AS "lotCode",
+           quantity_unit AS "quantityUnit",quantity_received AS "quantityReceived",
+           quantity_available AS "quantityAvailable",status,received_at AS "receivedAt"\`,
+        [actor.tenantId,req.params.cycleId,req.params.harvestId,b.lotCode?.trim()??null,h.quantity_unit,
+         accepted,b.receivedAt??h.harvested_at,b.notes??null,b.clientMutationId,requestHash,actor.membershipId]);
+      const lot=inserted.rows[0];
+      await client.query(
+        \`INSERT INTO harvest_stock_movements
+          (tenant_id,planting_cycle_id,stock_lot_id,movement_type,quantity_delta,source_harvest_record_id,occurred_at,created_by_membership_id)
+         VALUES ($1,$2,$3,'receipt',$4,$5,$6,$7)\`,
+        [actor.tenantId,req.params.cycleId,lot.id,accepted,req.params.harvestId,b.receivedAt??h.harvested_at,actor.membershipId]);
+      await audit(client,actor,"harvest_stock_lot.received","harvest_stock_lot",lot.id,req.id);
+      return {statusCode:201,body:{data:lot,replayed:false}};
+    }));
+
+  app.get<{Params:TenantCycleParams}>(
+    "/api/v1/tenants/:tenantId/planting-cycles/:cycleId/stock-lots",
+    {schema:{params:tenantCycleParams}},
+    (req,reply)=>withTenantContext(req,reply,pool,req.params.tenantId,"harvest:read",async(client,actor)=>{
+      const cycle=await cycleState(client,actor.tenantId,req.params.cycleId);
+      if(!cycle.rows[0]) return missing("Siklus tanam");
+      const rows=await client.query(
+        \`SELECT l.id,l.harvest_record_id AS "harvestRecordId",l.lot_code AS "lotCode",
+          l.quantity_unit AS "quantityUnit",l.quantity_received AS "quantityReceived",
+          l.quantity_available AS "quantityAvailable",l.status,l.received_at AS "receivedAt",
+          h.harvested_at AS "harvestedAt",h.grade,h.destination,
+          (SELECT count(*)::integer FROM harvest_stock_sales s WHERE s.tenant_id=l.tenant_id AND s.stock_lot_id=l.id) AS "saleCount"
+         FROM harvest_stock_lots l
+         JOIN harvest_records h ON h.tenant_id=l.tenant_id AND h.planting_cycle_id=l.planting_cycle_id AND h.id=l.harvest_record_id
+         WHERE l.tenant_id=$1 AND l.planting_cycle_id=$2
+         ORDER BY l.received_at DESC LIMIT 200\`,
+        [actor.tenantId,req.params.cycleId]);
+      return {body:{data:rows.rows}};
+    }));
+
+  app.post<{Params:TenantCycleLotParams;Body:StockSaleBody}>(
+    "/api/v1/tenants/:tenantId/planting-cycles/:cycleId/stock-lots/:lotId/sales",
+    {schema:{params:tenantCycleLotParams,body:{type:"object",required:["clientMutationId","quantity","unitPrice","soldAt"],additionalProperties:false,properties:{
+      clientMutationId:uuid,quantity:{type:"number",exclusiveMinimum:0},unitPrice:{type:"number",exclusiveMinimum:0},
+      currency:{type:"string",pattern:"^[A-Z]{3}$"},buyerName:{type:"string",minLength:1,maxLength:180},
+      soldAt:{type:"string",format:"date-time"},notes:{type:"string",maxLength:2000}
+    }}}},
+    (req,reply)=>withTenantContext(req,reply,pool,req.params.tenantId,"ledger:write",async(client,actor)=>{
+      const cycle=await cycleState(client,actor.tenantId,req.params.cycleId);
+      if(!cycle.rows[0]) return missing("Siklus tanam");
+      if(!["active","harvested"].includes(cycle.rows[0].status))
+        return invalid("CYCLE_NOT_SELLABLE","Penjualan stok hanya dapat dilakukan pada siklus aktif atau fase panen.",409);
+      const b=req.body, requestHash=digest({cycleId:req.params.cycleId,stockLotId:req.params.lotId,...b});
+      if(Number((b.quantity*b.unitPrice).toFixed(2))<=0)
+        return invalid("SALE_AMOUNT_TOO_SMALL","Nilai penjualan setelah pembulatan harus lebih besar dari nol.");
+      const replay=await client.query(
+        "SELECT id,stock_lot_id AS \"stockLotId\",quantity,total_amount AS amount,currency,sold_at AS \"soldAt\" FROM harvest_stock_sales WHERE tenant_id=$1 AND client_mutation_id=$2 FOR UPDATE",
+        [actor.tenantId,b.clientMutationId]);
+      if(replay.rows[0]){
+        const existing=await client.query("SELECT request_hash FROM harvest_stock_sales WHERE tenant_id=$1 AND id=$2",[actor.tenantId,replay.rows[0].id]);
+        if(existing.rows[0]?.request_hash!==requestHash)
+          return invalid("IDEMPOTENCY_KEY_REUSED","clientMutationId telah digunakan untuk penjualan berbeda.",409);
+        return {body:{data:replay.rows[0],replayed:true}};
+      }
+      const lotResult=await client.query(
+        \`SELECT id,harvest_record_id,quantity_unit,quantity_available,status
+         FROM harvest_stock_lots
+         WHERE tenant_id=$1 AND planting_cycle_id=$2 AND id=$3 FOR UPDATE\`,
+        [actor.tenantId,req.params.cycleId,req.params.lotId]);
+      const lot=lotResult.rows[0];
+      if(!lot) return missing("Lot stok panen");
+      if(lot.status!=="available") return invalid("STOCK_LOT_NOT_AVAILABLE","Lot stok tidak tersedia untuk penjualan.",409);
+      if(Number(b.quantity)>Number(lot.quantity_available))
+        return invalid("INSUFFICIENT_HARVEST_STOCK","Jumlah penjualan melebihi stok yang tersedia.",409);
+      const sale=await client.query(
+        \`INSERT INTO harvest_stock_sales
+          (tenant_id,planting_cycle_id,stock_lot_id,quantity,unit_price,total_amount,currency,buyer_name,notes,sold_at,
+           client_mutation_id,request_hash,recorded_by_membership_id)
+         VALUES ($1,$2,$3,$4,$5,round($4::numeric*$5::numeric,2),$6,$7,$8,$9,$10,$11,$12)
+         RETURNING id,stock_lot_id AS "stockLotId",quantity,unit_price AS "unitPrice",
+           total_amount AS amount,currency,buyer_name AS "buyerName",sold_at AS "soldAt",created_at AS "createdAt"\`,
+        [actor.tenantId,req.params.cycleId,lot.id,b.quantity,b.unitPrice,b.currency??"IDR",
+         b.buyerName?.trim()??null,b.notes??null,b.soldAt,b.clientMutationId,requestHash,actor.membershipId]);
+      const posted=sale.rows[0];
+      await client.query(
+        \`UPDATE harvest_stock_lots SET quantity_available=quantity_available-$1,
+          status=CASE WHEN quantity_available-$1=0 THEN 'depleted' ELSE status END,updated_at=now()
+         WHERE tenant_id=$2 AND planting_cycle_id=$3 AND id=$4\`,
+        [b.quantity,actor.tenantId,req.params.cycleId,lot.id]);
+      await client.query(
+        \`INSERT INTO harvest_stock_movements
+          (tenant_id,planting_cycle_id,stock_lot_id,movement_type,quantity_delta,source_sale_id,occurred_at,created_by_membership_id)
+         VALUES ($1,$2,$3,'sale',-$4,$5,$6,$7)\`,
+        [actor.tenantId,req.params.cycleId,lot.id,b.quantity,posted.id,b.soldAt,actor.membershipId]);
+      const ledger=await client.query(
+        \`INSERT INTO farm_ledger_entries
+          (tenant_id,planting_cycle_id,entry_type,category,description,amount,currency,occurred_at,
+           harvest_record_id,recorded_by_membership_id,evidence,client_mutation_id,request_hash)
+         VALUES ($1,$2,'revenue','harvest-sale',$3,$4,$5,$6,$7,$8,'{}'::jsonb,
+           md5($9::text || ':ledger')::uuid,$10)
+         RETURNING id\`,
+        [actor.tenantId,req.params.cycleId,
+         b.buyerName?"Penjualan hasil panen kepada "+b.buyerName.trim():"Penjualan stok hasil panen",
+         posted.amount,posted.currency,b.soldAt,lot.harvest_record_id,actor.membershipId,posted.id,
+         digest({saleId:posted.id,amount:posted.amount,currency:posted.currency})]);
+      await audit(client,actor,"harvest_stock_sale.created","harvest_stock_sale",posted.id,req.id);
+      await audit(client,actor,"farm_ledger_entry.created","farm_ledger_entry",ledger.rows[0].id,req.id);
+      return {statusCode:201,body:{data:{...posted,quantityUnit:lot.quantity_unit,remainingQuantity:Number(lot.quantity_available)-b.quantity},replayed:false}};
     }));
 
 }
