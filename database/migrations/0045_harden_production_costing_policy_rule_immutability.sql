@@ -9,7 +9,7 @@ SET LOCAL search_path TO tsrfarm;
 CREATE OR REPLACE FUNCTION prevent_approved_costing_rule_mutation()
 RETURNS trigger
 LANGUAGE plpgsql
-SET search_path = tsrfarm, pg_temp
+SET search_path = pg_catalog, tsrfarm, pg_temp
 AS $$
 DECLARE
   parent_policy record;
