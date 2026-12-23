@@ -39,4 +39,4 @@ All endpoints run inside `withTenantContext`; both tables use ENABLE and FORCE R
 
 ## Current scope boundary
 
-This delivery adds the database contract and API endpoints. The web workspace, offline-sync payload integration, supplier/purchase-order workflows, stock adjustments with reason codes and moving-average/FIFO costing remain follow-up work. Production migration and deployment are not authorized by this Draft PR.
+This delivery includes the database contract, API endpoints, and a cycle workspace for catalog creation, stock receipt, stock balance and treatment-linked consumption. Receipt costs are captured per delivery; consumption uses weighted-average costing. Offline-sync payload integration, supplier/purchase-order workflows, stock adjustments with reason codes and a full inventory movement history remain follow-up work. Production migration and deployment are not authorized by this Draft PR.
