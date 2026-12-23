@@ -453,7 +453,7 @@ test("cultivation lifecycle enforces crop ownership, transitions, observations a
     const plantHealthCaseId=plantHealthCreated.json().data.id as string;
 
     // A follow-up observation may reference only a completed care task from this exact cycle.
-    const outcomeTask=await app.inject({
+    const outcomeTask=await outcomeEvaluationApp.inject({
       method:"POST",url:`/api/v1/tenants/${tenantId}/planting-cycles/${cycleId}/care-tasks`,headers,
       payload:{clientMutationId:"82000000-0000-4000-8000-000000000001",taskType:"scouting",
         title:"Inspect recovery after treatment",assignedMembershipId:"10000000-0000-4000-8000-000000000116",sourceObservationId:first.json().data.id}
@@ -461,23 +461,23 @@ test("cultivation lifecycle enforces crop ownership, transitions, observations a
     assert.equal(outcomeTask.statusCode,201);
     const outcomeTaskId=outcomeTask.json().data.id as string;
     const fieldWorkerHeaders={authorization:`Bearer ${roleTokens.field_worker}`};
-    const outcomeTaskStarted=await app.inject({
+    const outcomeTaskStarted=await outcomeEvaluationApp.inject({
       method:"POST",url:`/api/v1/tenants/${tenantId}/care-tasks/${outcomeTaskId}/start`,headers:fieldWorkerHeaders
     });
     assert.equal(outcomeTaskStarted.statusCode,200);
-    const outcomeTaskCompleted=await app.inject({
+    const outcomeTaskCompleted=await outcomeEvaluationApp.inject({
       method:"POST",url:`/api/v1/tenants/${tenantId}/care-tasks/${outcomeTaskId}/complete`,
       headers:fieldWorkerHeaders,payload:{completionSummary:"Pemeriksaan lapangan selesai; tanaman siap dievaluasi ulang.",
         completionChecklist:["instruction_followed","crop_or_land_inspected","result_verified"]}
     });
     assert.equal(outcomeTaskCompleted.statusCode,200);
 
-    const openOutcomeTask=await app.inject({
+    const openOutcomeTask=await outcomeEvaluationApp.inject({
       method:"POST",url:`/api/v1/tenants/${tenantId}/planting-cycles/${cycleId}/care-tasks`,headers,
       payload:{clientMutationId:"82000000-0000-4000-8000-000000000002",taskType:"scouting",title:"Task not completed yet"}
     });
     assert.equal(openOutcomeTask.statusCode,201);
-    const prematureOutcome=await app.inject({
+    const prematureOutcome=await outcomeEvaluationApp.inject({
       method:"POST",url:`/api/v1/tenants/${tenantId}/planting-cycles/${cycleId}/observations`,headers,
       payload:{clientMutationId:"82000000-0000-4000-8000-000000000003",observedAt:"2026-12-10T03:00:00.000Z",
         summary:"Premature follow-up",sourceCareTaskId:openOutcomeTask.json().data.id}
@@ -487,18 +487,18 @@ test("cultivation lifecycle enforces crop ownership, transitions, observations a
 
     const outcomeObservationPayload={clientMutationId:"82000000-0000-4000-8000-000000000004",
       observedAt:new Date(Date.now()+60_000).toISOString(),summary:"Follow-up after care task completion",sourceCareTaskId:outcomeTaskId,metrics:[{cropMetricId:"30000000-0000-4000-8000-000000000002",numericValue:21,unit:"cm"}]};
-    const outcomeObservation=await app.inject({
+    const outcomeObservation=await outcomeEvaluationApp.inject({
       method:"POST",url:`/api/v1/tenants/${tenantId}/planting-cycles/${cycleId}/observations`,headers,
       payload:outcomeObservationPayload
     });
     assert.equal(outcomeObservation.statusCode,201);
     assert.equal(outcomeObservation.json().data.sourceCareTaskId,outcomeTaskId);
-    const outcomeHistory=await app.inject({
+    const outcomeHistory=await outcomeEvaluationApp.inject({
       method:"GET",url:`/api/v1/tenants/${tenantId}/planting-cycles/${cycleId}/observations`,headers
     });
     const outcomeObservationInHistory=outcomeHistory.json().data.find((item:{id:string})=>item.id===outcomeObservation.json().data.id);
     assert.equal(outcomeObservationInHistory.sourceCareTaskId,outcomeTaskId);
-    const outcomeObservationReplay=await app.inject({
+    const outcomeObservationReplay=await outcomeEvaluationApp.inject({
       method:"POST",url:`/api/v1/tenants/${tenantId}/planting-cycles/${cycleId}/observations`,headers,
       payload:outcomeObservationPayload
     });
@@ -538,8 +538,6 @@ test("cultivation lifecycle enforces crop ownership, transitions, observations a
       headers:{authorization:`Bearer ${roleTokens.field_worker}`}});
     assert.equal(evaluationHistory.statusCode,200);
     assert.equal(evaluationHistory.json().data.length,1);
-    await outcomeEvaluationApp.close();
-    outcomeEvaluationApp=undefined;
 
     const plantHealthReplay=await app.inject({method:"POST",url:plantHealthUrl,headers,payload:plantHealthPayload});
     assert.equal(plantHealthReplay.statusCode,200);
@@ -731,7 +729,7 @@ test("cultivation lifecycle enforces crop ownership, transitions, observations a
     );
     assert.equal(syncedOutcome.rows[0]?.source_care_task_id,outcomeTaskId,
       "offline sync must persist the same completed care-task provenance as online observations");
-    const offlinePrematureOutcome=await app.inject({
+    const offlinePrematureOutcome=await outcomeEvaluationApp.inject({
       method:"POST",url:`/api/v1/tenants/${tenantId}/sync/batches`,headers:syncHeaders,
       payload:{operations:[{operationId:"60000000-0000-4000-8000-000000000005",type:"observation.create",
         payload:{cycleId,observedAt:"2026-12-09T04:10:00.000Z",summary:"Offline premature follow-up",
@@ -740,6 +738,8 @@ test("cultivation lifecycle enforces crop ownership, transitions, observations a
     assert.equal(offlinePrematureOutcome.statusCode,200);
     assert.equal(offlinePrematureOutcome.json().data.counts.rejected,1);
     assert.equal(offlinePrematureOutcome.json().data.results[0].code,"CARE_TASK_NOT_COMPLETED");
+    await outcomeEvaluationApp.close();
+    outcomeEvaluationApp=undefined;
     const syncReplay = await app.inject({
       method: "POST", url: `/api/v1/tenants/${tenantId}/sync/batches`, headers: syncHeaders, payload: syncPayload
     });
