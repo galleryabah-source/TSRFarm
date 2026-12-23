@@ -62,10 +62,10 @@ test("offline observation shared lock serializes cycle closure", {
     assert.equal(actor.rowCount, 1, "CI alpha owner identity fixture must exist");
     const insertedObservation = await sync.query(
       `INSERT INTO tsrfarm.observations
-        (tenant_id,planting_cycle_id,observed_at,source,summary,observer_id,client_mutation_id,request_hash)
-       VALUES ($1,$2,now(),'manual','Accepted while cycle lock is held',$3,$4,$5)
+        (tenant_id,planting_cycle_id,crop_id,growth_stage_id,observed_at,source,summary,observer_id,client_mutation_id,request_hash)
+       VALUES ($1,$2,$3,NULL,now(),'manual','Accepted while cycle lock is held',$4,$5,$6)
        RETURNING id`,
-      [tenantId, cycleId, actor.rows[0].id, clientMutationId, "a".repeat(64)]
+      [tenantId, cycleId, active.rows[0].crop_id, actor.rows[0].id, clientMutationId, "a".repeat(64)]
     );
     observationId = insertedObservation.rows[0].id as string;
 

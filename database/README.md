@@ -137,3 +137,11 @@ Migration 0024 is wired into database CI, API PostgreSQL integration and disposa
 - New catalog entries default to `observe_only` and `unreviewed`. Directional modes (`higher_is_better`, `lower_is_better`), target ranges and stable bands are rejected unless explicitly approved with a source reference, reviewer and review timestamp.
 - The catalog has no tenant write path: `app_runtime` receives SELECT only. No generic agronomic thresholds are seeded; each interpretation must be supported by crop-, stage- and context-appropriate evidence before publication.
 - `tests/crop_metric_interpretations_smoke.sql` verifies safe defaults, crop/variety/stage relationships and read-only runtime grants.
+
+
+## Historical observation growth-stage snapshots — migration 0043
+
+- `0043_observation_historical_growth_stage.sql` adds the crop and growth-stage snapshot to append-only observations. Existing observations receive their planting-cycle crop identity, but their historical stage remains NULL because today's cycle stage cannot prove a past stage.
+- Observation crop identity is NOT NULL and is constrained to the exact tenant/cycle/crop tuple. New online and offline observations capture the stage effective at the observation timestamp, or accept an explicit stage snapshot (useful for backdated/offline entries) validated against the cycle crop. The current stage is never copied onto an earlier observation when its stage-change event occurred later.
+- Composite foreign keys enforce that the observation belongs to the same tenant/cycle/crop and that its growth stage belongs to that crop. Runtime write permissions remain append-only.
+- `tests/observation_historical_growth_stage_smoke.sql` verifies schema constraints, stable timeline index and immutable runtime grants.

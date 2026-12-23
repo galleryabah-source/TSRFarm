@@ -209,6 +209,8 @@ test("cultivation lifecycle enforces crop ownership, transitions, observations a
       assert.ok(Array.isArray(recoveryIntelligence.json().data.careEvaluations));
       assert.equal(recoveryIntelligence.json().data.guardrails.numericDeltaIsNotDiagnosis, true);
       assert.equal(recoveryIntelligence.json().data.guardrails.automatedTreatmentRecommendations, false);
+      assert.equal(recoveryIntelligence.json().data.guardrails.legacyObservationStageMayBeUnknown, true);
+      assert.equal(recoveryIntelligence.json().data.guardrails.historicalGrowthStageCapturedAtObservation, true);
     } finally {
       await readMatrixApp.close();
     }
@@ -393,6 +395,7 @@ test("cultivation lifecycle enforces crop ownership, transitions, observations a
       clientMutationId: "40000000-0000-4000-8000-000000000001",
       observedAt: "2026-12-09T03:00:00.000Z",
       summary: "CI field observation",
+      growthStageId: "30000000-0000-4000-8000-000000000001",
       metrics: [{ cropMetricId: "30000000-0000-4000-8000-000000000002", numericValue: 18.5, unit: "cm" }]
     };
     const wrongUnit = await app.inject({
@@ -412,6 +415,23 @@ test("cultivation lifecycle enforces crop ownership, transitions, observations a
     });
     assert.equal(first.statusCode, 201);
     assert.equal(first.json().replayed, false);
+    assert.equal(first.json().data.growthStageId, "30000000-0000-4000-8000-000000000001",
+      "observation must snapshot the cycle stage at observation time");
+    const backdatedWithoutStage=await app.inject({
+      method:"POST",url:`/api/v1/tenants/${tenantId}/planting-cycles/${cycleId}/observations`,headers,
+      payload:{clientMutationId:"40000000-0000-4000-8000-000000000097",
+        observedAt:"2026-12-08T03:00:00.000Z",summary:"Backdated observation must not inherit today's stage"}
+    });
+    assert.equal(backdatedWithoutStage.statusCode,201);
+    assert.equal(backdatedWithoutStage.json().data.growthStageId,null,
+      "a backdated observation must not inherit a stage that became current later");
+    const invalidStageSnapshot=await app.inject({
+      method:"POST",url:`/api/v1/tenants/${tenantId}/planting-cycles/${cycleId}/observations`,headers,
+      payload:{clientMutationId:"40000000-0000-4000-8000-000000000098",
+        observedAt:"2026-12-09T03:01:00.000Z",growthStageId:"30000000-0000-4000-8000-000000000099"}
+    });
+    assert.equal(invalidStageSnapshot.statusCode,400);
+    assert.equal(invalidStageSnapshot.json().error.code,"INVALID_GROWTH_STAGE");
 
     const mediaPayload = {
       mediaId: "70000000-0000-4000-8000-000000000001",
@@ -456,6 +476,8 @@ test("cultivation lifecycle enforces crop ownership, transitions, observations a
     assert.equal(mediaObservation.media.length,1);
     assert.equal(mediaObservation.media[0].id,mediaPayload.mediaId);
     assert.equal(mediaObservation.clientMutationId,payload.clientMutationId);
+    assert.equal(mediaObservation.growthStageId,"30000000-0000-4000-8000-000000000001");
+    assert.equal(mediaObservation.growthStageCode,"ci-stage-active");
 
     const plantHealthUrl=`/api/v1/tenants/${tenantId}/planting-cycles/${cycleId}/plant-health-cases`;
     const plantHealthPayload={
@@ -521,6 +543,7 @@ test("cultivation lifecycle enforces crop ownership, transitions, observations a
     });
     const outcomeObservationInHistory=outcomeHistory.json().data.find((item:{id:string})=>item.id===outcomeObservation.json().data.id);
     assert.equal(outcomeObservationInHistory.sourceCareTaskId,outcomeTaskId);
+    assert.equal(outcomeObservationInHistory.growthStageId,"30000000-0000-4000-8000-000000000001");
     const outcomeObservationReplay=await outcomeEvaluationApp.inject({
       method:"POST",url:`/api/v1/tenants/${tenantId}/planting-cycles/${cycleId}/observations`,headers,
       payload:outcomeObservationPayload
@@ -734,7 +757,7 @@ test("cultivation lifecycle enforces crop ownership, transitions, observations a
         type: "observation.create",
         payload: {
           cycleId, observedAt: "2026-12-09T04:00:00.000Z", summary: "Offline sync observation",
-          sourceCareTaskId: outcomeTaskId,
+          sourceCareTaskId: outcomeTaskId, growthStageId: "30000000-0000-4000-8000-000000000001",
           metrics: [{ cropMetricId: "30000000-0000-4000-8000-000000000002", numericValue: 21, unit: "cm" }]
         }
       }]
@@ -746,9 +769,11 @@ test("cultivation lifecycle enforces crop ownership, transitions, observations a
     assert.equal(syncFirst.json().data.counts.accepted, 1);
     const syncedOutcomeId=syncFirst.json().data.results[0].resourceId as string;
     const syncedOutcome=await tenantQuery(
-      "SELECT source_care_task_id FROM observations WHERE tenant_id=$1 AND id=$2",
+      "SELECT source_care_task_id,crop_id,growth_stage_id FROM observations WHERE tenant_id=$1 AND id=$2",
       [tenantId,syncedOutcomeId]
     );
+    assert.equal(syncedOutcome.rows[0]?.crop_id,cropId);
+    assert.equal(syncedOutcome.rows[0]?.growth_stage_id,"30000000-0000-4000-8000-000000000001");
     assert.equal(syncedOutcome.rows[0]?.source_care_task_id,outcomeTaskId,
       "offline sync must persist the same completed care-task provenance as online observations");
     const offlinePrematureOutcome=await outcomeEvaluationApp.inject({
@@ -862,24 +887,81 @@ test("cultivation lifecycle enforces crop ownership, transitions, observations a
     assert.equal(delta.statusCode, 200);
     assert.ok(delta.json().data.some((change:{entityType:string})=>change.entityType==="observation"));
 
-    const events = await app.inject({
-      method: "GET", url: `/api/v1/tenants/${tenantId}/planting-cycles/${cycleId}/events`, headers
-    });
-    assert.equal(events.statusCode, 200);
-    // Four successful cycle:write role-matrix calls each append a lifecycle event.
-    assert.equal(events.json().data.length, 7);
+    const timelineCursorApp=buildApp(pool);
+    try {
+      const sameObservedAt=new Date(Date.now()+3_600_000).toISOString();
+      for(const mutationId of ["84000000-0000-4000-8000-000000000001","84000000-0000-4000-8000-000000000002"]){
+        const createdObservation=await timelineCursorApp.inject({
+          method:"POST",url:`/api/v1/tenants/${tenantId}/planting-cycles/${cycleId}/observations`,headers,
+          payload:{clientMutationId:mutationId,observedAt:sameObservedAt,summary:"Same-timestamp cursor fixture"}
+        });
+        assert.equal(createdObservation.statusCode,201);
+        assert.equal(createdObservation.json().data.growthStageId,"30000000-0000-4000-8000-000000000001");
+      }
+      const firstPage=await timelineCursorApp.inject({
+        method:"GET",url:`/api/v1/tenants/${tenantId}/planting-cycles/${cycleId}/recovery-timeline?limit=1`,headers
+      });
+      assert.equal(firstPage.statusCode,200);
+      assert.equal(firstPage.json().data.timeline.length,1);
+      assert.equal(firstPage.json().data.pagination.hasMore,true);
+      assert.ok(firstPage.json().data.pagination.nextBeforeId);
+      const cursor=firstPage.json().data.pagination;
+      const secondPage=await timelineCursorApp.inject({
+        method:"GET",
+        url:`/api/v1/tenants/${tenantId}/planting-cycles/${cycleId}/recovery-timeline?limit=1&before=${encodeURIComponent(cursor.nextBefore)}&beforeId=${cursor.nextBeforeId}`,
+        headers
+      });
+      assert.equal(secondPage.statusCode,200);
+      assert.equal(secondPage.json().data.timeline.length,1);
+      assert.notEqual(secondPage.json().data.timeline[0].id,firstPage.json().data.timeline[0].id,
+        "composite cursor must not repeat records with identical timestamps");
+      const fullPage=await timelineCursorApp.inject({
+        method:"GET",url:`/api/v1/tenants/${tenantId}/planting-cycles/${cycleId}/recovery-timeline?limit=250`,headers
+      });
+      assert.equal(fullPage.statusCode,200);
+      assert.equal(fullPage.json().data.pagination.hasMore,false,
+        "hasMore must be false when the bounded result contains no extra row");
+      const incompleteCursor=await timelineCursorApp.inject({
+        method:"GET",url:`/api/v1/tenants/${tenantId}/planting-cycles/${cycleId}/recovery-timeline?before=${encodeURIComponent(cursor.nextBefore)}`,headers
+      });
+      assert.equal(incompleteCursor.statusCode,400);
+      assert.equal(incompleteCursor.json().error.code,"INVALID_TIMELINE_CURSOR");
+      const intelligenceAfterSnapshots=await timelineCursorApp.inject({
+        method:"GET",url:`/api/v1/tenants/${tenantId}/planting-cycles/${cycleId}/recovery-intelligence?limit=50`,headers
+      });
+      assert.equal(intelligenceAfterSnapshots.statusCode,200);
+      const heightTrend=intelligenceAfterSnapshots.json().data.metricTrends.find((metric:{metricCode:string})=>metric.metricCode==="ci-plant-height");
+      assert.ok(heightTrend);
+      assert.ok(heightTrend.points.some((point:{growthStageId:string|null})=>point.growthStageId==="30000000-0000-4000-8000-000000000001"));
+      assert.equal(heightTrend.assessment.status,"observe_only",
+        "without an approved interpretation, stage-aware metric history must remain neutral");
+    } finally {
+      await timelineCursorApp.close();
+    }
 
-    const harvest = await app.inject({
-      method: "POST", url: `/api/v1/tenants/${tenantId}/planting-cycles/${cycleId}/status`, headers,
-      payload: { status: "harvested" }
-    });
-    assert.equal(harvest.statusCode, 200);
-    const onlineAfterClosure = await app.inject({
-      method: "POST", url: `/api/v1/tenants/${tenantId}/planting-cycles/${cycleId}/observations`, headers,
-      payload: { ...payload, clientMutationId: "40000000-0000-4000-8000-000000000002", summary: "Must be rejected after harvest" }
-    });
-    assert.equal(onlineAfterClosure.statusCode, 409);
-    assert.equal(onlineAfterClosure.json().error.code, "CYCLE_NOT_ACTIVE");
+    const lifecycleCloseApp=buildApp(pool);
+    try {
+      const events = await lifecycleCloseApp.inject({
+        method: "GET", url: `/api/v1/tenants/${tenantId}/planting-cycles/${cycleId}/events`, headers
+      });
+      assert.equal(events.statusCode, 200);
+      // Four successful cycle:write role-matrix calls each append a lifecycle event.
+      assert.equal(events.json().data.length, 7);
+
+      const harvest = await lifecycleCloseApp.inject({
+        method: "POST", url: `/api/v1/tenants/${tenantId}/planting-cycles/${cycleId}/status`, headers,
+        payload: { status: "harvested" }
+      });
+      assert.equal(harvest.statusCode, 200);
+      const onlineAfterClosure = await lifecycleCloseApp.inject({
+        method: "POST", url: `/api/v1/tenants/${tenantId}/planting-cycles/${cycleId}/observations`, headers,
+        payload: { ...payload, clientMutationId: "40000000-0000-4000-8000-000000000002", summary: "Must be rejected after harvest" }
+      });
+      assert.equal(onlineAfterClosure.statusCode, 409);
+      assert.equal(onlineAfterClosure.json().error.code, "CYCLE_NOT_ACTIVE");
+    } finally {
+      await lifecycleCloseApp.close();
+    }
   } finally {
     if(outcomeEvaluationApp) await outcomeEvaluationApp.close();
     await app.close();

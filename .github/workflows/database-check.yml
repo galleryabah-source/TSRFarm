@@ -96,6 +96,7 @@ jobs:
           psql -v ON_ERROR_STOP=1 -f database/migrations/0040_care_outcome_observation_linkage.sql
           psql -v ON_ERROR_STOP=1 -f database/migrations/0041_care_task_outcome_evaluations.sql
           psql -v ON_ERROR_STOP=1 -f database/migrations/0042_agronomic_metric_interpretations.sql
+          psql -v ON_ERROR_STOP=1 -f database/migrations/0043_observation_historical_growth_stage.sql
 
       - name: Run observation media, plant health and soil health schema checks
         run: |
@@ -121,6 +122,9 @@ jobs:
 
       - name: Run agronomic metric interpretation checks
         run: psql -v ON_ERROR_STOP=1 -f database/tests/crop_metric_interpretations_smoke.sql
+
+      - name: Run historical observation growth-stage checks
+        run: psql -v ON_ERROR_STOP=1 -f database/tests/observation_historical_growth_stage_smoke.sql
 
       - name: Run versioned care template checks
         run: psql -v ON_ERROR_STOP=1 -f database/tests/versioned_care_templates_smoke.sql
