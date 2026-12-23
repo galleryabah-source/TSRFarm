@@ -115,7 +115,8 @@ test("cultivation lifecycle enforces crop ownership, transitions, observations a
       { method: "GET", suffix: "field-guide" },
       { method: "GET", suffix: "events" },
       { method: "GET", suffix: "recovery-timeline" },
-      { method: "GET", suffix: "recovery-intelligence" }
+      { method: "GET", suffix: "recovery-intelligence" },
+      { method: "GET", suffix: "decision-support-evidence" }
     ] as const) {
       const response = await app.inject({
         method: probe.method,
@@ -675,6 +676,39 @@ test("cultivation lifecycle enforces crop ownership, transitions, observations a
     assert.equal(interpretation.json().data.measurements[0].parameter_code,"ph_water");
     assert.ok(["crop_not_linked","soil_results_missing","no_current_approved_evidence","evidence_available"].includes(interpretation.json().data.interpretationStatus));
     assert.match(interpretation.json().data.decisionBoundary,/No nutrient deficiency/);
+
+    const decisionSupportApp=buildApp(pool);
+    try{
+      const decisionSupportUrl=`/api/v1/tenants/${tenantId}/planting-cycles/${cycleId}/decision-support-evidence`;
+      for(const [role,roleToken] of Object.entries(roleTokens)){
+        const response=await decisionSupportApp.inject({
+          method:"GET",url:decisionSupportUrl,headers:{authorization:`Bearer ${roleToken}`}
+        });
+        const allowed=["owner","admin","agronomist"].includes(role);
+        assert.equal(response.statusCode,allowed?200:403,
+          `decision-support evidence permission mismatch for ${role}`);
+        if(allowed){
+          const data=response.json().data;
+          assert.equal(data.cycle.id,cycleId);
+          assert.ok(data.plantHealth.cases.some((item:{id:string})=>item.id===plantHealthCaseId));
+          assert.ok(data.soil.samples.some((item:{id:string})=>item.id===soilSampleId));
+          assert.equal(data.soil.analyzedSampleCount,1);
+          assert.equal(data.decisionSupport.humanReviewRequired,true);
+          assert.equal(data.decisionSupport.recommendationStatus,"not_generated");
+          assert.equal(data.weather.status,"not_integrated");
+          assert.equal(data.guardrails.diagnosisIsNotInferred,true);
+          assert.equal(data.guardrails.noAutomaticCareTaskCreation,true);
+        }
+      }
+      const crossTenantEvidence=await decisionSupportApp.inject({
+        method:"GET",
+        url:`/api/v1/tenants/${tenantId}/planting-cycles/${betaCycleId}/decision-support-evidence`,
+        headers
+      });
+      assert.equal(crossTenantEvidence.statusCode,404);
+    }finally{
+      await decisionSupportApp.close();
+    }
 
     const soilSampleList=await soilApp.inject({method:"GET",url:soilSamplesUrl,headers});
     assert.ok(soilSampleList.json().data.some((item:{id:string;sample_status:string})=>item.id===soilSampleId&&item.sample_status==="analyzed"));
