@@ -12,6 +12,7 @@ const expectedRoutes: Array<{ method: string; url: string }> = [
 
   { method: "GET", url: "/api/v1/tenants/:tenantId/farm-inputs" },
   { method: "POST", url: "/api/v1/tenants/:tenantId/farm-inputs" },
+  { method: "GET", url: "/api/v1/tenants/:tenantId/farm-inputs/:itemId/movements" },
   { method: "POST", url: "/api/v1/tenants/:tenantId/farm-inputs/:itemId/receipts" },
   { method: "POST", url: "/api/v1/tenants/:tenantId/planting-cycles/:cycleId/farm-inputs/:itemId/consumptions" },
 
@@ -110,7 +111,7 @@ test("registered API routes exactly match the reviewed authorization inventory",
     await app.ready();
     const expected = new Set(expectedRoutes.map(route => routeKey(route.method, route.url)));
     assert.equal(expected.size, expectedRoutes.length, "authorization inventory contains duplicate routes");
-    assert.equal(expectedRoutes.length, 70, "reviewed route inventory count changed");
+    assert.equal(expectedRoutes.length, 71, "reviewed route inventory count changed");
 
     const missing = [...expected].filter(route => !registeredRoutes.has(route)).sort();
     const undocumented = [...registeredRoutes].filter(route => !expected.has(route)).sort();
