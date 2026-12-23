@@ -41,6 +41,7 @@ test("agricultural operations enforce role, assignment, cycle integrity and offl
   const betaPlotId="20000000-0000-4000-8000-000000000033";
   const pool=new Pool({connectionString:databaseUrl,max:2});
   const app=buildApp(pool);
+  let stockApp:ReturnType<typeof buildApp>|undefined;
   const headers=(token:string)=>({authorization:`Bearer ${token}`});
   try {
     const cropId=(await pool.query("SELECT id FROM crops WHERE code='rice'")).rows[0]?.id as string;
@@ -664,6 +665,98 @@ test("agricultural operations enforce role, assignment, cycle integrity and offl
       unreconciledHarvestCheck.release();
     }
 
+    stockApp=buildApp(pool);
+    const stockLotUrl=`/api/v1/tenants/${tenantId}/planting-cycles/${cycleId}/harvests/${harvestId}/stock-lot`;
+    const stockLotPayload={
+      clientMutationId:"50000000-0000-4000-8000-000000000001",
+      lotCode:"HARVEST-2026-001",notes:"Hasil panen diterima untuk persediaan"
+    };
+    const stockLot=await stockApp.inject({
+      method:"POST",url:stockLotUrl,headers:headers(fieldWorkerToken),payload:stockLotPayload
+    });
+    assert.equal(stockLot.statusCode,201);
+    const stockLotId=stockLot.json().data.id as string;
+    assert.equal(Number(stockLot.json().data.quantityReceived),10);
+    assert.equal(Number(stockLot.json().data.quantityAvailable),10);
+    const stockLotReplay=await stockApp.inject({
+      method:"POST",url:stockLotUrl,headers:headers(fieldWorkerToken),payload:stockLotPayload
+    });
+    assert.equal(stockLotReplay.statusCode,200);
+    assert.equal(stockLotReplay.json().replayed,true);
+    const duplicateStockReceipt=await stockApp.inject({
+      method:"POST",url:stockLotUrl,headers:headers(fieldWorkerToken),
+      payload:{...stockLotPayload,clientMutationId:"50000000-0000-4000-8000-000000000003"}
+    });
+    assert.equal(duplicateStockReceipt.statusCode,409);
+    assert.equal(duplicateStockReceipt.json().error.code,"HARVEST_ALREADY_STOCKED");
+
+    const stockLotsUrl=`/api/v1/tenants/${tenantId}/planting-cycles/${cycleId}/stock-lots`;
+    const stockLotsBeforeSale=await stockApp.inject({method:"GET",url:stockLotsUrl,headers:headers(viewerToken)});
+    assert.equal(stockLotsBeforeSale.statusCode,200);
+    assert.equal(stockLotsBeforeSale.json().data.length,1);
+    assert.equal(Number(stockLotsBeforeSale.json().data[0].quantityAvailable),10);
+
+    const salesUrl=`/api/v1/tenants/${tenantId}/planting-cycles/${cycleId}/stock-lots/${stockLotId}/sales`;
+    const salePayload={
+      clientMutationId:"50000000-0000-4000-8000-000000000002",
+      quantity:3,unitPrice:15000,currency:"IDR",buyerName:"Pembeli Uji",
+      soldAt:"2026-12-10T10:30:00+07:00"
+    };
+    const deniedStockSale=await stockApp.inject({
+      method:"POST",url:salesUrl,headers:headers(fieldWorkerToken),payload:salePayload
+    });
+    assert.equal(deniedStockSale.statusCode,403);
+    const sale=await stockApp.inject({
+      method:"POST",url:salesUrl,headers:headers(ownerToken),payload:salePayload
+    });
+    assert.equal(sale.statusCode,201);
+    assert.equal(Number(sale.json().data.amount),45000);
+    assert.equal(sale.json().data.quantityUnit,"kg");
+    assert.equal(Number(sale.json().data.remainingQuantity),7);
+    const saleReplay=await stockApp.inject({
+      method:"POST",url:salesUrl,headers:headers(ownerToken),payload:salePayload
+    });
+    assert.equal(saleReplay.statusCode,200);
+    assert.equal(saleReplay.json().replayed,true);
+    const saleConflict=await stockApp.inject({
+      method:"POST",url:salesUrl,headers:headers(ownerToken),
+      payload:{...salePayload,quantity:2}
+    });
+    assert.equal(saleConflict.statusCode,409);
+    const oversell=await stockApp.inject({
+      method:"POST",url:salesUrl,headers:headers(ownerToken),
+      payload:{...salePayload,clientMutationId:"50000000-0000-4000-8000-000000000004",quantity:8}
+    });
+    assert.equal(oversell.statusCode,409);
+    assert.equal(oversell.json().error.code,"INSUFFICIENT_HARVEST_STOCK");
+    const stockLotsAfterSale=await stockApp.inject({method:"GET",url:stockLotsUrl,headers:headers(viewerToken)});
+    assert.equal(stockLotsAfterSale.statusCode,200);
+    assert.equal(Number(stockLotsAfterSale.json().data[0].quantityAvailable),7);
+
+    const stockMovementCheck=await pool.connect();
+    try{
+      await stockMovementCheck.query("BEGIN");
+      await stockMovementCheck.query("SELECT set_config('app.tenant_id',$1,true)",[tenantId]);
+      const movements=await stockMovementCheck.query(
+        "SELECT movement_type,quantity_delta FROM harvest_stock_movements WHERE tenant_id=$1 AND stock_lot_id=$2 ORDER BY created_at",
+        [tenantId,stockLotId]
+      );
+      assert.equal(movements.rows.length,2);
+      assert.equal(movements.rows[0].movement_type,"receipt");
+      assert.equal(Number(movements.rows[0].quantity_delta),10);
+      assert.equal(movements.rows[1].movement_type,"sale");
+      assert.equal(Number(movements.rows[1].quantity_delta),-3);
+      const linkedRevenue=await stockMovementCheck.query(
+        "SELECT count(*)::integer AS count,sum(amount)::numeric AS amount FROM farm_ledger_entries WHERE tenant_id=$1 AND harvest_record_id=$2 AND category='harvest-sale'",
+        [tenantId,harvestId]
+      );
+      assert.equal(linkedRevenue.rows[0].count,1);
+      assert.equal(Number(linkedRevenue.rows[0].amount),45000);
+      await stockMovementCheck.query("COMMIT");
+    }finally{
+      stockMovementCheck.release();
+    }
+
     const ledgerPayload={
       clientMutationId:"40000000-0000-4000-8000-000000000005",
       entryType:"revenue",category:"harvest-sale",amount:250000,currency:"IDR",
@@ -751,7 +844,7 @@ test("agricultural operations enforce role, assignment, cycle integrity and offl
     });
     assert.equal(economics.statusCode,200);
     assert.equal(economics.json().data[0].currency,"IDR");
-    assert.equal(Number(economics.json().data[0].totalRevenue),250000);
+    assert.equal(Number(economics.json().data[0].totalRevenue),295000);
 
     const performance=await app.inject({
       method:"GET",url:`/api/v1/tenants/${tenantId}/planting-cycles/${cycleId}/performance`,
@@ -764,6 +857,10 @@ test("agricultural operations enforce role, assignment, cycle integrity and offl
     assert.equal(typeof performance.json().data.careTasks.total,"number");
     assert.ok(Array.isArray(performance.json().data.harvestByUnit));
     assert.ok(Array.isArray(performance.json().data.economics));
+    assert.ok(Array.isArray(performance.json().data.stockByUnit));
+    assert.equal(performance.json().data.stockByUnit[0].unit,"kg");
+    assert.equal(Number(performance.json().data.stockByUnit[0].available),7);
+    assert.equal(Number(performance.json().data.stockByUnit[0].sold),3);
 
     // Economics is a tenant-scoped financial read model. Verify the complete
     // role boundary rather than relying on a single viewer-positive probe.
@@ -779,7 +876,7 @@ test("agricultural operations enforce role, assignment, cycle integrity and offl
       assert.equal(response.statusCode,expectedStatus,`${role} economics access must match ledger:read policy`);
       if(expectedStatus===200){
         assert.equal(response.json().data[0].currency,"IDR");
-        assert.equal(Number(response.json().data[0].totalRevenue),250000);
+        assert.equal(Number(response.json().data[0].totalRevenue),295000);
       }else{
         assert.equal(response.json().error.code,"PERMISSION_DENIED");
       }
@@ -826,6 +923,7 @@ test("agricultural operations enforce role, assignment, cycle integrity and offl
     assert.ok(auditCount>=3);
     assert.ok(treatmentId);
   } finally {
+    await stockApp?.close();
     await app.close();
     await pool.end();
     await new Promise<void>(resolve=>jwksServer.close(()=>resolve()));

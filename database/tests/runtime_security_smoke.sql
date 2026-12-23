@@ -528,7 +528,7 @@ DECLARE
     'observation_media_assets', 'care_task_media_assets', 'care_task_media_upload_intents', 'plant_health_cases', 'plant_health_assessments', 'soil_samples', 'soil_test_results',
     'planting_cycle_events', 'care_tasks', 'care_task_activities', 'care_templates',
     'care_template_versions', 'care_template_items', 'treatment_records',
-    'harvest_records', 'farm_ledger_entries', 'sync_operations', 'sync_changes',
+    'harvest_records', 'farm_ledger_entries', 'harvest_stock_lots', 'harvest_stock_sales', 'harvest_stock_movements', 'sync_operations', 'sync_changes',
     'sync_bootstrap_sessions', 'sync_bootstrap_items', 'sync_devices',
     'sync_device_credentials', 'sync_device_enrollment_challenges',
     'crops', 'crop_varieties', 'growth_stages', 'crop_metrics',
