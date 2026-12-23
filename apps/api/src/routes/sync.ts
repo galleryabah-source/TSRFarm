@@ -105,7 +105,7 @@ export async function registerSyncRoutes(app: FastifyInstance, pool: Pool): Prom
               result=errorResult(operation.operationId,"CARE_TASK_NOT_FOUND","Tugas perawatan tidak ditemukan pada siklus ini.");
             } else if(incompleteSourceTask){
               result=errorResult(operation.operationId,"CARE_TASK_NOT_COMPLETED","Observasi tindak lanjut hanya dapat ditautkan ke tugas perawatan yang telah selesai.");
-            } else             if (metrics.some(m=>[m.numericValue,m.textValue,m.booleanValue].filter(v=>v!==undefined).length!==1)) {
+            } else if (metrics.some(m=>[m.numericValue,m.textValue,m.booleanValue].filter(v=>v!==undefined).length!==1)) {
               result=errorResult(operation.operationId,"INVALID_METRIC_VALUE","Setiap metrik harus memiliki tepat satu nilai.");
             } else {
               const ids=metrics.map(m=>m.cropMetricId);
