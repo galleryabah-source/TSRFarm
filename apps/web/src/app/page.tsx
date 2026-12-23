@@ -62,7 +62,7 @@ export default async function HomePage({
             </div>
             <BrowserSyncPanel tenantId={selected.tenantId} tenantName={selected.tenantName} />
             <FarmManagement key={selected.tenantId} tenantId={selected.tenantId} role={selected.role} />
-            <CostingManagementPanel key={`costing-${selected.tenantId}`} tenantId={selected.tenantId} role={selected.role} />
+            {["owner", "admin", "farm_manager", "agronomist", "viewer"].includes(selected.role) && <CostingManagementPanel key={`costing-${selected.tenantId}`} tenantId={selected.tenantId} role={selected.role} />}
           </>
         )}
       </section>}
