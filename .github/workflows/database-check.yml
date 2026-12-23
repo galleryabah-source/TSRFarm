@@ -98,6 +98,7 @@ jobs:
           psql -v ON_ERROR_STOP=1 -f database/migrations/0042_agronomic_metric_interpretations.sql
           psql -v ON_ERROR_STOP=1 -f database/migrations/0043_observation_historical_growth_stage.sql
           psql -v ON_ERROR_STOP=1 -f database/migrations/0044_production_costing_policy_registry.sql
+          psql -v ON_ERROR_STOP=1 -f database/migrations/0045_harden_production_costing_policy_rule_immutability.sql
 
       - name: Run observation media, plant health and soil health schema checks
         run: |
