@@ -95,7 +95,7 @@ END;
 $$;
 
 -- The database itself must reject denominator sources that do not match the method.
-DO $
+DO $costing_denominator$
 BEGIN
   BEGIN
     INSERT INTO production_costing_policy_rules
@@ -109,8 +109,7 @@ BEGIN
     NULL;
   END;
 END;
-$;
-
+$costing_denominator$;
 INSERT INTO production_costing_policy_rules
  (tenant_id,policy_id,cost_category,allocation_method,denominator_source)
 VALUES
