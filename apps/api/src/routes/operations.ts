@@ -583,7 +583,7 @@ export async function registerOperationsRoutes(app: FastifyInstance, pool: Pool)
       await client.query(
         `INSERT INTO harvest_stock_movements
           (tenant_id,planting_cycle_id,stock_lot_id,movement_type,quantity_delta,source_sale_id,occurred_at,created_by_membership_id)
-         VALUES ($1,$2,$3,'sale',-$4,$5,$6,$7)`,
+         VALUES ($1,$2,$3,'sale',-($4::numeric),$5,$6,$7)`,
         [actor.tenantId,req.params.cycleId,lot.id,b.quantity,posted.id,b.soldAt,actor.membershipId]);
       const ledger=await client.query(
         `INSERT INTO farm_ledger_entries
