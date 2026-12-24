@@ -175,15 +175,9 @@ export async function registerCareTaskMediaRoutes(app: FastifyInstance, pool: Po
         const storagePath =
           `tenants/${actor.tenantId}/cycles/${task.planting_cycle_id}/care-tasks/${task.id}/${id}.${extension}`;
         const expiresAt = new Date(Date.now() + 10 * 60 * 1000);
-        await client.query(
-          `INSERT INTO care_task_media_upload_intents
-           (id,tenant_id,planting_cycle_id,care_task_id,storage_bucket,storage_path,
-            content_type,expected_size_bytes,caption,created_by_membership_id,expires_at)
-           VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)`,
-          [id,actor.tenantId,task.planting_cycle_id,task.id,BUCKET,storagePath,
-            contentType,req.body.sizeBytes,req.body.caption ?? null,actor.membershipId,expiresAt]
-        );
-
+        // Obtain a valid, short-lived Storage upload capability before writing
+        // the intent. If Storage is unavailable, the tenant transaction must
+        // not commit an unusable upload-intent row.
         let response: Response;
         try {
           response = await storageRequest(
@@ -205,6 +199,17 @@ export async function registerCareTaskMediaRoutes(app: FastifyInstance, pool: Po
         const absoluteUploadUrl = uploadUrl.startsWith("http")
           ? uploadUrl
           : `${config.baseUrl}/storage/v1${uploadUrl.startsWith("/") ? uploadUrl : `/${uploadUrl}`}`;
+
+        // Persist only after Storage has issued a usable token. If this insert
+        // fails, withTenantContext rolls back and the URL is never returned.
+        await client.query(
+          `INSERT INTO care_task_media_upload_intents
+           (id,tenant_id,planting_cycle_id,care_task_id,storage_bucket,storage_path,
+            content_type,expected_size_bytes,caption,created_by_membership_id,expires_at)
+           VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)`,
+          [id,actor.tenantId,task.planting_cycle_id,task.id,BUCKET,storagePath,
+            contentType,req.body.sizeBytes,req.body.caption ?? null,actor.membershipId,expiresAt]
+        );
         return {
           statusCode: 201,
           body: { data: {

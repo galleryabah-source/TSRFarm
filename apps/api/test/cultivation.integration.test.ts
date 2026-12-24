@@ -22,7 +22,7 @@ test("cultivation lifecycle enforces crop ownership, transitions, observations a
   assert.ok(address && typeof address === "object");
   const issuer = "https://issuer-one.example.test";
   const jwksUrl = `http://127.0.0.1:${address.port}/.well-known/jwks.json`;
-  const previous = { issuer: process.env.AUTH_ISSUER, audience: process.env.AUTH_AUDIENCE, jwks: process.env.AUTH_JWKS_URL, mediaBucket: process.env.TSRFARM_MEDIA_BUCKET };
+  const previous = { issuer: process.env.AUTH_ISSUER, audience: process.env.AUTH_AUDIENCE, jwks: process.env.AUTH_JWKS_URL, mediaBucket: process.env.TSRFARM_MEDIA_BUCKET, supabaseUrl: process.env.SUPABASE_URL, supabaseKey: process.env.SUPABASE_SERVICE_ROLE_KEY };
   process.env.AUTH_ISSUER = issuer;
   process.env.AUTH_AUDIENCE = "tsrfarm-api";
   process.env.AUTH_JWKS_URL = jwksUrl;
@@ -71,6 +71,7 @@ test("cultivation lifecycle enforces crop ownership, transitions, observations a
   };
   const app = buildApp(pool);
   let outcomeEvaluationApp: ReturnType<typeof buildApp> | undefined;
+  let storageServer: ReturnType<typeof createServer> | undefined;
   const headers = { authorization: `Bearer ${token}` };
   try {
     const created = await app.inject({
@@ -517,6 +518,80 @@ test("cultivation lifecycle enforces crop ownership, transitions, observations a
         completionChecklist:["instruction_followed","crop_or_land_inspected","result_verified"]}
     });
     assert.equal(outcomeTaskCompleted.statusCode,200);
+
+    // Storage failures must not leave unusable upload-intent rows behind.
+    type StorageMode = "success" | "server_error" | "malformed" | "missing_token" | "timeout";
+    let storageMode: StorageMode = "success";
+    let storageSignRequests = 0;
+    storageServer = createServer((request,response) => {
+      if (!request.url?.startsWith("/storage/v1/object/upload/sign/")) {
+        response.writeHead(404).end();
+        return;
+      }
+      storageSignRequests += 1;
+      if (storageMode === "timeout") return;
+      if (storageMode === "server_error") {
+        response.writeHead(502,{"content-type":"application/json"}).end(JSON.stringify({message:"storage unavailable"}));
+        return;
+      }
+      if (storageMode === "malformed") {
+        response.writeHead(200,{"content-type":"application/json"}).end("{");
+        return;
+      }
+      if (storageMode === "missing_token") {
+        response.writeHead(200,{"content-type":"application/json"}).end(JSON.stringify({url:"/storage/v1/object/upload/sign/test"}));
+        return;
+      }
+      response.writeHead(200,{"content-type":"application/json"}).end(JSON.stringify({token:"ci-upload-token"}));
+    });
+    await new Promise<void>(resolve => storageServer!.listen(0,"127.0.0.1",resolve));
+    const storageAddress=storageServer.address();
+    assert.ok(storageAddress && typeof storageAddress==="object");
+    process.env.SUPABASE_URL=`http://127.0.0.1:${storageAddress.port}`;
+    process.env.SUPABASE_SERVICE_ROLE_KEY="ci-supabase-service-role-key";
+    const uploadIntentUrl=`/api/v1/tenants/${tenantId}/care-tasks/${outcomeTaskId}/media/upload-intents`;
+    const uploadIntentPayload={contentType:"image/jpeg",sizeBytes:128,caption:"CI media intent"};
+    const readUploadIntentCount=async()=>{
+      const result=await tenantQuery(
+        "SELECT count(*)::integer AS count FROM care_task_media_upload_intents WHERE tenant_id=$1 AND care_task_id=$2",
+        [tenantId,outcomeTaskId]
+      );
+      return result.rows[0].count as number;
+    };
+    const uploadIntentCountBefore=await readUploadIntentCount();
+    for(const mode of ["server_error","malformed","missing_token","timeout"] as const){
+      storageMode=mode;
+      const failedIntent=await outcomeEvaluationApp.inject({
+        method:"POST",url:uploadIntentUrl,headers,payload:uploadIntentPayload
+      });
+      assert.equal(failedIntent.statusCode,503,`Storage ${mode} must fail closed`);
+      assert.equal(await readUploadIntentCount(),uploadIntentCountBefore,
+        `Storage ${mode} must not persist an upload intent`);
+    }
+    storageMode="success";
+    const storageRequestsBeforeInsertFailure = storageSignRequests;
+    const failedInsertIntent=await outcomeEvaluationApp.inject({
+      method:"POST",url:uploadIntentUrl,headers,
+      payload:{...uploadIntentPayload,caption:"CI_FORCE_MEDIA_INTENT_INSERT_FAILURE"}
+    });
+    assert.equal(storageSignRequests,storageRequestsBeforeInsertFailure+1,
+      "Storage must issue the upload token before the database INSERT failure");
+    assert.equal(failedInsertIntent.statusCode,500,
+      "a PostgreSQL upload-intent INSERT failure must fail the request");
+    assert.equal(failedInsertIntent.json().data?.uploadUrl,undefined,
+      "a failed INSERT must never return an upload URL");
+    assert.equal(JSON.stringify(failedInsertIntent.json()).includes("ci-upload-token"),false,
+      "a failed INSERT response must not expose the Storage token");
+    assert.equal(await readUploadIntentCount(),uploadIntentCountBefore,
+      "a failed PostgreSQL INSERT must not persist an upload intent");
+
+    const validIntent=await outcomeEvaluationApp.inject({
+      method:"POST",url:uploadIntentUrl,headers,payload:uploadIntentPayload
+    });
+    assert.equal(validIntent.statusCode,201);
+    assert.ok(validIntent.json().data.uploadUrl.includes("ci-upload-token"));
+    assert.equal(await readUploadIntentCount(),uploadIntentCountBefore+1,
+      "a valid Storage token is persisted as exactly one upload intent");
 
     const openOutcomeTask=await outcomeEvaluationApp.inject({
       method:"POST",url:`/api/v1/tenants/${tenantId}/planting-cycles/${cycleId}/care-tasks`,headers,
@@ -1004,6 +1079,9 @@ test("cultivation lifecycle enforces crop ownership, transitions, observations a
     if (previous.audience === undefined) delete process.env.AUTH_AUDIENCE; else process.env.AUTH_AUDIENCE = previous.audience;
     if (previous.jwks === undefined) delete process.env.AUTH_JWKS_URL; else process.env.AUTH_JWKS_URL = previous.jwks;
     if (previous.mediaBucket === undefined) delete process.env.TSRFARM_MEDIA_BUCKET; else process.env.TSRFARM_MEDIA_BUCKET = previous.mediaBucket;
+    if (previous.supabaseUrl === undefined) delete process.env.SUPABASE_URL; else process.env.SUPABASE_URL = previous.supabaseUrl;
+    if (previous.supabaseKey === undefined) delete process.env.SUPABASE_SERVICE_ROLE_KEY; else process.env.SUPABASE_SERVICE_ROLE_KEY = previous.supabaseKey;
+    if (storageServer) await new Promise<void>((resolve, reject) => storageServer!.close(error => error ? reject(error) : resolve()));
     await new Promise<void>((resolve, reject) => jwksServer.close(error => error ? reject(error) : resolve()));
   }
 });
