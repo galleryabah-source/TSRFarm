@@ -10,7 +10,7 @@ test("tenant role matrix grants exactly the declared least-privilege permissions
     "treatment:read", "treatment:write", "harvest:read", "harvest:write",
     "ledger:read", "ledger:write", "costing:manage", "sync:push", "sync:pull", "device:manage",
     "plant_health:read", "plant_health:write", "plant_health:assess",
-    "soil_health:read", "soil_health:write", "soil_health:interpret"
+    "soil_health:read", "soil_health:write", "soil_health:interpret", "analytics:read"
   ];
 
   const expected: Record<string, ReadonlySet<TenantPermission>> = {
@@ -22,7 +22,7 @@ test("tenant role matrix grants exactly the declared least-privilege permissions
       "observation:read", "observation:write", "care_task:read", "care_task:write",
       "care_task:complete", "care_task:assess", "treatment:read", "treatment:write", "harvest:read",
       "ledger:read", "sync:push", "sync:pull", "plant_health:read", "plant_health:write", "plant_health:assess",
-      "soil_health:read", "soil_health:write", "soil_health:interpret"
+      "soil_health:read", "soil_health:write", "soil_health:interpret", "analytics:read"
     ]),
     field_worker: new Set([
       "farm:read", "plot:read", "cycle:read", "observation:read", "observation:write",
@@ -31,7 +31,7 @@ test("tenant role matrix grants exactly the declared least-privilege permissions
     ]),
     viewer: new Set([
       "farm:read", "plot:read", "cycle:read", "observation:read", "care_task:read",
-      "treatment:read", "harvest:read", "ledger:read", "sync:pull", "plant_health:read", "soil_health:read"
+      "treatment:read", "harvest:read", "ledger:read", "sync:pull", "plant_health:read", "soil_health:read", "analytics:read"
     ])
   };
 
