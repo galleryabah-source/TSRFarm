@@ -59,6 +59,111 @@ test("agricultural operations enforce role, assignment, cycle integrity and offl
     });
     assert.equal(activated.statusCode,200);
 
+    // Production costing policy lifecycle: draft validation, immutable approval,
+    // owner-only decision evidence, and fail-closed accounting/costing readiness.
+    const costingUrl=`/api/v1/tenants/${tenantId}/production-costing-policies`;
+    const policyCreated=await app.inject({
+      method:"POST",url:costingUrl,headers:headers(ownerToken),payload:{
+        policyCode:"CI-HPP-POLICY",version:1,name:"Kebijakan HPP uji integrasi",
+        currency:"IDR",effectiveFrom:"2026-12-01"
+      }
+    });
+    assert.equal(policyCreated.statusCode,201);
+    const policyId=policyCreated.json().data.id as string;
+    const policyUrl=`${costingUrl}/${policyId}`;
+    const approveWithoutRules=await app.inject({
+      method:"POST",url:`${policyUrl}/approve`,headers:headers(ownerToken)
+    });
+    assert.equal(approveWithoutRules.statusCode,409);
+    assert.equal(approveWithoutRules.json().error.code,"COSTING_POLICY_RULE_REQUIRED");
+
+    const invalidCostingRule=await app.inject({
+      method:"POST",url:`${policyUrl}/rules`,headers:headers(ownerToken),
+      payload:{costCategory:"land-preparation",allocationMethod:"cultivated_area",
+        denominatorSource:"recorded_labor_entries",denominatorUnit:"m2"}
+    });
+    assert.equal(invalidCostingRule.statusCode,400);
+    assert.equal(invalidCostingRule.json().error.code,"COSTING_METHOD_DENOMINATOR_MISMATCH");
+
+    const validCostingRule=await app.inject({
+      method:"POST",url:`${policyUrl}/rules`,headers:headers(ownerToken),
+      payload:{costCategory:"land-preparation",allocationMethod:"cultivated_area",
+        denominatorSource:"plot_area_snapshot",denominatorUnit:"m2",
+        ruleConfig:{basis:"measured_plot_area"}}
+    });
+    assert.equal(validCostingRule.statusCode,201);
+    const policyApproved=await app.inject({
+      method:"POST",url:`${policyUrl}/approve`,headers:headers(ownerToken)
+    });
+    assert.equal(policyApproved.statusCode,200);
+    assert.equal(policyApproved.json().data.status,"approved");
+
+    const immutablePolicyRule=await app.inject({
+      method:"POST",url:`${policyUrl}/rules`,headers:headers(ownerToken),
+      payload:{costCategory:"labor",allocationMethod:"direct_source"}
+    });
+    assert.equal(immutablePolicyRule.statusCode,409);
+    assert.equal(immutablePolicyRule.json().error.code,"COSTING_POLICY_IMMUTABLE");
+
+    const costingEvidenceUrl=`${policyUrl}/decision-evidence`;
+    const readCostingEvidence=async()=>{
+      const client=await pool.connect();
+      try{
+        await client.query("BEGIN");
+        await client.query("SELECT set_config('app.tenant_id',$1,true)",[tenantId]);
+        const result=await client.query(
+          "SELECT evidence_kind,decision FROM costing_decision_evidence WHERE tenant_id=$1 AND policy_id=$2 ORDER BY registered_at,id",
+          [tenantId,policyId]
+        );
+        await client.query("COMMIT");
+        return result.rows as Array<{evidence_kind:string;decision:string}>;
+      }finally{client.release();}
+    };
+    const evidenceBeforeDenied=await readCostingEvidence();
+    const adminOwnerDecision=await app.inject({
+      method:"POST",url:costingEvidenceUrl,headers:headers(adminToken),payload:{
+        evidenceKind:"owner_decision",decision:"approved",matrixRevision:"CI-1",
+        evidenceReference:"CI-ADMIN-OWNER-DECISION",decisionNote:"Uji penolakan bukan owner",
+        decidedAt:"2026-12-20T03:00:00.000Z"
+      }
+    });
+    assert.equal(adminOwnerDecision.statusCode,403);
+    assert.equal(adminOwnerDecision.json().error.code,"OWNER_DECISION_REQUIRES_TENANT_OWNER");
+    const accountingReview=await app.inject({
+      method:"POST",url:costingEvidenceUrl,headers:headers(ownerToken),payload:{
+        evidenceKind:"accounting_review",decision:"approved",matrixRevision:"CI-1",
+        evidenceReference:"CI-ACCOUNTING-REVIEW",decisionNote:"Otoritas reviewer belum dikonfigurasi",
+        decidedAt:"2026-12-20T03:05:00.000Z"
+      }
+    });
+    assert.equal(accountingReview.statusCode,409);
+    assert.equal(accountingReview.json().error.code,"ACCOUNTING_REVIEW_AUTHORITY_UNCONFIGURED");
+    assert.deepEqual(await readCostingEvidence(),evidenceBeforeDenied,
+      "unauthorized or unconfigured costing approvals must not persist decision evidence");
+
+    const ownerDecision=await app.inject({
+      method:"POST",url:costingEvidenceUrl,headers:headers(ownerToken),payload:{
+        evidenceKind:"owner_decision",decision:"approved",matrixRevision:"CI-1",
+        evidenceReference:"CI-OWNER-DECISION",decisionNote:"Pemilik menyetujui kerangka kebijakan uji",
+        decidedAt:"2026-12-20T03:10:00.000Z"
+      }
+    });
+    assert.equal(ownerDecision.statusCode,201);
+    const costingReadiness=await app.inject({
+      method:"GET",url:`${policyUrl}/readiness`,headers:headers(ownerToken)
+    });
+    assert.equal(costingReadiness.statusCode,200);
+    assert.equal(costingReadiness.json().data.status,"blocked");
+    assert.equal(costingReadiness.json().data.hppEnabled,false);
+    assert.deepEqual(costingReadiness.json().data.blockers,[
+      "ACCOUNTING_REVIEW_EVIDENCE_NOT_REGISTERED","COSTING_RUN_INTEGRITY_NOT_IMPLEMENTED"
+    ]);
+    const betaPolicyRead=await app.inject({
+      method:"GET",url:`${costingUrl}/${policyId}`,headers:headers(betaOwnerToken)
+    });
+    assert.equal(betaPolicyRead.statusCode,404,
+      "a tenant must not discover another tenant's costing policy by guessed UUID");
+
     const farmInputApp=buildApp(pool);
     // Farm input inventory: actual receipt prices feed weighted-average costing;
     // consumption, stock decrement and cycle ledger posting commit atomically.
