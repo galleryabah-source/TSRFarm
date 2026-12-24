@@ -193,7 +193,7 @@ test("shared sync device enrollment, assignment, credential rotation and revocat
         });
         assert.equal(response.statusCode, 403,
           `${roleCase.role} must be denied device mutation ${mutation.method} ${mutation.url}`);
-        assert.equal(response.json().error.code, "DEVICE_ADMIN_REQUIRED");
+        assert.equal(response.json().error.code, "PERMISSION_DENIED");
         assert.equal(response.headers["cache-control"], "no-store");
       }
     }
