@@ -530,11 +530,21 @@ test("cultivation lifecycle enforces crop ownership, transitions, observations a
     let storageSignRequests = 0;
     let storageViewSignRequests = 0;
     let storageConfirmRequests = 0;
+    const fakeUploadedJpeg=Buffer.alloc(128);
+    fakeUploadedJpeg[0]=0xff;
+    fakeUploadedJpeg[1]=0xd8;
+    fakeUploadedJpeg[2]=0xff;
     storageServer = createServer((request,response) => {
-      if (request.url?.startsWith("/storage/v1/object/info/") ||
-          request.url?.startsWith("/storage/v1/object/tsrfarm-field-evidence/")) {
+      if (request.url?.startsWith("/storage/v1/object/info/")) {
         storageConfirmRequests += 1;
-        response.writeHead(404,{"content-type":"application/json"}).end(JSON.stringify({message:"object not found"}));
+        response.writeHead(200,{"content-type":"application/json"})
+          .end(JSON.stringify({metadata:{size:128,mimetype:"image/jpeg"}}));
+        return;
+      }
+      if (request.url?.startsWith("/storage/v1/object/tsrfarm-field-evidence/")) {
+        storageConfirmRequests += 1;
+        response.writeHead(200,{"content-type":"application/octet-stream"})
+          .end(fakeUploadedJpeg);
         return;
       }
       if (request.url?.startsWith("/storage/v1/object/sign/")) {
@@ -623,6 +633,50 @@ test("cultivation lifecycle enforces crop ownership, transitions, observations a
       "unassigned confirmation denial must happen before Storage object inspection");
     assert.equal(await readUploadIntentCount(),uploadIntentCountBefore+1,
       "unassigned confirmation denial must not consume or mutate the upload intent");
+    const mediaAssetsBeforeAssignedConfirm=await readMediaAssetCount();
+    const assignedConfirmStorageBefore=storageConfirmRequests;
+    const assignedConfirm=await outcomeEvaluationApp.inject({
+      method:"POST",
+      url:`/api/v1/tenants/${tenantId}/care-tasks/${outcomeTaskId}/media/${assignedUploadIntentId}/confirm`,
+      headers:fieldWorkerHeaders
+    });
+    assert.equal(assignedConfirm.statusCode,201,
+      "the assigned field worker may confirm a valid uploaded JPEG");
+    assert.equal(assignedConfirm.json().data.id,assignedUploadIntentId);
+    assert.equal(await readMediaAssetCount(),mediaAssetsBeforeAssignedConfirm+1,
+      "successful confirmation creates exactly one media asset");
+    const confirmedIntentState=await tenantQuery(
+      "SELECT consumed_at FROM care_task_media_upload_intents WHERE tenant_id=$1 AND id=$2",
+      [tenantId,assignedUploadIntentId]
+    );
+    assert.ok(confirmedIntentState.rows[0].consumed_at,
+      "successful confirmation consumes the upload intent");
+    const confirmedAudit=await tenantQuery(
+      "SELECT count(*)::integer AS count FROM audit_logs WHERE tenant_id=$1 AND resource_type='care_task_media_asset' AND resource_id=$2::text AND action='care_task.evidence_uploaded'",
+      [tenantId,assignedUploadIntentId]
+    );
+    assert.equal(confirmedAudit.rows[0].count,1,
+      "successful confirmation writes exactly one evidence-upload audit event");
+    const confirmStorageAfterSuccess=storageConfirmRequests;
+    assert.equal(confirmStorageAfterSuccess,assignedConfirmStorageBefore+2,
+      "confirmation validates Storage metadata and downloads the object exactly once");
+    const replayConfirm=await outcomeEvaluationApp.inject({
+      method:"POST",
+      url:`/api/v1/tenants/${tenantId}/care-tasks/${outcomeTaskId}/media/${assignedUploadIntentId}/confirm`,
+      headers:fieldWorkerHeaders
+    });
+    assert.equal(replayConfirm.statusCode,409,
+      "a consumed upload intent cannot be confirmed a second time");
+    assert.equal(storageConfirmRequests,confirmStorageAfterSuccess,
+      "replayed confirmation is rejected before contacting Storage");
+    assert.equal(await readMediaAssetCount(),mediaAssetsBeforeAssignedConfirm+1,
+      "replayed confirmation cannot create a duplicate media asset");
+    const replayAudit=await tenantQuery(
+      "SELECT count(*)::integer AS count FROM audit_logs WHERE tenant_id=$1 AND resource_type='care_task_media_asset' AND resource_id=$2::text AND action='care_task.evidence_uploaded'",
+      [tenantId,assignedUploadIntentId]
+    );
+    assert.equal(replayAudit.rows[0].count,1,
+      "replayed confirmation cannot create a duplicate success audit event");
     const uploadIntentCountAfterAuthorizedWorker=await readUploadIntentCount();
     for(const mode of ["server_error","malformed","missing_token","timeout"] as const){
       storageMode=mode;
