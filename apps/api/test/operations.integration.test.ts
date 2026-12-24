@@ -1277,6 +1277,40 @@ test("agricultural operations enforce role, assignment, cycle integrity and offl
         return evidence.rows[0];
       }finally{client.release();}
     };
+    // A stock lot from one planting cycle must not be exposed through another
+    // cycle in the same tenant. Tenant equality alone is not sufficient: the
+    // parent/child cycle relationship is part of the object authorization boundary.
+    const sameTenantWrongCycleSalesUrl=`/api/v1/tenants/${tenantId}/planting-cycles/${secondCycleId}/stock-lots/${stockLotId}/sales`;
+    const sameTenantWrongCycleEvidenceBefore=await readDeniedSaleEvidence();
+    const sameTenantWrongCycleRead=await stockApp.inject({
+      method:"GET",url:sameTenantWrongCycleSalesUrl,headers:headers(viewerToken)
+    });
+    assert.equal(sameTenantWrongCycleRead.statusCode,404,
+      "a stock lot must not be readable through a different planting cycle in the same tenant");
+    const sameTenantWrongCycleMutationId="50000000-0000-4000-8000-000000000006";
+    const sameTenantWrongCycleSale=await stockApp.inject({
+      method:"POST",url:sameTenantWrongCycleSalesUrl,headers:headers(ownerToken),
+      payload:{...salePayload,clientMutationId:sameTenantWrongCycleMutationId}
+    });
+    assert.equal(sameTenantWrongCycleSale.statusCode,404,
+      "a stock lot must not be sold through a different planting cycle in the same tenant");
+    assert.deepEqual(await readDeniedSaleEvidence(),sameTenantWrongCycleEvidenceBefore,
+      "same-tenant wrong-cycle stock-lot probes must not change stock, sales, movements, ledger or audit evidence");
+    const wrongCycleSaleReceiptCheck=await pool.connect();
+    try{
+      await wrongCycleSaleReceiptCheck.query("BEGIN");
+      await wrongCycleSaleReceiptCheck.query("SELECT set_config('app.tenant_id',$1,true)",[tenantId]);
+      const absent=await wrongCycleSaleReceiptCheck.query(
+        "SELECT count(*)::integer AS count FROM harvest_stock_sales WHERE tenant_id=$1 AND client_mutation_id=$2",
+        [tenantId,sameTenantWrongCycleMutationId]
+      );
+      assert.equal(absent.rows[0].count,0,
+        "same-tenant wrong-cycle sale must not persist an idempotency receipt");
+      await wrongCycleSaleReceiptCheck.query("COMMIT");
+    }finally{
+      wrongCycleSaleReceiptCheck.release();
+    }
+
     const deniedStockSaleRoles=[
       ["agronomist",agronomistToken],
       ["field_worker",fieldWorkerToken],
