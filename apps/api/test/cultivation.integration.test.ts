@@ -634,8 +634,8 @@ test("cultivation lifecycle enforces crop ownership, transitions, observations a
       url:`/api/v1/tenants/${betaTenantId}/care-tasks/${outcomeTaskId}/media`,
       headers
     });
-    assert.equal(crossTenantMediaRead.statusCode,404,
-      "a task from another tenant must remain invisible to the caller");
+    assert.equal(crossTenantMediaRead.statusCode,403,
+      "a caller without membership in the requested tenant must be forbidden");
     assert.equal(storageViewSignRequests,crossTenantMediaReadsBefore,
       "cross-tenant denial must happen before any Storage signed URL is minted");
 
