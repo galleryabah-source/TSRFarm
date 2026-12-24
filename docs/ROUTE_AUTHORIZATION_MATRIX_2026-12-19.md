@@ -1,10 +1,10 @@
 # TSRFARM — Route Authorization Matrix
 
-**Snapshot:** `integration/tsrfarm-plant-health-effectiveness`, 2026-12-24  
+**Snapshot:** `security/tsrfarm-role-permission-matrix-coverage`, 2026-12-24  
 **Status:** 91 route patterns are registered, including tenant-wide care calendar, costing readiness, decision evidence, Plant Health follow-up and tenant analytics; full route × role × method × object integration acceptance remains OPEN.  
-**Purpose:** Enumerate every registered API route in the current API composition and bind it to its authentication, permission and object-scope requirements.
+**Purpose:** Define the authorization model and record route-level security contracts. The executable route-registration inventory in `apps/api/test/route-inventory.test.ts` is the canonical exact list of 91 method/path patterns. This document's prose tables include historical and supplemental route slices and are not yet a fully reconciled 91-row permission manifest.
 
-This matrix is derived from route registration in `apps/api/src/app.ts` and route modules. It is not proof that every authorization branch has passing adversarial integration coverage. Update this inventory whenever a route is added, removed or changes its permission contract.
+The executable inventory proves route-registration parity only; it does not prove that every route × role × method × object authorization branch has passing adversarial integration coverage. Keep this distinction explicit. Update the executable inventory and this policy document whenever a route or permission contract changes.
 
 ## 1. Global enforcement model
 
@@ -15,7 +15,7 @@ This matrix is derived from route registration in `apps/api/src/app.ts` and rout
 - Public crop encyclopedia routes read only the published view and do not use tenant identity.
 - `GET /api/v1/identity/me` verifies OIDC identity and discovers active memberships in its own pre-tenant transaction.
 
-## 2. Exact route inventory
+## 2. Route inventory and authorization contracts
 
 | Method | Route | Authentication | Permission / extra guard | Object and tenant boundary |
 |---|---|---|---|---|
@@ -89,7 +89,7 @@ This matrix is derived from route registration in `apps/api/src/app.ts` and rout
 | POST | `/api/v1/tenants/:tenantId/sync/bootstrap/:sessionId/invalidate` | OIDC + active membership | `device:manage` + owner/admin | Session + actor tenant; administrative recovery action, independent of device credential |
 | GET | `/api/v1/tenants/:tenantId/sync/bootstrap/:sessionId/items` | OIDC + active membership + device credential | `sync:pull` | Session + tenant + verified creating device |
 
-**Count:** 45 routes: 2 public published-catalog reads, 1 identity discovery route, and 42 tenant routes. Recount from route registration whenever the API composition changes.
+**Historical count at the original route-table snapshot:** 45 routes (2 public published-catalog reads, 1 identity discovery route and 42 tenant routes). The current executable route-registration guard contains 91 method/path patterns. This older prose table is not the complete current 91-route manifest; use `apps/api/test/route-inventory.test.ts` for the exact registration set until the detailed permission rows are reconciled.
 
 ## 3. Role permission matrix
 
@@ -427,12 +427,12 @@ Exact-head CI on `c07e496` completed successfully:
 - [Web checks](https://github.com/galleryabah-source/TSRFarm/actions/runs/50862937338): lint/build PASS.
 - [Disposable staging rehearsal](https://github.com/galleryabah-source/TSRFarm/actions/runs/50862937373): PASS.
 
-This closes the six-role matrix only for care-task activity read and cancellation write. It does not close the full 45-route authorization matrix, nor certify production ACLs or production data.
+This closes the six-role matrix only for care-task activity read and cancellation write. It does not close the full current 91-route authorization matrix, nor certify production ACLs or production data. The 45-route figure was the earlier inventory size when this verification was recorded.
 
 
 ## Care-task private evidence media — 2026-12-23
 
-The care-task evidence API adds three routes to the reviewed route inventory (61 registered API routes total):
+The care-task evidence API added three routes to the then-current reviewed inventory (61 registered API routes at that historical 2026-12-23 snapshot; the current executable inventory contains 91):
 
 - `GET /api/v1/tenants/:tenantId/care-tasks/:taskId/media`: requires `care_task:read`; returns task-scoped metadata and five-minute signed view URLs for private objects.
 - `POST /api/v1/tenants/:tenantId/care-tasks/:taskId/media/upload-intents`: requires `care_task:complete`; creates a ten-minute, single-use upload intent and a signed upload URL. A field worker may create an intent only for a task assigned to that membership.
