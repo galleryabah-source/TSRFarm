@@ -311,10 +311,24 @@ test("agricultural operations enforce role, assignment, cycle integrity and offl
       sampleCode:"CI-SOIL-ALPHA-001",sampledAt:"2026-12-20T03:00:00.000Z",
       samplingMethod:"composite",sampleDepthCm:20
     };
-    const foreignSoilAuditBefore=await pool.query(
-      "SELECT count(*)::int AS count FROM audit_logs WHERE tenant_id=$1 AND action='soil_sample.created'",
-      [tenantId]
-    );
+    const readSoilEvidence = async () => {
+      const client=await pool.connect();
+      try {
+        await client.query("BEGIN");
+        await client.query("SELECT set_config('app.tenant_id',$1,true)",[tenantId]);
+        const auditCount=await client.query(
+          "SELECT count(*)::int AS count FROM audit_logs WHERE tenant_id=$1 AND action='soil_sample.created'",
+          [tenantId]
+        );
+        const rejectedSample=await client.query(
+          "SELECT count(*)::int AS count FROM soil_samples WHERE tenant_id=$1 AND client_mutation_id=$2",
+          [tenantId,"70000000-0000-4000-8000-000000000002"]
+        );
+        await client.query("COMMIT");
+        return {auditCount:auditCount.rows[0].count,rejectedSampleCount:rejectedSample.rows[0].count};
+      } finally { client.release(); }
+    };
+    const foreignSoilEvidenceBefore=await readSoilEvidence();
     const foreignSoilWrite=await soilApp.inject({
       method:"POST",
       url:`/api/v1/tenants/${tenantId}/plots/${betaPlotId}/soil-samples`,
@@ -323,17 +337,10 @@ test("agricultural operations enforce role, assignment, cycle integrity and offl
     });
     assert.equal(foreignSoilWrite.statusCode,404,
       "Alpha owner must not create soil samples under a guessed Beta plot");
-    const foreignSoilAuditAfter=await pool.query(
-      "SELECT count(*)::int AS count FROM audit_logs WHERE tenant_id=$1 AND action='soil_sample.created'",
-      [tenantId]
-    );
-    assert.equal(foreignSoilAuditAfter.rows[0].count,foreignSoilAuditBefore.rows[0].count,
+    const foreignSoilEvidenceAfter=await readSoilEvidence();
+    assert.equal(foreignSoilEvidenceAfter.auditCount,foreignSoilEvidenceBefore.auditCount,
       "rejected foreign-plot sample must not append an audit event");
-    const foreignSoilSample=await pool.query(
-      "SELECT count(*)::int AS count FROM soil_samples WHERE tenant_id=$1 AND client_mutation_id=$2",
-      [tenantId,"70000000-0000-4000-8000-000000000002"]
-    );
-    assert.equal(foreignSoilSample.rows[0].count,0,
+    assert.equal(foreignSoilEvidenceAfter.rejectedSampleCount,0,
       "rejected foreign-plot sample must not persist");
 
     const viewerSoilWrite=await soilApp.inject({
