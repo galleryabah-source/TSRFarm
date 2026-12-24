@@ -119,6 +119,33 @@ test("authorization manifest exactly matches the executable route inventory", ()
     /^\|\s*\d+\s*\|\s*(GET|POST|PATCH|PUT|DELETE)\s*\|\s*`([^`]+)`\s*\|/gm
   )].map((match) => routeKey(match[1]!, match[2]!));
   const executableRoutes = expectedRoutes.map((route) => routeKey(route.method, route.url));
+  const policyRows = [...manifest.matchAll(
+    /^\\|\\s*\\d+\\s*\\|\\s*(GET|POST|PATCH|PUT|DELETE)\\s*\\|\\s*`([^`]+)`\\s*\\|\\s*`([^`]+)`\\s*\\|\\s*([^|]+)\\|\\s*([^|]+)\\|\\s*`([^`]+)`\\s*\\|$/gm
+  )];
+  const allowedPolicyKinds = new Set([
+    "public",
+    "oidc_identity",
+    "tenant_permission",
+    "tenant_permission_plus_role_guard",
+    "tenant_permission_plus_device",
+    "tenant_permission_conditional"
+  ]);
+  assert.equal(policyRows.length, 91, "every route must have a complete policy classification");
+  for (const row of policyRows) {
+    const policyKind = row[3]!;
+    const permission = row[4]!.trim();
+    const additionalGuard = row[5]!.trim();
+    const sourceModule = row[6]!.trim();
+    assert.ok(allowedPolicyKinds.has(policyKind), `unknown authorization policy kind: ${policyKind}`);
+    assert.ok(permission.length > 0, "authorization permission classification must not be blank");
+    assert.ok(additionalGuard.length > 0, "authorization additional guard must not be blank");
+    assert.ok(sourceModule.length > 0, "authorization source module must not be blank");
+    if (policyKind === "public" || policyKind === "oidc_identity") {
+      assert.equal(permission, "—", `${policyKind} routes must explicitly declare no tenant permission`);
+    } else {
+      assert.notEqual(permission, "—", `${policyKind} routes must declare a permission`);
+    }
+  }
 
   assert.equal(documentedRoutes.length, 91, "authorization manifest must document exactly 91 routes");
   assert.equal(new Set(documentedRoutes).size, documentedRoutes.length,
