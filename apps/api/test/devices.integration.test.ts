@@ -210,6 +210,12 @@ test("shared sync device enrollment, assignment, credential rotation and revocat
     assert.deepEqual(afterDeviceMutationMatrix.rows[0], beforeDeviceMutationMatrix.rows[0],
       "denied device-admin mutations must not alter devices, challenges, credentials, status or audit rows");
 
+    // Start a fresh in-process app/limiter for the remaining independent sync lifecycle probes.
+    // Production rate-limit policy remains unchanged; this test has already exhausted the
+    // shared simulated-IP write bucket with its exhaustive authorization matrix.
+    await app.close();
+    app = buildApp(pool);
+
     // Sync and bootstrap endpoints must apply tenant-role authorization before
     // checking device credentials. Authorized roles without a credential reach
     // the device-auth boundary (401); roles without the permission fail earlier
