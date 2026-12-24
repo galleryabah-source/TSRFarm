@@ -122,7 +122,7 @@ for migration in \
   0044_production_costing_policy_registry.sql \
   0045_harden_production_costing_policy_rule_immutability.sql \
   0046_costing_method_denominator_contract.sql \
-  0047_costing_decision_evidence_registry.sql \\
+  0047_costing_decision_evidence_registry.sql \
   0048_costing_run_snapshot_registry.sql; do
   psql_file "database/migrations/$migration"
 done
@@ -149,7 +149,7 @@ for test_file in \
   cime_monitor_worker_smoke.sql \
   sync_device_identity_smoke.sql \
   production_costing_policy_smoke.sql \
-  costing_decision_evidence_smoke.sql \\
+  costing_decision_evidence_smoke.sql \
   costing_run_snapshot_registry_smoke.sql; do
   psql_file "database/tests/$test_file"
 done
