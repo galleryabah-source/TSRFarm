@@ -587,6 +587,13 @@ test("cultivation lifecycle enforces crop ownership, transitions, observations a
       );
       return result.rows[0].count as number;
     };
+    const readMediaAssetCount=async()=> {
+      const result=await tenantQuery(
+        "SELECT count(*)::integer AS count FROM care_task_media_assets WHERE tenant_id=$1 AND care_task_id=$2",
+        [tenantId,outcomeTaskId]
+      );
+      return result.rows[0].count as number;
+    };
     const uploadIntentCountBefore=await readUploadIntentCount();
     const unassignedStorageRequestsBefore=storageSignRequests;
     const unassignedUploadIntent=await outcomeEvaluationApp.inject({
@@ -726,13 +733,6 @@ test("cultivation lifecycle enforces crop ownership, transitions, observations a
       [mediaAssetId,tenantId,cycleId,outcomeTaskId,mediaStoragePath]
     );
     const mediaReadUrl=`/api/v1/tenants/${tenantId}/care-tasks/${outcomeTaskId}/media`;
-    const readMediaAssetCount=async()=> {
-      const result=await tenantQuery(
-        "SELECT count(*)::integer AS count FROM care_task_media_assets WHERE tenant_id=$1 AND care_task_id=$2",
-        [tenantId,outcomeTaskId]
-      );
-      return result.rows[0].count as number;
-    };
     const readMediaUploadAuditCount=async()=> {
       const result=await tenantQuery(
         "SELECT count(*)::integer AS count FROM audit_logs WHERE tenant_id=$1 AND resource_type='care_task_media_asset' AND resource_id=$2::text AND action='care_task.evidence_uploaded'",
