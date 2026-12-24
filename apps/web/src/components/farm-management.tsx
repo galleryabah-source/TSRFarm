@@ -6,6 +6,8 @@ import { IndexedDbDeviceIdentityStore } from "../../../sync-client/src/browser-c
 import { IndexedDbOutbox } from "../../../sync-client/src/outbox";
 import { FarmOperations } from "./farm-operations";
 import { PlantHealthPanel } from "./plant-health-panel";
+import { CropEncyclopedia } from "./crop-encyclopedia";
+import { DeviceManagement } from "./device-management";
 
 type Farm = { id:string; name:string; regency?:string|null; areaValue?:number|null; areaUnit?:string|null };
 type Plot = { id:string; farmId:string; name:string; status:string; areaValue?:number|null; areaUnit?:string|null; soilType?:string|null };
@@ -114,6 +116,7 @@ export function FarmManagement({ tenantId, role }: { tenantId:string; role:strin
   const [decisionEvidence,setDecisionEvidence]=useState<DecisionSupportEvidence|null>(null);
   const [decisionEvidenceLoading,setDecisionEvidenceLoading]=useState(false);
   const canReadDecisionEvidence=["owner","admin","agronomist"].includes(role);
+  const canManageDevices=role==="owner"||role==="admin";
 
   const request = useCallback(async <T,>(path:string, init:RequestInit={}) : Promise<T> => {
     const supabase=createSupabaseBrowserClient();
@@ -254,6 +257,8 @@ export function FarmManagement({ tenantId, role }: { tenantId:string; role:strin
       <a href="#command-overview">Ringkasan</a>
       <a href="#farm-structure">Kebun & Lahan</a>
       <a href="#planting-cycles">Siklus Tanam</a>
+      <a href="#plant-encyclopedia">Ensiklopedia</a>
+      {canManageDevices&&<a href="#device-management">Perangkat</a>}
       {selectedCycle&&<>
         <a href="#cycle-monitoring">Monitoring</a>
         <a href="#cycle-performance">Kinerja Siklus</a>
@@ -261,6 +266,7 @@ export function FarmManagement({ tenantId, role }: { tenantId:string; role:strin
         <a href="#plant-health">Kesehatan Tanaman</a>
         <a href="#growth-intelligence">Recovery Intelligence</a>
         {canReadDecisionEvidence&&<a href="#decision-support">Decision Support</a>}
+      
       </>}
     </nav>
     {commandCenter&&<section id="command-center" className="command-center" aria-labelledby="command-center-heading">
@@ -403,6 +409,8 @@ export function FarmManagement({ tenantId, role }: { tenantId:string; role:strin
         <div id="farm-operations"><FarmOperations tenantId={tenantId} cycleId={cycleId} cycleStatus={selectedCycle.status} role={role} cropId={selectedCycle.cropId} plantedOn={selectedCycle.plantedOn} growthStages={fieldGuide?.growthStages??[]}/></div>
         <div id="plant-health"><PlantHealthPanel tenantId={tenantId} cycleId={cycleId} cycleStatus={selectedCycle.status} role={role} observations={observations.map(item=>({id:item.id,observedAt:item.observedAt,summary:item.summary}))}/></div>
       </div>}
+      <div id="plant-encyclopedia"><CropEncyclopedia /></div>
+      {canManageDevices&&<div id="device-management"><DeviceManagement tenantId={tenantId} role={role}/></div>}
       </section>
     </>}
     <p className="farm-footnote">Observasi disimpan ke antrean IndexedDB yang dipisahkan berdasarkan tenant dan perangkat. Sinkronisasi ke server tetap manual. Penciptaan farm, plot, dan siklus serta pemuatan data masih memerlukan koneksi.</p>
