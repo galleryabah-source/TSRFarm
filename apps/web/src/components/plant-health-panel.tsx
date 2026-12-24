@@ -8,12 +8,16 @@ type ObservationRef={id:string;observedAt:string;summary?:string|null};
 type HealthCase={id:string;status:string;severity:string;affected_plant_part?:string;symptom_summary:string;symptom_details?:string|null;first_observed_at:string;source_observation_id?:string|null;created_at:string};
 type Cause={category:string;label:string;confidence?:number;evidence?:string};
 type Assessment={id:string;assessment_kind:string;diagnosis_method:string;candidate_causes:Cause[];evidence_summary:string;confidence?:number|null;uncertainty_notes?:string|null;reviewed_at?:string|null;created_at:string};
+type Treatment={id:string;plantHealthCaseId?:string|null;materialName:string;appliedAt:string};
+type Followup={id:string;plantHealthCaseId:string;observationId:string;observedAt:string;observationSummary?:string|null;treatmentRecordId?:string|null;treatmentMaterial?:string|null;outcome:string;severityAfter:string;symptomSummary:string;notes?:string|null;createdAt:string};
 const uid=()=>crypto.randomUUID();
 const dateLabel=(value:string)=>new Date(value).toLocaleString("id-ID",{dateStyle:"medium",timeStyle:"short",timeZone:"Asia/Jakarta"});
 
 export function PlantHealthPanel({tenantId,cycleId,cycleStatus,role,observations}:{tenantId:string;cycleId:string;cycleStatus:string;role:string;observations:ObservationRef[]}){
  const [cases,setCases]=useState<HealthCase[]>([]);
  const [assessments,setAssessments]=useState<Record<string,Assessment[]>>({});
+ const [followups,setFollowups]=useState<Record<string,Followup[]>>({});
+ const [treatments,setTreatments]=useState<Treatment[]>([]);
  const [expandedId,setExpandedId]=useState<string|null>(null);
  const [followUpTargetId,setFollowUpTargetId]=useState<string|null>(null);
  const [busy,setBusy]=useState(false);
@@ -43,10 +47,19 @@ export function PlantHealthPanel({tenantId,cycleId,cycleStatus,role,observations
   const result=await request<Envelope<Assessment[]>>(base+"/"+caseId+"/assessments");
   setAssessments(current=>({...current,[caseId]:result.data}));
  }
+ async function loadFollowups(caseId:string){
+  const result=await request<Envelope<Followup[]>>(base+"/"+caseId+"/followups");
+  setFollowups(current=>({...current,[caseId]:result.data}));
+ }
+ async function loadTreatments(){
+  const result=await request<Envelope<Treatment[]>>("/api/v1/tenants/"+tenantId+"/planting-cycles/"+cycleId+"/treatments");
+  setTreatments(result.data);
+ }
  async function toggleCase(item:HealthCase){
   if(expandedId===item.id){setExpandedId(null);return;}
   setExpandedId(item.id);setError("");
-  try{await loadAssessments(item.id);}catch(e){setError(e instanceof Error?e.message:"Penilaian kasus gagal dimuat.");}
+  try{await Promise.all([loadAssessments(item.id),loadFollowups(item.id),loadTreatments()]);}
+  catch(e){setError(e instanceof Error?e.message:"Riwayat kasus atau tindak lanjut gagal dimuat.");}
  }
  async function submit(event:FormEvent<HTMLFormElement>,action:(data:FormData)=>Promise<void>,message:string){
   event.preventDefault();const form=event.currentTarget;setBusy(true);setError("");setNotice("");
@@ -90,7 +103,7 @@ export function PlantHealthPanel({tenantId,cycleId,cycleStatus,role,observations
       const priority=String(d.get("priority"));
       const dueAt=String(d.get("dueAt")??"");
       const description=["Tindak lanjut kasus kesehatan tanaman "+item.id+".",item.symptom_summary,item.symptom_details||"", "Catatan: tugas ini merupakan tindak lanjut pemeriksaan, bukan konfirmasi diagnosis."].filter(Boolean).join("\n");
-      await request("/api/v1/tenants/"+tenantId+"/planting-cycles/"+cycleId+"/care-tasks",{method:"POST",body:JSON.stringify({clientMutationId:uid(),taskType,title,description,priority,dueAt:dueAt?new Date(dueAt).toISOString():undefined,sourceObservationId:item.source_observation_id||undefined})});
+      await request("/api/v1/tenants/"+tenantId+"/planting-cycles/"+cycleId+"/care-tasks",{method:"POST",body:JSON.stringify({clientMutationId:uid(),taskType,title,description,priority,dueAt:dueAt?new Date(dueAt).toISOString():undefined,sourceObservationId:item.source_observation_id||undefined,plantHealthCaseId:item.id})});
       setFollowUpTargetId(null);
       window.dispatchEvent(new CustomEvent("tsrfarm:care-task-created"));
      },"Tugas tindak lanjut berhasil dibuat dan ditautkan ke observasi sumber bila tersedia.")}>
@@ -109,6 +122,38 @@ export function PlantHealthPanel({tenantId,cycleId,cycleStatus,role,observations
       <ul>{a.candidate_causes.map((cause,index)=><li key={index}><strong>{cause.label}</strong> · {cause.category}{cause.confidence!==undefined?" · keyakinan "+Math.round(cause.confidence*100)+"%":""}{cause.evidence?" — "+cause.evidence:""}</li>)}</ul>
       <p>{a.evidence_summary}</p>{a.uncertainty_notes&&<small className="muted">Ketidakpastian: {a.uncertainty_notes}</small>}
      </div>)}
+     <div className="plant-health-effectiveness">
+      <h5>Evaluasi efektivitas dan observasi lanjutan</h5>
+      {(followups[item.id]??[]).length===0?<p className="muted">Belum ada evaluasi lanjutan untuk kasus ini.</p>:(followups[item.id]??[]).map(f=><article className="plant-health-assessment" key={f.id}>
+       <div><strong>{f.outcome==="improved"?"Membaik":f.outcome==="unchanged"?"Tidak berubah":f.outcome==="worsened"?"Memburuk":"Gejala berulang"}</strong><small>{dateLabel(f.observedAt)} · Keparahan: {f.severityAfter}{f.treatmentMaterial?" · Treatment: "+f.treatmentMaterial:""}</small></div>
+       <p>{f.symptomSummary}</p>{f.observationSummary&&<small className="muted">Observasi: {f.observationSummary}</small>}{f.notes&&<p>{f.notes}</p>}
+      </article>)}
+      {canCreate&&cycleStatus==="active"&&item.status!=="resolved"&&item.status!=="dismissed"&&<form className="operations-form" onSubmit={e=>submit(e,async d=>{
+       const observedAt=new Date(String(d.get("observedAt"))).toISOString();
+       await request(base+"/"+item.id+"/followups",{method:"POST",body:JSON.stringify({
+        clientMutationId:uid(),
+        observation:{clientMutationId:uid(),observedAt,summary:String(d.get("observationSummary")).trim(),
+         notes:String(d.get("observationNotes")??"").trim()||undefined},
+        treatmentRecordId:String(d.get("treatmentRecordId")??"")||undefined,
+        outcome:String(d.get("outcome")),severityAfter:String(d.get("severityAfter")),
+        symptomSummary:String(d.get("symptomSummary")).trim(),notes:String(d.get("notes")??"").trim()||undefined
+       })});
+       await loadFollowups(item.id);
+      },"Observasi lanjutan dan evaluasi efektivitas berhasil disimpan.")}>
+       <label>Waktu observasi lanjutan<input name="observedAt" type="datetime-local" required defaultValue={new Date(Date.now()-new Date().getTimezoneOffset()*60000).toISOString().slice(0,16)}/></label>
+       <label>Ringkasan observasi<input name="observationSummary" required minLength={3} maxLength={500} placeholder="Kondisi tanaman yang diamati saat pemeriksaan ulang"/></label>
+       <label>Treatment yang dievaluasi (opsional)<select name="treatmentRecordId" defaultValue=""><option value="">Tanpa tautan treatment</option>{treatments.filter(t=>t.plantHealthCaseId===item.id).map(t=><option key={t.id} value={t.id}>{t.materialName} · {dateLabel(t.appliedAt)}</option>)}</select></label>
+       <div className="operations-form-grid">
+        <label>Hasil evaluasi<select name="outcome" defaultValue="unchanged"><option value="improved">Membaik</option><option value="unchanged">Tidak berubah</option><option value="worsened">Memburuk</option><option value="recurred">Gejala berulang</option></select></label>
+        <label>Keparahan saat ini<select name="severityAfter" defaultValue={item.severity}><option value="unknown">Belum diketahui</option><option value="low">Ringan</option><option value="moderate">Sedang</option><option value="high">Berat</option><option value="critical">Kritis</option></select></label>
+       </div>
+       <label>Ringkasan gejala saat ini<textarea name="symptomSummary" required minLength={3} maxLength={1000}/></label>
+       <label>Catatan observasi<textarea name="observationNotes" rows={2} maxLength={4000}/></label>
+       <label>Catatan evaluasi<textarea name="notes" rows={2} maxLength={4000}/></label>
+       <small className="muted">Evaluasi ini mencatat kondisi lapangan setelah tindakan; hasil membaik tidak otomatis membuktikan treatment sebagai penyebab.</small>
+       <button type="submit" disabled={busy}>Simpan observasi dan evaluasi</button>
+      </form>}
+     </div>
      {canWriteAssessment&&item.status!=="resolved"&&item.status!=="dismissed"&&<form className="operations-form" onSubmit={e=>submit(e,async d=>{
       const method=String(d.get("diagnosisMethod"));
       await request(base+"/"+item.id+"/assessments",{method:"POST",body:JSON.stringify({assessmentKind:String(d.get("assessmentKind")),diagnosisMethod:method,candidateCauses:[{category:String(d.get("category")),label:String(d.get("causeLabel")).trim(),confidence:d.get("confidence")===""?undefined:Number(d.get("confidence")),evidence:String(d.get("causeEvidence")??"").trim()||undefined}],evidenceSummary:String(d.get("evidenceSummary")).trim(),confidence:d.get("confidence")===""?undefined:Number(d.get("confidence")),uncertaintyNotes:String(d.get("uncertaintyNotes")??"").trim()||undefined})});
