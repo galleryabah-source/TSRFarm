@@ -350,3 +350,46 @@ The migration parity guard passed in the API, Database and staging workflows. Th
 This is a validated, bounded integration slice on the PR #108 lineage. It does not resolve the larger PR #37 versus PR #108 history divergence, the encyclopedia migration approval boundary, complete UI stream integration, Android readiness, production Supabase verification, backup/restore acceptance, or release gates. PR #113 remains draft; do not merge it into the feature base or `main` without owner review.
 
 **Updated status:** CIME outbox dispatcher and migration-runner parity are implemented and CI-validated on the isolated full-domain candidate. The larger application consolidation remains in progress.
+
+
+## 16. Web/Command Center integration review
+
+A direct tree and API-contract comparison was completed for PR #39 (analytics dashboard) and PR #65 (Farm Command Center/navigation) against the full-domain candidate.
+
+### Existing candidate capability
+The full-domain candidate already contains:
+- tenant Command Center read model and UI;
+- cycle performance and harvest/stock/sales/ledger traceability;
+- Recovery Intelligence and decision-support evidence panels;
+- plant-health case/assessment panel;
+- role-aware finance/inventory visibility;
+- web farm management and farm operations.
+
+The material gap is a single navigation layer and several supporting workspaces, not absence of a Command Center read model.
+
+### Parallel UI stream findings
+- PR #65 has a useful unified navigation pattern and additional care calendar, growth timeline, plant-health workflow, productivity comparison, and cycle performance components.
+- PR #39 adds analytics dashboard, crop encyclopedia, and device management components.
+- These branches modify shared files such as `apps/web/src/app/page.tsx`, `globals.css`, `farm-management.tsx`, and `farm-operations.tsx`; wholesale merging would overwrite or regress the more recent full-domain Command Center and finance/evidence panels.
+- PR #65 and the full-domain candidate share migrations 0028–0033 but diverge from 0034 onward. PR #65 uses 0034–0041 for plant-health links/followups, planting-cycle area snapshot, harvest breakdown, stock/sales receivables, request hash and stocktake. The candidate uses 0034–0041 for structured care completion evidence, care-task media, harvest reconciliation/stock-sales ledger, farm-input inventory and care outcome evidence. These are semantic migration conflicts, not simple file conflicts.
+- PR #39's analytics dashboard calls `/analytics/overview` and `/analytics/trends`; these routes are not present in the full-domain candidate's route inventory. Do not import that dashboard until a canonical analytics contract exists.
+- PR #39's crop encyclopedia calls `GET /api/v1/crops` and `GET /api/v1/crops/:code`; both routes exist in the candidate.
+- PR #39's device management calls tenant sync-device endpoints for list, activate, enrollment reissue, credential rotation, assignment and revoke; matching routes exist in the candidate's `devices.ts`.
+- PR #65's care-calendar endpoint is not present in the candidate route inventory. The candidate does expose cycle-scoped care tasks, but a tenant-wide calendar requires a deliberately designed read model/route or a bounded UI built from authorized cycle data.
+- PR #65's plant-health workflow calls assessment, follow-up and status endpoints; the candidate currently exposes case list/create and assessment list/create. Follow-up/status UI must not be ported as if those endpoints already exist.
+
+### Executed bounded UI slice
+PR #114 adds a sticky, horizontally scrollable navigation bar to the full-domain candidate and stable anchors for the sections already implemented: Command Center, farm/plot, planting cycles, monitoring, cycle performance, care/harvest/finance operations, plant health, Recovery Intelligence and decision support.
+
+**PR:** https://github.com/galleryabah-source/TSRFarm/pull/114  
+**Exact head:** `ac8a6d1c835ed97456f8fb4007dfc246da8db65c`  
+**Validation:** Web Application Checks passed (offline sync tests, lint, Next.js build); Database checks passed. No API/schema changes were made in this slice.
+
+### Next UI slices
+1. Port Crop Encyclopedia and Device Management components only after confirming their request/response contracts and role gates against the candidate API; these have matching route families.
+2. Design a canonical tenant care-calendar read model before importing PR #65's calendar component.
+3. Extend plant-health follow-up/effectiveness workflow only after its API and migration contracts are explicitly added to the candidate's existing schema sequence.
+4. Build analytics dashboard from canonical Command Center/analytics read models; do not add a second KPI calculation source.
+5. Keep PR #65 migration 0034–0041 changes out of the candidate until each capability is semantically reconciled with the existing 0034–0048 domain model.
+
+**UI disposition:** the existing Command Center is retained; unified navigation is now implemented and validated on an isolated branch. Remaining work is selective workspace integration, not wholesale UI branch merge.
