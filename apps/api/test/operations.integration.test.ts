@@ -1273,13 +1273,20 @@ test("agricultural operations enforce role, assignment, cycle integrity and offl
         return evidence.rows[0];
       }finally{client.release();}
     };
-    const beforeDeniedStockSale=await readDeniedSaleEvidence();
-    const deniedStockSale=await stockApp.inject({
-      method:"POST",url:salesUrl,headers:headers(fieldWorkerToken),payload:salePayload
-    });
-    assert.equal(deniedStockSale.statusCode,403);
-    assert.deepEqual(await readDeniedSaleEvidence(),beforeDeniedStockSale,
-      "denied stock sale must not decrement stock, create a sale or movement, post ledger revenue, or append success audit events");
+    const deniedStockSaleRoles=[
+      ["agronomist",agronomistToken],
+      ["field_worker",fieldWorkerToken],
+      ["viewer",viewerToken]
+    ] as const;
+    for(const [role,token] of deniedStockSaleRoles){
+      const beforeDeniedStockSale=await readDeniedSaleEvidence();
+      const deniedStockSale=await stockApp.inject({
+        method:"POST",url:salesUrl,headers:headers(token),payload:salePayload
+      });
+      assert.equal(deniedStockSale.statusCode,403, `${role} must not post harvest-sale ledger revenue`);
+      assert.deepEqual(await readDeniedSaleEvidence(),beforeDeniedStockSale,
+        `${role} denied stock sale must not decrement stock, create a sale or movement, post ledger revenue, or append success audit events`);
+    }
     const sale=await stockApp.inject({
       method:"POST",url:salesUrl,headers:headers(ownerToken),payload:salePayload
     });
