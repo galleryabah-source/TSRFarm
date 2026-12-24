@@ -777,6 +777,36 @@ test("agricultural operations enforce role, assignment, cycle integrity and offl
     assert.equal(duplicateEvaluation.json().error.code,"FOLLOWUP_ALREADY_RECORDED");
     await healthApp.close();
 
+    const analyticsApp=buildApp(pool);
+    const analyticsFrom=new Date(Date.now()-30*24*60*60*1000).toISOString();
+    const analyticsTo=new Date().toISOString();
+    const analyticsUrl=`/api/v1/tenants/${tenantId}/analytics/overview?from=${encodeURIComponent(analyticsFrom)}&to=${encodeURIComponent(analyticsTo)}`;
+    const analyticsOverview=await analyticsApp.inject({method:"GET",url:analyticsUrl,headers:headers(viewerToken)});
+    assert.equal(analyticsOverview.statusCode,200);
+    assert.equal(analyticsOverview.json().data.tenantId,tenantId);
+    assert.ok(Number(analyticsOverview.json().data.assets.farms)>=1);
+    const analyticsTrends=await analyticsApp.inject({
+      method:"GET",url:`/api/v1/tenants/${tenantId}/analytics/trends?bucket=week&from=${encodeURIComponent(analyticsFrom)}&to=${encodeURIComponent(analyticsTo)}`,
+      headers:headers(viewerToken)
+    });
+    assert.equal(analyticsTrends.statusCode,200);
+    assert.equal(analyticsTrends.json().bucket,"week");
+    assert.ok(Array.isArray(analyticsTrends.json().data));
+    const analyticsInvalidRange=await analyticsApp.inject({
+      method:"GET",url:`/api/v1/tenants/${tenantId}/analytics/trends?from=2024-01-01T00%3A00%3A00.000Z&to=${encodeURIComponent(analyticsTo)}`,
+      headers:headers(viewerToken)
+    });
+    assert.equal(analyticsInvalidRange.statusCode,400);
+    const analyticsForbidden=await analyticsApp.inject({
+      method:"GET",url:`/api/v1/tenants/${tenantId}/analytics/overview`,headers:headers(fieldWorkerToken)
+    });
+    assert.equal(analyticsForbidden.statusCode,403);
+    const analyticsCrossTenant=await analyticsApp.inject({
+      method:"GET",url:`/api/v1/tenants/${betaTenantId}/analytics/overview`,headers:headers(viewerToken)
+    });
+    assert.equal(analyticsCrossTenant.statusCode,404);
+    await analyticsApp.close();
+
     const treatmentReplay=await app.inject({method:"POST",url:treatmentUrl,headers:headers(agronomistToken),payload:treatmentPayload});
     assert.equal(treatmentReplay.statusCode,200);
     const treatmentConflict=await app.inject({
