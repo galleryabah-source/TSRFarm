@@ -27,6 +27,7 @@ export async function registerCareCalendarRoutes(app:FastifyInstance,pool:Pool):
    const {from,to,status}=req.query;
    const span=dayNumber(to)-dayNumber(from);
    if(span<0||span>89)return invalid("Rentang kalender harus berurutan dan maksimal 90 hari.");
+   reply.header("Cache-Control","no-store");
    const rows=await client.query(`SELECT
      task.id,task.planting_cycle_id AS "plantingCycleId",
      task.task_type AS "taskType",task.title,task.description,task.priority,task.status,
