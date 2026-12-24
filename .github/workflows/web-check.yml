@@ -13,6 +13,7 @@ on:
       - 'security/**'
       - 'workstream/**'
       - 'feature/**'
+      - 'integration/**'
     paths:
       - "apps/web/**"
       - ".github/workflows/web-check.yml"
