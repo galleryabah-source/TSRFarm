@@ -79,10 +79,7 @@ const expectedRoutes: Array<{ method: string; url: string }> = [
   { method: "POST", url: "/api/v1/tenants/:tenantId/planting-cycles/:cycleId/plant-health-cases/:caseId/assessments" },
   { method: "PATCH", url: "/api/v1/tenants/:tenantId/planting-cycles/:cycleId/plant-health-cases/:caseId/status" },
   { method: "GET", url: "/api/v1/tenants/:tenantId/planting-cycles/:cycleId/plant-health-cases/:caseId/followups" },
-  { method: "POST", url: "/api/v1/tenants/:tenantId/planting-cycles/:cycleId/plant-health-cases/:caseId/followups" }
-  { method: "PATCH", url: "/api/v1/tenants/:tenantId/planting-cycles/:cycleId/plant-health-cases/:caseId/status" },
-  { method: "GET", url: "/api/v1/tenants/:tenantId/planting-cycles/:cycleId/plant-health-cases/:caseId/followups" },
-  { method: "POST", url: "/api/v1/tenants/:tenantId/planting-cycles/:cycleId/plant-health-cases/:caseId/followups" }
+  { method: "POST", url: "/api/v1/tenants/:tenantId/planting-cycles/:cycleId/plant-health-cases/:caseId/followups" },
   { method: "GET", url: "/api/v1/tenants/:tenantId/plots/:plotId/soil-samples" },
   { method: "POST", url: "/api/v1/tenants/:tenantId/plots/:plotId/soil-samples" },
   { method: "GET", url: "/api/v1/tenants/:tenantId/plots/:plotId/soil-samples/:sampleId/results" },
