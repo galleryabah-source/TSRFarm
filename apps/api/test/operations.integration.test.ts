@@ -191,7 +191,7 @@ test("agricultural operations enforce role, assignment, cycle integrity and offl
       );
       const betaAudits=await betaInventoryEvidence.query(
         "SELECT count(*)::int AS count FROM audit_logs WHERE tenant_id=$1 AND resource_type='farm_input_movement' AND action='farm_input.received' AND resource_id=$2",
-        [betaTenantId,betaReceipt.rows[0].data.id]
+        [betaTenantId,betaReceipt.json().data.id]
       );
       assert.equal(betaMovements.rows[0].count,1,
         "denied Alpha receipt must not append a Beta movement");
