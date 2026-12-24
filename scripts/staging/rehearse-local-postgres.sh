@@ -28,6 +28,8 @@ done
 docker info >/dev/null 2>&1 || fail "Docker daemon is unavailable."
 [[ -d "$API_DIR" ]] || fail "API directory not found: $API_DIR"
 
+bash "$ROOT_DIR/scripts/db/check-migration-order.sh"
+
 NODE_MAJOR="$(node -p 'Number(process.versions.node.split(".")[0])')"
 (( NODE_MAJOR >= 22 )) || fail "Node.js 22 or newer is required; found $(node --version)."
 
