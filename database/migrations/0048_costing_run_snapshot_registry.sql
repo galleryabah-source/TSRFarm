@@ -106,7 +106,8 @@ CREATE TABLE costing_run_denominator_snapshots (
   FOREIGN KEY (tenant_id,policy_id,policy_rule_id)
     REFERENCES production_costing_policy_rules(tenant_id,policy_id,id) ON DELETE RESTRICT,
   CHECK (
-    (validation_status='valid' AND denominator_value > 0 AND blocker_code IS NULL)
+    (validation_status='valid' AND denominator_value > 0 AND blocker_code IS NULL
+      AND cardinality(source_record_ids) > 0)
     OR
     (validation_status='blocked' AND blocker_code IS NOT NULL)
   ),
@@ -151,6 +152,8 @@ SET search_path = pg_catalog, tsrfarm, pg_temp
 AS $$
 DECLARE
   policy_row record;
+  rule_row record;
+  distinct_source_count integer;
 BEGIN
   IF TG_OP <> 'INSERT' THEN
     RAISE EXCEPTION 'costing run snapshot evidence is immutable'
@@ -168,6 +171,30 @@ BEGIN
       OR policy_row.currency <> NEW.currency
       OR NEW.period_start < policy_row.effective_from THEN
       RAISE EXCEPTION 'costing run requires an effective approved policy version'
+        USING ERRCODE='23514';
+    END IF;
+  ELSIF TG_TABLE_NAME='costing_run_denominator_snapshots' THEN
+    SELECT denominator_source,denominator_unit
+      INTO rule_row
+    FROM production_costing_policy_rules
+    WHERE tenant_id=NEW.tenant_id
+      AND policy_id=NEW.policy_id
+      AND id=NEW.policy_rule_id
+    FOR SHARE;
+
+    IF NOT FOUND
+      OR rule_row.denominator_source <> NEW.denominator_source
+      OR rule_row.denominator_unit <> NEW.denominator_unit THEN
+      RAISE EXCEPTION 'denominator snapshot must match its exact approved policy rule source and unit'
+        USING ERRCODE='23514';
+    END IF;
+
+    SELECT count(DISTINCT source_id)::integer
+      INTO distinct_source_count
+    FROM unnest(NEW.source_record_ids) AS ids(source_id);
+
+    IF cardinality(NEW.source_record_ids) <> distinct_source_count THEN
+      RAISE EXCEPTION 'denominator source record IDs must be unique'
         USING ERRCODE='23514';
     END IF;
   END IF;
