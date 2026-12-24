@@ -189,7 +189,12 @@ export async function registerPlantHealthRoutes(app:FastifyInstance,pool:Pool):P
    }
    let observationRow:{id:string;observed_at:string}|undefined;
    if(b.observation){
-    const cycle=await client.query("SELECT id,status FROM planting_cycles WHERE tenant_id=$1 AND id=$2 FOR SHARE",
+    const cycle=await client.query(`SELECT id,status,crop_id,current_stage_id,
+      (SELECT max(e.occurred_at) FROM planting_cycle_events e
+       WHERE e.tenant_id=planting_cycles.tenant_id AND e.planting_cycle_id=planting_cycles.id
+         AND e.event_type='stage_changed' AND e.to_value->>'stageId'=planting_cycles.current_stage_id::text
+      ) AS current_stage_since
+      FROM planting_cycles WHERE tenant_id=$1 AND id=$2 FOR SHARE`,
      [actor.tenantId,req.params.cycleId]);
     if(!cycle.rows[0])return missing("Siklus tanam");
     if(cycle.rows[0].status!=="active")return invalid("CYCLE_NOT_ACTIVE","Observasi tindak lanjut hanya dapat dibuat pada siklus aktif.",409);
@@ -198,15 +203,21 @@ export async function registerPlantHealthRoutes(app:FastifyInstance,pool:Pool):P
      return invalid("FOLLOWUP_OBSERVATION_NOT_LATER","Observasi tindak lanjut harus lebih baru daripada temuan awal.");
     if(treatmentRow&&newObservedAt<new Date(treatmentRow.applied_at).getTime())
      return invalid("FOLLOWUP_PRECEDES_TREATMENT","Observasi tindak lanjut tidak boleh mendahului pelaksanaan treatment.");
-    const observationHash=digest({cycleId:req.params.cycleId,observedAt:b.observation.observedAt,summary:b.observation.summary,notes:b.observation.notes??null,metrics:[]});
+    const stageEffectiveAt=cycle.rows[0].current_stage_since ? new Date(cycle.rows[0].current_stage_since).getTime() : null;
+    const snapshotStageId=cycle.rows[0].current_stage_id && stageEffectiveAt!==null && newObservedAt>=stageEffectiveAt
+      ? cycle.rows[0].current_stage_id : null;
+    const observationHash=digest({cycleId:req.params.cycleId,observedAt:b.observation.observedAt,
+      summary:b.observation.summary,notes:b.observation.notes??null,sourceCareTaskId:null,
+      growthStageId:snapshotStageId,metrics:[]});
     const createdObservation=await client.query(
      `INSERT INTO observations
-      (tenant_id,planting_cycle_id,observed_at,source,summary,notes,observer_id,client_mutation_id,request_hash)
-      VALUES ($1,$2,$3,'manual',$4,$5,$6,$7,$8)
+      (tenant_id,planting_cycle_id,crop_id,growth_stage_id,observed_at,source,summary,notes,
+       source_care_task_id,observer_id,client_mutation_id,request_hash)
+      VALUES ($1,$2,$3,$4,$5,'manual',$6,$7,NULL,$8,$9,$10)
       ON CONFLICT (tenant_id,client_mutation_id) DO NOTHING
       RETURNING id,observed_at`,
-     [actor.tenantId,req.params.cycleId,b.observation.observedAt,b.observation.summary.trim(),
-      b.observation.notes??null,actor.userId,b.observation.clientMutationId,observationHash]
+     [actor.tenantId,req.params.cycleId,cycle.rows[0].crop_id,snapshotStageId,b.observation.observedAt,
+      b.observation.summary.trim(),b.observation.notes??null,actor.userId,b.observation.clientMutationId,observationHash]
     );
     if(createdObservation.rows[0]) observationRow=createdObservation.rows[0];
     else {
