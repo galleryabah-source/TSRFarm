@@ -1,5 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import type { Pool } from "pg";
 import { buildApp } from "../src/app.js";
 
@@ -108,6 +109,26 @@ const expectedRoutes: Array<{ method: string; url: string }> = [
 function routeKey(method: string, url: string): string {
   return `${method.toUpperCase()} ${url}`;
 }
+
+test("authorization manifest exactly matches the executable route inventory", () => {
+  const manifest = readFileSync(
+    new URL("../../../docs/ROUTE_AUTHORIZATION_MANIFEST_2026-12-24.md", import.meta.url),
+    "utf8"
+  );
+  const documentedRoutes = [...manifest.matchAll(
+    /^\\|\\s*\\d+\\s*\\|\\s*(GET|POST|PATCH|PUT|DELETE)\\s*\\|\\s*`([^`]+)`\\s*\\|/gm
+  )].map((match) => routeKey(match[1]!, match[2]!));
+  const executableRoutes = expectedRoutes.map((route) => routeKey(route.method, route.url));
+
+  assert.equal(documentedRoutes.length, 91, "authorization manifest must document exactly 91 routes");
+  assert.equal(new Set(documentedRoutes).size, documentedRoutes.length,
+    "authorization manifest contains duplicate method/path entries");
+  assert.deepEqual(
+    [...documentedRoutes].sort(),
+    [...executableRoutes].sort(),
+    "authorization manifest drifted from the executable route inventory"
+  );
+});
 
 test("registered API routes exactly match the reviewed authorization inventory", async () => {
   const app = buildApp({} as Pool);
