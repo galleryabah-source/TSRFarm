@@ -422,3 +422,33 @@ A further bounded UI slice was added on top of the validated Command Center navi
 - PR #65's care calendar and plant-health follow-up workflow remain excluded until canonical tenant calendar and follow-up API contracts are implemented.
 
 **Updated UI status:** Command Center navigation, Plant Encyclopedia and Device Registry are now present in the isolated UI integration stream and pass their current web/database CI. These draft PRs are not merged to main.
+
+
+## 18. Tenant-wide Care Calendar integration
+
+A tenant-wide care calendar was added as a read-only domain slice on top of the existing canonical `care_tasks` records.
+
+**PR:** https://github.com/galleryabah-source/TSRFarm/pull/116  
+**Branch:** `integration/tsrfarm-care-calendar`  
+**Exact head:** `20b3c1002e52b90baf8cec862d766d7b2a45f70f`
+
+### Delivered
+- Added `GET /api/v1/tenants/:tenantId/care-calendar` using existing care task, planting cycle, crop, plot and farm relations; no new migration or duplicate schedule table.
+- Enforced `care_task:read` through `withTenantContext`, explicit actor-tenant filtering, tenant-safe joins and `Cache-Control: no-store`.
+- Added Jakarta-local date boundaries, maximum 90-day inclusive range, optional status filter, 500-row cap, and deterministic ordering.
+- Added integration assertions for owner, field-worker and viewer read access, active-status filtering, tenant isolation and excessive date-range rejection.
+- Added the responsive Care Calendar UI to the unified navigation.
+- Updated the exact Fastify route inventory and authorization matrix from 85 to 86 registered routes.
+
+### Exact-head CI evidence — all four PR workflows passed
+- API checks: success — TypeScript build/unit tests, PostgreSQL integration including calendar tests, browser sync E2E.
+- Web Application Checks: success — offline sync tests, lint and Next.js build.
+- Database checks: success.
+- Local staging rehearsal: success using disposable PostgreSQL.
+
+### Scope and remaining considerations
+- The calendar is a read model only; it does not create, assign, complete, or reschedule tasks.
+- Field workers and viewers can read the tenant calendar because the current role contract grants them `care_task:read`. Any future assignment-only visibility policy requires a separately approved permission/scope contract and tests; it must not be silently inferred in this UI.
+- The result is capped at 500 rows; the UI discloses this bound. Pagination is a future improvement if real tenant volume requires it.
+
+**Updated status:** Care Calendar is integrated and CI-validated on the isolated full-domain stream. PR #116 remains draft; no merge to main or production database action has occurred.
