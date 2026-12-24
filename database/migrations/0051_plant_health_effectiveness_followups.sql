@@ -22,8 +22,8 @@ CREATE TABLE plant_health_followups (
   created_by_membership_id uuid NOT NULL,
   created_at timestamptz NOT NULL DEFAULT clock_timestamp(),
   UNIQUE (tenant_id,id),
-  UNIQUE (tenant_id,client_mutation_id),
-  UNIQUE (tenant_id,plant_health_case_id,observation_id),
+  CONSTRAINT plant_health_followups_tenant_client_mutation_unique UNIQUE (tenant_id,client_mutation_id),
+  CONSTRAINT plant_health_followups_tenant_case_observation_unique UNIQUE (tenant_id,plant_health_case_id,observation_id),
   FOREIGN KEY (tenant_id,planting_cycle_id,plant_health_case_id)
     REFERENCES plant_health_cases(tenant_id,planting_cycle_id,id) ON DELETE RESTRICT,
   FOREIGN KEY (tenant_id,planting_cycle_id,observation_id)
