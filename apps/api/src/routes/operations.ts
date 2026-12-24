@@ -10,7 +10,7 @@ type TenantTaskParams = { tenantId: string; taskId: string };
 type CareTaskBody = {
   clientMutationId: string; taskType: string; title: string; description?: string;
   priority?: string; scheduledFor?: string; dueAt?: string;
-  assignedMembershipId?: string; sourceObservationId?: string;
+  assignedMembershipId?: string; sourceObservationId?: string; plantHealthCaseId?: string;
 };
 type AssignmentBody = { assignedMembershipId: string | null };
 type CompletionBody = { completionSummary?: string; completionChecklist?: string[] };
@@ -20,7 +20,7 @@ type TreatmentBody = {
   materialName: string; activeIngredient?: string; doseValue?: number;
   doseUnit?: string; applicationMethod?: string; appliedAt: string;
   safetyIntervalHours?: number; reentryIntervalHours?: number;
-  withholdingUntil?: string; notes?: string; evidence?: Record<string, unknown>;
+  withholdingUntil?: string; notes?: string; evidence?: Record<string, unknown>; plantHealthCaseId?: string;
 };
 type HarvestBody = {
   clientMutationId: string; harvestedAt: string; quantityGross: number;
@@ -64,7 +64,7 @@ const careTaskSchema = { body: { type:"object", required:["clientMutationId","ta
   clientMutationId:uuid, taskType:{type:"string",enum:["watering","fertilizing","pruning","weeding","scouting","pest_control","disease_control","soil_preparation","transplanting","harvest","other"]},
   title:{type:"string",minLength:2,maxLength:180}, description:{type:"string",maxLength:4000},
   priority:{type:"string",enum:["low","normal","high","urgent"]}, scheduledFor:{type:"string",format:"date-time"},
-  dueAt:{type:"string",format:"date-time"}, assignedMembershipId:uuid, sourceObservationId:uuid
+  dueAt:{type:"string",format:"date-time"}, assignedMembershipId:uuid, sourceObservationId:uuid, plantHealthCaseId:uuid
 }}};
 const treatmentSchema = { body:{type:"object",required:["clientMutationId","treatmentClass","materialName","appliedAt"],additionalProperties:false,properties:{
   clientMutationId:uuid,careTaskId:uuid,treatmentClass:{type:"string",enum:["nutrient","irrigation","biological","mechanical","chemical","cultural","other"]},
@@ -72,7 +72,7 @@ const treatmentSchema = { body:{type:"object",required:["clientMutationId","trea
   doseValue:{type:"number",exclusiveMinimum:0},doseUnit:{type:"string",maxLength:40},
   applicationMethod:{type:"string",maxLength:120},appliedAt:{type:"string",format:"date-time"},
   safetyIntervalHours:{type:"integer",minimum:0,maximum:8760},reentryIntervalHours:{type:"integer",minimum:0,maximum:8760},
-  withholdingUntil:{type:"string",format:"date-time"},notes:{type:"string",maxLength:4000},evidence:{type:"object",maxProperties:40}
+  withholdingUntil:{type:"string",format:"date-time"},notes:{type:"string",maxLength:4000},evidence:{type:"object",maxProperties:40},plantHealthCaseId:uuid
 }}};
 const harvestSchema = { body:{type:"object",required:["clientMutationId","harvestedAt","quantityGross","quantityUnit"],additionalProperties:false,properties:{
   clientMutationId:uuid,harvestedAt:{type:"string",format:"date-time"},quantityGross:{type:"number",exclusiveMinimum:0},
@@ -91,7 +91,7 @@ export async function registerOperationsRoutes(app: FastifyInstance, pool: Pool)
       const cycle=await cycleState(client,actor.tenantId,req.params.cycleId); if(!cycle.rows[0]) return missing("Siklus tanam");
       const rows=await client.query(`SELECT id,planting_cycle_id AS "plantingCycleId",task_type AS "taskType",title,description,priority,status,
         scheduled_for AS "scheduledFor",due_at AS "dueAt",started_at AS "startedAt",assigned_membership_id AS "assignedMembershipId",
-        source_observation_id AS "sourceObservationId",completion_summary AS "completionSummary",
+        source_observation_id AS "sourceObservationId",plant_health_case_id AS "plantHealthCaseId",completion_summary AS "completionSummary",
         completion_checklist AS "completionChecklist",
         completed_at AS "completedAt",cancelled_at AS "cancelledAt",cancelled_by_membership_id AS "cancelledByMembershipId",
         cancellation_reason AS "cancellationReason",created_at AS "createdAt",updated_at AS "updatedAt"
@@ -115,17 +115,22 @@ export async function registerOperationsRoutes(app: FastifyInstance, pool: Pool)
         const observation=await client.query("SELECT id FROM observations WHERE tenant_id=$1 AND planting_cycle_id=$2 AND id=$3",[actor.tenantId,req.params.cycleId,b.sourceObservationId]);
         if(!observation.rows[0]) return invalid("INVALID_SOURCE_OBSERVATION","Observasi sumber tidak ditemukan pada siklus ini.");
       }
+      if(b.plantHealthCaseId){
+        const healthCase=await client.query("SELECT id,case_status FROM plant_health_cases WHERE tenant_id=$1 AND planting_cycle_id=$2 AND id=$3 FOR SHARE",[actor.tenantId,req.params.cycleId,b.plantHealthCaseId]);
+        if(!healthCase.rows[0]) return invalid("INVALID_PLANT_HEALTH_CASE","Kasus kesehatan tanaman tidak ditemukan pada siklus ini.");
+        if(["resolved","dismissed"].includes(healthCase.rows[0].case_status)) return invalid("PLANT_HEALTH_CASE_CLOSED","Kasus kesehatan tanaman telah ditutup.",409);
+      }
       const hash=digest({cycleId:req.params.cycleId,...b});
       const inserted=await client.query(`INSERT INTO care_tasks
         (tenant_id,planting_cycle_id,task_type,title,description,priority,status,scheduled_for,due_at,
-         assigned_membership_id,source_observation_id,client_mutation_id,request_hash,created_by_membership_id)
-        VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14)
+         assigned_membership_id,source_observation_id,plant_health_case_id,client_mutation_id,request_hash,created_by_membership_id)
+        VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15)
         ON CONFLICT (tenant_id,client_mutation_id) DO NOTHING
         RETURNING id,title,status,priority,task_type AS "taskType",scheduled_for AS "scheduledFor",due_at AS "dueAt",
-          assigned_membership_id AS "assignedMembershipId",created_at AS "createdAt"`,
+          assigned_membership_id AS "assignedMembershipId",plant_health_case_id AS "plantHealthCaseId",created_at AS "createdAt"`,
         [actor.tenantId,req.params.cycleId,b.taskType,b.title.trim(),b.description??null,b.priority??"normal",
          b.assignedMembershipId?"assigned":"open",b.scheduledFor??null,b.dueAt??null,b.assignedMembershipId??null,
-         b.sourceObservationId??null,b.clientMutationId,hash,actor.membershipId]);
+         b.sourceObservationId??null,b.plantHealthCaseId??null,b.clientMutationId,hash,actor.membershipId]);
       if(!inserted.rows[0]){
         const existing=await client.query("SELECT id,request_hash FROM care_tasks WHERE tenant_id=$1 AND client_mutation_id=$2",[actor.tenantId,b.clientMutationId]);
         if(!existing.rows[0]||existing.rows[0].request_hash!==hash) return invalid("IDEMPOTENCY_KEY_REUSED","clientMutationId telah digunakan untuk payload berbeda.",409);
@@ -240,7 +245,7 @@ export async function registerOperationsRoutes(app: FastifyInstance, pool: Pool)
   app.get<{Params:TenantCycleParams}>("/api/v1/tenants/:tenantId/planting-cycles/:cycleId/treatments",
     {schema:{params:tenantCycleParams}},(req,reply)=>withTenantContext(req,reply,pool,req.params.tenantId,"treatment:read",async(client,actor)=>{
       const cycle=await cycleState(client,actor.tenantId,req.params.cycleId); if(!cycle.rows[0]) return missing("Siklus tanam");
-      const rows=await client.query(`SELECT id,planting_cycle_id AS "plantingCycleId",care_task_id AS "careTaskId",
+      const rows=await client.query(`SELECT id,planting_cycle_id AS "plantingCycleId",care_task_id AS "careTaskId",plant_health_case_id AS "plantHealthCaseId",
         treatment_class AS "treatmentClass",material_name AS "materialName",active_ingredient AS "activeIngredient",
         dose_value AS "doseValue",dose_unit AS "doseUnit",application_method AS "applicationMethod",
         applied_at AS "appliedAt",safety_interval_hours AS "safetyIntervalHours",
@@ -257,23 +262,34 @@ export async function registerOperationsRoutes(app: FastifyInstance, pool: Pool)
       const b=req.body;
       if(b.withholdingUntil&&Date.parse(b.withholdingUntil)<Date.parse(b.appliedAt)) return invalid("INVALID_WITHHOLDING_WINDOW","Tanggal akhir masa tunggu tidak boleh mendahului aplikasi.");
       if(b.careTaskId){
-        const task=await client.query("SELECT id,status FROM care_tasks WHERE tenant_id=$1 AND planting_cycle_id=$2 AND id=$3",[actor.tenantId,req.params.cycleId,b.careTaskId]);
+        const task=await client.query("SELECT id,status,plant_health_case_id AS case_id FROM care_tasks WHERE tenant_id=$1 AND planting_cycle_id=$2 AND id=$3",[actor.tenantId,req.params.cycleId,b.careTaskId]);
         if(!task.rows[0]||task.rows[0].status==="cancelled") return invalid("INVALID_CARE_TASK","Tugas terkait tidak ditemukan atau telah dibatalkan.");
       }
+      let linkedCaseId=b.plantHealthCaseId??null;
+      if(b.careTaskId){
+        const task=await client.query("SELECT id,status,plant_health_case_id AS case_id FROM care_tasks WHERE tenant_id=$1 AND planting_cycle_id=$2 AND id=$3",[actor.tenantId,req.params.cycleId,b.careTaskId]);
+        if(!task.rows[0]||task.rows[0].status==="cancelled") return invalid("INVALID_CARE_TASK","Tugas terkait tidak ditemukan atau telah dibatalkan.");
+        if(linkedCaseId&&task.rows[0].case_id!==linkedCaseId) return invalid("CARE_TASK_CASE_MISMATCH","Tugas perawatan terhubung ke kasus kesehatan tanaman yang berbeda.",409);
+        linkedCaseId=linkedCaseId??task.rows[0].case_id??null;
+      }
+      if(linkedCaseId){
+        const healthCase=await client.query("SELECT id,case_status FROM plant_health_cases WHERE tenant_id=$1 AND planting_cycle_id=$2 AND id=$3",[actor.tenantId,req.params.cycleId,linkedCaseId]);
+        if(!healthCase.rows[0]) return invalid("INVALID_PLANT_HEALTH_CASE","Kasus kesehatan tanaman tidak ditemukan pada siklus ini.");
+      }
       const inserted=await client.query(`INSERT INTO treatment_records
-        (tenant_id,planting_cycle_id,care_task_id,treatment_class,material_name,active_ingredient,dose_value,dose_unit,
+        (tenant_id,planting_cycle_id,care_task_id,plant_health_case_id,treatment_class,material_name,active_ingredient,dose_value,dose_unit,
          application_method,applied_at,applied_by_membership_id,safety_interval_hours,reentry_interval_hours,
          withholding_until,notes,evidence,client_mutation_id,request_hash)
-        VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16::jsonb,$17,$18)
+        VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17::jsonb,$18,$19)
         ON CONFLICT (tenant_id,client_mutation_id) DO NOTHING
-        RETURNING id,treatment_class AS "treatmentClass",material_name AS "materialName",applied_at AS "appliedAt",created_at AS "createdAt"`,
-        [actor.tenantId,req.params.cycleId,b.careTaskId??null,b.treatmentClass,b.materialName.trim(),b.activeIngredient??null,
+        RETURNING id,plant_health_case_id AS "plantHealthCaseId",treatment_class AS "treatmentClass",material_name AS "materialName",applied_at AS "appliedAt",created_at AS "createdAt"`,
+        [actor.tenantId,req.params.cycleId,b.careTaskId??null,linkedCaseId,b.treatmentClass,b.materialName.trim(),b.activeIngredient??null,
          b.doseValue??null,b.doseUnit??null,b.applicationMethod??null,b.appliedAt,actor.membershipId,
          b.safetyIntervalHours??null,b.reentryIntervalHours??null,b.withholdingUntil??null,b.notes??null,
-         JSON.stringify(b.evidence??{}),b.clientMutationId,digest({cycleId:req.params.cycleId,...b})]);
+         JSON.stringify(b.evidence??{}),b.clientMutationId,digest({cycleId:req.params.cycleId,...b,plantHealthCaseId:linkedCaseId})]);
       if(!inserted.rows[0]){
         const existing=await client.query("SELECT id,request_hash FROM treatment_records WHERE tenant_id=$1 AND client_mutation_id=$2",[actor.tenantId,b.clientMutationId]);
-        if(!existing.rows[0]||existing.rows[0].request_hash!==digest({cycleId:req.params.cycleId,...b})) return invalid("IDEMPOTENCY_KEY_REUSED","clientMutationId telah digunakan untuk payload perlakuan berbeda.",409);
+        if(!existing.rows[0]||existing.rows[0].request_hash!==digest({cycleId:req.params.cycleId,...b,plantHealthCaseId:linkedCaseId})) return invalid("IDEMPOTENCY_KEY_REUSED","clientMutationId telah digunakan untuk payload perlakuan berbeda.",409);
         return {body:{data:{id:existing.rows[0].id},replayed:true}};
       }
       await audit(client,actor,"treatment_record.created","treatment_record",inserted.rows[0].id,req.id);
