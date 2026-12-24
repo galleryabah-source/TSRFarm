@@ -294,6 +294,80 @@ test("agricultural operations enforce role, assignment, cycle integrity and offl
     });
     assert.equal(betaCycleActivated.statusCode,200);
 
+    // Soil-health authorization: all six roles may read; viewer cannot write;
+    // farm_manager cannot interpret; agronomist can interpret. A guessed foreign
+    // plot UUID must be hidden and must not create a sample or audit event.
+    const soilApp=buildApp(pool);
+    const soilUrl=`/api/v1/tenants/${tenantId}/plots/${plotId}/soil-samples`;
+    for (const [role,token] of [
+      ["owner",ownerToken],["admin",adminToken],["farm_manager",farmManagerToken],
+      ["agronomist",agronomistToken],["field_worker",fieldWorkerToken],["viewer",viewerToken]
+    ] as const) {
+      const readable=await soilApp.inject({method:"GET",url:soilUrl,headers:headers(token)});
+      assert.equal(readable.statusCode,200,`${role} must read tenant soil samples`);
+    }
+    const soilSamplePayload={
+      clientMutationId:"70000000-0000-4000-8000-000000000001",
+      sampleCode:"CI-SOIL-ALPHA-001",sampledAt:"2026-12-20T03:00:00.000Z",
+      samplingMethod:"composite",sampleDepthCm:20
+    };
+    const foreignSoilAuditBefore=await pool.query(
+      "SELECT count(*)::int AS count FROM audit_logs WHERE tenant_id=$1 AND action='soil_sample.created'",
+      [tenantId]
+    );
+    const foreignSoilWrite=await soilApp.inject({
+      method:"POST",
+      url:`/api/v1/tenants/${tenantId}/plots/${betaPlotId}/soil-samples`,
+      headers:headers(ownerToken),
+      payload:{...soilSamplePayload,clientMutationId:"70000000-0000-4000-8000-000000000002"}
+    });
+    assert.equal(foreignSoilWrite.statusCode,404,
+      "Alpha owner must not create soil samples under a guessed Beta plot");
+    const foreignSoilAuditAfter=await pool.query(
+      "SELECT count(*)::int AS count FROM audit_logs WHERE tenant_id=$1 AND action='soil_sample.created'",
+      [tenantId]
+    );
+    assert.equal(foreignSoilAuditAfter.rows[0].count,foreignSoilAuditBefore.rows[0].count,
+      "rejected foreign-plot sample must not append an audit event");
+    const foreignSoilSample=await pool.query(
+      "SELECT count(*)::int AS count FROM soil_samples WHERE tenant_id=$1 AND client_mutation_id=$2",
+      [tenantId,"70000000-0000-4000-8000-000000000002"]
+    );
+    assert.equal(foreignSoilSample.rows[0].count,0,
+      "rejected foreign-plot sample must not persist");
+
+    const viewerSoilWrite=await soilApp.inject({
+      method:"POST",url:soilUrl,headers:headers(viewerToken),
+      payload:{...soilSamplePayload,clientMutationId:"70000000-0000-4000-8000-000000000003"}
+    });
+    assert.equal(viewerSoilWrite.statusCode,403,
+      "viewer has soil_health:read but must not write soil samples");
+    const soilSampleCreated=await soilApp.inject({
+      method:"POST",url:soilUrl,headers:headers(fieldWorkerToken),payload:soilSamplePayload
+    });
+    assert.equal(soilSampleCreated.statusCode,201,
+      "field_worker may record soil samples under soil_health:write");
+    const soilSampleId=soilSampleCreated.json().data.id as string;
+    const soilResultUrl=`${soilUrl}/${soilSampleId}/results`;
+    const farmManagerInterpret=await soilApp.inject({
+      method:"POST",url:soilResultUrl,headers:headers(farmManagerToken),
+      payload:{parameterCode:"ph_water",parameterLabel:"pH H2O",numericValue:6.2,unit:"pH",analyticalMethod:"electrometric"}
+    });
+    assert.equal(farmManagerInterpret.statusCode,403,
+      "farm_manager cannot interpret soil results without soil_health:interpret");
+    const agronomistInterpret=await soilApp.inject({
+      method:"POST",url:soilResultUrl,headers:headers(agronomistToken),
+      payload:{parameterCode:"ph_water",parameterLabel:"pH H2O",numericValue:6.2,unit:"pH",analyticalMethod:"electrometric"}
+    });
+    assert.equal(agronomistInterpret.statusCode,201,
+      "agronomist may register interpreted soil results");
+    const soilEvidence=await pool.query(
+      "SELECT count(*)::int AS results FROM soil_test_results WHERE tenant_id=$1 AND sample_id=$2",
+      [tenantId,soilSampleId]
+    );
+    assert.equal(soilEvidence.rows[0].results,1);
+    await soilApp.close();
+
     const taskPayload={
       clientMutationId:"40000000-0000-4000-8000-000000000001",
       taskType:"watering",title:"Water rice seedlings",priority:"high",
