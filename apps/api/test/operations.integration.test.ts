@@ -288,6 +288,11 @@ test("agricultural operations enforce role, assignment, cycle integrity and offl
     });
     assert.equal(betaCycleResponse.statusCode,201);
     const betaCycleId=betaCycleResponse.json().data.id as string;
+    const betaCycleActivated=await app.inject({
+      method:"POST",url:`/api/v1/tenants/${betaTenantId}/planting-cycles/${betaCycleId}/status`,
+      headers:headers(betaOwnerToken),payload:{status:"active"}
+    });
+    assert.equal(betaCycleActivated.statusCode,200);
 
     const taskPayload={
       clientMutationId:"40000000-0000-4000-8000-000000000001",
@@ -924,6 +929,38 @@ test("agricultural operations enforce role, assignment, cycle integrity and offl
       quantity:3,unitPrice:15000,currency:"IDR",buyerName:"Pembeli Uji",
       soldAt:"2026-12-10T10:30:00+07:00"
     };
+    // A different tenant cannot read or sell an Alpha stock lot by guessing
+    // its UUID, even when it supplies a valid Beta cycle and owner identity.
+    const foreignTenantSalesUrl=`/api/v1/tenants/${betaTenantId}/planting-cycles/${betaCycleId}/stock-lots/${stockLotId}/sales`;
+    const foreignStockLotRead=await stockApp.inject({
+      method:"GET",url:foreignTenantSalesUrl,headers:headers(betaOwnerToken)
+    });
+    assert.equal(foreignStockLotRead.statusCode,404);
+    const foreignSaleMutationId="50000000-0000-4000-8000-000000000005";
+    const foreignStockSale=await stockApp.inject({
+      method:"POST",url:foreignTenantSalesUrl,headers:headers(betaOwnerToken),
+      payload:{...salePayload,clientMutationId:foreignSaleMutationId}
+    });
+    assert.equal(foreignStockSale.statusCode,404);
+    const foreignStockSaleCheck=await pool.connect();
+    try {
+      await foreignStockSaleCheck.query("BEGIN");
+      await foreignStockSaleCheck.query("SELECT set_config('app.tenant_id',$1,true)",[betaTenantId]);
+      const absentSale=await foreignStockSaleCheck.query(
+        "SELECT count(*)::integer AS count FROM harvest_stock_sales WHERE tenant_id=$1 AND client_mutation_id=$2",
+        [betaTenantId,foreignSaleMutationId]
+      );
+      assert.equal(absentSale.rows[0].count,0,"foreign stock-lot sale must not persist");
+      const absentLedger=await foreignStockSaleCheck.query(
+        "SELECT count(*)::integer AS count FROM farm_ledger_entries WHERE tenant_id=$1 AND client_mutation_id=$2",
+        [betaTenantId,foreignSaleMutationId]
+      );
+      assert.equal(absentLedger.rows[0].count,0,"foreign stock-lot sale must not post a ledger entry");
+      await foreignStockSaleCheck.query("COMMIT");
+    } finally {
+      foreignStockSaleCheck.release();
+    }
+
     const deniedStockSale=await stockApp.inject({
       method:"POST",url:salesUrl,headers:headers(fieldWorkerToken),payload:salePayload
     });
