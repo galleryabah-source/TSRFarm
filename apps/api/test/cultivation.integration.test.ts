@@ -47,6 +47,11 @@ test("cultivation lifecycle enforces crop ownership, transitions, observations a
       .setIssuer(issuer).setAudience("tsrfarm-api").setSubject("ci|alpha-field-worker").setIssuedAt().setExpirationTime("5m").sign(privateKey),
     viewer: viewerToken
   } as const;
+  const unassignedFieldWorkerToken = await new SignJWT({})
+    .setProtectedHeader({ alg: "ES256", kid: "tsrfarm-cultivation-ci" })
+    .setIssuer(issuer).setAudience("tsrfarm-api").setSubject("ci|alpha-field-worker-unassigned")
+    .setIssuedAt().setExpirationTime("5m").sign(privateKey);
+  const unassignedFieldWorkerHeaders={authorization:`Bearer ${unassignedFieldWorkerToken}`};
   const betaOwnerToken = await new SignJWT({})
     .setProtectedHeader({ alg: "ES256", kid: "tsrfarm-cultivation-ci" })
     .setIssuer(issuer).setAudience("tsrfarm-api").setSubject("ci|beta-owner")
@@ -524,7 +529,14 @@ test("cultivation lifecycle enforces crop ownership, transitions, observations a
     let storageMode: StorageMode = "success";
     let storageSignRequests = 0;
     let storageViewSignRequests = 0;
+    let storageConfirmRequests = 0;
     storageServer = createServer((request,response) => {
+      if (request.url?.startsWith("/storage/v1/object/info/") ||
+          request.url?.startsWith("/storage/v1/object/tsrfarm-field-evidence/")) {
+        storageConfirmRequests += 1;
+        response.writeHead(404,{"content-type":"application/json"}).end(JSON.stringify({message:"object not found"}));
+        return;
+      }
       if (request.url?.startsWith("/storage/v1/object/sign/")) {
         storageViewSignRequests += 1;
         response.writeHead(200,{"content-type":"application/json"})
@@ -566,6 +578,17 @@ test("cultivation lifecycle enforces crop ownership, transitions, observations a
       return result.rows[0].count as number;
     };
     const uploadIntentCountBefore=await readUploadIntentCount();
+    const unassignedStorageRequestsBefore=storageSignRequests;
+    const unassignedUploadIntent=await outcomeEvaluationApp.inject({
+      method:"POST",url:uploadIntentUrl,headers:unassignedFieldWorkerHeaders,payload:uploadIntentPayload
+    });
+    assert.equal(unassignedUploadIntent.statusCode,403,
+      "a field worker not assigned to the Care Task cannot create an upload intent");
+    assert.equal(unassignedUploadIntent.json().error.code,"TASK_NOT_ASSIGNED_TO_ACTOR");
+    assert.equal(storageSignRequests,unassignedStorageRequestsBefore,
+      "unassigned field-worker denial must happen before requesting a Storage token");
+    assert.equal(await readUploadIntentCount(),uploadIntentCountBefore,
+      "unassigned field-worker denial must not persist an upload intent");
     const viewerStorageRequestsBefore=storageSignRequests;
     const viewerUploadIntent=await outcomeEvaluationApp.inject({
       method:"POST",url:uploadIntentUrl,
@@ -586,6 +609,20 @@ test("cultivation lifecycle enforces crop ownership, transitions, observations a
       "assigned field worker may create an upload intent for the assigned task");
     assert.equal(await readUploadIntentCount(),uploadIntentCountBefore+1,
       "authorized field worker creates exactly one upload intent");
+    const assignedUploadIntentId=fieldWorkerUploadIntent.json().data.id as string;
+    const unassignedConfirmStorageBefore=storageConfirmRequests;
+    const unassignedConfirmIntent=await outcomeEvaluationApp.inject({
+      method:"POST",
+      url:`/api/v1/tenants/${tenantId}/care-tasks/${outcomeTaskId}/media/${assignedUploadIntentId}/confirm`,
+      headers:unassignedFieldWorkerHeaders
+    });
+    assert.equal(unassignedConfirmIntent.statusCode,403,
+      "a field worker cannot confirm another worker's upload intent");
+    assert.equal(unassignedConfirmIntent.json().error.code,"UPLOAD_INTENT_ACCESS_DENIED");
+    assert.equal(storageConfirmRequests,unassignedConfirmStorageBefore,
+      "unassigned confirmation denial must happen before Storage object inspection");
+    assert.equal(await readUploadIntentCount(),uploadIntentCountBefore+1,
+      "unassigned confirmation denial must not consume or mutate the upload intent");
     const uploadIntentCountAfterAuthorizedWorker=await readUploadIntentCount();
     for(const mode of ["server_error","malformed","missing_token","timeout"] as const){
       storageMode=mode;
