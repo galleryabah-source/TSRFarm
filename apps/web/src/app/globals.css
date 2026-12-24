@@ -351,3 +351,54 @@ footer { padding: 30px 0; color: #829087; font-size: 12px; }
   .costing-effective,.costing-rule-denominator { text-align:left; }
   .costing-approval button { width:100%; }
 }
+
+
+/* Unified Command Center navigation: one route map for all operational workspaces. */
+.command-nav {
+  position: sticky;
+  top: 0;
+  z-index: 20;
+  display: flex;
+  gap: 7px;
+  overflow-x: auto;
+  margin: 18px 0;
+  padding: 10px 0;
+  background: rgba(255,255,255,.94);
+  border-top: 1px solid var(--line);
+  border-bottom: 1px solid var(--line);
+  backdrop-filter: blur(12px);
+  scrollbar-width: thin;
+}
+.command-nav a {
+  flex: none;
+  padding: 9px 13px;
+  border: 1px solid transparent;
+  border-radius: 9px;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 700;
+  text-decoration: none;
+  white-space: nowrap;
+}
+.command-nav a:hover,
+.command-nav a:focus-visible {
+  border-color: #c9ddcf;
+  background: #eff7f0;
+  color: var(--green);
+  outline: none;
+}
+#command-overview,
+#command-center,
+#farm-structure,
+#planting-cycles,
+#cycle-monitoring,
+#cycle-performance,
+#farm-operations,
+#plant-health,
+#growth-intelligence,
+#decision-support {
+  scroll-margin-top: 82px;
+}
+@media (max-width: 420px) {
+  .command-nav a { padding: 8px 10px; }
+}
