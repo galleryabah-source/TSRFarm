@@ -566,13 +566,34 @@ test("cultivation lifecycle enforces crop ownership, transitions, observations a
       return result.rows[0].count as number;
     };
     const uploadIntentCountBefore=await readUploadIntentCount();
+    const viewerStorageRequestsBefore=storageSignRequests;
+    const viewerUploadIntent=await outcomeEvaluationApp.inject({
+      method:"POST",url:uploadIntentUrl,
+      headers:{authorization:`Bearer ${roleTokens.viewer}`},payload:uploadIntentPayload
+    });
+    assert.equal(viewerUploadIntent.statusCode,403,
+      "viewer must not receive upload-intent capability");
+    assert.equal(storageSignRequests,viewerStorageRequestsBefore,
+      "viewer denial must happen before requesting a Storage upload token");
+    assert.equal(await readUploadIntentCount(),uploadIntentCountBefore,
+      "viewer denial must not persist an upload intent");
+
+    const fieldWorkerUploadIntent=await outcomeEvaluationApp.inject({
+      method:"POST",url:uploadIntentUrl,headers:fieldWorkerHeaders,
+      payload:{...uploadIntentPayload,caption:"CI assigned field-worker media intent"}
+    });
+    assert.equal(fieldWorkerUploadIntent.statusCode,201,
+      "assigned field worker may create an upload intent for the assigned task");
+    assert.equal(await readUploadIntentCount(),uploadIntentCountBefore+1,
+      "authorized field worker creates exactly one upload intent");
+    const uploadIntentCountAfterAuthorizedWorker=await readUploadIntentCount();
     for(const mode of ["server_error","malformed","missing_token","timeout"] as const){
       storageMode=mode;
       const failedIntent=await outcomeEvaluationApp.inject({
         method:"POST",url:uploadIntentUrl,headers,payload:uploadIntentPayload
       });
       assert.equal(failedIntent.statusCode,503,`Storage ${mode} must fail closed`);
-      assert.equal(await readUploadIntentCount(),uploadIntentCountBefore,
+      assert.equal(await readUploadIntentCount(),uploadIntentCountAfterAuthorizedWorker,
         `Storage ${mode} must not persist an upload intent`);
     }
     storageMode="success";
