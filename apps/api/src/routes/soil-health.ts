@@ -39,6 +39,13 @@ export async function registerSoilHealthRoutes(app:FastifyInstance,pool:Pool):Pr
  (req,reply)=>withTenantContext(req,reply,pool,req.params.tenantId,"soil_health:write",async(client,actor)=>{
   const plot=await client.query("SELECT id FROM plots WHERE tenant_id=$1 AND id=$2 AND status='active'",[actor.tenantId,req.params.plotId]);
   if(!plot.rows[0])return missing("Plot aktif");
+  if(req.body.plantingCycleId){
+   const cycle=await client.query(
+    "SELECT id FROM planting_cycles WHERE tenant_id=$1 AND plot_id=$2 AND id=$3",
+    [actor.tenantId,req.params.plotId,req.body.plantingCycleId]
+   );
+   if(!cycle.rows[0])return missing("Siklus tanam pada plot ini");
+  }
   const hash=digest({plotId:req.params.plotId,...req.body});
   const result=await client.query("INSERT INTO soil_samples (id,tenant_id,plot_id,planting_cycle_id,sample_code,sampled_at,sample_depth_cm,sampling_method,sample_notes,created_by_membership_id,client_mutation_id,request_hash) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12) ON CONFLICT (tenant_id,client_mutation_id) DO NOTHING RETURNING id,plot_id,sample_code,sampled_at,sample_status,created_at",
    [randomUUID(),actor.tenantId,req.params.plotId,req.body.plantingCycleId??null,req.body.sampleCode.trim(),req.body.sampledAt,req.body.sampleDepthCm??null,req.body.samplingMethod,req.body.sampleNotes??null,actor.membershipId,req.body.clientMutationId,hash]);
