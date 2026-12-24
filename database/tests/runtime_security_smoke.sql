@@ -529,7 +529,8 @@ DECLARE
     'planting_cycle_events', 'care_tasks', 'care_task_activities', 'care_templates',
     'care_template_versions', 'care_template_items', 'care_task_outcome_evaluations', 'treatment_records',
     'harvest_records', 'farm_ledger_entries', 'harvest_stock_lots', 'harvest_stock_sales', 'harvest_stock_movements', 'farm_input_items', 'farm_input_movements', 'production_costing_policies',
-    'production_costing_policy_rules', 'costing_decision_evidence', 'sync_operations', 'sync_changes',
+    'production_costing_policy_rules', 'costing_decision_evidence',
+    'costing_run_snapshots', 'costing_run_source_manifest', 'costing_run_denominator_snapshots', 'sync_operations', 'sync_changes',
     'sync_bootstrap_sessions', 'sync_bootstrap_items', 'sync_devices',
     'sync_device_credentials', 'sync_device_enrollment_challenges',
     'crops', 'crop_varieties', 'growth_stages', 'crop_metrics', 'crop_metric_interpretations',
@@ -673,7 +674,8 @@ BEGIN
         'cime_monitor_fail',
         'cime_monitor_acknowledge_cancel',
         'prevent_approved_costing_policy_mutation',
-        'prevent_approved_costing_rule_mutation'
+        'prevent_approved_costing_rule_mutation',
+        'guard_costing_run_snapshot_immutability'
       )
   LOOP
     audited_count := audited_count + 1;
@@ -730,8 +732,8 @@ BEGIN
     END IF;
   END LOOP;
 
-  IF audited_count <> 13 THEN
-    RAISE EXCEPTION 'Expected thirteen audited trigger/identity/CIME/costing functions, found %', audited_count;
+  IF audited_count <> 14 THEN
+    RAISE EXCEPTION 'Expected fourteen audited trigger/identity/CIME/costing functions, found %', audited_count;
   END IF;
 
   -- Enumerate every SECURITY DEFINER function in the application schema, including the fenced cancellation acknowledgement.
@@ -850,8 +852,8 @@ BEGIN
     RAISE EXCEPTION 'Restricted runtime role and CI login must inherit required identity lock EXECUTE';
   END IF;
 
-  -- The schema contains exactly fourteen reviewed application functions.
-  -- This includes the append-only costing decision evidence trigger function.
+  -- The schema contains exactly fifteen reviewed application functions.
+  -- This includes costing decision evidence and costing run snapshot trigger functions.
   -- PostgreSQL grants EXECUTE to PUBLIC by default; migrations revoke that
   -- default. Runtime may execute only the two approved identity-lock entry points.
   IF (
@@ -859,7 +861,7 @@ BEGIN
     FROM pg_proc p
     JOIN pg_namespace n ON n.oid = p.pronamespace
     WHERE n.nspname = 'tsrfarm'
-  ) <> 14 THEN
+  ) <> 15 THEN
     RAISE EXCEPTION 'Unexpected application function inventory; review every new tsrfarm function';
   END IF;
 
