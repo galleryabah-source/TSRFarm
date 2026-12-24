@@ -228,3 +228,58 @@ PR #37 is the **preferred existing application-baseline candidate for continued 
 6. Re-run all CI workflows on a newly derived isolated integration head before treating the candidate as current.
 
 **Updated program status:** control baseline established; PR #37 is a CI-validated application-baseline candidate at its exact historical head, but not yet reconciled with current `main` or later workstreams.
+
+
+## 12. Cross-workstream dependency and migration conflict findings
+
+A repository-wide open-PR inventory and commit comparisons were performed after the PR #37 candidate review. This establishes that the implementation streams are not a single fast-forward chain.
+
+### 12.1 Observed stream families
+
+- **Canonical application/migration stream:** PR #37, head `fe8836c...`, containing web/API/browser sync and migrations 0001–0029.
+- **Core agriculture and platform analytics:** PR #38 is based on `workstream/core-agriculture`; PR #40 also builds on that core. PR #38 adds analytics API and a migration named `0029_observation_media_assets.sql`.
+- **Web analytics and plant/soil health UI:** PR #39 and PRs #41, #43, #45 use a separate `workstream/ui-dashboard-foundation` / platform UI chain.
+- **Operational/financial UI chain:** PRs #46–#65 form a long stacked chain from care scheduling through growth/plant health, harvest quality, inventory, sales, traceability and Command Center UI.
+- **Care/recovery/decision-support/finance chain:** PR #68 onward forks from the care-template base and continues through field completion, harvest integrity, performance read models, recovery intelligence, weather context, finance, and costing PRs #97–#108.
+- **Security/CIME/migration governance:** PRs #29, #30, #35 and #37 represent a separate security and execution-engine integration stream with explicit schema and worker-contract dependencies.
+
+This is a partial classification from the observed PR base/head graph, not a claim that every branch dependency has been exhaustively resolved.
+
+### 12.2 Proven migration-number collision — P0
+
+PR #37 already contains:
+`database/migrations/0029_cime_outbox_dispatcher_fenced.sql`
+
+PR #38 independently adds:
+`database/migrations/0029_observation_media_assets.sql`
+
+These are two different semantic migrations assigned the same canonical number on diverged branches. They cannot coexist in a single ordered migration directory. Do not solve this by renaming a file only: inspect dependencies, SQL object references, migration runners, smoke tests, and schema assumptions, then allocate a unique number in the canonical ledger and update every runner from one manifest.
+
+### 12.3 Diverged histories — no wholesale merge
+
+Commit comparisons against PR #37 show:
+- PR #38 head `64ca3bf...`: diverged from PR #37, 46 commits ahead and 22 behind from the common merge base.
+- PR #39 head `00480cc...`: diverged from PR #37, 75 commits ahead and 29 behind from the common merge base.
+- PR #108 head `f53ae33...`: diverged from PR #37, 477 commits ahead and 22 behind from the common merge base.
+
+Therefore, PR #38, #39, and #108 cannot be treated as simple descendants of PR #37. Integration requires a deliberate merge-base/patch review and semantic reconciliation, not a blind fast-forward or wholesale merge of the newest branch.
+
+### 12.4 Exact-head CI evidence from selected parallel streams
+
+- PR #38 exact head: Web Application Checks, Database checks, API checks, and Local staging rehearsal all passed on pull_request event.
+- PR #39 exact head: Web Application Checks passed on pull_request event. This is not evidence that its backend/database dependencies are complete.
+- PR #108 exact head: API checks, Database checks and Local staging rehearsal passed on pull_request event; the corresponding push runs also passed.
+
+These are branch-local results. They do not validate the combined integration result because the branches have diverged and contain overlapping changes.
+
+### 12.5 Required integration disposition
+
+1. Keep PR #37 as the leading tested application baseline, but do not merge it into `main`.
+2. Build an integration candidate from the exact PR #37 SHA in an isolated branch; preserve the source branch and all source PRs.
+3. Resolve the migration 0029 collision through the canonical migration ledger before importing PR #38.
+4. Reconcile the separate web UI streams (#39, #41, #43, #45 and #65) against the current application shell; avoid duplicate dashboard/navigation implementations.
+5. Import the #68–#108 domain/finance stream in dependency-complete slices, checking every schema/API/UI contract against the candidate baseline.
+6. Keep PR #30 CIME extensions subject to the PR #35 canonical worker identity, outbox, cancellation and fencing contract.
+7. Re-run all workflows on the exact combined integration head after each dependency-complete slice.
+
+**Integration finding:** the dominant risk is not lack of code or isolated CI. It is branch divergence, duplicate migration numbering, and parallel implementations of shared application surfaces. Consolidation must be patch- and contract-driven.
