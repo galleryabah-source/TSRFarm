@@ -90,3 +90,17 @@ Weekly product/engineering review; agronomy review during crop modeling and AI; 
 
 ## 9. Change control
 Changes to planting-cycle semantics, tenant isolation, metric units, treatment records or AI safety boundaries require an ADR and regression tests before release.
+
+## 10. Public SaaS experience and UI/UX delivery track
+
+The public website and authenticated application experience are now explicit roadmap deliverables. Use [PUBLIC_SAAS_UI_UX_REFERENCE.md](PUBLIC_SAAS_UI_UX_REFERENCE.md) as the primary visual and interaction reference (100% design-direction reference). This is a design priority, not a completion percentage.
+
+### UX delivery sequence (cross-cutting track)
+1. **UX-0 — Discovery and design system:** approve sitemap, personas/journeys, responsive grid, design tokens, accessibility target, component inventory, and high-fidelity desktop/mobile references.
+2. **UX-1 — Public SaaS website:** landing page, feature/solution pages, pricing, about/blog/support, SEO, legal pages, clear CTA and product preview.
+3. **UX-2 — Identity and onboarding:** registration, tenant create/join, email verification, login, recovery, invitation acceptance, role-safe onboarding, and E2E tests.
+4. **UX-3 — Application shell:** role-aware navigation, tenant context, responsive shell, dashboard GIS-first, search/notifications, global empty/loading/error/permission states.
+5. **UX-4 — Operational module UI:** implement consistent module screens along the canonical farm-to-ledger lifecycle; each screen binds to real API contracts and authorized data.
+6. **UX-5 — Quality and release gate:** accessibility, responsive visual regression, browser E2E, SEO/performance, product-truth review, and product-owner acceptance.
+
+**Dependencies and controls:** UX work may proceed in parallel with backend/security work, but it must consume approved API contracts and canonical lifecycle semantics. Pricing and entitlements must be server/configuration-backed. No fake testimonials or unverified agronomic claims. Registration and onboarding must preserve tenant isolation, RLS, least privilege, and audit. Do not merge to main or deploy production without the normal approval and CI gates.
