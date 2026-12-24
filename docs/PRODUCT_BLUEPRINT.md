@@ -97,3 +97,7 @@ Agronomic impact claims require a defined baseline and comparison method; engage
 
 ## 9. Release boundaries
 MVP focuses on tenant-safe farm and crop-cycle data, monitoring, care tasks, and offline capture. AI, IoT, predictive yield, marketplace, and advanced automation follow after data quality and field workflows are validated.
+
+## 10. Public SaaS website and UI/UX direction
+
+The approved visual direction and implementation requirements are maintained in [PUBLIC_SAAS_UI_UX_REFERENCE.md](PUBLIC_SAAS_UI_UX_REFERENCE.md). This is the primary visual reference for the public SaaS website, registration/authentication/onboarding journeys, and authenticated operations application. The reference priority is 100% for visual direction, not a claim of implementation completion. Marketing claims, plan prices, testimonials, feature availability, and metrics require evidence and approval. UI visibility never substitutes for server-side authorization, tenant isolation, or RLS.
