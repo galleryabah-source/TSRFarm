@@ -462,3 +462,21 @@ footer { padding: 30px 0; color: #829087; font-size: 12px; }
 .device-one-time button { justify-self: start; padding: 8px 12px; }
 @media(max-width:900px) { .device-create-form { grid-template-columns: 1fr 1fr; } .device-create-form label { grid-column: 1/-1; } }
 @media(max-width:620px) { .device-create-form { grid-template-columns: 1fr; } .device-row { align-items: stretch; flex-direction: column; } .device-actions { justify-content: flex-start; } }
+
+
+/* Tenant-wide care calendar workspace. */
+.care-calendar { margin-top: 16px; }
+.care-calendar-days { display: grid; gap: 12px; margin-top: 16px; }
+.care-calendar-day { min-width: 0; padding: 14px; border: 1px solid var(--line); border-radius: 11px; background: #fff; }
+.care-calendar-day > h4 { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 0 0 10px; font-size: 13px; text-transform: capitalize; }
+.care-calendar-day > h4 span { flex: none; color: var(--muted); font-size: 11px; font-weight: 500; }
+.care-calendar-task { display: flex; align-items: center; justify-content: space-between; gap: 14px; }
+.care-calendar-task > div { display: grid; gap: 4px; min-width: 0; }
+.care-calendar-task > div:last-child { flex: none; justify-items: end; }
+.care-calendar-task strong { overflow-wrap: anywhere; font-size: 13px; }
+.care-calendar-task small { color: var(--muted); font-size: 11px; line-height: 1.45; }
+.care-calendar-note { margin: 12px 0 0; color: var(--muted); font-size: 11px; }
+@media (max-width: 620px) {
+  .care-calendar-task { align-items: stretch; flex-direction: column; }
+  .care-calendar-task > div:last-child { justify-items: start; }
+}
