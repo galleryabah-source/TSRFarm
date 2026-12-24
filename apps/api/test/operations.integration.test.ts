@@ -368,11 +368,17 @@ test("agricultural operations enforce role, assignment, cycle integrity and offl
     });
     assert.equal(agronomistInterpret.statusCode,201,
       "agronomist may register interpreted soil results");
-    const soilEvidence=await pool.query(
-      "SELECT count(*)::int AS results FROM soil_test_results WHERE tenant_id=$1 AND sample_id=$2",
-      [tenantId,soilSampleId]
-    );
-    assert.equal(soilEvidence.rows[0].results,1);
+    const soilEvidenceClient=await pool.connect();
+    try {
+      await soilEvidenceClient.query("BEGIN");
+      await soilEvidenceClient.query("SELECT set_config('app.tenant_id',$1,true)",[tenantId]);
+      const soilEvidence=await soilEvidenceClient.query(
+        "SELECT count(*)::int AS results FROM soil_test_results WHERE tenant_id=$1 AND sample_id=$2",
+        [tenantId,soilSampleId]
+      );
+      assert.equal(soilEvidence.rows[0].results,1);
+      await soilEvidenceClient.query("COMMIT");
+    } finally { soilEvidenceClient.release(); }
     await soilApp.close();
 
     const taskPayload={
