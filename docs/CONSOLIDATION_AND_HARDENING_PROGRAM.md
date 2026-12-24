@@ -180,3 +180,51 @@ Draft PRs are not accepted as proof of integration. CI success is valid only for
 5. Add full-stack build and smoke gates before bringing in additional modules.
 
 **Program status:** control baseline established; code integration has not yet been declared complete.
+
+
+## 10. Integration candidate review — PR #37
+
+A deeper review identified PR #37 (`integration/tsrfarm-canonical-stream`) as the strongest existing application-baseline candidate found so far. This corrects the earlier preliminary note: exact-head CI evidence does exist.
+
+**Exact candidate head:** `fe8836cfa05d8b9326a16bc30c43559443767477`  
+**PR:** https://github.com/galleryabah-source/TSRFarm/pull/37  
+**Original PR base SHA:** `4d7a5382637a6ed244bc33403ff89e32585f63b5`
+
+### Verified contents
+The recursive tree at that exact SHA contains 222 paths, including:
+- `apps/api` — Node.js/TypeScript/Fastify API and integration tests;
+- `apps/web` — Next.js/TypeScript authenticated web application;
+- `apps/sync-client` — browser IndexedDB outbox, lease, bootstrap, change-feed and E2E tests;
+- `database/migrations/0001` through `0029`;
+- database smoke tests, seeds, CI workflows, staging scripts, and architecture/security documentation.
+
+### Exact-head CI evidence
+Six workflow runs were observed for exact head `fe8836c...`:
+- PR Local staging rehearsal — success;
+- PR Web Application Checks — success;
+- PR Database checks — success;
+- PR API checks — success;
+- the two push-event runs were cancelled and are not counted as successful evidence.
+
+The PR API workflow's check runs also show success for API build/test, PostgreSQL API integration, and browser sync E2E. These results validate that revision's CI suite; they do not establish production readiness or owner acceptance.
+
+### Material caveats — do not merge blindly
+1. **Base drift:** comparing the candidate head with current `main` reports a diverged history (1,091 commits ahead and 3 commits behind from the merge base). PR #37 was opened against an older `main` base SHA. Rebase/retarget implications must be assessed without force-pushing or discarding history.
+2. **Encyclopedia migration approval:** the candidate tree contains migrations 0005–0006 for the offline encyclopedia. The current `main` history includes an explicit revert titled `revert: remove unapproved encyclopedia migration from main`. Preserve that governance decision: these migrations must remain isolated until their schema, source governance, publication guard, and approval status are explicitly reconciled. Do not reintroduce them to `main` or any shared database by assumption.
+3. **Staleness:** PR #37's integration stream ends at migration 0029. Later work, including security, agronomy, finance, costing policy/evidence and immutable costing snapshots, exists in separate stacked branches/PRs and has not been proven integrated into this candidate.
+4. **Product acceptance:** CI validates API, web build, database, browser sync E2E and disposable staging. It does not prove complete farmer UAT, Android readiness, production runtime configuration, backup restore, live Supabase authorization, or operational monitoring.
+5. **Migration ledger:** PR #35 documents important semantic incompatibilities between CIME branches and an ordered 0001–0034 proposal. Its migration allocation and porting rules must be reconciled with PR #37 before later CIME capabilities are integrated.
+
+### Current disposition
+PR #37 is the **preferred existing application-baseline candidate for continued technical validation**, not an approved merge target. Continue work from an isolated branch derived from this candidate only after recording the base SHA and preserving the current `main` history. Keep the encyclopedia migration approval issue explicit. Integrate later PRs by dependency order, not by merging the newest stacked branch wholesale.
+
+## 11. Corrected immediate next actions
+
+1. Treat PR #37 exact head `fe8836c...` as the leading application-baseline candidate because its API, web, database, browser-sync and staging PR workflows passed on that exact revision.
+2. Reconcile its old base with current `main` and document the three-commit divergence before any rebase or retarget operation.
+3. Resolve the encyclopedia migration revert boundary before carrying migrations 0005–0006 forward.
+4. Compare PR #35 migration allocation with PR #37's 0001–0029 stream; preserve canonical CIME worker identity/fencing and do not port conflicting schema by renumbering alone.
+5. Map PR #38 onward and the latest security/agronomy/finance/costing branches into a dependency graph against the candidate.
+6. Re-run all CI workflows on a newly derived isolated integration head before treating the candidate as current.
+
+**Updated program status:** control baseline established; PR #37 is a CI-validated application-baseline candidate at its exact historical head, but not yet reconciled with current `main` or later workstreams.
