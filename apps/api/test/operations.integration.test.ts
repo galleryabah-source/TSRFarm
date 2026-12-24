@@ -115,8 +115,12 @@ test("agricultural operations enforce role, assignment, cycle integrity and offl
           "SELECT evidence_kind,decision FROM costing_decision_evidence WHERE tenant_id=$1 AND policy_id=$2 ORDER BY registered_at,id",
           [tenantId,policyId]
         );
+        const audit=await client.query(
+          "SELECT count(*)::integer AS count FROM audit_logs WHERE tenant_id=$1 AND resource_type='production_costing_policy' AND resource_id=$2 AND action='production_costing_policy.decision_evidence_registered'",
+          [tenantId,policyId]
+        );
         await client.query("COMMIT");
-        return result.rows as Array<{evidence_kind:string;decision:string}>;
+        return { evidence:result.rows as Array<{evidence_kind:string;decision:string}>, decisionEvidenceAuditCount:audit.rows[0].count };
       }finally{client.release();}
     };
     const evidenceBeforeDenied=await readCostingEvidence();
