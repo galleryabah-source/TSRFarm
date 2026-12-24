@@ -541,7 +541,7 @@ test("cultivation lifecycle enforces crop ownership, transitions, observations a
           .end(JSON.stringify({metadata:{size:128,mimetype:"image/jpeg"}}));
         return;
       }
-      if (request.url?.startsWith("/storage/v1/object/tsrfarm-field-evidence/")) {
+      if (request.url?.startsWith("/storage/v1/object/tsrfarm-private-evidence/")) {
         storageConfirmRequests += 1;
         response.writeHead(200,{"content-type":"application/octet-stream"})
           .end(fakeUploadedJpeg);
