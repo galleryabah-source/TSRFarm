@@ -180,6 +180,45 @@ test("agricultural operations enforce role, assignment, cycle integrity and offl
     });
     assert.equal(inputCreated.statusCode,201);
     const inputId=inputCreated.json().data.id as string;
+
+    // ledger:write is limited to owner, admin and farm_manager. Verify the
+    // remaining tenant roles are denied before any stock movement or audit
+    // record is written.
+    const deniedReceiptPayload={
+      clientMutationId:"60000000-0000-4000-8000-000000000099",
+      quantity:99,unitCost:1,occurredAt:"2026-12-09T03:00:00.000Z"
+    };
+    const readDeniedReceiptEffects=async()=>{
+      const client=await pool.connect();
+      try{
+        await client.query("BEGIN");
+        await client.query("SELECT set_config('app.tenant_id',$1,true)",[tenantId]);
+        const movements=await client.query(
+          "SELECT count(*)::integer AS count,COALESCE(sum(quantity_delta),0)::numeric AS balance FROM farm_input_movements WHERE tenant_id=$1 AND input_item_id=$2",
+          [tenantId,inputId]
+        );
+        const audits=await client.query(
+          "SELECT count(*)::integer AS count FROM audit_logs WHERE tenant_id=$1 AND action='farm_input.received' AND resource_type='farm_input_movement'",
+          [tenantId]
+        );
+        await client.query("COMMIT");
+        return {movementCount:movements.rows[0].count,balance:Number(movements.rows[0].balance),auditCount:audits.rows[0].count};
+      }finally{client.release();}
+    };
+    const deniedReceiptEffectsBefore=await readDeniedReceiptEffects();
+    for(const [role,roleToken] of [
+      ["agronomist",agronomistToken],["field_worker",fieldWorkerToken],["viewer",viewerToken]
+    ] as const){
+      const deniedReceipt=await farmInputApp.inject({
+        method:"POST",url:`/api/v1/tenants/${tenantId}/farm-inputs/${inputId}/receipts`,
+        headers:headers(roleToken),payload:deniedReceiptPayload
+      });
+      assert.equal(deniedReceipt.statusCode,403,`${role} must not receive ledger:write capability`);
+      assert.equal(deniedReceipt.json().error.code,"PERMISSION_DENIED");
+      assert.deepEqual(await readDeniedReceiptEffects(),deniedReceiptEffectsBefore,
+        `${role} receipt denial must not persist stock movement or audit side effects`);
+    }
+
     const receiptOne=await farmInputApp.inject({
       method:"POST",url:`/api/v1/tenants/${tenantId}/farm-inputs/${inputId}/receipts`,
       headers:headers(ownerToken),payload:{
