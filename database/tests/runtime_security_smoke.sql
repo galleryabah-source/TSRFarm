@@ -673,6 +673,9 @@ BEGIN
         'cime_monitor_complete',
         'cime_monitor_fail',
         'cime_monitor_acknowledge_cancel',
+        'cime_claim_outbox_events',
+        'cime_ack_outbox_event',
+        'cime_fail_outbox_event',
         'prevent_approved_costing_policy_mutation',
         'prevent_approved_costing_rule_mutation',
         'guard_costing_run_snapshot_immutability'
@@ -709,7 +712,10 @@ BEGIN
          'cime_monitor_heartbeat',
          'cime_monitor_complete',
          'cime_monitor_fail',
-         'cime_monitor_acknowledge_cancel'
+         'cime_monitor_acknowledge_cancel',
+         'cime_claim_outbox_events',
+         'cime_ack_outbox_event',
+         'cime_fail_outbox_event'
        )
        AND (NOT function_record.prosecdef
          OR function_record.owner_name <> 'cime_control_owner') THEN
@@ -724,7 +730,10 @@ BEGIN
          'cime_monitor_heartbeat',
          'cime_monitor_complete',
          'cime_monitor_fail',
-         'cime_monitor_acknowledge_cancel'
+         'cime_monitor_acknowledge_cancel',
+         'cime_claim_outbox_events',
+         'cime_ack_outbox_event',
+         'cime_fail_outbox_event'
        )
        AND function_record.prosecdef THEN
       RAISE EXCEPTION 'Trigger helper must not be SECURITY DEFINER: %',
@@ -732,12 +741,12 @@ BEGIN
     END IF;
   END LOOP;
 
-  IF audited_count <> 14 THEN
-    RAISE EXCEPTION 'Expected fourteen audited trigger/identity/CIME/costing functions, found %', audited_count;
+  IF audited_count <> 17 THEN
+    RAISE EXCEPTION 'Expected seventeen audited trigger/identity/CIME/costing functions, found %', audited_count;
   END IF;
 
   -- Enumerate every SECURITY DEFINER function in the application schema, including the fenced cancellation acknowledgement.
-  -- Approved entry points are the two identity-lock and five CIME monitor
+  -- Approved entry points are the two identity-lock and eight CIME monitor/outbox
   -- functions; newly added privileged functions fail closed.
   IF EXISTS (
     SELECT 1
@@ -766,6 +775,15 @@ BEGIN
         OR
         (p.proname = 'cime_monitor_acknowledge_cancel'
           AND p.oid = 'tsrfarm.cime_monitor_acknowledge_cancel(uuid,bigint)'::regprocedure)
+        OR
+        (p.proname = 'cime_claim_outbox_events'
+          AND p.oid = 'tsrfarm.cime_claim_outbox_events(integer,integer)'::regprocedure)
+        OR
+        (p.proname = 'cime_ack_outbox_event'
+          AND p.oid = 'tsrfarm.cime_ack_outbox_event(uuid,bigint)'::regprocedure)
+        OR
+        (p.proname = 'cime_fail_outbox_event'
+          AND p.oid = 'tsrfarm.cime_fail_outbox_event(uuid,bigint,text,text,boolean)'::regprocedure)
       )
   ) THEN
     RAISE EXCEPTION 'Unexpected SECURITY DEFINER function exists in tsrfarm';
@@ -775,8 +793,8 @@ BEGIN
     SELECT count(*) FROM pg_proc p
     JOIN pg_namespace n ON n.oid = p.pronamespace
     WHERE n.nspname = 'tsrfarm' AND p.prosecdef
-  ) <> 7 THEN
-    RAISE EXCEPTION 'Expected exactly seven SECURITY DEFINER functions in tsrfarm';
+  ) <> 10 THEN
+    RAISE EXCEPTION 'Expected exactly ten SECURITY DEFINER functions in tsrfarm';
   END IF;
 
   -- SECURITY DEFINER entry points must not be callable by PUBLIC. Only the
@@ -826,7 +844,10 @@ BEGIN
       AND p.proname IN (
         'cime_claim_monitor_jobs', 'cime_monitor_heartbeat',
         'cime_monitor_complete', 'cime_monitor_fail',
-        'cime_monitor_acknowledge_cancel'
+        'cime_monitor_acknowledge_cancel',
+        'cime_claim_outbox_events',
+        'cime_ack_outbox_event',
+        'cime_fail_outbox_event'
       )
       AND acl.grantee NOT IN (
         p.proowner,
@@ -852,7 +873,7 @@ BEGIN
     RAISE EXCEPTION 'Restricted runtime role and CI login must inherit required identity lock EXECUTE';
   END IF;
 
-  -- The schema contains exactly fifteen reviewed application functions.
+  -- The schema contains exactly eighteen reviewed application functions.
   -- This includes costing decision evidence and costing run snapshot trigger functions.
   -- PostgreSQL grants EXECUTE to PUBLIC by default; migrations revoke that
   -- default. Runtime may execute only the two approved identity-lock entry points.
@@ -861,7 +882,7 @@ BEGIN
     FROM pg_proc p
     JOIN pg_namespace n ON n.oid = p.pronamespace
     WHERE n.nspname = 'tsrfarm'
-  ) <> 15 THEN
+  ) <> 18 THEN
     RAISE EXCEPTION 'Unexpected application function inventory; review every new tsrfarm function';
   END IF;
 
