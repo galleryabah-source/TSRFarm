@@ -110,6 +110,35 @@ VALUES
   'recorded_labor_entries',120,'minute',
   ARRAY['ac100000-0000-4000-8000-000000000001'::uuid],'valid');
 
+DO $
+BEGIN
+  BEGIN
+    INSERT INTO costing_run_denominator_snapshots
+     (tenant_id,run_id,policy_id,policy_rule_id,denominator_source,denominator_value,
+      denominator_unit,source_record_ids,validation_status)
+    VALUES
+     ('a1100000-0000-4000-8000-000000000001','aa100000-0000-4000-8000-000000000001',
+      'a8100000-0000-4000-8000-000000000001','a9100000-0000-4000-8000-000000000001',
+      'plot_area_snapshot',120,'m2',
+      ARRAY['ac200000-0000-4000-8000-000000000001'::uuid],'valid');
+    RAISE EXCEPTION 'mismatched denominator source unexpectedly succeeded';
+  EXCEPTION WHEN SQLSTATE '23514' THEN NULL;
+  END;
+  BEGIN
+    INSERT INTO costing_run_denominator_snapshots
+     (tenant_id,run_id,policy_id,policy_rule_id,denominator_source,denominator_value,
+      denominator_unit,source_record_ids,validation_status)
+    VALUES
+     ('a1100000-0000-4000-8000-000000000001','aa100000-0000-4000-8000-000000000001',
+      'a8100000-0000-4000-8000-000000000001','a9100000-0000-4000-8000-000000000001',
+      'recorded_labor_entries',120,'hour',
+      ARRAY['ac300000-0000-4000-8000-000000000001'::uuid],'valid');
+    RAISE EXCEPTION 'mismatched denominator unit unexpectedly succeeded';
+  EXCEPTION WHEN SQLSTATE '23514' THEN NULL;
+  END;
+END;
+$;
+
 DO $$
 BEGIN
   BEGIN
