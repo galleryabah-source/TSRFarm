@@ -911,6 +911,31 @@ test("agricultural operations enforce role, assignment, cycle integrity and offl
     });
     assert.equal(healthCaseCreated.statusCode,201);
     const healthCaseId=healthCaseCreated.json().data.id as string;
+    const readHealthCaseResolutionEvidence=async()=>{
+      const client=await pool.connect();
+      try{
+        await client.query("BEGIN");
+        await client.query("SELECT set_config('app.tenant_id',$1,true)",[tenantId]);
+        const result=await client.query(
+          "SELECT (SELECT case_status FROM plant_health_cases WHERE tenant_id=$1 AND id=$2) AS status, (SELECT count(*)::integer FROM audit_logs WHERE tenant_id=$1 AND resource_type='plant_health_case' AND resource_id=$2::text AND action='plant_health_case.status_changed') AS status_audits",
+          [tenantId,healthCaseId]
+        );
+        await client.query("COMMIT");
+        return result.rows[0];
+      }finally{client.release();}
+    };
+    const healthCaseBeforeDeniedResolution=await readHealthCaseResolutionEvidence();
+    const fieldWorkerResolution=await healthApp.inject({
+      method:"PATCH",
+      url:`/api/v1/tenants/${tenantId}/planting-cycles/${cycleId}/plant-health-cases/${healthCaseId}/status`,
+      headers:headers(fieldWorkerToken),
+      payload:{status:"resolved",resolutionSummary:"CI unauthorized resolution probe"}
+    });
+    assert.equal(fieldWorkerResolution.statusCode,403,
+      "field workers may write plant-health observations but cannot resolve a plant-health case");
+    assert.equal(fieldWorkerResolution.json().error.code,"RESOLUTION_ROLE_REQUIRED");
+    assert.deepEqual(await readHealthCaseResolutionEvidence(),healthCaseBeforeDeniedResolution,
+      "a denied resolution must not change case status or append success audit evidence");
     const linkedTaskCreated=await healthApp.inject({
       method:"POST",url:taskUrl,headers:headers(ownerToken),
       payload:{clientMutationId:"40000000-0000-4000-8000-000000000012",taskType:"disease_control",
