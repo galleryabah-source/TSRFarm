@@ -804,7 +804,7 @@ test("agricultural operations enforce role, assignment, cycle integrity and offl
     const analyticsCrossTenant=await analyticsApp.inject({
       method:"GET",url:`/api/v1/tenants/${betaTenantId}/analytics/overview`,headers:headers(viewerToken)
     });
-    assert.equal(analyticsCrossTenant.statusCode,404);
+    assert.equal(analyticsCrossTenant.statusCode,403);
     await analyticsApp.close();
 
     const treatmentReplay=await app.inject({method:"POST",url:treatmentUrl,headers:headers(agronomistToken),payload:treatmentPayload});
