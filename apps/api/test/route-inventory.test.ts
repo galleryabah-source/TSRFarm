@@ -116,7 +116,7 @@ test("authorization manifest exactly matches the executable route inventory", ()
     "utf8"
   );
   const documentedRoutes = [...manifest.matchAll(
-    /^\\|\\s*\\d+\\s*\\|\\s*(GET|POST|PATCH|PUT|DELETE)\\s*\\|\\s*`([^`]+)`\\s*\\|/gm
+    /^\|\s*\d+\s*\|\s*(GET|POST|PATCH|PUT|DELETE)\s*\|\s*`([^`]+)`\s*\|/gm
   )].map((match) => routeKey(match[1]!, match[2]!));
   const executableRoutes = expectedRoutes.map((route) => routeKey(route.method, route.url));
 
