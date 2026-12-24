@@ -2,9 +2,9 @@ name: Database checks
 
 on:
   push:
-    branches: [main, "feature/**", "security/**", "workstream/**"]
+    branches: [main, "feature/**", "security/**", "workstream/**", "integration/**"]
   pull_request:
-    branches: [main, "feature/**", "security/**"]
+    branches: [main, "feature/**", "security/**", "integration/**"]
 
 concurrency:
   # Keep push and pull_request runs independent; each event supersedes only
@@ -104,6 +104,7 @@ jobs:
           psql -v ON_ERROR_STOP=1 -f database/migrations/0046_costing_method_denominator_contract.sql
           psql -v ON_ERROR_STOP=1 -f database/migrations/0047_costing_decision_evidence_registry.sql
           psql -v ON_ERROR_STOP=1 -f database/migrations/0048_costing_run_snapshot_registry.sql
+          psql -v ON_ERROR_STOP=1 -f database/migrations/0049_cime_outbox_dispatcher_fenced.sql
 
       - name: Run observation media, plant health and soil health schema checks
         run: |
@@ -173,6 +174,9 @@ jobs:
 
       - name: Verify CIME monitor worker claim and lease fencing
         run: psql -v ON_ERROR_STOP=1 -f database/tests/cime_monitor_worker_smoke.sql
+
+      - name: Verify CIME outbox dispatcher lease fencing
+        run: psql -v ON_ERROR_STOP=1 -f database/tests/cime_outbox_dispatcher_smoke.sql
 
       - name: Verify actual LOGIN worker identity and concurrent claim fencing
         run: bash scripts/staging/test-cime-worker-login-concurrency.sh
