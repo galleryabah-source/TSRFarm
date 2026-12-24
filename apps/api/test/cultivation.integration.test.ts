@@ -523,7 +523,14 @@ test("cultivation lifecycle enforces crop ownership, transitions, observations a
     type StorageMode = "success" | "server_error" | "malformed" | "missing_token" | "timeout";
     let storageMode: StorageMode = "success";
     let storageSignRequests = 0;
+    let storageViewSignRequests = 0;
     storageServer = createServer((request,response) => {
+      if (request.url?.startsWith("/storage/v1/object/sign/")) {
+        storageViewSignRequests += 1;
+        response.writeHead(200,{"content-type":"application/json"})
+          .end(JSON.stringify({signedURL:request.url.replace("/storage/v1","") + "?token=ci-view-token"}));
+        return;
+      }
       if (!request.url?.startsWith("/storage/v1/object/upload/sign/")) {
         response.writeHead(404).end();
         return;
@@ -592,6 +599,45 @@ test("cultivation lifecycle enforces crop ownership, transitions, observations a
     assert.ok(validIntent.json().data.uploadUrl.includes("ci-upload-token"));
     assert.equal(await readUploadIntentCount(),uploadIntentCountBefore+1,
       "a valid Storage token is persisted as exactly one upload intent");
+
+    // The owner-approved policy allows all six tenant roles to read private
+    // Care Task media. Seed one immutable asset and verify each role receives
+    // a short-lived signed URL without gaining upload or mutation privileges.
+    const mediaAssetId="87000000-0000-4000-8000-000000000001";
+    const mediaStoragePath=`tenants/${tenantId}/cycles/${cycleId}/care-tasks/${outcomeTaskId}/${mediaAssetId}.jpg`;
+    await tenantQuery(
+      `INSERT INTO care_task_media_assets
+       (id,tenant_id,planting_cycle_id,care_task_id,storage_bucket,storage_path,
+        content_type,size_bytes,caption,created_by_membership_id)
+       VALUES ($1,$2,$3,$4,'tsrfarm-private-evidence',$5,'image/jpeg',128,
+        'CI tenant-wide media read', '10000000-0000-4000-8000-000000000116')`,
+      [mediaAssetId,tenantId,cycleId,outcomeTaskId,mediaStoragePath]
+    );
+    const mediaReadUrl=`/api/v1/tenants/${tenantId}/care-tasks/${outcomeTaskId}/media`;
+    const mediaReadsBefore=storageViewSignRequests;
+    for (const [role,roleToken] of Object.entries(roleTokens)) {
+      const roleRead=await outcomeEvaluationApp.inject({
+        method:"GET",url:mediaReadUrl,headers:{authorization:`Bearer ${roleToken}`}
+      });
+      assert.equal(roleRead.statusCode,200,`${role} must be allowed to read tenant Care Task media`);
+      assert.equal(roleRead.json().data.length,1,`${role} receives the task's media metadata`);
+      assert.equal(roleRead.json().data[0].id,mediaAssetId);
+      assert.equal(roleRead.json().data[0].viewUrlExpiresInSeconds,300);
+      assert.ok(roleRead.json().data[0].viewUrl.includes("ci-view-token"));
+    }
+    assert.equal(storageViewSignRequests-mediaReadsBefore,6,
+      "each authorized role may receive a signed URL for the tenant-owned media asset");
+
+    const crossTenantMediaReadsBefore=storageViewSignRequests;
+    const crossTenantMediaRead=await outcomeEvaluationApp.inject({
+      method:"GET",
+      url:`/api/v1/tenants/${betaTenantId}/care-tasks/${outcomeTaskId}/media`,
+      headers
+    });
+    assert.equal(crossTenantMediaRead.statusCode,404,
+      "a task from another tenant must remain invisible to the caller");
+    assert.equal(storageViewSignRequests,crossTenantMediaReadsBefore,
+      "cross-tenant denial must happen before any Storage signed URL is minted");
 
     const openOutcomeTask=await outcomeEvaluationApp.inject({
       method:"POST",url:`/api/v1/tenants/${tenantId}/planting-cycles/${cycleId}/care-tasks`,headers,
