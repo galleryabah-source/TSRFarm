@@ -329,6 +329,13 @@ test("agricultural operations enforce role, assignment, cycle integrity and offl
       } finally { client.release(); }
     };
     const foreignSoilEvidenceBefore=await readSoilEvidence();
+    const foreignSoilRead=await soilApp.inject({
+      method:"GET",
+      url:`/api/v1/tenants/${tenantId}/plots/${betaPlotId}/soil-samples`,
+      headers:headers(ownerToken)
+    });
+    assert.equal(foreignSoilRead.statusCode,404,
+      "Alpha owner must not read soil samples through a guessed Beta plot");
     const foreignSoilWrite=await soilApp.inject({
       method:"POST",
       url:`/api/v1/tenants/${tenantId}/plots/${betaPlotId}/soil-samples`,
@@ -356,12 +363,33 @@ test("agricultural operations enforce role, assignment, cycle integrity and offl
       "field_worker may record soil samples under soil_health:write");
     const soilSampleId=soilSampleCreated.json().data.id as string;
     const soilResultUrl=`${soilUrl}/${soilSampleId}/results`;
+    const readSoilResultEvidence = async () => {
+      const client=await pool.connect();
+      try {
+        await client.query("BEGIN");
+        await client.query("SELECT set_config('app.tenant_id',$1,true)",[tenantId]);
+        const results=await client.query(
+          "SELECT count(*)::int AS count FROM soil_test_results WHERE tenant_id=$1 AND sample_id=$2",
+          [tenantId,soilSampleId]
+        );
+        const audits=await client.query(
+          "SELECT count(*)::int AS count FROM audit_logs WHERE tenant_id=$1 AND resource_type='soil_sample' AND resource_id=$2 AND action='soil_sample.result_added'",
+          [tenantId,soilSampleId]
+        );
+        await client.query("COMMIT");
+        return {results:results.rows[0].count,audits:audits.rows[0].count};
+      } finally { client.release(); }
+    };
+    const beforeDeniedInterpret=await readSoilResultEvidence();
     const farmManagerInterpret=await soilApp.inject({
       method:"POST",url:soilResultUrl,headers:headers(farmManagerToken),
       payload:{parameterCode:"ph_water",parameterLabel:"pH H2O",numericValue:6.2,unit:"pH",analyticalMethod:"electrometric"}
     });
     assert.equal(farmManagerInterpret.statusCode,403,
       "farm_manager cannot interpret soil results without soil_health:interpret");
+    const afterDeniedInterpret=await readSoilResultEvidence();
+    assert.deepEqual(afterDeniedInterpret,beforeDeniedInterpret,
+      "denied soil interpretation must not persist a result or audit event");
     const agronomistInterpret=await soilApp.inject({
       method:"POST",url:soilResultUrl,headers:headers(agronomistToken),
       payload:{parameterCode:"ph_water",parameterLabel:"pH H2O",numericValue:6.2,unit:"pH",analyticalMethod:"electrometric"}
