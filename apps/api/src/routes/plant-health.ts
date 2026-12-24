@@ -78,7 +78,6 @@ export async function registerPlantHealthRoutes(app:FastifyInstance,pool:Pool):P
    return {statusCode:201,body:{data:result.rows[0]}};
   });
  });
-}
 
  app.patch<{Params:CaseParams;Body:{status:"triaged"|"awaiting_evidence"|"monitoring"|"resolved"|"dismissed";resolutionSummary?:string}}>(
   "/api/v1/tenants/:tenantId/planting-cycles/:cycleId/plant-health-cases/:caseId/status",
