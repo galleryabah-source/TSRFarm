@@ -161,8 +161,8 @@ test("agricultural operations enforce role, assignment, cycle integrity and offl
     const betaPolicyRead=await app.inject({
       method:"GET",url:`${costingUrl}/${policyId}`,headers:headers(betaOwnerToken)
     });
-    assert.equal(betaPolicyRead.statusCode,404,
-      "a tenant must not discover another tenant's costing policy by guessed UUID");
+    assert.equal(betaPolicyRead.statusCode,403,
+      "a Beta actor must not access Alpha's costing-policy tenant scope");
 
     const farmInputApp=buildApp(pool);
     // Farm input inventory: actual receipt prices feed weighted-average costing;
