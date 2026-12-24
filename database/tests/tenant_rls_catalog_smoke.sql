@@ -35,7 +35,27 @@ BEGIN
       ('sync_bootstrap_items'),
       ('sync_devices'),
       ('sync_device_credentials'),
-      ('sync_device_enrollment_challenges')
+      ('sync_device_enrollment_challenges'),
+      ('observation_media_assets'),
+      ('plant_health_cases'),
+      ('plant_health_assessments'),
+      ('plant_health_followups'),
+      ('soil_samples'),
+      ('soil_test_results'),
+      ('care_task_media_assets'),
+      ('care_task_media_upload_intents'),
+      ('farm_input_items'),
+      ('farm_input_movements'),
+      ('care_task_outcome_evaluations'),
+      ('harvest_stock_lots'),
+      ('harvest_stock_sales'),
+      ('harvest_stock_movements'),
+      ('production_costing_policies'),
+      ('production_costing_policy_rules'),
+      ('costing_decision_evidence'),
+      ('costing_run_snapshots'),
+      ('costing_run_source_manifest'),
+      ('costing_run_denominator_snapshots')
     ) AS expected(table_name)
   LOOP
     IF NOT EXISTS (
