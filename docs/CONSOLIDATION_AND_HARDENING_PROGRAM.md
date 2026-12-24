@@ -476,3 +476,25 @@ The Web Application Checks workflow used a concurrency key that omitted `github.
 - Web Application Checks: success — dependency audit, offline sync client tests, lint and Next.js build.
 
 Both checks completed successfully on exact head `e43a3c73f6d7b43dfa1fbfcbd20ddb211429139b`.
+
+
+## 20. Current cumulative integration stack and next gates
+
+The latest cumulative full-domain/UI stack is now represented by:
+
+- Top branch: `integration/tsrfarm-growth-monitoring-verify`
+- Exact head: `e43a3c73f6d7b43dfa1fbfcbd20ddb211429139b`
+- Top PR: #118, draft, base `integration/tsrfarm-care-calendar`
+- Stacked feature sequence: CIME/migration parity → Command Center navigation → Encyclopedia/Device Registry → Care Calendar → Growth Monitoring Timeline.
+
+This stack is cumulative within the PR chain and remains separate from `main`. It is the current full-domain candidate for continued module-level integration, but it is not yet reconciled with the separate PR #37 historical application baseline. PR #110 remains the explicit comparison record and is non-mergeable pending semantic reconciliation.
+
+### Next work, in order
+1. **Plant-health effectiveness/follow-up contract:** inspect PR #65 migrations 0034–0035 against the current plant-health cases, assessments, care outcomes and recovery intelligence. Design a canonical API and evidence model before importing UI.
+2. **Analytics read model:** design overview/trend endpoints from the existing Command Center canonical data. Do not add a second source of KPI calculations or import PR #39's dashboard until its route contract is implemented and reconciled.
+3. **Encyclopedia offline behavior:** add versioned local cache and freshness/invalidations if offline encyclopedia access is required; keep PostgreSQL published profiles as the canonical source and AI optional.
+4. **Farmer workflow E2E:** prove farm → plot → planting cycle → observation → care task → completion → harvest → stock → sale → ledger in one browser session, with owner/admin/field-worker/viewer permission boundaries.
+5. **Cross-stream migration reconciliation:** compare PR #37, PR #108 and PR #65 semantics; create one ordered migration manifest/runner before selecting a final canonical integration base.
+6. **Release hardening:** complete route × role × object authorization matrix, backup/restore rehearsal, observability, performance, Android decision and pilot UAT.
+
+No further feature branch should be merged wholesale. Each next slice must be dependency-complete, tenant-safe, tested at its exact head and stacked on the cumulative candidate. Production gates remain closed.
