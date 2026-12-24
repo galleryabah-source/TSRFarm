@@ -1,7 +1,7 @@
 # TSRFARM — Route Authorization Matrix
 
-**Snapshot:** `integration/tsrfarm-care-calendar`, 2026-12-24  
-**Status:** 86 route patterns are registered, including tenant-wide care calendar, costing readiness and decision evidence; full route × role × method × object integration acceptance remains OPEN.  
+**Snapshot:** `integration/tsrfarm-plant-health-effectiveness`, 2026-12-24  
+**Status:** 89 route patterns are registered, including tenant-wide care calendar, costing readiness, decision evidence and Plant Health follow-up; full route × role × method × object integration acceptance remains OPEN.  
 **Purpose:** Enumerate every registered API route in the current API composition and bind it to its authentication, permission and object-scope requirements.
 
 This matrix is derived from route registration in `apps/api/src/app.ts` and route modules. It is not proof that every authorization branch has passing adversarial integration coverage. Update this inventory whenever a route is added, removed or changes its permission contract.
@@ -53,6 +53,13 @@ This matrix is derived from route registration in `apps/api/src/app.ts` and rout
 | POST | `/api/v1/tenants/:tenantId/planting-cycles/:cycleId/care-tasks/:taskId/outcome-evaluations` | OIDC + active membership | `care_task:assess` + owner/admin/agronomist | Completed task; exact baseline and linked follow-up observation; canonical-unit metric snapshot; explicit human interpretation; append-only and idempotent |
 | POST | `/api/v1/tenants/:tenantId/care-tasks/:taskId/cancel` | OIDC + active membership | `care_task:write` | Open/assigned/in-progress task locked; reason, actor and timestamp required; activity + audit atomic; terminal state |
 | GET | `/api/v1/tenants/:tenantId/care-tasks/:taskId/activities` | OIDC + active membership | `care_task:read` | Task ID + actor tenant; append-only activity history; bounded result |
+| GET | `/api/v1/tenants/:tenantId/planting-cycles/:cycleId/plant-health-cases` | OIDC + active membership | `plant_health:read` | Cycle ID + actor tenant; bounded case history |
+| POST | `/api/v1/tenants/:tenantId/planting-cycles/:cycleId/plant-health-cases` | OIDC + active membership | `plant_health:write` | Active/planned cycle; optional source observation must belong to same tenant/cycle; idempotent |
+| GET | `/api/v1/tenants/:tenantId/planting-cycles/:cycleId/plant-health-cases/:caseId/assessments` | OIDC + active membership | `plant_health:read` | Case + cycle + actor tenant; append-only assessment history |
+| POST | `/api/v1/tenants/:tenantId/planting-cycles/:cycleId/plant-health-cases/:caseId/assessments` | OIDC + active membership | `plant_health:write`; `plant_health:assess` for expert review | Case locked in actor tenant/cycle; confirmed diagnosis requires expert review or laboratory method |
+| PATCH | `/api/v1/tenants/:tenantId/planting-cycles/:cycleId/plant-health-cases/:caseId/status` | OIDC + active membership | `plant_health:write`; owner/admin/agronomist for resolution | Case locked; allowed transitions only; resolution summary and authorized resolver required |
+| GET | `/api/v1/tenants/:tenantId/planting-cycles/:cycleId/plant-health-cases/:caseId/followups` | OIDC + active membership | `plant_health:read` | Case/cycle/tenant-scoped follow-up history joined to canonical observations and optional treatment |
+| POST | `/api/v1/tenants/:tenantId/planting-cycles/:cycleId/plant-health-cases/:caseId/followups` | OIDC + active membership | `plant_health:write` | Open case; exactly one existing/new canonical observation; chronology and optional same-case treatment validated; append-only, idempotent, duplicate case+observation rejected |
 | GET | `/api/v1/tenants/:tenantId/planting-cycles/:cycleId/treatments` | OIDC + active membership | `treatment:read` | Cycle ID + actor tenant |
 | POST | `/api/v1/tenants/:tenantId/planting-cycles/:cycleId/treatments` | OIDC + active membership | `treatment:write` | Active cycle; optional care task must belong to same cycle; append-only; idempotency hash |
 | GET | `/api/v1/tenants/:tenantId/planting-cycles/:cycleId/harvests` | OIDC + active membership | `harvest:read` | Cycle ID + actor tenant |
