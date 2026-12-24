@@ -1,6 +1,6 @@
 import type { FastifyInstance } from "fastify";
 import type { Pool } from "pg";
-import { withTenantContext } from "../auth/tenant-context.js";
+import { withTenantContext, roleCan } from "../auth/tenant-context.js";
 
 type TenantParams = { tenantId: string };
 type AnalyticsQuery = { from?: string; to?: string; bucket?: "day" | "week" | "month" };
@@ -90,7 +90,8 @@ export async function registerAnalyticsRoutes(app: FastifyInstance, pool: Pool):
          WHERE tenant_id=$1 AND harvested_at >= $2 AND harvested_at < $3
          GROUP BY quantity_unit ORDER BY quantity_unit`, params
       );
-      const economics = await client.query(
+      const canReadFinance = roleCan(actor.role, "ledger:read");
+      const economics = canReadFinance ? await client.query(
         `SELECT currency,
           COALESCE(sum(amount) FILTER (WHERE entry_type='cost'),0)::numeric(18,2) AS costs,
           COALESCE(sum(amount) FILTER (WHERE entry_type='revenue'),0)::numeric(18,2) AS revenues,
@@ -98,7 +99,7 @@ export async function registerAnalyticsRoutes(app: FastifyInstance, pool: Pool):
          FROM farm_ledger_entries
          WHERE tenant_id=$1 AND occurred_at >= $2 AND occurred_at < $3
          GROUP BY currency ORDER BY currency`, params
-      );
+      ) : { rows: [] };
       return {
         body: { data: {
           tenantId: actor.tenantId,
@@ -108,6 +109,7 @@ export async function registerAnalyticsRoutes(app: FastifyInstance, pool: Pool):
           activity: activity.rows[0],
           harvestByUnit: harvest.rows,
           economicsByCurrency: economics.rows,
+          access: { finance: canReadFinance },
           metricVersion,
           generatedAt: new Date().toISOString()
         } }
