@@ -49,7 +49,8 @@ export function AnalyticsDashboard({ tenantId }: { tenantId: string }) {
     if (to) {
       const end = new Date(`${to}T00:00:00+07:00`);
       end.setDate(end.getDate() + 1);
-      params.set("to", end.toISOString());
+      const now = new Date();
+      params.set("to", (end > now ? now : end).toISOString());
     }
     params.set("bucket", bucket);
     return params.toString();
@@ -90,7 +91,7 @@ export function AnalyticsDashboard({ tenantId }: { tenantId: string }) {
       </div>
       <div className="analytics-filters">
         <label>Dari tanggal<input type="date" value={from} max={to || undefined} onChange={event => setFrom(event.target.value)} /></label>
-        <label>Sampai tanggal<input type="date" value={to} min={from || undefined} onChange={event => setTo(event.target.value)} /></label>
+        <label>Sampai tanggal<input type="date" value={to} min={from || undefined} max={new Date().toLocaleDateString("en-CA",{timeZone:"Asia/Jakarta"})} onChange={event => setTo(event.target.value)} /></label>
         <label>Granularitas tren<select value={bucket} onChange={event => setBucket(event.target.value as typeof bucket)}>
           <option value="day">Harian</option><option value="week">Mingguan</option><option value="month">Bulanan</option>
         </select></label>
