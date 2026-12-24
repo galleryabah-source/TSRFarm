@@ -791,6 +791,16 @@ test("agricultural operations enforce role, assignment, cycle integrity and offl
     assert.equal(analyticsOverview.json().data.tenantId,tenantId);
     assert.ok(Number(analyticsOverview.json().data.assets.farms)>=1);
     assert.equal(analyticsOverview.json().data.access.finance,true);
+    for (const [role,token] of [
+      ["owner",ownerToken],["admin",adminToken],["farm_manager",farmManagerToken]
+    ] as const) {
+      const authorizedAnalytics=await analyticsApp.inject({
+        method:"GET",url:analyticsUrl,headers:headers(token)
+      });
+      assert.equal(authorizedAnalytics.statusCode,200,`${role} must read tenant analytics`);
+      assert.equal(authorizedAnalytics.json().data.access.finance,true,
+        `${role} has ledger:read and may read financial analytics`);
+    }
     const agronomistAnalytics=await analyticsApp.inject({
       method:"GET",url:analyticsUrl,headers:headers(agronomistToken)
     });
