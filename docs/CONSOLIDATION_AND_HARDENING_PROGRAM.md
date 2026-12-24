@@ -452,3 +452,24 @@ A tenant-wide care calendar was added as a read-only domain slice on top of the 
 - The result is capped at 500 rows; the UI discloses this bound. Pagination is a future improvement if real tenant volume requires it.
 
 **Updated status:** Care Calendar is integrated and CI-validated on the isolated full-domain stream. PR #116 remains draft; no merge to main or production database action has occurred.
+
+
+## 19. Growth Monitoring Timeline and web CI concurrency
+
+A cycle-scoped Growth Monitoring Timeline was added using the existing candidate APIs for observations, cycle events and crop field guides.
+
+**Validation PR:** https://github.com/galleryabah-source/TSRFarm/pull/118  
+**Branch:** `integration/tsrfarm-growth-monitoring-verify`  
+**Exact head:** `e43a3c73f6d7b43dfa1fbfcbd20ddb211429139b`
+
+### Delivered
+- Combines observation history and planting-cycle events into one chronological timeline.
+- Displays recorded crop metric values and units, growth-stage changes, and observation media metadata.
+- Uses existing tenant-authorized API contracts; no new route or migration.
+- Metric trend charts show recorded values only; they do not interpolate missing data or assert causal treatment effectiveness.
+
+### CI concurrency correction
+The Web Application Checks workflow used a concurrency key that omitted `github.event_name`, unlike API, Database and staging workflows. Push and pull-request runs for the same branch could therefore cancel or block one another. The web workflow now separates concurrency by event type and branch.
+
+### Validation state
+Database checks passed on the exact head. Web Application Checks were queued/running at the time of this update; record final status only after the exact-head PR workflow completes.
