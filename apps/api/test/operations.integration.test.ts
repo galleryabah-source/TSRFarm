@@ -288,6 +288,11 @@ test("agricultural operations enforce role, assignment, cycle integrity and offl
     });
     assert.equal(betaCycleResponse.statusCode,201);
     const betaCycleId=betaCycleResponse.json().data.id as string;
+    const betaCycleActivated=await app.inject({
+      method:"POST",url:`/api/v1/tenants/${betaTenantId}/planting-cycles/${betaCycleId}/status`,
+      headers:headers(betaOwnerToken),payload:{status:"active"}
+    });
+    assert.equal(betaCycleActivated.statusCode,200);
 
     const taskPayload={
       clientMutationId:"40000000-0000-4000-8000-000000000001",
