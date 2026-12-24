@@ -25,6 +25,7 @@ Smart Tani AI is a proposed multi-tenant, multi-crop agricultural SaaS platform 
 | [Security](docs/SECURITY.md) | Security, privacy, audit, backup, AI/IoT boundaries |
 | [Agronomy Rules](docs/AGRONOMY_RULES.md) | Evidence governance and safe recommendations |
 | [Engineering Standards](docs/ENGINEERING_STANDARDS.md) | Repository structure, tests, CI and definition of done |
+| [Consolidation & Hardening Program](docs/CONSOLIDATION_AND_HARDENING_PROGRAM.md) | Current integration baseline, workstreams, audit findings and release gates |
 
 ## Recommended sequence
 1. Validate product workflows and agronomy data governance.
