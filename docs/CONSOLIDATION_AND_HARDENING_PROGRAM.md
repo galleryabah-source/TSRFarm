@@ -320,3 +320,33 @@ The PR #108 Database workflow explicitly applies its listed migrations and skips
 Created `integration/tsrfarm-reconciliation-candidate` from exact PR #37 head `fe8836cfa05d8b9326a16bc30c43559443767477`. A Git compare confirms the candidate branch currently points to the identical commit (zero ahead/behind; no code modifications). This preserves PR #37 as the source review branch while providing a separate target for controlled reconciliation work.
 
 The candidate branch is a staging/integration workspace only. It inherits the migration and base-drift caveats above; its creation does not approve PR #37, approve migrations 0005–0006, or authorize any merge, production database action, or deployment.
+
+
+## 15. Executed integration slice — CIME outbox and CI parity
+
+An isolated full-domain candidate was created from PR #108 exact head and advanced without modifying `main` or the PR #108 source branch.
+
+**Candidate branch:** `integration/tsrfarm-full-domain-candidate`  
+**Validated exact head:** `5548edaeb8745c605e92f6480509d4646811f1d8`  
+**Validation PR:** https://github.com/galleryabah-source/TSRFarm/pull/113
+
+### Code changes
+- Ported PR #37's CIME fenced outbox dispatcher to `0049_cime_outbox_dispatcher_fenced.sql` after verifying migrations 0023, 0024 and 0025 are byte-identical between PR #37 and PR #108.
+- Added `database/tests/cime_outbox_dispatcher_smoke.sql` for least-privilege function access, stale lease-generation rejection, current-generation acknowledgement and terminal-state protection.
+- Fixed API PostgreSQL integration runner parity: it previously stopped at migration 0047 and omitted the 0048 costing snapshot migration and smoke test. It now applies and tests 0048 and 0049.
+- Added migration parity guard `scripts/db/check-migration-order.sh`; it checks duplicate numeric prefixes, strict numeric ordering, and exact migration sequence parity across the migration directory, API PostgreSQL runner, Database CI and disposable staging runner.
+- Added the parity guard to API, Database CI and staging workflows; added integration-branch workflow triggers.
+- Extended `database/tests/runtime_security_smoke.sql` to audit the three new CIME SECURITY DEFINER functions, owner/search_path/ACL boundaries and updated exact function inventories (14→17 audited functions, 7→10 SECURITY DEFINER functions, 15→18 total schema functions).
+
+### Exact-head CI evidence — all PR workflows passed
+- API checks: success (TypeScript build, unit tests, PostgreSQL API integration, browser sync E2E).
+- Database checks: success (migration replay, RLS, runtime ACL/function inventory, CIME outbox smoke).
+- Web Application Checks: success.
+- Local staging rehearsal: success (disposable PostgreSQL; no remote Supabase/production database contacted).
+
+The migration parity guard passed in the API, Database and staging workflows. The database and API integration runners applied migrations 0048 and 0049 from an empty PostgreSQL 16 database. The local staging rehearsal also completed successfully.
+
+### Validation disposition
+This is a validated, bounded integration slice on the PR #108 lineage. It does not resolve the larger PR #37 versus PR #108 history divergence, the encyclopedia migration approval boundary, complete UI stream integration, Android readiness, production Supabase verification, backup/restore acceptance, or release gates. PR #113 remains draft; do not merge it into the feature base or `main` without owner review.
+
+**Updated status:** CIME outbox dispatcher and migration-runner parity are implemented and CI-validated on the isolated full-domain candidate. The larger application consolidation remains in progress.
