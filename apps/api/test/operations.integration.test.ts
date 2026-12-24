@@ -758,7 +758,7 @@ test("agricultural operations enforce role, assignment, cycle integrity and offl
       notes:"Recheck again in three days."
     };
     const followup=await app.inject({method:"POST",url:followupUrl,headers:headers(fieldWorkerToken),payload:followupPayload});
-    assert.equal(followup.statusCode,201);
+    assert.equal(followup.statusCode,201,JSON.stringify(followup.json()));
     const followupObservationId=followup.json().data.observationId as string;
     const followupReplay=await app.inject({method:"POST",url:followupUrl,headers:headers(fieldWorkerToken),payload:followupPayload});
     assert.equal(followupReplay.statusCode,200);
