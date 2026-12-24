@@ -471,5 +471,8 @@ A cycle-scoped Growth Monitoring Timeline was added using the existing candidate
 ### CI concurrency correction
 The Web Application Checks workflow used a concurrency key that omitted `github.event_name`, unlike API, Database and staging workflows. Push and pull-request runs for the same branch could therefore cancel or block one another. The web workflow now separates concurrency by event type and branch.
 
-### Validation state
-Database checks passed on the exact head. Web Application Checks were queued/running at the time of this update; record final status only after the exact-head PR workflow completes.
+### Exact-head validation — all PR workflows passed
+- Database checks: success.
+- Web Application Checks: success — dependency audit, offline sync client tests, lint and Next.js build.
+
+Both checks completed successfully on exact head `e43a3c73f6d7b43dfa1fbfcbd20ddb211429139b`.
