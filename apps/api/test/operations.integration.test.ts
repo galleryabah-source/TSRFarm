@@ -1756,6 +1756,41 @@ test("agricultural operations enforce role, assignment, cycle integrity and offl
     });
     assert.equal(crossTenantCycleWrite.statusCode,404);
 
+    // Concurrent sales must serialize on the stock-lot row lock. Two distinct
+    // mutations compete for the remaining seven units; only one four-unit sale
+    // may commit, with every linked side effect committed exactly once.
+    const concurrentSaleEvidenceBefore=await readDeniedSaleEvidence();
+    const concurrentSalePayload=(clientMutationId:string)=>({
+      ...salePayload,clientMutationId,quantity:4,unitPrice:10000,
+      buyerName:"Pembeli Konkuren"
+    });
+    const concurrentSaleResults=await Promise.all([
+      stockApp.inject({
+        method:"POST",url:salesUrl,headers:headers(ownerToken),
+        payload:concurrentSalePayload("50000000-0000-4000-8000-000000000008")
+      }),
+      stockApp.inject({
+        method:"POST",url:salesUrl,headers:headers(ownerToken),
+        payload:concurrentSalePayload("50000000-0000-4000-8000-000000000009")
+      })
+    ]);
+    assert.deepEqual(
+      concurrentSaleResults.map(result=>result.statusCode).sort((a,b)=>a-b),
+      [201,409],
+      "exactly one concurrent sale may consume four of the seven remaining units"
+    );
+    const concurrentSaleEvidenceAfter=await readDeniedSaleEvidence();
+    assert.equal(Number(concurrentSaleEvidenceAfter.quantity_available),3,
+      "serialized concurrent sales must leave three units available");
+    assert.equal(Number(concurrentSaleEvidenceAfter.sales)-Number(concurrentSaleEvidenceBefore.sales),1,
+      "only the winning concurrent sale may create a sale row");
+    assert.equal(Number(concurrentSaleEvidenceAfter.movements)-Number(concurrentSaleEvidenceBefore.movements),1,
+      "only the winning concurrent sale may create a stock movement");
+    assert.equal(Number(concurrentSaleEvidenceAfter.sale_ledger)-Number(concurrentSaleEvidenceBefore.sale_ledger),1,
+      "only the winning concurrent sale may post harvest-sale ledger revenue");
+    assert.equal(Number(concurrentSaleEvidenceAfter.sale_audits)-Number(concurrentSaleEvidenceBefore.sale_audits),2,
+      "only the winning concurrent sale may append its sale and ledger audit events");
+
     const auditClient=await pool.connect();
     let auditCount:number;
     try {
