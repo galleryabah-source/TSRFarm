@@ -127,6 +127,89 @@ test("shared sync device enrollment, assignment, credential rotation and revocat
     assert.deepEqual(afterDeviceRoleMatrix.rows[0], beforeDeviceRoleMatrix.rows[0],
       "denied device management requests must not create devices or audit success records");
 
+    // Exercise every device-admin mutation against every non-admin tenant role.
+    // Owner/admin setup is performed first; denied requests must leave all device
+    // lifecycle rows, enrollment challenges, credentials and success audits unchanged.
+    const pendingFixture = await app.inject({
+      method: "POST", url: `/api/v1/tenants/${tenantId}/sync/devices`,
+      headers: { authorization: `Bearer ${assignedOwner}` },
+      payload: { deviceCode: "CI-ROLE-MATRIX-PENDING", displayName: "Role matrix pending", deviceType: "shared_mobile" }
+    });
+    assert.equal(pendingFixture.statusCode, 201);
+    const pendingFixtureId = pendingFixture.json().data.deviceId as string;
+    const activeFixture = await app.inject({
+      method: "POST", url: `/api/v1/tenants/${tenantId}/sync/devices`,
+      headers: { authorization: `Bearer ${assignedOwner}` },
+      payload: { deviceCode: "CI-ROLE-MATRIX-ACTIVE", displayName: "Role matrix active", deviceType: "shared_tablet" }
+    });
+    assert.equal(activeFixture.statusCode, 201);
+    const activeFixtureId = activeFixture.json().data.deviceId as string;
+    const activeFixtureActivation = await app.inject({
+      method: "POST", url: `/api/v1/tenants/${tenantId}/sync/devices/${activeFixtureId}/activate`,
+      headers: { authorization: `Bearer ${assignedOwner}` },
+      payload: { enrollmentCode: activeFixture.json().data.enrollmentCode }
+    });
+    assert.equal(activeFixtureActivation.statusCode, 200);
+    const beforeDeviceMutationMatrix = await fixturePool.query(
+      `SELECT
+        (SELECT count(*)::int FROM tsrfarm.sync_devices WHERE tenant_id=$1) AS devices,
+        (SELECT count(*)::int FROM tsrfarm.sync_device_enrollment_challenges WHERE tenant_id=$1) AS challenges,
+        (SELECT count(*)::int FROM tsrfarm.sync_device_credentials WHERE tenant_id=$1) AS credentials,
+        (SELECT count(*)::int FROM tsrfarm.audit_logs WHERE tenant_id=$1) AS audits,
+        (SELECT status FROM tsrfarm.sync_devices WHERE tenant_id=$1 AND id=$2) AS pending_status,
+        (SELECT status FROM tsrfarm.sync_devices WHERE tenant_id=$1 AND id=$3) AS active_status`,
+      [tenantId, pendingFixtureId, activeFixtureId]
+    );
+    const nonAdminDeviceMutators = [
+      { role: "farm_manager", token: farmManager },
+      { role: "agronomist", token: agronomist },
+      { role: "field_worker", token: fieldWorker },
+      { role: "viewer", token: viewer }
+    ] as const;
+    for (const roleCase of nonAdminDeviceMutators) {
+      const headers = { authorization: `Bearer ${roleCase.token}` };
+      const mutations = [
+        { method: "POST", url: `/api/v1/tenants/${tenantId}/sync/devices`, payload: {
+          deviceCode: `DENIED-ALL-${roleCase.role.toUpperCase()}`, displayName: "Denied device", deviceType: "shared_mobile"
+        } },
+        { method: "POST", url: `/api/v1/tenants/${tenantId}/sync/devices/${pendingFixtureId}/enrollment/reissue` },
+        { method: "POST", url: `/api/v1/tenants/${tenantId}/sync/devices/${pendingFixtureId}/activate`, payload: {
+          enrollmentCode: pendingFixture.json().data.enrollmentCode
+        } },
+        { method: "POST", url: `/api/v1/tenants/${tenantId}/sync/devices/${activeFixtureId}/credentials/rotate` },
+        { method: "PATCH", url: `/api/v1/tenants/${tenantId}/sync/devices/${activeFixtureId}/assignment`, payload: {
+          assignedMembershipId: "10000000-0000-4000-8000-000000000222"
+        } },
+        { method: "POST", url: `/api/v1/tenants/${tenantId}/sync/devices/${activeFixtureId}/revoke`, payload: {
+          reason: "Denied role matrix probe"
+        } }
+      ] as const;
+      for (const mutation of mutations) {
+        const response = await app.inject({
+          method: mutation.method,
+          url: mutation.url,
+          headers,
+          ...("payload" in mutation ? { payload: mutation.payload } : {})
+        });
+        assert.equal(response.statusCode, 403,
+          `${roleCase.role} must be denied device mutation ${mutation.method} ${mutation.url}`);
+        assert.equal(response.json().error.code, "DEVICE_ADMIN_REQUIRED");
+        assert.equal(response.headers["cache-control"], "no-store");
+      }
+    }
+    const afterDeviceMutationMatrix = await fixturePool.query(
+      `SELECT
+        (SELECT count(*)::int FROM tsrfarm.sync_devices WHERE tenant_id=$1) AS devices,
+        (SELECT count(*)::int FROM tsrfarm.sync_device_enrollment_challenges WHERE tenant_id=$1) AS challenges,
+        (SELECT count(*)::int FROM tsrfarm.sync_device_credentials WHERE tenant_id=$1) AS credentials,
+        (SELECT count(*)::int FROM tsrfarm.audit_logs WHERE tenant_id=$1) AS audits,
+        (SELECT status FROM tsrfarm.sync_devices WHERE tenant_id=$1 AND id=$2) AS pending_status,
+        (SELECT status FROM tsrfarm.sync_devices WHERE tenant_id=$1 AND id=$3) AS active_status`,
+      [tenantId, pendingFixtureId, activeFixtureId]
+    );
+    assert.deepEqual(afterDeviceMutationMatrix.rows[0], beforeDeviceMutationMatrix.rows[0],
+      "denied device-admin mutations must not alter devices, challenges, credentials, status or audit rows");
+
     // Sync and bootstrap endpoints must apply tenant-role authorization before
     // checking device credentials. Authorized roles without a credential reach
     // the device-auth boundary (401); roles without the permission fail earlier
