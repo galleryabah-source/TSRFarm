@@ -8,6 +8,7 @@ import { FarmOperations } from "./farm-operations";
 import { PlantHealthPanel } from "./plant-health-panel";
 import { CropEncyclopedia } from "./crop-encyclopedia";
 import { DeviceManagement } from "./device-management";
+import { CareCalendar } from "./care-calendar";
 
 type Farm = { id:string; name:string; regency?:string|null; areaValue?:number|null; areaUnit?:string|null };
 type Plot = { id:string; farmId:string; name:string; status:string; areaValue?:number|null; areaUnit?:string|null; soilType?:string|null };
@@ -257,6 +258,7 @@ export function FarmManagement({ tenantId, role }: { tenantId:string; role:strin
       <a href="#command-overview">Ringkasan</a>
       <a href="#farm-structure">Kebun & Lahan</a>
       <a href="#planting-cycles">Siklus Tanam</a>
+      <a href="#care-calendar">Kalender Perawatan</a>
       <a href="#plant-encyclopedia">Ensiklopedia</a>
       {canManageDevices&&<a href="#device-management">Perangkat</a>}
       {selectedCycle&&<>
@@ -349,6 +351,7 @@ export function FarmManagement({ tenantId, role }: { tenantId:string; role:strin
         </>}
       </section>}
     </section>}
+    <CareCalendar tenantId={tenantId} />
     {loading?<div className="empty-state">Memuat data kebun…</div>:<>
       <div className="farm-metrics">
         <article><span>Farm</span><strong>{farms.length}</strong></article>
