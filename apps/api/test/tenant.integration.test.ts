@@ -771,6 +771,24 @@ test("tenant farm and plot API enforces membership, role permissions and RLS wit
     assert.equal(betaList.json().data.length, 1);
     assert.equal(betaList.json().data[0].name, "CI Beta Farm");
 
+    // The one-connection API pool must not retain transaction-local identity or
+    // tenant context after a successful request releases its client.
+    const pooledSessionContext = await pool.query<{
+      tenant_id: string | null;
+      auth_issuer: string | null;
+      auth_subject: string | null;
+    }>(
+      `SELECT
+         NULLIF(current_setting('app.tenant_id', true), '') AS tenant_id,
+         NULLIF(current_setting('app.auth_issuer', true), '') AS auth_issuer,
+         NULLIF(current_setting('app.auth_subject', true), '') AS auth_subject`
+    );
+    assert.deepEqual(pooledSessionContext.rows[0], {
+      tenant_id: null,
+      auth_issuer: null,
+      auth_subject: null
+    }, "released pooled connection must not retain a prior request's tenant or identity context");
+
     // Exercise simultaneous tenant requests over multiple pooled connections.
     // Each response must reflect only its authenticated tenant despite overlap.
     const concurrentRequests = await Promise.all(
