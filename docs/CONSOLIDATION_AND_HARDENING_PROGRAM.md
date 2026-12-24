@@ -283,3 +283,33 @@ These are branch-local results. They do not validate the combined integration re
 7. Re-run all workflows on the exact combined integration head after each dependency-complete slice.
 
 **Integration finding:** the dominant risk is not lack of code or isolated CI. It is branch divergence, duplicate migration numbering, and parallel implementations of shared application surfaces. Consolidation must be patch- and contract-driven.
+
+
+## 13. Migration stream reconciliation — deeper exact-tree finding
+
+The migration file inventories at PR #37 and PR #108 were compared directly.
+
+### PR #37 exact tree
+- 0001–0026: core, identity/sync, CIME base and agriculture;
+- 0027: `knowledge_evidence_readiness_views`;
+- 0028: `care_task_cancellation_activity`;
+- 0029: `cime_outbox_dispatcher_fenced`.
+
+### PR #108 exact tree
+- 0001–0026: shared core, identity/sync, CIME base and agriculture;
+- 0027 is absent from the migration directory;
+- 0028: `care_task_cancellation_activity`;
+- 0029: `observation_media_assets`;
+- 0030–0043: plant health, soil health, agronomy evidence, care templates/completion, harvest quantity/stock/sales, farm inputs, care outcomes, metric interpretation and historical growth-stage snapshots;
+- 0044–0048: costing policy, denominator invariants, decision evidence and immutable costing-run snapshot registry.
+
+The PR #108 Database workflow explicitly applies its listed migrations and skips 0027. Its exact-head CI passing proves that its own runner/schema sequence is internally accepted by that workflow; it does not prove parity with PR #37's migration stream.
+
+### Consequences
+1. The migration 0029 collision is confirmed: PR #37 uses it for the CIME dispatcher; PR #108 uses it for observation media.
+2. PR #37's 0027 agronomy evidence-readiness view is absent from PR #108; PR #108 instead introduces a different approved agronomy read model at 0032. These are not assumed interchangeable; semantic parity and publication-guard behavior must be reviewed.
+3. PR #35's proposed allocation of 0030–0034 to additive CIME capabilities is no longer compatible with PR #108's actual 0030–0034 domain migrations. The proposal must be revised against the complete latest tree; do not apply the old allocation mechanically.
+4. PR #37's CIME dispatcher migration 0029 is not present in PR #108's migration directory. Its functions, grants, callers and smoke coverage must be reconciled with the later CIME worker/outbox contract before any migration number is allocated.
+5. PR #108's workflow currently carries a handwritten ordered SQL list. The shared migration manifest/order guard present in the PR #37 stream is not present at the PR #108 tree path checked. A single manifest or common runner is required before declaring migration parity.
+
+**P0 disposition:** do not rename 0029 to an arbitrary higher number and do not merge either migration stream wholesale. First define the canonical target schema and worker/outbox state machine, decide whether the newer 0032 agronomy read model supersedes 0027, then allocate every migration exactly once and update all CI, API integration, staging, developer and deployment runners together.
