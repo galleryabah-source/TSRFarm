@@ -759,13 +759,15 @@ test("cultivation lifecycle enforces crop ownership, transitions, observations a
         method:"GET",url:mediaReadUrl,headers:{authorization:`Bearer ${roleToken}`}
       });
       assert.equal(roleRead.statusCode,200,`${role} must be allowed to read tenant Care Task media`);
-      assert.equal(roleRead.json().data.length,1,`${role} receives the task's media metadata`);
-      assert.equal(roleRead.json().data[0].id,mediaAssetId);
-      assert.equal(roleRead.json().data[0].viewUrlExpiresInSeconds,300);
-      assert.ok(roleRead.json().data[0].viewUrl.includes("ci-view-token"));
+      assert.equal(roleRead.json().data.length,2,`${role} receives both task media assets`);
+      assert.ok(roleRead.json().data.some((asset:{id:string})=>asset.id===mediaAssetId),
+        `${role} receives the explicitly seeded tenant media asset`);
+      assert.ok(roleRead.json().data.every((asset:{viewUrlExpiresInSeconds:number;viewUrl:string})=>
+        asset.viewUrlExpiresInSeconds===300 && asset.viewUrl.includes("ci-view-token")),
+        `${role} receives short-lived signed URLs for every task media asset`);
     }
-    assert.equal(storageViewSignRequests-mediaReadsBefore,6,
-      "each authorized role may receive a signed URL for the tenant-owned media asset");
+    assert.equal(storageViewSignRequests-mediaReadsBefore,12,
+      "each of six authorized roles receives signed URLs for both tenant-owned media assets");
 
     const crossTenantMediaReadsBefore=storageViewSignRequests;
     const crossTenantMediaRead=await outcomeEvaluationApp.inject({
