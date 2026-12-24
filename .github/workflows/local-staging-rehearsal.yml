@@ -2,14 +2,15 @@ name: Local staging rehearsal
 
 on:
   push:
-    branches: [main, "feature/**", "security/**", "workstream/**"]
+    branches: [main, "feature/**", "security/**", "workstream/**", "integration/**"]
     paths:
       - "scripts/staging/**"
       - "database/**"
+      - "scripts/db/**"
       - "apps/api/**"
       - ".github/workflows/local-staging-rehearsal.yml"
   pull_request:
-    branches: [main, "feature/**", "security/**"]
+    branches: [main, "feature/**", "security/**", "integration/**"]
     paths:
       - "scripts/staging/**"
       - "database/**"
@@ -32,6 +33,9 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+
+      - name: Verify canonical migration order and runner parity
+        run: bash scripts/db/check-migration-order.sh
 
       - name: Setup Node.js
         uses: actions/setup-node@v4

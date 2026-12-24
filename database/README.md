@@ -145,3 +145,10 @@ Migration 0024 is wired into database CI, API PostgreSQL integration and disposa
 - Observation crop identity is NOT NULL and is constrained to the exact tenant/cycle/crop tuple. New online and offline observations capture the stage effective at the observation timestamp, or accept an explicit stage snapshot (useful for backdated/offline entries) validated against the cycle crop. The current stage is never copied onto an earlier observation when its stage-change event occurred later.
 - Composite foreign keys enforce that the observation belongs to the same tenant/cycle/crop and that its growth stage belongs to that crop. Runtime write permissions remain append-only.
 - `tests/observation_historical_growth_stage_smoke.sql` verifies schema constraints, stable timeline index and immutable runtime grants.
+
+
+## CIME outbox dispatcher integration candidate
+
+- `0049_cime_outbox_dispatcher_fenced.sql` ports the dispatcher onto the canonical `maintenance_outbox_events` schema from migrations 0023–0025. Worker identity is derived from PostgreSQL `session_user`; lease generation fencing remains mandatory. The runtime worker receives function execution only and no direct outbox table access.
+- `tests/cime_outbox_dispatcher_smoke.sql` verifies least-privilege function grants, direct-table denial, lease reclamation, stale-generation rejection, successful acknowledgement and terminal-state immutability.
+- Migration 0049 is present only on the isolated integration candidate branch until exact-head CI and owner review pass. It does not provision LOGIN credentials or contact a production database.

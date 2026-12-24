@@ -2,9 +2,9 @@ name: Database checks
 
 on:
   push:
-    branches: [main, "feature/**", "security/**", "workstream/**"]
+    branches: [main, "feature/**", "security/**", "workstream/**", "integration/**"]
   pull_request:
-    branches: [main, "feature/**", "security/**"]
+    branches: [main, "feature/**", "security/**", "integration/**"]
 
 concurrency:
   # Keep push and pull_request runs independent; each event supersedes only
@@ -42,6 +42,9 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+
+      - name: Verify canonical migration order and runner parity
+        run: bash scripts/db/check-migration-order.sh
 
       - name: Check PostgreSQL readiness
         run: pg_isready -h "$PGHOST" -p "$PGPORT" -U "$PGUSER"
@@ -103,6 +106,8 @@ jobs:
           psql -v ON_ERROR_STOP=1 -f database/migrations/0045_harden_production_costing_policy_rule_immutability.sql
           psql -v ON_ERROR_STOP=1 -f database/migrations/0046_costing_method_denominator_contract.sql
           psql -v ON_ERROR_STOP=1 -f database/migrations/0047_costing_decision_evidence_registry.sql
+          psql -v ON_ERROR_STOP=1 -f database/migrations/0048_costing_run_snapshot_registry.sql
+          psql -v ON_ERROR_STOP=1 -f database/migrations/0049_cime_outbox_dispatcher_fenced.sql
 
       - name: Run observation media, plant health and soil health schema checks
         run: |
@@ -136,6 +141,7 @@ jobs:
         run: |
           psql -v ON_ERROR_STOP=1 -f database/tests/production_costing_policy_smoke.sql
           psql -v ON_ERROR_STOP=1 -f database/tests/costing_decision_evidence_smoke.sql
+          psql -v ON_ERROR_STOP=1 -f database/tests/costing_run_snapshot_registry_smoke.sql
 
       - name: Run versioned care template checks
         run: psql -v ON_ERROR_STOP=1 -f database/tests/versioned_care_templates_smoke.sql
@@ -171,6 +177,9 @@ jobs:
 
       - name: Verify CIME monitor worker claim and lease fencing
         run: psql -v ON_ERROR_STOP=1 -f database/tests/cime_monitor_worker_smoke.sql
+
+      - name: Verify CIME outbox dispatcher lease fencing
+        run: psql -v ON_ERROR_STOP=1 -f database/tests/cime_outbox_dispatcher_smoke.sql
 
       - name: Verify actual LOGIN worker identity and concurrent claim fencing
         run: bash scripts/staging/test-cime-worker-login-concurrency.sh

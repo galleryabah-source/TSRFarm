@@ -28,6 +28,8 @@ done
 docker info >/dev/null 2>&1 || fail "Docker daemon is unavailable."
 [[ -d "$API_DIR" ]] || fail "API directory not found: $API_DIR"
 
+bash "$ROOT_DIR/scripts/db/check-migration-order.sh"
+
 NODE_MAJOR="$(node -p 'Number(process.versions.node.split(".")[0])')"
 (( NODE_MAJOR >= 22 )) || fail "Node.js 22 or newer is required; found $(node --version)."
 
@@ -80,7 +82,7 @@ for migration in \
   psql_file "database/migrations/$migration"
 done
 
-printf '\n[4/8] Provisioning restricted runtime test identity and applying migrations 0007–0047\n'
+printf '\n[4/8] Provisioning restricted runtime test identity and applying migrations 0007–0049\n'
 psql_file "database/tests/prepare_runtime_role.sql"
 for migration in \
   0007_tenant_identity_bootstrap_and_audit_hardening.sql \
@@ -122,7 +124,9 @@ for migration in \
   0044_production_costing_policy_registry.sql \
   0045_harden_production_costing_policy_rule_immutability.sql \
   0046_costing_method_denominator_contract.sql \
-  0047_costing_decision_evidence_registry.sql; do
+  0047_costing_decision_evidence_registry.sql \
+  0048_costing_run_snapshot_registry.sql \
+  0049_cime_outbox_dispatcher_fenced.sql; do
   psql_file "database/migrations/$migration"
 done
 
@@ -146,9 +150,11 @@ for test_file in \
   tenant_rls_smoke.sql \
   knowledge_maintenance_schema_smoke.sql \
   cime_monitor_worker_smoke.sql \
+  cime_outbox_dispatcher_smoke.sql \
   sync_device_identity_smoke.sql \
   production_costing_policy_smoke.sql \
-  costing_decision_evidence_smoke.sql; do
+  costing_decision_evidence_smoke.sql \
+  costing_run_snapshot_registry_smoke.sql; do
   psql_file "database/tests/$test_file"
 done
 psql_file "database/tests/issuer_aware_identity_smoke.sql"
