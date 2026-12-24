@@ -135,7 +135,7 @@ export async function registerOperationsRoutes(app: FastifyInstance, pool: Pool)
         const existing=await client.query("SELECT id,request_hash FROM care_tasks WHERE tenant_id=$1 AND client_mutation_id=$2",[actor.tenantId,b.clientMutationId]);
         if(!existing.rows[0]||existing.rows[0].request_hash!==hash) return invalid("IDEMPOTENCY_KEY_REUSED","clientMutationId telah digunakan untuk payload berbeda.",409);
         const replay=await client.query(`SELECT id,title,status,priority,task_type AS "taskType",scheduled_for AS "scheduledFor",due_at AS "dueAt",
-          assigned_membership_id AS "assignedMembershipId",created_at AS "createdAt" FROM care_tasks WHERE tenant_id=$1 AND id=$2`,[actor.tenantId,existing.rows[0].id]);
+          assigned_membership_id AS "assignedMembershipId",plant_health_case_id AS "plantHealthCaseId",created_at AS "createdAt" FROM care_tasks WHERE tenant_id=$1 AND id=$2`,[actor.tenantId,existing.rows[0].id]);
         return {body:{data:replay.rows[0],replayed:true}};
       }
       const task=inserted.rows[0];
@@ -261,10 +261,6 @@ export async function registerOperationsRoutes(app: FastifyInstance, pool: Pool)
       if(cycle.rows[0].status!=="active") return invalid("CYCLE_NOT_ACTIVE","Perlakuan hanya dapat dicatat pada siklus aktif.",409);
       const b=req.body;
       if(b.withholdingUntil&&Date.parse(b.withholdingUntil)<Date.parse(b.appliedAt)) return invalid("INVALID_WITHHOLDING_WINDOW","Tanggal akhir masa tunggu tidak boleh mendahului aplikasi.");
-      if(b.careTaskId){
-        const task=await client.query("SELECT id,status,plant_health_case_id AS case_id FROM care_tasks WHERE tenant_id=$1 AND planting_cycle_id=$2 AND id=$3",[actor.tenantId,req.params.cycleId,b.careTaskId]);
-        if(!task.rows[0]||task.rows[0].status==="cancelled") return invalid("INVALID_CARE_TASK","Tugas terkait tidak ditemukan atau telah dibatalkan.");
-      }
       let linkedCaseId=b.plantHealthCaseId??null;
       if(b.careTaskId){
         const task=await client.query("SELECT id,status,plant_health_case_id AS case_id FROM care_tasks WHERE tenant_id=$1 AND planting_cycle_id=$2 AND id=$3",[actor.tenantId,req.params.cycleId,b.careTaskId]);
