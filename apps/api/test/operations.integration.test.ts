@@ -1246,10 +1246,47 @@ test("agricultural operations enforce role, assignment, cycle integrity and offl
       foreignStockSaleCheck.release();
     }
 
-    const deniedStockSale=await stockApp.inject({
-      method:"POST",url:salesUrl,headers:headers(fieldWorkerToken),payload:salePayload
-    });
-    assert.equal(deniedStockSale.statusCode,403);
+    const readDeniedSaleEvidence=async()=>{
+      const client=await pool.connect();
+      try{
+        await client.query("BEGIN");
+        await client.query("SELECT set_config('app.tenant_id',$1,true)",[tenantId]);
+        const evidence=await client.query(
+          `SELECT l.quantity_available,l.status,
+            (SELECT count(*)::integer FROM harvest_stock_sales
+             WHERE tenant_id=$1 AND stock_lot_id=$2) AS sales,
+            (SELECT count(*)::integer FROM harvest_stock_movements
+             WHERE tenant_id=$1 AND stock_lot_id=$2) AS movements,
+            (SELECT count(*)::integer FROM farm_ledger_entries
+             WHERE tenant_id=$1 AND planting_cycle_id=$3 AND category='harvest-sale') AS sale_ledger,
+            (SELECT count(*)::integer FROM audit_logs
+             WHERE tenant_id=$1 AND (
+               (resource_type='harvest_stock_sale' AND action='harvest_stock_sale.created')
+               OR (resource_type='farm_ledger_entry' AND action='farm_ledger_entry.created')
+             )) AS sale_audits
+           FROM harvest_stock_lots l
+           WHERE l.tenant_id=$1 AND l.planting_cycle_id=$3 AND l.id=$2`,
+          [tenantId,stockLotId,cycleId]
+        );
+        assert.equal(evidence.rows.length,1,"stock lot evidence must exist");
+        await client.query("COMMIT");
+        return evidence.rows[0];
+      }finally{client.release();}
+    };
+    const deniedStockSaleRoles=[
+      ["agronomist",agronomistToken],
+      ["field_worker",fieldWorkerToken],
+      ["viewer",viewerToken]
+    ] as const;
+    for(const [role,token] of deniedStockSaleRoles){
+      const beforeDeniedStockSale=await readDeniedSaleEvidence();
+      const deniedStockSale=await stockApp.inject({
+        method:"POST",url:salesUrl,headers:headers(token),payload:salePayload
+      });
+      assert.equal(deniedStockSale.statusCode,403, `${role} must not post harvest-sale ledger revenue`);
+      assert.deepEqual(await readDeniedSaleEvidence(),beforeDeniedStockSale,
+        `${role} denied stock sale must not decrement stock, create a sale or movement, post ledger revenue, or append success audit events`);
+    }
     const sale=await stockApp.inject({
       method:"POST",url:salesUrl,headers:headers(ownerToken),payload:salePayload
     });
