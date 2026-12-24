@@ -610,7 +610,7 @@ test("cultivation lifecycle enforces crop ownership, transitions, observations a
       "a failed INSERT must never return an upload URL");
     assert.equal(JSON.stringify(failedInsertIntent.json()).includes("ci-upload-token"),false,
       "a failed INSERT response must not expose the Storage token");
-    assert.equal(await readUploadIntentCount(),uploadIntentCountBefore,
+    assert.equal(await readUploadIntentCount(),uploadIntentCountAfterAuthorizedWorker,
       "a failed PostgreSQL INSERT must not persist an upload intent");
 
     const validIntent=await outcomeEvaluationApp.inject({
@@ -618,7 +618,7 @@ test("cultivation lifecycle enforces crop ownership, transitions, observations a
     });
     assert.equal(validIntent.statusCode,201);
     assert.ok(validIntent.json().data.uploadUrl.includes("ci-upload-token"));
-    assert.equal(await readUploadIntentCount(),uploadIntentCountBefore+1,
+    assert.equal(await readUploadIntentCount(),uploadIntentCountAfterAuthorizedWorker+1,
       "a valid Storage token is persisted as exactly one upload intent");
 
     // The owner-approved policy allows all six tenant roles to read private
