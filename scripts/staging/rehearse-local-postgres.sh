@@ -82,7 +82,7 @@ for migration in \
   psql_file "database/migrations/$migration"
 done
 
-printf '\n[4/8] Provisioning restricted runtime test identity and applying migrations 0007–0049\n'
+printf '\n[4/8] Provisioning restricted runtime test identity and applying migrations 0007–0051\n'
 psql_file "database/tests/prepare_runtime_role.sql"
 for migration in \
   0007_tenant_identity_bootstrap_and_audit_hardening.sql \
@@ -126,7 +126,9 @@ for migration in \
   0046_costing_method_denominator_contract.sql \
   0047_costing_decision_evidence_registry.sql \
   0048_costing_run_snapshot_registry.sql \
-  0049_cime_outbox_dispatcher_fenced.sql; do
+  0049_cime_outbox_dispatcher_fenced.sql \
+  0050_plant_health_execution_links.sql \
+  0051_plant_health_effectiveness_followups.sql; do
   psql_file "database/migrations/$migration"
 done
 
@@ -134,6 +136,7 @@ printf '\n[5/8] Running database, RLS, runtime-role and schema-isolation checks\
 for test_file in \
   observation_media_assets_smoke.sql \
   plant_health_cases_smoke.sql \
+  plant_health_effectiveness_followups_smoke.sql \
   soil_health_samples_smoke.sql \
   approved_agronomy_evidence_smoke.sql \
   care_treatment_harvest_economics_smoke.sql \
