@@ -43,6 +43,7 @@ The default reporting period is the most recent 90 days. Explicit periods are ha
 
 - Both endpoints require a verified active tenant membership and `analytics:read`.
 - Only owner, admin, farm_manager, agronomist and viewer roles receive this permission; field_worker does not.
+- Financial totals are returned only when the authenticated role also has `ledger:read`; analytics permission does not widen ledger access.
 - Tenant identity is derived from the authenticated membership context. The client cannot choose a different tenant's data.
 - Queries execute with transaction-local tenant context and a five-second statement timeout.
 - Periods are bounded to 366 days; responses are aggregate summaries without personal contact details or raw tenant records.
