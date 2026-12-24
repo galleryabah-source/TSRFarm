@@ -1,0 +1,49 @@
+name: Database checks
+
+on:
+  push:
+    branches: [main, "feature/**"]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  postgres-migration-and-rls:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: tsrfarm_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d tsrfarm_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      PGHOST: localhost
+      PGPORT: 5432
+      PGUSER: postgres
+      PGPASSWORD: postgres
+      PGDATABASE: tsrfarm_test
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Check PostgreSQL readiness
+        run: pg_isready -h "$PGHOST" -p "$PGPORT" -U "$PGUSER"
+
+      - name: Apply migrations from empty database
+        run: psql -v ON_ERROR_STOP=1 -f database/migrations/0001_core_foundation.sql
+
+      - name: Provision restricted runtime role for tests
+        run: psql -v ON_ERROR_STOP=1 -f database/tests/prepare_runtime_role.sql
+
+      - name: Run tenant RLS smoke tests
+        run: psql -v ON_ERROR_STOP=1 -f database/tests/tenant_rls_smoke.sql
