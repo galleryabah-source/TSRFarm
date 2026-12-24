@@ -983,6 +983,36 @@ test("agricultural operations enforce role, assignment, cycle integrity and offl
       headers:headers(ownerToken),payload:{status:"active"}
     });
     assert.equal(secondCycleActivated.statusCode,200);
+    // A soil sample is owned by both its plot and optional planting cycle.
+    // A same-tenant cycle from a different plot must be rejected before insert.
+    const soilBoundaryApp=buildApp(pool);
+    const mismatchedSoilMutationId="70000000-0000-4000-8000-000000000004";
+    const readMismatchedSoilEvidence=async()=>{
+      const client=await pool.connect();
+      try{
+        await client.query("BEGIN");
+        await client.query("SELECT set_config('app.tenant_id',$1,true)",[tenantId]);
+        const result=await client.query(
+          "SELECT (SELECT count(*)::integer FROM soil_samples WHERE tenant_id=$1 AND client_mutation_id=$2) AS samples, (SELECT count(*)::integer FROM audit_logs WHERE tenant_id=$1 AND action='soil_sample.created') AS audits",
+          [tenantId,mismatchedSoilMutationId]
+        );
+        await client.query("COMMIT");
+        return result.rows[0];
+      }finally{client.release();}
+    };
+    try{
+      const before=await readMismatchedSoilEvidence();
+      const mismatchedSoilSample=await soilBoundaryApp.inject({
+        method:"POST",
+        url:`/api/v1/tenants/${tenantId}/plots/${plotId}/soil-samples`,
+        headers:headers(fieldWorkerToken),
+        payload:{...soilSamplePayload,clientMutationId:mismatchedSoilMutationId,plantingCycleId:secondCycleId}
+      });
+      assert.equal(mismatchedSoilSample.statusCode,404,
+        "a planting cycle belonging to another plot must not be attached to a soil sample");
+      assert.deepEqual(await readMismatchedSoilEvidence(),before,
+        "mismatched plot/cycle soil sample must not persist a sample or audit event");
+    }finally{await soilBoundaryApp.close();}
 
     const wrongParentMutationId="40000000-0000-4000-8000-00000000000e";
     const auditCountForTreatment=async()=>{
