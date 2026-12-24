@@ -110,7 +110,7 @@ VALUES
   'recorded_labor_entries',120,'minute',
   ARRAY['ac100000-0000-4000-8000-000000000001'::uuid],'valid');
 
-DO $
+DO $denominator_guard$
 BEGIN
   BEGIN
     INSERT INTO costing_run_denominator_snapshots
@@ -137,7 +137,7 @@ BEGIN
   EXCEPTION WHEN SQLSTATE '23514' THEN NULL;
   END;
 END;
-$;
+$denominator_guard$;
 
 DO $$
 BEGIN
