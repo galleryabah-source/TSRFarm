@@ -9,6 +9,7 @@ import { PlantHealthPanel } from "./plant-health-panel";
 import { CropEncyclopedia } from "./crop-encyclopedia";
 import { DeviceManagement } from "./device-management";
 import { CareCalendar } from "./care-calendar";
+import { GrowthMonitoringTimeline } from "./growth-monitoring-timeline";
 
 type Farm = { id:string; name:string; regency?:string|null; areaValue?:number|null; areaUnit?:string|null };
 type Plot = { id:string; farmId:string; name:string; status:string; areaValue?:number|null; areaUnit?:string|null; soilType?:string|null };
@@ -264,6 +265,7 @@ export function FarmManagement({ tenantId, role }: { tenantId:string; role:strin
       {selectedCycle&&<>
         <a href="#cycle-monitoring">Monitoring</a>
         <a href="#cycle-performance">Kinerja Siklus</a>
+        <a href="#growth-monitoring">Timeline Pertumbuhan</a>
         <a href="#farm-operations">Perawatan, Panen & Keuangan</a>
         <a href="#plant-health">Kesehatan Tanaman</a>
         <a href="#growth-intelligence">Recovery Intelligence</a>
@@ -408,6 +410,7 @@ export function FarmManagement({ tenantId, role }: { tenantId:string; role:strin
             {!cyclePerformance.access.inventory?<p className="muted">Rekonsiliasi stok memerlukan hak akses inventaris.</p>:!cyclePerformance.harvestReconciliation||cyclePerformance.harvestReconciliation.length===0?<p className="muted">Belum ada catatan panen untuk direkonsiliasi.</p>:<div className="cycle-performance-table"><table><thead><tr><th>Grade</th><th>Panen bersih</th><th>Diterima</th><th>Terjual</th><th>Sisa stok</th><th>Selisih</th><th>Status</th></tr></thead><tbody>{cyclePerformance.harvestReconciliation.map(item=><tr key={item.harvestRecordId}><td>{item.grade==="ungraded"?"Belum dinilai":item.grade}</td><td>{Number(item.expectedStockQuantity).toLocaleString("id-ID")} {item.unit}</td><td>{Number(item.receivedQuantity).toLocaleString("id-ID")}</td><td>{Number(item.soldQuantity).toLocaleString("id-ID")}</td><td>{Number(item.availableQuantity).toLocaleString("id-ID")}</td><td>{Number(item.receiptVariance).toLocaleString("id-ID")} / {Number(item.salesVariance).toLocaleString("id-ID")}</td><td><span className={item.status==="balanced"?"state-pill state-active":item.status==="mismatch"?"state-pill state-failed":"state-pill"}>{item.status==="balanced"?"Seimbang":item.status==="mismatch"?"Perlu pemeriksaan":"Belum diterima"}</span></td></tr>)}</tbody></table></div>}
           </>}
         </section>
+        <div id="growth-monitoring"><GrowthMonitoringTimeline tenantId={tenantId} cycleId={cycleId}/></div>
         <div id="farm-operations"><FarmOperations tenantId={tenantId} cycleId={cycleId} cycleStatus={selectedCycle.status} role={role} cropId={selectedCycle.cropId} plantedOn={selectedCycle.plantedOn} growthStages={fieldGuide?.growthStages??[]}/></div>
         <div id="plant-health"><PlantHealthPanel tenantId={tenantId} cycleId={cycleId} cycleStatus={selectedCycle.status} role={role} observations={observations.map(item=>({id:item.id,observedAt:item.observedAt,summary:item.summary}))}/></div>
       </div>}
