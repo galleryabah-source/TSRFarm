@@ -2,14 +2,14 @@ name: API checks
 
 on:
   push:
-    branches: [main, "feature/**", "security/**", "workstream/**"]
+    branches: [main, "feature/**", "security/**", "workstream/**", "integration/**"]
     paths:
       - "apps/api/**"
       - "apps/sync-client/**"
       - "database/**"
       - ".github/workflows/api-check.yml"
   pull_request:
-    branches: [main, "feature/**", "security/**"]
+    branches: [main, "feature/**", "security/**", "integration/**"]
     paths:
       - "apps/api/**"
       - "apps/sync-client/**"
@@ -140,8 +140,12 @@ jobs:
           psql -v ON_ERROR_STOP=1 -f database/migrations/0045_harden_production_costing_policy_rule_immutability.sql
           psql -v ON_ERROR_STOP=1 -f database/migrations/0046_costing_method_denominator_contract.sql
           psql -v ON_ERROR_STOP=1 -f database/migrations/0047_costing_decision_evidence_registry.sql
+          psql -v ON_ERROR_STOP=1 -f database/migrations/0048_costing_run_snapshot_registry.sql
+          psql -v ON_ERROR_STOP=1 -f database/migrations/0049_cime_outbox_dispatcher_fenced.sql
           psql -v ON_ERROR_STOP=1 -f database/tests/production_costing_policy_smoke.sql
           psql -v ON_ERROR_STOP=1 -f database/tests/costing_decision_evidence_smoke.sql
+          psql -v ON_ERROR_STOP=1 -f database/tests/costing_run_snapshot_registry_smoke.sql
+          psql -v ON_ERROR_STOP=1 -f database/tests/cime_outbox_dispatcher_smoke.sql
           psql -v ON_ERROR_STOP=1 -f database/tests/observation_media_assets_smoke.sql
           psql -v ON_ERROR_STOP=1 -f database/tests/plant_health_cases_smoke.sql
           psql -v ON_ERROR_STOP=1 -f database/tests/soil_health_samples_smoke.sql
