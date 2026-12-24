@@ -147,6 +147,61 @@ test("agricultural operations enforce role, assignment, cycle integrity and offl
     });
     assert.equal(crossTenantMovementRead.statusCode,404,
       "another tenant must not discover an input item or its movement history");
+    // A Beta-owned inventory item cannot be read or mutated by Alpha even
+    // when Alpha's tenant URL is retained and the foreign item UUID is guessed.
+    const betaInputCreated=await farmInputApp.inject({
+      method:"POST",url:`/api/v1/tenants/${betaTenantId}/farm-inputs`,
+      headers:headers(betaOwnerToken),payload:{
+        sku:"CI-BETA-FERTILIZER-001",name:"Pupuk Beta privat",category:"fertilizer",
+        quantityUnit:"kg",defaultUnitCost:125,currency:"IDR",reorderLevel:1
+      }
+    });
+    assert.equal(betaInputCreated.statusCode,201);
+    const betaInputId=betaInputCreated.json().data.id as string;
+    const betaReceiptId="60000000-0000-4000-8000-000000000010";
+    const betaReceipt=await farmInputApp.inject({
+      method:"POST",url:`/api/v1/tenants/${betaTenantId}/farm-inputs/${betaInputId}/receipts`,
+      headers:headers(betaOwnerToken),payload:{
+        clientMutationId:betaReceiptId,quantity:5,unitCost:125,occurredAt:"2026-12-14T03:00:00.000Z"
+      }
+    });
+    assert.equal(betaReceipt.statusCode,201);
+    const alphaReadsBetaInput=await farmInputApp.inject({
+      method:"GET",url:`/api/v1/tenants/${tenantId}/farm-inputs/${betaInputId}/movements`,
+      headers:headers(ownerToken)
+    });
+    assert.equal(alphaReadsBetaInput.statusCode,404,
+      "Alpha owner must not read Beta inventory movements using a guessed item UUID");
+    const alphaReceivesIntoBetaInput=await farmInputApp.inject({
+      method:"POST",url:`/api/v1/tenants/${tenantId}/farm-inputs/${betaInputId}/receipts`,
+      headers:headers(ownerToken),payload:{
+        clientMutationId:"60000000-0000-4000-8000-000000000011",
+        quantity:99,unitCost:1,occurredAt:"2026-12-15T03:00:00.000Z"
+      }
+    });
+    assert.equal(alphaReceivesIntoBetaInput.statusCode,404,
+      "Alpha owner must not mutate Beta inventory using a guessed item UUID");
+    const betaInventoryEvidence=await pool.connect();
+    try {
+      await betaInventoryEvidence.query("BEGIN");
+      await betaInventoryEvidence.query("SELECT set_config('app.tenant_id',$1,true)",[betaTenantId]);
+      const betaMovements=await betaInventoryEvidence.query(
+        "SELECT count(*)::int AS count,COALESCE(sum(quantity_delta),0)::numeric AS balance FROM farm_input_movements WHERE tenant_id=$1 AND input_item_id=$2",
+        [betaTenantId,betaInputId]
+      );
+      const betaAudits=await betaInventoryEvidence.query(
+        "SELECT count(*)::int AS count FROM audit_logs WHERE tenant_id=$1 AND resource_type='farm_input_movement' AND action='farm_input.received' AND resource_id=$2",
+        [betaTenantId,betaReceipt.rows[0].data.id]
+      );
+      assert.equal(betaMovements.rows[0].count,1,
+        "denied Alpha receipt must not append a Beta movement");
+      assert.equal(Number(betaMovements.rows[0].balance),5,
+        "denied Alpha receipt must not change Beta stock balance");
+      assert.equal(betaAudits.rows[0].count,1,
+        "denied Alpha receipt must not append a Beta audit event");
+      await betaInventoryEvidence.query("COMMIT");
+    } finally { betaInventoryEvidence.release(); }
+
     const inputEconomics=await farmInputApp.inject({
       method:"GET",url:`/api/v1/tenants/${tenantId}/planting-cycles/${cycleId}/economics`,
       headers:headers(ownerToken)
