@@ -120,7 +120,7 @@ test("authorization manifest exactly matches the executable route inventory", ()
   )].map((match) => routeKey(match[1]!, match[2]!));
   const executableRoutes = expectedRoutes.map((route) => routeKey(route.method, route.url));
   const policyRows = [...manifest.matchAll(
-    /^\\|\\s*\\d+\\s*\\|\\s*(GET|POST|PATCH|PUT|DELETE)\\s*\\|\\s*`([^`]+)`\\s*\\|\\s*`([^`]+)`\\s*\\|\\s*([^|]+)\\|\\s*([^|]+)\\|\\s*`([^`]+)`\\s*\\|$/gm
+    /^\|\s*\d+\s*\|\s*(GET|POST|PATCH|PUT|DELETE)\s*\|\s*`([^`]+)`\s*\|\s*`([^`]+)`\s*\|\s*([^|]+)\|\s*([^|]+)\|\s*`([^`]+)`\s*\|$/gm
   )];
   const allowedPolicyKinds = new Set([
     "public",
