@@ -617,9 +617,35 @@ test("agricultural operations enforce role, assignment, cycle integrity and offl
     });
     assert.equal(betaActivityAfterForeignRead.json().data.length,1);
 
+    const healthCaseUrl=`/api/v1/tenants/${tenantId}/planting-cycles/${cycleId}/plant-health-cases`;
+    const healthCaseCreated=await app.inject({
+      method:"POST",url:healthCaseUrl,headers:headers(ownerToken),
+      payload:{clientMutationId:"40000000-0000-4000-8000-000000000011",severity:"high",
+        affectedPlantPart:"leaf",symptomSummary:"Leaf yellowing with brown spots",
+        firstObservedAt:"2026-12-04T07:00:00+07:00"}
+    });
+    assert.equal(healthCaseCreated.statusCode,201);
+    const healthCaseId=healthCaseCreated.json().data.id as string;
+    const linkedTaskCreated=await app.inject({
+      method:"POST",url:taskUrl,headers:headers(ownerToken),
+      payload:{clientMutationId:"40000000-0000-4000-8000-000000000012",taskType:"disease_control",
+        title:"Inspect and manage leaf symptoms",plantHealthCaseId:healthCaseId}
+    });
+    assert.equal(linkedTaskCreated.statusCode,201);
+    const linkedTaskId=linkedTaskCreated.json().data.id as string;
+    assert.equal(linkedTaskCreated.json().data.plantHealthCaseId,healthCaseId);
+    const linkedTaskReplay=await app.inject({
+      method:"POST",url:taskUrl,headers:headers(ownerToken),
+      payload:{clientMutationId:"40000000-0000-4000-8000-000000000012",taskType:"disease_control",
+        title:"Inspect and manage leaf symptoms",plantHealthCaseId:healthCaseId}
+    });
+    assert.equal(linkedTaskReplay.statusCode,200);
+    assert.equal(linkedTaskReplay.json().data.plantHealthCaseId,healthCaseId);
+
     const treatmentPayload={
       clientMutationId:"40000000-0000-4000-8000-000000000002",
-      careTaskId:taskId,treatmentClass:"nutrient",materialName:"Compost",
+      careTaskId:linkedTaskId,plantHealthCaseId:healthCaseId,
+      treatmentClass:"nutrient",materialName:"Compost",
       appliedAt:"2026-12-05T08:00:00+07:00",doseValue:2,doseUnit:"kg"
     };
     const treatmentUrl=`/api/v1/tenants/${tenantId}/planting-cycles/${cycleId}/treatments`;
@@ -716,6 +742,39 @@ test("agricultural operations enforce role, assignment, cycle integrity and offl
     const treatment=await app.inject({method:"POST",url:treatmentUrl,headers:headers(agronomistToken),payload:treatmentPayload});
     assert.equal(treatment.statusCode,201);
     const treatmentId=treatment.json().data.id as string;
+    assert.equal(treatment.json().data.plantHealthCaseId,healthCaseId);
+    const linkedTreatmentList=await app.inject({method:"GET",url:treatmentUrl,headers:headers(ownerToken)});
+    assert.equal(linkedTreatmentList.statusCode,200);
+    assert.equal(linkedTreatmentList.json().data.find((item:{id:string})=>item.id===treatmentId).plantHealthCaseId,healthCaseId);
+
+    const followupUrl=`${healthCaseUrl}/${healthCaseId}/followups`;
+    const followupPayload={
+      clientMutationId:"40000000-0000-4000-8000-000000000016",
+      observation:{clientMutationId:"40000000-0000-4000-8000-000000000015",
+        observedAt:"2026-12-06T08:00:00+07:00",summary:"Leaf color improving after compost treatment",
+        notes:"New growth is greener; brown spots have not spread."},
+      treatmentRecordId:treatmentId,outcome:"improved",severityAfter:"moderate",
+      symptomSummary:"Yellowing reduced and new leaves are greener",
+      notes:"Recheck again in three days."
+    };
+    const followup=await app.inject({method:"POST",url:followupUrl,headers:headers(fieldWorkerToken),payload:followupPayload});
+    assert.equal(followup.statusCode,201);
+    const followupObservationId=followup.json().data.observationId as string;
+    const followupReplay=await app.inject({method:"POST",url:followupUrl,headers:headers(fieldWorkerToken),payload:followupPayload});
+    assert.equal(followupReplay.statusCode,200);
+    const followupList=await app.inject({method:"GET",url:followupUrl,headers:headers(ownerToken)});
+    assert.equal(followupList.statusCode,200);
+    assert.equal(followupList.json().data.length,1);
+    assert.equal(followupList.json().data[0].outcome,"improved");
+    assert.equal(followupList.json().data[0].treatmentMaterial,"Compost");
+    const duplicateEvaluation=await app.inject({
+      method:"POST",url:followupUrl,headers:headers(fieldWorkerToken),
+      payload:{...followupPayload,clientMutationId:"40000000-0000-4000-8000-000000000017",
+        observationId:followupObservationId,observation:undefined}
+    });
+    assert.equal(duplicateEvaluation.statusCode,409);
+    assert.equal(duplicateEvaluation.json().error.code,"FOLLOWUP_ALREADY_RECORDED");
+
     const treatmentReplay=await app.inject({method:"POST",url:treatmentUrl,headers:headers(agronomistToken),payload:treatmentPayload});
     assert.equal(treatmentReplay.statusCode,200);
     const treatmentConflict=await app.inject({
