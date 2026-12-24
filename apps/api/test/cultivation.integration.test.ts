@@ -609,7 +609,7 @@ test("cultivation lifecycle enforces crop ownership, transitions, observations a
       "assigned field worker may create an upload intent for the assigned task");
     assert.equal(await readUploadIntentCount(),uploadIntentCountBefore+1,
       "authorized field worker creates exactly one upload intent");
-    const assignedUploadIntentId=fieldWorkerUploadIntent.json().data.id as string;
+    const assignedUploadIntentId=fieldWorkerUploadIntent.json().data.assetId as string;
     const unassignedConfirmStorageBefore=storageConfirmRequests;
     const unassignedConfirmIntent=await outcomeEvaluationApp.inject({
       method:"POST",
