@@ -1,7 +1,7 @@
 # TSRFARM — Route Authorization Matrix
 
-**Snapshot:** `security/tenant-authorization-rls-audit`, 2026-12-19  
-**Status:** 85 route patterns are registered, including costing readiness and decision evidence; full route × role × method × object integration acceptance remains OPEN.  
+**Snapshot:** `integration/tsrfarm-care-calendar`, 2026-12-24  
+**Status:** 86 route patterns are registered, including tenant-wide care calendar, costing readiness and decision evidence; full route × role × method × object integration acceptance remains OPEN.  
 **Purpose:** Enumerate every registered API route in the current API composition and bind it to its authentication, permission and object-scope requirements.
 
 This matrix is derived from route registration in `apps/api/src/app.ts` and route modules. It is not proof that every authorization branch has passing adversarial integration coverage. Update this inventory whenever a route is added, removed or changes its permission contract.
@@ -42,6 +42,7 @@ This matrix is derived from route registration in `apps/api/src/app.ts` and rout
 | GET | `/api/v1/tenants/:tenantId/planting-cycles/:cycleId/recovery-intelligence` | OIDC + active membership | `cycle:read` | Tenant/cycle-scoped metric trends, as-of-date approved interpretation evidence and human care evaluations; canonical units only; stage-specific interpretation withheld because historical observation stage is not stored; read-only, no automated treatment actions |
 | GET | `/api/v1/tenants/:tenantId/planting-cycles/:cycleId/care-tasks` | OIDC + active membership | `care_task:read` | Cycle ID + actor tenant |
 | POST | `/api/v1/tenants/:tenantId/planting-cycles/:cycleId/care-tasks` | OIDC + active membership | `care_task:write` | Cycle active/planned; assignee and source observation verified in same tenant/cycle; idempotency hash |
+| GET | `/api/v1/tenants/:tenantId/care-calendar` | OIDC + active membership | `care_task:read` | Actor-tenant task filter; farm/plot/cycle joins remain tenant-scoped; Jakarta-local date range capped at 90 days; optional status filter; maximum 500 rows; no-store |
 | GET | `/api/v1/tenants/:tenantId/care-templates` | OIDC + active membership | `care_task:read` | Tenant-owned templates; published versions only |
 | POST | `/api/v1/tenants/:tenantId/care-templates` | OIDC + active membership | `care_task:write` | Crop catalog and growth-stage ownership validated; tenant template ownership |
 | POST | `/api/v1/tenants/:tenantId/planting-cycles/:cycleId/care-tasks/apply-template` | OIDC + active membership | `care_task:write` | Cycle tenant/crop match; published template version; idempotent per template item |

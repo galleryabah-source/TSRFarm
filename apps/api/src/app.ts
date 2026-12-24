@@ -7,6 +7,7 @@ import { registerTenantRoutes } from "./routes/tenants.js";
 import { registerCultivationRoutes } from "./routes/cultivation.js";
 import { registerOperationsRoutes } from "./routes/operations.js";
 import { registerCareOutcomeRoutes } from "./routes/care-outcomes.js";
+import { registerCareCalendarRoutes } from "./routes/care-calendar.js";
 import { registerRecoveryTimelineRoutes } from "./routes/recovery-timeline.js";
 import { registerRecoveryIntelligenceRoutes } from "./routes/recovery-intelligence.js";
 import { registerAgriculturalDecisionEvidenceRoutes } from "./routes/decision-support-evidence.js";
@@ -104,6 +105,7 @@ export function buildApp(pool: Pool): FastifyInstance {
   app.register(async (instance) => registerTenantRoutes(instance, pool));
   app.register(async (instance) => registerCultivationRoutes(instance, pool));
   app.register(async (instance) => registerOperationsRoutes(instance, pool));
+  app.register(async (instance) => registerCareCalendarRoutes(instance, pool));
   app.register(async (instance) => registerCareOutcomeRoutes(instance, pool));
   app.register(async (instance) => registerRecoveryTimelineRoutes(instance, pool));
   app.register(async (instance) => registerRecoveryIntelligenceRoutes(instance, pool));
