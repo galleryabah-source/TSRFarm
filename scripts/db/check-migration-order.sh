@@ -46,7 +46,8 @@ extract_workflow() {
 }
 
 extract_staging() {
-  grep -oE '[0-9]{4}_[A-Za-z0-9_]+\.sql' "$1" || true
+  grep -oE '^[[:space:]]+[0-9]{4}_[A-Za-z0-9_]+\.sql' "$1" \
+    | sed 's/^[[:space:]]*//' || true
 }
 
 compare_runner() {
