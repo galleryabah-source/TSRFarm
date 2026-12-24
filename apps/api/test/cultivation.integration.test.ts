@@ -47,6 +47,11 @@ test("cultivation lifecycle enforces crop ownership, transitions, observations a
       .setIssuer(issuer).setAudience("tsrfarm-api").setSubject("ci|alpha-field-worker").setIssuedAt().setExpirationTime("5m").sign(privateKey),
     viewer: viewerToken
   } as const;
+  const unassignedFieldWorkerToken = await new SignJWT({})
+    .setProtectedHeader({ alg: "ES256", kid: "tsrfarm-cultivation-ci" })
+    .setIssuer(issuer).setAudience("tsrfarm-api").setSubject("ci|alpha-field-worker-unassigned")
+    .setIssuedAt().setExpirationTime("5m").sign(privateKey);
+  const unassignedFieldWorkerHeaders={authorization:`Bearer ${unassignedFieldWorkerToken}`};
   const betaOwnerToken = await new SignJWT({})
     .setProtectedHeader({ alg: "ES256", kid: "tsrfarm-cultivation-ci" })
     .setIssuer(issuer).setAudience("tsrfarm-api").setSubject("ci|beta-owner")
@@ -523,7 +528,31 @@ test("cultivation lifecycle enforces crop ownership, transitions, observations a
     type StorageMode = "success" | "server_error" | "malformed" | "missing_token" | "timeout";
     let storageMode: StorageMode = "success";
     let storageSignRequests = 0;
+    let storageViewSignRequests = 0;
+    let storageConfirmRequests = 0;
+    const fakeUploadedJpeg=Buffer.alloc(128);
+    fakeUploadedJpeg[0]=0xff;
+    fakeUploadedJpeg[1]=0xd8;
+    fakeUploadedJpeg[2]=0xff;
     storageServer = createServer((request,response) => {
+      if (request.url?.startsWith("/storage/v1/object/info/")) {
+        storageConfirmRequests += 1;
+        response.writeHead(200,{"content-type":"application/json"})
+          .end(JSON.stringify({metadata:{size:128,mimetype:"image/jpeg"}}));
+        return;
+      }
+      if (request.url?.startsWith("/storage/v1/object/tsrfarm-private-evidence/")) {
+        storageConfirmRequests += 1;
+        response.writeHead(200,{"content-type":"application/octet-stream"})
+          .end(fakeUploadedJpeg);
+        return;
+      }
+      if (request.url?.startsWith("/storage/v1/object/sign/")) {
+        storageViewSignRequests += 1;
+        response.writeHead(200,{"content-type":"application/json"})
+          .end(JSON.stringify({signedURL:request.url.replace("/storage/v1","") + "?token=ci-view-token"}));
+        return;
+      }
       if (!request.url?.startsWith("/storage/v1/object/upload/sign/")) {
         response.writeHead(404).end();
         return;
@@ -558,14 +587,111 @@ test("cultivation lifecycle enforces crop ownership, transitions, observations a
       );
       return result.rows[0].count as number;
     };
+    const readMediaAssetCount=async()=> {
+      const result=await tenantQuery(
+        "SELECT count(*)::integer AS count FROM care_task_media_assets WHERE tenant_id=$1 AND care_task_id=$2",
+        [tenantId,outcomeTaskId]
+      );
+      return result.rows[0].count as number;
+    };
     const uploadIntentCountBefore=await readUploadIntentCount();
+    const unassignedStorageRequestsBefore=storageSignRequests;
+    const unassignedUploadIntent=await outcomeEvaluationApp.inject({
+      method:"POST",url:uploadIntentUrl,headers:unassignedFieldWorkerHeaders,payload:uploadIntentPayload
+    });
+    assert.equal(unassignedUploadIntent.statusCode,403,
+      "a field worker not assigned to the Care Task cannot create an upload intent");
+    assert.equal(unassignedUploadIntent.json().error.code,"TASK_NOT_ASSIGNED_TO_ACTOR");
+    assert.equal(storageSignRequests,unassignedStorageRequestsBefore,
+      "unassigned field-worker denial must happen before requesting a Storage token");
+    assert.equal(await readUploadIntentCount(),uploadIntentCountBefore,
+      "unassigned field-worker denial must not persist an upload intent");
+    const viewerStorageRequestsBefore=storageSignRequests;
+    const viewerUploadIntent=await outcomeEvaluationApp.inject({
+      method:"POST",url:uploadIntentUrl,
+      headers:{authorization:`Bearer ${roleTokens.viewer}`},payload:uploadIntentPayload
+    });
+    assert.equal(viewerUploadIntent.statusCode,403,
+      "viewer must not receive upload-intent capability");
+    assert.equal(storageSignRequests,viewerStorageRequestsBefore,
+      "viewer denial must happen before requesting a Storage upload token");
+    assert.equal(await readUploadIntentCount(),uploadIntentCountBefore,
+      "viewer denial must not persist an upload intent");
+
+    const fieldWorkerUploadIntent=await outcomeEvaluationApp.inject({
+      method:"POST",url:uploadIntentUrl,headers:fieldWorkerHeaders,
+      payload:{...uploadIntentPayload,caption:"CI assigned field-worker media intent"}
+    });
+    assert.equal(fieldWorkerUploadIntent.statusCode,201,
+      "assigned field worker may create an upload intent for the assigned task");
+    assert.equal(await readUploadIntentCount(),uploadIntentCountBefore+1,
+      "authorized field worker creates exactly one upload intent");
+    const assignedUploadIntentId=fieldWorkerUploadIntent.json().data.assetId as string;
+    const unassignedConfirmStorageBefore=storageConfirmRequests;
+    const unassignedConfirmIntent=await outcomeEvaluationApp.inject({
+      method:"POST",
+      url:`/api/v1/tenants/${tenantId}/care-tasks/${outcomeTaskId}/media/${assignedUploadIntentId}/confirm`,
+      headers:unassignedFieldWorkerHeaders
+    });
+    assert.equal(unassignedConfirmIntent.statusCode,403,
+      "a field worker cannot confirm another worker's upload intent");
+    assert.equal(unassignedConfirmIntent.json().error.code,"UPLOAD_INTENT_ACCESS_DENIED");
+    assert.equal(storageConfirmRequests,unassignedConfirmStorageBefore,
+      "unassigned confirmation denial must happen before Storage object inspection");
+    assert.equal(await readUploadIntentCount(),uploadIntentCountBefore+1,
+      "unassigned confirmation denial must not consume or mutate the upload intent");
+    const mediaAssetsBeforeAssignedConfirm=await readMediaAssetCount();
+    const assignedConfirmStorageBefore=storageConfirmRequests;
+    const assignedConfirm=await outcomeEvaluationApp.inject({
+      method:"POST",
+      url:`/api/v1/tenants/${tenantId}/care-tasks/${outcomeTaskId}/media/${assignedUploadIntentId}/confirm`,
+      headers:fieldWorkerHeaders
+    });
+    assert.equal(assignedConfirm.statusCode,201,
+      "the assigned field worker may confirm a valid uploaded JPEG");
+    assert.equal(assignedConfirm.json().data.id,assignedUploadIntentId);
+    assert.equal(await readMediaAssetCount(),mediaAssetsBeforeAssignedConfirm+1,
+      "successful confirmation creates exactly one media asset");
+    const confirmedIntentState=await tenantQuery(
+      "SELECT consumed_at FROM care_task_media_upload_intents WHERE tenant_id=$1 AND id=$2",
+      [tenantId,assignedUploadIntentId]
+    );
+    assert.ok(confirmedIntentState.rows[0].consumed_at,
+      "successful confirmation consumes the upload intent");
+    const confirmedAudit=await tenantQuery(
+      "SELECT count(*)::integer AS count FROM audit_logs WHERE tenant_id=$1 AND resource_type='care_task_media_asset' AND resource_id=$2::text AND action='care_task.evidence_uploaded'",
+      [tenantId,assignedUploadIntentId]
+    );
+    assert.equal(confirmedAudit.rows[0].count,1,
+      "successful confirmation writes exactly one evidence-upload audit event");
+    const confirmStorageAfterSuccess=storageConfirmRequests;
+    assert.equal(confirmStorageAfterSuccess,assignedConfirmStorageBefore+2,
+      "confirmation validates Storage metadata and downloads the object exactly once");
+    const replayConfirm=await outcomeEvaluationApp.inject({
+      method:"POST",
+      url:`/api/v1/tenants/${tenantId}/care-tasks/${outcomeTaskId}/media/${assignedUploadIntentId}/confirm`,
+      headers:fieldWorkerHeaders
+    });
+    assert.equal(replayConfirm.statusCode,409,
+      "a consumed upload intent cannot be confirmed a second time");
+    assert.equal(storageConfirmRequests,confirmStorageAfterSuccess,
+      "replayed confirmation is rejected before contacting Storage");
+    assert.equal(await readMediaAssetCount(),mediaAssetsBeforeAssignedConfirm+1,
+      "replayed confirmation cannot create a duplicate media asset");
+    const replayAudit=await tenantQuery(
+      "SELECT count(*)::integer AS count FROM audit_logs WHERE tenant_id=$1 AND resource_type='care_task_media_asset' AND resource_id=$2::text AND action='care_task.evidence_uploaded'",
+      [tenantId,assignedUploadIntentId]
+    );
+    assert.equal(replayAudit.rows[0].count,1,
+      "replayed confirmation cannot create a duplicate success audit event");
+    const uploadIntentCountAfterAuthorizedWorker=await readUploadIntentCount();
     for(const mode of ["server_error","malformed","missing_token","timeout"] as const){
       storageMode=mode;
       const failedIntent=await outcomeEvaluationApp.inject({
         method:"POST",url:uploadIntentUrl,headers,payload:uploadIntentPayload
       });
       assert.equal(failedIntent.statusCode,503,`Storage ${mode} must fail closed`);
-      assert.equal(await readUploadIntentCount(),uploadIntentCountBefore,
+      assert.equal(await readUploadIntentCount(),uploadIntentCountAfterAuthorizedWorker,
         `Storage ${mode} must not persist an upload intent`);
     }
     storageMode="success";
@@ -582,7 +708,7 @@ test("cultivation lifecycle enforces crop ownership, transitions, observations a
       "a failed INSERT must never return an upload URL");
     assert.equal(JSON.stringify(failedInsertIntent.json()).includes("ci-upload-token"),false,
       "a failed INSERT response must not expose the Storage token");
-    assert.equal(await readUploadIntentCount(),uploadIntentCountBefore,
+    assert.equal(await readUploadIntentCount(),uploadIntentCountAfterAuthorizedWorker,
       "a failed PostgreSQL INSERT must not persist an upload intent");
 
     const validIntent=await outcomeEvaluationApp.inject({
@@ -590,8 +716,69 @@ test("cultivation lifecycle enforces crop ownership, transitions, observations a
     });
     assert.equal(validIntent.statusCode,201);
     assert.ok(validIntent.json().data.uploadUrl.includes("ci-upload-token"));
-    assert.equal(await readUploadIntentCount(),uploadIntentCountBefore+1,
+    assert.equal(await readUploadIntentCount(),uploadIntentCountAfterAuthorizedWorker+1,
       "a valid Storage token is persisted as exactly one upload intent");
+
+    // The owner-approved policy allows all six tenant roles to read private
+    // Care Task media. Seed one immutable asset and verify each role receives
+    // a short-lived signed URL without gaining upload or mutation privileges.
+    const mediaAssetId="87000000-0000-4000-8000-000000000001";
+    const mediaStoragePath=`tenants/${tenantId}/cycles/${cycleId}/care-tasks/${outcomeTaskId}/${mediaAssetId}.jpg`;
+    await tenantQuery(
+      `INSERT INTO care_task_media_assets
+       (id,tenant_id,planting_cycle_id,care_task_id,storage_bucket,storage_path,
+        content_type,size_bytes,caption,created_by_membership_id)
+       VALUES ($1,$2,$3,$4,'tsrfarm-private-evidence',$5,'image/jpeg',128,
+        'CI tenant-wide media read', '10000000-0000-4000-8000-000000000116')`,
+      [mediaAssetId,tenantId,cycleId,outcomeTaskId,mediaStoragePath]
+    );
+    const mediaReadUrl=`/api/v1/tenants/${tenantId}/care-tasks/${outcomeTaskId}/media`;
+    const readMediaUploadAuditCount=async()=> {
+      const result=await tenantQuery(
+        "SELECT count(*)::integer AS count FROM audit_logs WHERE tenant_id=$1 AND resource_type='care_task_media_asset' AND resource_id=$2::text AND action='care_task.evidence_uploaded'",
+        [tenantId,mediaAssetId]
+      );
+      return result.rows[0].count as number;
+    };
+    const viewerConfirmAssetsBefore=await readMediaAssetCount();
+    const viewerConfirmAuditBefore=await readMediaUploadAuditCount();
+    const viewerConfirm=await outcomeEvaluationApp.inject({
+      method:"POST",
+      url:`/api/v1/tenants/${tenantId}/care-tasks/${outcomeTaskId}/media/${mediaAssetId}/confirm`,
+      headers:{authorization:`Bearer ${roleTokens.viewer}`}
+    });
+    assert.equal(viewerConfirm.statusCode,403,
+      "viewer may read Care Task media but cannot confirm uploaded evidence");
+    assert.equal(await readMediaAssetCount(),viewerConfirmAssetsBefore,
+      "viewer confirmation denial must not create or mutate a media asset");
+    assert.equal(await readMediaUploadAuditCount(),viewerConfirmAuditBefore,
+      "viewer confirmation denial must not create a successful evidence-upload audit event");
+    const mediaReadsBefore=storageViewSignRequests;
+    for (const [role,roleToken] of Object.entries(roleTokens)) {
+      const roleRead=await outcomeEvaluationApp.inject({
+        method:"GET",url:mediaReadUrl,headers:{authorization:`Bearer ${roleToken}`}
+      });
+      assert.equal(roleRead.statusCode,200,`${role} must be allowed to read tenant Care Task media`);
+      assert.equal(roleRead.json().data.length,2,`${role} receives both task media assets`);
+      assert.ok(roleRead.json().data.some((asset:{id:string})=>asset.id===mediaAssetId),
+        `${role} receives the explicitly seeded tenant media asset`);
+      assert.ok(roleRead.json().data.every((asset:{viewUrlExpiresInSeconds:number;viewUrl:string})=>
+        asset.viewUrlExpiresInSeconds===300 && asset.viewUrl.includes("ci-view-token")),
+        `${role} receives short-lived signed URLs for every task media asset`);
+    }
+    assert.equal(storageViewSignRequests-mediaReadsBefore,12,
+      "each of six authorized roles receives signed URLs for both tenant-owned media assets");
+
+    const crossTenantMediaReadsBefore=storageViewSignRequests;
+    const crossTenantMediaRead=await outcomeEvaluationApp.inject({
+      method:"GET",
+      url:`/api/v1/tenants/${betaTenantId}/care-tasks/${outcomeTaskId}/media`,
+      headers
+    });
+    assert.equal(crossTenantMediaRead.statusCode,403,
+      "a caller without membership in the requested tenant must be forbidden");
+    assert.equal(storageViewSignRequests,crossTenantMediaReadsBefore,
+      "cross-tenant denial must happen before any Storage signed URL is minted");
 
     const openOutcomeTask=await outcomeEvaluationApp.inject({
       method:"POST",url:`/api/v1/tenants/${tenantId}/planting-cycles/${cycleId}/care-tasks`,headers,
