@@ -393,3 +393,32 @@ PR #114 adds a sticky, horizontally scrollable navigation bar to the full-domain
 5. Keep PR #65 migration 0034–0041 changes out of the candidate until each capability is semantically reconciled with the existing 0034–0048 domain model.
 
 **UI disposition:** the existing Command Center is retained; unified navigation is now implemented and validated on an isolated branch. Remaining work is selective workspace integration, not wholesale UI branch merge.
+
+
+## 17. Selective workspace integration — Encyclopedia and Device Registry
+
+A further bounded UI slice was added on top of the validated Command Center navigation branch.
+
+**PR:** https://github.com/galleryabah-source/TSRFarm/pull/115  
+**Branch:** `integration/tsrfarm-knowledge-device-workspaces`  
+**Exact head:** `a3c2f2021fa6da94cd7f4cde78238aa55cfdce2a`
+
+### Delivered
+- Integrated the published Plant Encyclopedia component. It uses the existing public `GET /api/v1/crops` and `GET /api/v1/crops/:code` endpoints; the API route file SHA is identical between PR #39 and the full-domain candidate.
+- Integrated Device Management for tenant owners and admins only. Its route file SHA is identical between PR #39 and the full-domain candidate.
+- Added navigation anchors for the encyclopedia and device registry.
+- Enforced UI visibility for device administration only when role is `owner` or `admin`, matching the API's `device:manage` permission. Field-worker/viewer sessions do not call the restricted endpoint.
+- Added responsive workspace styles.
+
+### Exact-head validation
+- Web Application Checks: success — offline sync client tests, lint and Next.js build.
+- Database checks: success.
+- No API route or database migration changed in this slice.
+
+### Explicit limitations
+- Encyclopedia reads published database content without an AI provider, but this UI slice does not yet prove offline local-cache behavior.
+- Device management remains online and administrative; device enrollment and credential values are one-time UI state, not durable browser storage.
+- PR #39's analytics dashboard remains excluded because its analytics overview/trend endpoints are not present in the full-domain candidate.
+- PR #65's care calendar and plant-health follow-up workflow remain excluded until canonical tenant calendar and follow-up API contracts are implemented.
+
+**Updated UI status:** Command Center navigation, Plant Encyclopedia and Device Registry are now present in the isolated UI integration stream and pass their current web/database CI. These draft PRs are not merged to main.
