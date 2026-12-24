@@ -190,6 +190,34 @@ test("agricultural operations enforce role, assignment, cycle integrity and offl
     assert.ok(generatedTasks.json().data.some((item:{title:string})=>item.title==="Water after planting"));
     assert.ok(generatedTasks.json().data.some((item:{title:string})=>item.title==="Inspect rice seedlings"));
 
+    const calendarUrl=`/api/v1/tenants/${tenantId}/care-calendar?from=2026-12-01&to=2026-12-31`;
+    const calendar=await app.inject({method:"GET",url:calendarUrl,headers:headers(ownerToken)});
+    assert.equal(calendar.statusCode,200);
+    assert.ok(calendar.json().data.some((item:{title:string;farmName:string;plotName:string;cropName:string})=>
+      item.title==="Water after planting"&&item.farmName&&item.plotName&&item.cropName));
+    assert.equal(calendar.json().meta.count,calendar.json().data.length);
+    const activeCalendar=await app.inject({
+      method:"GET",url:`${calendarUrl}&status=active`,headers:headers(ownerToken)
+    });
+    assert.equal(activeCalendar.statusCode,200);
+    assert.ok(activeCalendar.json().data.every((item:{status:string})=>["open","assigned","in_progress"].includes(item.status)));
+    const fieldWorkerCalendar=await app.inject({method:"GET",url:calendarUrl,headers:headers(fieldWorkerToken)});
+    assert.equal(fieldWorkerCalendar.statusCode,200,"field workers can read tenant care schedules");
+    const viewerCalendar=await app.inject({method:"GET",url:calendarUrl,headers:headers(viewerToken)});
+    assert.equal(viewerCalendar.statusCode,200,"viewers can read tenant care schedules");
+    const foreignCalendar=await app.inject({
+      method:"GET",url:`/api/v1/tenants/${betaTenantId}/care-calendar?from=2026-12-01&to=2026-12-31`,
+      headers:headers(betaOwnerToken)
+    });
+    assert.equal(foreignCalendar.statusCode,200);
+    assert.ok(foreignCalendar.json().data.every((item:{plantingCycleId:string})=>item.plantingCycleId!==cycleId),
+      "a tenant calendar must never disclose another tenant's tasks");
+    const excessiveCalendarRange=await app.inject({
+      method:"GET",url:`/api/v1/tenants/${tenantId}/care-calendar?from=2026-12-01&to=2027-03-01`,
+      headers:headers(ownerToken)
+    });
+    assert.equal(excessiveCalendarRange.statusCode,400,"calendar range is bounded to 90 days");
+
     // Publishing a revision must preserve the original published version and
     // keep already-generated tasks linked to the exact source version.
     const templateId=templateResponse.json().data.id as string;
