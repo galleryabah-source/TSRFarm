@@ -1,7 +1,7 @@
 # TSRFARM — Route Authorization Matrix
 
 **Snapshot:** `integration/tsrfarm-plant-health-effectiveness`, 2026-12-24  
-**Status:** 89 route patterns are registered, including tenant-wide care calendar, costing readiness, decision evidence and Plant Health follow-up; full route × role × method × object integration acceptance remains OPEN.  
+**Status:** 91 route patterns are registered, including tenant-wide care calendar, costing readiness, decision evidence, Plant Health follow-up and tenant analytics; full route × role × method × object integration acceptance remains OPEN.  
 **Purpose:** Enumerate every registered API route in the current API composition and bind it to its authentication, permission and object-scope requirements.
 
 This matrix is derived from route registration in `apps/api/src/app.ts` and route modules. It is not proof that every authorization branch has passing adversarial integration coverage. Update this inventory whenever a route is added, removed or changes its permission contract.
@@ -22,6 +22,8 @@ This matrix is derived from route registration in `apps/api/src/app.ts` and rout
 | GET | `/api/v1/crops` | Public | Published catalog only | Published read view; bounded query/pagination |
 | GET | `/api/v1/crops/:code` | Public | Published catalog only | Exact published crop code |
 | GET | `/api/v1/identity/me` | OIDC bearer | Active local identity; no tenant selected yet | Issuer + subject; active memberships and tenants only; no-store |
+| GET | `/api/v1/tenants/:tenantId/analytics/overview` | OIDC + active membership | `analytics:read` | Tenant-scoped canonical farm/plot/cycle/observation/care/treatment/harvest/ledger tables; 90-day default, maximum 366-day period; currency and harvest units remain separated |
+| GET | `/api/v1/tenants/:tenantId/analytics/trends` | OIDC + active membership | `analytics:read` | Tenant-scoped observation, treatment and harvest events; Asia/Jakarta bucket; day/week/month; maximum 366-day period; read-only |
 | GET | `/api/v1/tenants/:tenantId/command-center` | OIDC + active membership | `farm:read`; financial/inventory payload additionally requires `ledger:read`; care alerts require `care_task:read` | Tenant-scoped operational summary; currency and quantity units remain separated; role-filtered sensitive sections |
 | GET | `/api/v1/tenants/:tenantId/farms` | OIDC + active membership | `farm:read` | RLS tenant context |
 | POST | `/api/v1/tenants/:tenantId/farms` | OIDC + active membership | `farm:write` | Actor tenant ID assigned server-side |
