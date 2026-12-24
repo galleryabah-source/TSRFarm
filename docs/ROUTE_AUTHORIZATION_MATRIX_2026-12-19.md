@@ -381,6 +381,19 @@ Draft/Open; no merge, production database mutation or deployment was performed.
 
 Field workers may start/complete only tasks assigned to their own active membership. The API does not publish agronomic prescriptions; treatment endpoints record actual interventions. High-risk advice remains subject to the separate evidence and human-review publication policy.
 
+### Tenant analytics read permission
+
+| Role | `analytics:read` |
+|---|---:|
+| owner | Y |
+| admin | Y |
+| farm_manager | Y |
+| agronomist | Y |
+| field_worker | N |
+| viewer | Y |
+
+Analytics is read-only. The endpoint's financial aggregates are additionally guarded by `ledger:read`; a future role change that grants analytics without ledger access must not expose cost/revenue data. The exhaustive permission unit test now includes `analytics:read` in its 30-permission role matrix, so this permission is checked alongside the other role grants and unknown roles continue to fail closed.
+
 
 ## 9. Care-task cancellation and activity history — 2026-12-21
 
