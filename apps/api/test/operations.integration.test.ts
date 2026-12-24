@@ -917,7 +917,7 @@ test("agricultural operations enforce role, assignment, cycle integrity and offl
         await client.query("BEGIN");
         await client.query("SELECT set_config('app.tenant_id',$1,true)",[tenantId]);
         const result=await client.query(
-          "SELECT (SELECT case_status FROM plant_health_cases WHERE tenant_id=$1 AND id=$2) AS status, (SELECT count(*)::integer FROM audit_logs WHERE tenant_id=$1 AND resource_type='plant_health_case' AND resource_id=$2 AND action='plant_health_case.status_changed') AS status_audits",
+          "SELECT (SELECT case_status FROM plant_health_cases WHERE tenant_id=$1 AND id=$2) AS status, (SELECT count(*)::integer FROM audit_logs WHERE tenant_id=$1 AND resource_type='plant_health_case' AND resource_id=$2::text AND action='plant_health_case.status_changed') AS status_audits",
           [tenantId,healthCaseId]
         );
         await client.query("COMMIT");
