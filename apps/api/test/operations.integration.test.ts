@@ -1109,6 +1109,38 @@ test("agricultural operations enforce role, assignment, cycle integrity and offl
     assert.equal(followupList.json().data.length,1);
     assert.equal(followupList.json().data[0].outcome,"improved");
     assert.equal(followupList.json().data[0].treatmentMaterial,"Compost");
+    // A same-tenant case from another planting cycle must not be readable
+    // or writable through a mismatched cycle URL.
+    const wrongCycleFollowupMutationId="40000000-0000-4000-8000-000000000018";
+    const readWrongCycleFollowupEvidence=async()=>{
+      const client=await pool.connect();
+      try{
+        await client.query("BEGIN");
+        await client.query("SELECT set_config('app.tenant_id',$1,true)",[tenantId]);
+        const result=await client.query(
+          "SELECT (SELECT count(*)::integer FROM plant_health_followups WHERE tenant_id=$1 AND client_mutation_id=$2) AS followups, (SELECT count(*)::integer FROM audit_logs WHERE tenant_id=$1 AND action='plant_health_followup.created' AND resource_id IN (SELECT id::text FROM plant_health_followups WHERE tenant_id=$1 AND client_mutation_id=$2)) AS audits",
+          [tenantId,wrongCycleFollowupMutationId]
+        );
+        await client.query("COMMIT");
+        return result.rows[0];
+      }finally{client.release();}
+    };
+    const wrongCycleFollowupBefore=await readWrongCycleFollowupEvidence();
+    const wrongCycleFollowupRead=await healthApp.inject({
+      method:"GET",url:`/api/v1/tenants/${tenantId}/planting-cycles/${secondCycleId}/plant-health-cases/${healthCaseId}/followups`,
+      headers:headers(ownerToken)
+    });
+    assert.equal(wrongCycleFollowupRead.statusCode,404,
+      "a plant-health case from another cycle must not be disclosed through a mismatched parent cycle");
+    const wrongCycleFollowupWrite=await healthApp.inject({
+      method:"POST",url:`/api/v1/tenants/${tenantId}/planting-cycles/${secondCycleId}/plant-health-cases/${healthCaseId}/followups`,
+      headers:headers(fieldWorkerToken),
+      payload:{...followupPayload,clientMutationId:wrongCycleFollowupMutationId}
+    });
+    assert.equal(wrongCycleFollowupWrite.statusCode,404,
+      "a follow-up must not be attached to a case outside the URL planting cycle");
+    assert.deepEqual(await readWrongCycleFollowupEvidence(),wrongCycleFollowupBefore,
+      "wrong-cycle follow-up read/write attempts must not persist follow-up or success audit evidence");
     const duplicateEvaluation=await healthApp.inject({
       method:"POST",url:followupUrl,headers:headers(fieldWorkerToken),
       payload:{...followupPayload,clientMutationId:"40000000-0000-4000-8000-000000000017",
