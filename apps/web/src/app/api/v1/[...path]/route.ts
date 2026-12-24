@@ -19,6 +19,7 @@ async function proxy(request: NextRequest, context: RouteContext) {
   const plotCycles = tenant && path[2] === "plots" && uuid.test(path[3] ?? "") && path[4] === "planting-cycles";
   const sync = tenant && path[2] === "sync";
   const costingPolicies = tenant && path[2] === "production-costing-policies";
+  const analytics = tenant && path[2] === "analytics";
   const costingPolicy = costingPolicies && path.length === 4 && uuid.test(path[3] ?? "");
   const costingPolicyAction = costingPolicies && path.length === 5 &&
     uuid.test(path[3] ?? "") && ["rules", "approve"].includes(path[4] ?? "");
@@ -36,6 +37,7 @@ async function proxy(request: NextRequest, context: RouteContext) {
     (cycle && path.length === 5 && path[4] === "observations" && request.method === "GET") ||
     (cycle && path.length === 5 && path[4] === "observations" && request.method === "POST") ||
     (cycle && path.length === 5 && path[4] === "field-guide" && request.method === "GET") ||
+    (analytics && path.length === 4 && ["overview", "trends"].includes(path[3] ?? "") && request.method === "GET") ||
     (costingPolicies && path.length === 3 && ["GET", "POST"].includes(request.method)) ||
     (costingPolicy && request.method === "GET") ||
     (costingPolicyAction && path[4] === "rules" && request.method === "POST") ||
