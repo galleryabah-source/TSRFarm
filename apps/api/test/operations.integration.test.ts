@@ -1187,6 +1187,33 @@ test("agricultural operations enforce role, assignment, cycle integrity and offl
       clientMutationId:"50000000-0000-4000-8000-000000000001",
       lotCode:"HARVEST-2026-001",notes:"Hasil panen diterima untuk persediaan"
     };
+    // A harvest from this tenant but a different planting cycle must not
+    // be receivable as stock under the wrong parent cycle.
+    const wrongCycleStockReceiptMutationId="50000000-0000-4000-8000-000000000007";
+    const readWrongCycleReceiptEvidence=async()=>{
+      const client=await pool.connect();
+      try{
+        await client.query("BEGIN");
+        await client.query("SELECT set_config('app.tenant_id',$1,true)",[tenantId]);
+        const result=await client.query(
+          "SELECT (SELECT count(*)::integer FROM harvest_stock_lots WHERE tenant_id=$1 AND harvest_record_id=$2) AS lots, (SELECT count(*)::integer FROM harvest_stock_movements WHERE tenant_id=$1 AND source_harvest_record_id=$2) AS movements, (SELECT count(*)::integer FROM audit_logs WHERE tenant_id=$1 AND resource_type='harvest_stock_lot' AND resource_id IN (SELECT id::text FROM harvest_stock_lots WHERE tenant_id=$1 AND harvest_record_id=$2)) AS audits, (SELECT count(*)::integer FROM harvest_stock_lots WHERE tenant_id=$1 AND client_mutation_id=$3) AS receipts",
+          [tenantId,harvestId,wrongCycleStockReceiptMutationId]
+        );
+        await client.query("COMMIT");
+        return result.rows[0];
+      }finally{client.release();}
+    };
+    const wrongCycleStockReceiptBefore=await readWrongCycleReceiptEvidence();
+    const wrongCycleStockReceipt=await stockApp.inject({
+      method:"POST",
+      url:`/api/v1/tenants/${tenantId}/planting-cycles/${secondCycleId}/harvests/${harvestId}/stock-lot`,
+      headers:headers(fieldWorkerToken),
+      payload:{...stockLotPayload,clientMutationId:wrongCycleStockReceiptMutationId}
+    });
+    assert.equal(wrongCycleStockReceipt.statusCode,404,
+      "a harvest record must not be received as stock under another cycle in the same tenant");
+    assert.deepEqual(await readWrongCycleReceiptEvidence(),wrongCycleStockReceiptBefore,
+      "wrong-cycle harvest receipt must not create a lot, movement, audit event or idempotency receipt");
     const stockLot=await stockApp.inject({
       method:"POST",url:stockLotUrl,headers:headers(fieldWorkerToken),payload:stockLotPayload
     });
