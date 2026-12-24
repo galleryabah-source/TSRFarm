@@ -522,11 +522,13 @@ test("cultivation lifecycle enforces crop ownership, transitions, observations a
     // Storage failures must not leave unusable upload-intent rows behind.
     type StorageMode = "success" | "server_error" | "malformed" | "missing_token" | "timeout";
     let storageMode: StorageMode = "success";
+    let storageSignRequests = 0;
     storageServer = createServer((request,response) => {
       if (!request.url?.startsWith("/storage/v1/object/upload/sign/")) {
         response.writeHead(404).end();
         return;
       }
+      storageSignRequests += 1;
       if (storageMode === "timeout") return;
       if (storageMode === "server_error") {
         response.writeHead(502,{"content-type":"application/json"}).end(JSON.stringify({message:"storage unavailable"}));
@@ -567,6 +569,22 @@ test("cultivation lifecycle enforces crop ownership, transitions, observations a
         `Storage ${mode} must not persist an upload intent`);
     }
     storageMode="success";
+    const storageRequestsBeforeInsertFailure = storageSignRequests;
+    const failedInsertIntent=await outcomeEvaluationApp.inject({
+      method:"POST",url:uploadIntentUrl,headers,
+      payload:{...uploadIntentPayload,caption:"CI_FORCE_MEDIA_INTENT_INSERT_FAILURE"}
+    });
+    assert.equal(storageSignRequests,storageRequestsBeforeInsertFailure+1,
+      "Storage must issue the upload token before the database INSERT failure");
+    assert.equal(failedInsertIntent.statusCode,500,
+      "a PostgreSQL upload-intent INSERT failure must fail the request");
+    assert.equal(failedInsertIntent.json().data?.uploadUrl,undefined,
+      "a failed INSERT must never return an upload URL");
+    assert.equal(JSON.stringify(failedInsertIntent.json()).includes("ci-upload-token"),false,
+      "a failed INSERT response must not expose the Storage token");
+    assert.equal(await readUploadIntentCount(),uploadIntentCountBefore,
+      "a failed PostgreSQL INSERT must not persist an upload intent");
+
     const validIntent=await outcomeEvaluationApp.inject({
       method:"POST",url:uploadIntentUrl,headers,payload:uploadIntentPayload
     });
