@@ -983,6 +983,33 @@ test("agricultural operations enforce role, assignment, cycle integrity and offl
       headers:headers(ownerToken),payload:{status:"active"}
     });
     assert.equal(secondCycleActivated.statusCode,200);
+    // A care task from another cycle in the same tenant cannot be used as
+    // the source task for an observation under this cycle.
+    const mismatchedObservationMutationId="80000000-0000-4000-8000-000000000001";
+    const readMismatchedObservationEvidence=async()=>{
+      const client=await pool.connect();
+      try{
+        await client.query("BEGIN");
+        await client.query("SELECT set_config('app.tenant_id',$1,true)",[tenantId]);
+        const result=await client.query(
+          "SELECT (SELECT count(*)::integer FROM observations WHERE tenant_id=$1 AND client_mutation_id=$2) AS observations, (SELECT count(*)::integer FROM audit_logs WHERE tenant_id=$1 AND action='observation.created' AND resource_id IN (SELECT id::text FROM observations WHERE tenant_id=$1 AND client_mutation_id=$2)) AS audits",
+          [tenantId,mismatchedObservationMutationId]
+        );
+        await client.query("COMMIT");
+        return result.rows[0];
+      }finally{client.release();}
+    };
+    const mismatchedObservationBefore=await readMismatchedObservationEvidence();
+    const mismatchedSourceTaskObservation=await healthApp.inject({
+      method:"POST",
+      url:`/api/v1/tenants/${tenantId}/planting-cycles/${secondCycleId}/observations`,
+      headers:headers(ownerToken),
+      payload:{clientMutationId:mismatchedObservationMutationId,observedAt:"2026-12-24T03:00:00.000Z",summary:"Cross-cycle source task probe",sourceCareTaskId:taskId}
+    });
+    assert.equal(mismatchedSourceTaskObservation.statusCode,404,
+      "a care task from another planting cycle in the same tenant must not be linked to this observation");
+    assert.deepEqual(await readMismatchedObservationEvidence(),mismatchedObservationBefore,
+      "rejected cross-cycle observation must not persist an observation or success audit event");
     // A soil sample is owned by both its plot and optional planting cycle.
     // A same-tenant cycle from a different plot must be rejected before insert.
     const soilBoundaryApp=buildApp(pool);
