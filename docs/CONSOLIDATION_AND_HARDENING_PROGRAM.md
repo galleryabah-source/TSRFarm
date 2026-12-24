@@ -313,3 +313,10 @@ The PR #108 Database workflow explicitly applies its listed migrations and skips
 5. PR #108's workflow currently carries a handwritten ordered SQL list. The shared migration manifest/order guard present in the PR #37 stream is not present at the PR #108 tree path checked. A single manifest or common runner is required before declaring migration parity.
 
 **P0 disposition:** do not rename 0029 to an arbitrary higher number and do not merge either migration stream wholesale. First define the canonical target schema and worker/outbox state machine, decide whether the newer 0032 agronomy read model supersedes 0027, then allocate every migration exactly once and update all CI, API integration, staging, developer and deployment runners together.
+
+
+## 14. Isolated reconciliation candidate branch
+
+Created `integration/tsrfarm-reconciliation-candidate` from exact PR #37 head `fe8836cfa05d8b9326a16bc30c43559443767477`. A Git compare confirms the candidate branch currently points to the identical commit (zero ahead/behind; no code modifications). This preserves PR #37 as the source review branch while providing a separate target for controlled reconciliation work.
+
+The candidate branch is a staging/integration workspace only. It inherits the migration and base-drift caveats above; its creation does not approve PR #37, approve migrations 0005–0006, or authorize any merge, production database action, or deployment.
