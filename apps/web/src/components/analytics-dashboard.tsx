@@ -11,6 +11,7 @@ type Overview = {
   activity: { observations: number; care_tasks: number; completed_care_tasks: number; treatments: number; harvest_events: number };
   harvestByUnit: Array<{ unit: string; events: number; gross_quantity: string; net_quantity: string }>;
   economicsByCurrency: Array<{ currency: string; costs: string | null; revenues: string | null }>;
+  access: { finance: boolean };
   metricVersion: string;
   generatedAt: string;
 };
@@ -131,9 +132,10 @@ export function AnalyticsDashboard({ tenantId }: { tenantId: string }) {
           </article>
           <article className="analytics-card">
             <h3>Ekonomi per mata uang</h3><p className="muted">Biaya dan pendapatan tidak dijumlahkan lintas mata uang.</p>
-            {overview.economicsByCurrency.length ? overview.economicsByCurrency.map(item => <div className="analytics-currency" key={item.currency}>
-              <strong>{item.currency}</strong><div><span>Biaya</span><b>{money(item.costs, item.currency)}</b></div><div><span>Pendapatan</span><b>{money(item.revenues, item.currency)}</b></div>
-            </div>) : <div className="analytics-empty">Belum ada transaksi ekonomi.</div>}
+            {!overview.access.finance ? <div className="analytics-empty">Akses ledger diperlukan untuk melihat data biaya dan pendapatan.</div> :
+              overview.economicsByCurrency.length ? overview.economicsByCurrency.map(item => <div className="analytics-currency" key={item.currency}>
+                <strong>{item.currency}</strong><div><span>Biaya</span><b>{money(item.costs, item.currency)}</b></div><div><span>Pendapatan</span><b>{money(item.revenues, item.currency)}</b></div>
+              </div>) : <div className="analytics-empty">Belum ada transaksi ekonomi.</div>}
           </article>
         </div>
         <p className="analytics-footnote">Versi metrik {overview.metricVersion} · Diperbarui {new Date(overview.generatedAt).toLocaleString("id-ID", { timeZone: "Asia/Jakarta" })} WIB · Data mengikuti hak akses tenant.</p>
