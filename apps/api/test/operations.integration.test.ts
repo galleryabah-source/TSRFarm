@@ -785,6 +785,13 @@ test("agricultural operations enforce role, assignment, cycle integrity and offl
     assert.equal(analyticsOverview.statusCode,200);
     assert.equal(analyticsOverview.json().data.tenantId,tenantId);
     assert.ok(Number(analyticsOverview.json().data.assets.farms)>=1);
+    assert.equal(analyticsOverview.json().data.access.finance,true);
+    const agronomistAnalytics=await analyticsApp.inject({
+      method:"GET",url:analyticsUrl,headers:headers(agronomistToken)
+    });
+    assert.equal(agronomistAnalytics.statusCode,200);
+    assert.equal(agronomistAnalytics.json().data.access.finance,false);
+    assert.equal(agronomistAnalytics.json().data.economicsByCurrency.length,0);
     const analyticsTrends=await analyticsApp.inject({
       method:"GET",url:`/api/v1/tenants/${tenantId}/analytics/trends?bucket=week&from=${encodeURIComponent(analyticsFrom)}&to=${encodeURIComponent(analyticsTo)}`,
       headers:headers(viewerToken)
