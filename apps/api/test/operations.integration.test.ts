@@ -59,6 +59,111 @@ test("agricultural operations enforce role, assignment, cycle integrity and offl
     });
     assert.equal(activated.statusCode,200);
 
+    // Production costing policy lifecycle: draft validation, immutable approval,
+    // owner-only decision evidence, and fail-closed accounting/costing readiness.
+    const costingUrl=`/api/v1/tenants/${tenantId}/production-costing-policies`;
+    const policyCreated=await app.inject({
+      method:"POST",url:costingUrl,headers:headers(ownerToken),payload:{
+        policyCode:"CI-HPP-POLICY",version:1,name:"Kebijakan HPP uji integrasi",
+        currency:"IDR",effectiveFrom:"2026-12-01"
+      }
+    });
+    assert.equal(policyCreated.statusCode,201);
+    const policyId=policyCreated.json().data.id as string;
+    const policyUrl=`${costingUrl}/${policyId}`;
+    const approveWithoutRules=await app.inject({
+      method:"POST",url:`${policyUrl}/approve`,headers:headers(ownerToken)
+    });
+    assert.equal(approveWithoutRules.statusCode,409);
+    assert.equal(approveWithoutRules.json().error.code,"COSTING_POLICY_RULE_REQUIRED");
+
+    const invalidCostingRule=await app.inject({
+      method:"POST",url:`${policyUrl}/rules`,headers:headers(ownerToken),
+      payload:{costCategory:"land-preparation",allocationMethod:"cultivated_area",
+        denominatorSource:"recorded_labor_entries",denominatorUnit:"m2"}
+    });
+    assert.equal(invalidCostingRule.statusCode,400);
+    assert.equal(invalidCostingRule.json().error.code,"COSTING_METHOD_DENOMINATOR_MISMATCH");
+
+    const validCostingRule=await app.inject({
+      method:"POST",url:`${policyUrl}/rules`,headers:headers(ownerToken),
+      payload:{costCategory:"land-preparation",allocationMethod:"cultivated_area",
+        denominatorSource:"plot_area_snapshot",denominatorUnit:"m2",
+        ruleConfig:{basis:"measured_plot_area"}}
+    });
+    assert.equal(validCostingRule.statusCode,201);
+    const policyApproved=await app.inject({
+      method:"POST",url:`${policyUrl}/approve`,headers:headers(ownerToken)
+    });
+    assert.equal(policyApproved.statusCode,200);
+    assert.equal(policyApproved.json().data.status,"approved");
+
+    const immutablePolicyRule=await app.inject({
+      method:"POST",url:`${policyUrl}/rules`,headers:headers(ownerToken),
+      payload:{costCategory:"labor",allocationMethod:"direct_source"}
+    });
+    assert.equal(immutablePolicyRule.statusCode,409);
+    assert.equal(immutablePolicyRule.json().error.code,"COSTING_POLICY_IMMUTABLE");
+
+    const costingEvidenceUrl=`${policyUrl}/decision-evidence`;
+    const readCostingEvidence=async()=>{
+      const client=await pool.connect();
+      try{
+        await client.query("BEGIN");
+        await client.query("SELECT set_config('app.tenant_id',$1,true)",[tenantId]);
+        const result=await client.query(
+          "SELECT evidence_kind,decision FROM costing_decision_evidence WHERE tenant_id=$1 AND policy_id=$2 ORDER BY registered_at,id",
+          [tenantId,policyId]
+        );
+        await client.query("COMMIT");
+        return result.rows as Array<{evidence_kind:string;decision:string}>;
+      }finally{client.release();}
+    };
+    const evidenceBeforeDenied=await readCostingEvidence();
+    const adminOwnerDecision=await app.inject({
+      method:"POST",url:costingEvidenceUrl,headers:headers(adminToken),payload:{
+        evidenceKind:"owner_decision",decision:"approved",matrixRevision:"CI-1",
+        evidenceReference:"CI-ADMIN-OWNER-DECISION",decisionNote:"Uji penolakan bukan owner",
+        decidedAt:"2026-12-20T03:00:00.000Z"
+      }
+    });
+    assert.equal(adminOwnerDecision.statusCode,403);
+    assert.equal(adminOwnerDecision.json().error.code,"OWNER_DECISION_REQUIRES_TENANT_OWNER");
+    const accountingReview=await app.inject({
+      method:"POST",url:costingEvidenceUrl,headers:headers(ownerToken),payload:{
+        evidenceKind:"accounting_review",decision:"approved",matrixRevision:"CI-1",
+        evidenceReference:"CI-ACCOUNTING-REVIEW",decisionNote:"Otoritas reviewer belum dikonfigurasi",
+        decidedAt:"2026-12-20T03:05:00.000Z"
+      }
+    });
+    assert.equal(accountingReview.statusCode,409);
+    assert.equal(accountingReview.json().error.code,"ACCOUNTING_REVIEW_AUTHORITY_UNCONFIGURED");
+    assert.deepEqual(await readCostingEvidence(),evidenceBeforeDenied,
+      "unauthorized or unconfigured costing approvals must not persist decision evidence");
+
+    const ownerDecision=await app.inject({
+      method:"POST",url:costingEvidenceUrl,headers:headers(ownerToken),payload:{
+        evidenceKind:"owner_decision",decision:"approved",matrixRevision:"CI-1",
+        evidenceReference:"CI-OWNER-DECISION",decisionNote:"Pemilik menyetujui kerangka kebijakan uji",
+        decidedAt:"2026-12-20T03:10:00.000Z"
+      }
+    });
+    assert.equal(ownerDecision.statusCode,201);
+    const costingReadiness=await app.inject({
+      method:"GET",url:`${policyUrl}/readiness`,headers:headers(ownerToken)
+    });
+    assert.equal(costingReadiness.statusCode,200);
+    assert.equal(costingReadiness.json().data.status,"blocked");
+    assert.equal(costingReadiness.json().data.hppEnabled,false);
+    assert.deepEqual(costingReadiness.json().data.blockers,[
+      "ACCOUNTING_REVIEW_EVIDENCE_NOT_REGISTERED","COSTING_RUN_INTEGRITY_NOT_IMPLEMENTED"
+    ]);
+    const betaPolicyRead=await app.inject({
+      method:"GET",url:`${costingUrl}/${policyId}`,headers:headers(betaOwnerToken)
+    });
+    assert.equal(betaPolicyRead.statusCode,403,
+      "a Beta actor must not access Alpha's costing-policy tenant scope");
+
     const farmInputApp=buildApp(pool);
     // Farm input inventory: actual receipt prices feed weighted-average costing;
     // consumption, stock decrement and cycle ledger posting commit atomically.
@@ -147,6 +252,61 @@ test("agricultural operations enforce role, assignment, cycle integrity and offl
     });
     assert.equal(crossTenantMovementRead.statusCode,404,
       "another tenant must not discover an input item or its movement history");
+    // A Beta-owned inventory item cannot be read or mutated by Alpha even
+    // when Alpha's tenant URL is retained and the foreign item UUID is guessed.
+    const betaInputCreated=await farmInputApp.inject({
+      method:"POST",url:`/api/v1/tenants/${betaTenantId}/farm-inputs`,
+      headers:headers(betaOwnerToken),payload:{
+        sku:"CI-BETA-FERTILIZER-001",name:"Pupuk Beta privat",category:"fertilizer",
+        quantityUnit:"kg",defaultUnitCost:125,currency:"IDR",reorderLevel:1
+      }
+    });
+    assert.equal(betaInputCreated.statusCode,201);
+    const betaInputId=betaInputCreated.json().data.id as string;
+    const betaReceiptId="60000000-0000-4000-8000-000000000010";
+    const betaReceipt=await farmInputApp.inject({
+      method:"POST",url:`/api/v1/tenants/${betaTenantId}/farm-inputs/${betaInputId}/receipts`,
+      headers:headers(betaOwnerToken),payload:{
+        clientMutationId:betaReceiptId,quantity:5,unitCost:125,occurredAt:"2026-12-14T03:00:00.000Z"
+      }
+    });
+    assert.equal(betaReceipt.statusCode,201);
+    const alphaReadsBetaInput=await farmInputApp.inject({
+      method:"GET",url:`/api/v1/tenants/${tenantId}/farm-inputs/${betaInputId}/movements`,
+      headers:headers(ownerToken)
+    });
+    assert.equal(alphaReadsBetaInput.statusCode,404,
+      "Alpha owner must not read Beta inventory movements using a guessed item UUID");
+    const alphaReceivesIntoBetaInput=await farmInputApp.inject({
+      method:"POST",url:`/api/v1/tenants/${tenantId}/farm-inputs/${betaInputId}/receipts`,
+      headers:headers(ownerToken),payload:{
+        clientMutationId:"60000000-0000-4000-8000-000000000011",
+        quantity:99,unitCost:1,occurredAt:"2026-12-15T03:00:00.000Z"
+      }
+    });
+    assert.equal(alphaReceivesIntoBetaInput.statusCode,404,
+      "Alpha owner must not mutate Beta inventory using a guessed item UUID");
+    const betaInventoryEvidence=await pool.connect();
+    try {
+      await betaInventoryEvidence.query("BEGIN");
+      await betaInventoryEvidence.query("SELECT set_config('app.tenant_id',$1,true)",[betaTenantId]);
+      const betaMovements=await betaInventoryEvidence.query(
+        "SELECT count(*)::int AS count,COALESCE(sum(quantity_delta),0)::numeric AS balance FROM farm_input_movements WHERE tenant_id=$1 AND input_item_id=$2",
+        [betaTenantId,betaInputId]
+      );
+      const betaAudits=await betaInventoryEvidence.query(
+        "SELECT count(*)::int AS count FROM audit_logs WHERE tenant_id=$1 AND resource_type='farm_input_movement' AND action='farm_input.received' AND resource_id=$2",
+        [betaTenantId,betaReceipt.json().data.id]
+      );
+      assert.equal(betaMovements.rows[0].count,1,
+        "denied Alpha receipt must not append a Beta movement");
+      assert.equal(Number(betaMovements.rows[0].balance),5,
+        "denied Alpha receipt must not change Beta stock balance");
+      assert.equal(betaAudits.rows[0].count,1,
+        "denied Alpha receipt must not append a Beta audit event");
+      await betaInventoryEvidence.query("COMMIT");
+    } finally { betaInventoryEvidence.release(); }
+
     const inputEconomics=await farmInputApp.inject({
       method:"GET",url:`/api/v1/tenants/${tenantId}/planting-cycles/${cycleId}/economics`,
       headers:headers(ownerToken)
@@ -293,6 +453,121 @@ test("agricultural operations enforce role, assignment, cycle integrity and offl
       headers:headers(betaOwnerToken),payload:{status:"active"}
     });
     assert.equal(betaCycleActivated.statusCode,200);
+
+    // Soil-health authorization: all six roles may read; viewer cannot write;
+    // farm_manager cannot interpret; agronomist can interpret. A guessed foreign
+    // plot UUID must be hidden and must not create a sample or audit event.
+    const soilApp=buildApp(pool);
+    const soilUrl=`/api/v1/tenants/${tenantId}/plots/${plotId}/soil-samples`;
+    for (const [role,token] of [
+      ["owner",ownerToken],["admin",adminToken],["farm_manager",farmManagerToken],
+      ["agronomist",agronomistToken],["field_worker",fieldWorkerToken],["viewer",viewerToken]
+    ] as const) {
+      const readable=await soilApp.inject({method:"GET",url:soilUrl,headers:headers(token)});
+      assert.equal(readable.statusCode,200,`${role} must read tenant soil samples`);
+    }
+    const soilSamplePayload={
+      clientMutationId:"70000000-0000-4000-8000-000000000001",
+      sampleCode:"CI-SOIL-ALPHA-001",sampledAt:"2026-12-20T03:00:00.000Z",
+      samplingMethod:"composite",sampleDepthCm:20
+    };
+    const readSoilEvidence = async () => {
+      const client=await pool.connect();
+      try {
+        await client.query("BEGIN");
+        await client.query("SELECT set_config('app.tenant_id',$1,true)",[tenantId]);
+        const auditCount=await client.query(
+          "SELECT count(*)::int AS count FROM audit_logs WHERE tenant_id=$1 AND action='soil_sample.created'",
+          [tenantId]
+        );
+        const rejectedSample=await client.query(
+          "SELECT count(*)::int AS count FROM soil_samples WHERE tenant_id=$1 AND client_mutation_id=$2",
+          [tenantId,"70000000-0000-4000-8000-000000000002"]
+        );
+        await client.query("COMMIT");
+        return {auditCount:auditCount.rows[0].count,rejectedSampleCount:rejectedSample.rows[0].count};
+      } finally { client.release(); }
+    };
+    const foreignSoilEvidenceBefore=await readSoilEvidence();
+    const foreignSoilRead=await soilApp.inject({
+      method:"GET",
+      url:`/api/v1/tenants/${tenantId}/plots/${betaPlotId}/soil-samples`,
+      headers:headers(ownerToken)
+    });
+    assert.equal(foreignSoilRead.statusCode,404,
+      "Alpha owner must not read soil samples through a guessed Beta plot");
+    const foreignSoilWrite=await soilApp.inject({
+      method:"POST",
+      url:`/api/v1/tenants/${tenantId}/plots/${betaPlotId}/soil-samples`,
+      headers:headers(ownerToken),
+      payload:{...soilSamplePayload,clientMutationId:"70000000-0000-4000-8000-000000000002"}
+    });
+    assert.equal(foreignSoilWrite.statusCode,404,
+      "Alpha owner must not create soil samples under a guessed Beta plot");
+    const foreignSoilEvidenceAfter=await readSoilEvidence();
+    assert.equal(foreignSoilEvidenceAfter.auditCount,foreignSoilEvidenceBefore.auditCount,
+      "rejected foreign-plot sample must not append an audit event");
+    assert.equal(foreignSoilEvidenceAfter.rejectedSampleCount,0,
+      "rejected foreign-plot sample must not persist");
+
+    const viewerSoilWrite=await soilApp.inject({
+      method:"POST",url:soilUrl,headers:headers(viewerToken),
+      payload:{...soilSamplePayload,clientMutationId:"70000000-0000-4000-8000-000000000003"}
+    });
+    assert.equal(viewerSoilWrite.statusCode,403,
+      "viewer has soil_health:read but must not write soil samples");
+    const soilSampleCreated=await soilApp.inject({
+      method:"POST",url:soilUrl,headers:headers(fieldWorkerToken),payload:soilSamplePayload
+    });
+    assert.equal(soilSampleCreated.statusCode,201,
+      "field_worker may record soil samples under soil_health:write");
+    const soilSampleId=soilSampleCreated.json().data.id as string;
+    const soilResultUrl=`${soilUrl}/${soilSampleId}/results`;
+    const readSoilResultEvidence = async () => {
+      const client=await pool.connect();
+      try {
+        await client.query("BEGIN");
+        await client.query("SELECT set_config('app.tenant_id',$1,true)",[tenantId]);
+        const results=await client.query(
+          "SELECT count(*)::int AS count FROM soil_test_results WHERE tenant_id=$1 AND sample_id=$2",
+          [tenantId,soilSampleId]
+        );
+        const audits=await client.query(
+          "SELECT count(*)::int AS count FROM audit_logs WHERE tenant_id=$1 AND resource_type='soil_sample' AND resource_id=$2 AND action='soil_sample.result_added'",
+          [tenantId,soilSampleId]
+        );
+        await client.query("COMMIT");
+        return {results:results.rows[0].count,audits:audits.rows[0].count};
+      } finally { client.release(); }
+    };
+    const beforeDeniedInterpret=await readSoilResultEvidence();
+    const farmManagerInterpret=await soilApp.inject({
+      method:"POST",url:soilResultUrl,headers:headers(farmManagerToken),
+      payload:{parameterCode:"ph_water",parameterLabel:"pH H2O",numericValue:6.2,unit:"pH",analyticalMethod:"electrometric"}
+    });
+    assert.equal(farmManagerInterpret.statusCode,403,
+      "farm_manager cannot interpret soil results without soil_health:interpret");
+    const afterDeniedInterpret=await readSoilResultEvidence();
+    assert.deepEqual(afterDeniedInterpret,beforeDeniedInterpret,
+      "denied soil interpretation must not persist a result or audit event");
+    const agronomistInterpret=await soilApp.inject({
+      method:"POST",url:soilResultUrl,headers:headers(agronomistToken),
+      payload:{parameterCode:"ph_water",parameterLabel:"pH H2O",numericValue:6.2,unit:"pH",analyticalMethod:"electrometric"}
+    });
+    assert.equal(agronomistInterpret.statusCode,201,
+      "agronomist may register interpreted soil results");
+    const soilEvidenceClient=await pool.connect();
+    try {
+      await soilEvidenceClient.query("BEGIN");
+      await soilEvidenceClient.query("SELECT set_config('app.tenant_id',$1,true)",[tenantId]);
+      const soilEvidence=await soilEvidenceClient.query(
+        "SELECT count(*)::int AS results FROM soil_test_results WHERE tenant_id=$1 AND sample_id=$2",
+        [tenantId,soilSampleId]
+      );
+      assert.equal(soilEvidence.rows[0].results,1);
+      await soilEvidenceClient.query("COMMIT");
+    } finally { soilEvidenceClient.release(); }
+    await soilApp.close();
 
     const taskPayload={
       clientMutationId:"40000000-0000-4000-8000-000000000001",
