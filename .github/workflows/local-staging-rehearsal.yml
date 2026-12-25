@@ -2,7 +2,7 @@ name: Local staging rehearsal
 
 on:
   push:
-    branches: [main, "feature/**", "security/**", "workstream/**", "integration/**"]
+    branches: [main, "feature/**", "security/**", "workstream/**", "integration/**", "test/**", "config/**"]
     paths:
       - "scripts/staging/**"
       - "database/**"
@@ -10,7 +10,7 @@ on:
       - "apps/api/**"
       - ".github/workflows/local-staging-rehearsal.yml"
   pull_request:
-    branches: [main, "feature/**", "security/**", "integration/**"]
+    branches: [main, "feature/**", "security/**", "integration/**", "test/**", "config/**"]
     paths:
       - "scripts/staging/**"
       - "database/**"
