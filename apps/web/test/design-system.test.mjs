@@ -55,11 +55,13 @@ test("authenticated shell follows the approved light-sidebar dashboard structure
 });
 
 
-test("GIS workspace uses tenant plot data and does not invent map coordinates", async () => {
-  const [page, farmManagement, styles] = await Promise.all([
+test("GIS workspace uses MapLibre and tenant-authoritative PostGIS boundaries", async () => {
+  const [page, farmManagement, mapComponent, styles, packageJson] = await Promise.all([
     readFile(join(appRoot, "page.tsx"), "utf8"),
     readFile(join(root, "..", "src", "components", "farm-management.tsx"), "utf8"),
-    readFile(join(appRoot, "globals.css"), "utf8")
+    readFile(join(root, "..", "src", "components", "farm-gis-map.tsx"), "utf8"),
+    readFile(join(appRoot, "globals.css"), "utf8"),
+    readFile(join(root, "..", "package.json"), "utf8")
   ]);
   assert.match(page, /href: "#farm-gis-workspace", label: "Peta GIS"/);
   assert.match(farmManagement, /id="farm-gis-workspace"/);
@@ -67,12 +69,17 @@ test("GIS workspace uses tenant plot data and does not invent map coordinates", 
   assert.match(farmManagement, /latitude\?:number\|string\|null/);
   assert.match(farmManagement, /longitude\?:number\|string\|null/);
   assert.match(farmManagement, /Titik kebun tersedia/);
-  assert.match(farmManagement, /plotBoundarySvgPath/);
-  assert.match(farmManagement, /farm-gis-boundary-svg/);
-  assert.match(farmManagement, /boundary\?:PlotBoundary\|null/);
-  assert.match(farmManagement, /Visualisasi polygon menggunakan geometri yang tersimpan/);
-  assert.match(farmManagement, /openstreetmap\.org/);
-  assert.match(farmManagement, /Koordinat pusat kebun belum dicatat/);
-  assert.match(styles, /\.farm-gis-plot-list/);
-  assert.match(styles, /\.farm-gis-boundary-svg/);
+  assert.match(farmManagement, /FarmGisMap/);
+  assert.match(farmManagement, /expectedBoundaryRevision/);
+  assert.match(farmManagement, /PLOT_BOUNDARY_VERSION_CONFLICT/);
+  assert.match(mapComponent, /import\("maplibre-gl"\)/);
+  assert.match(mapComponent, /NEXT_PUBLIC_TSRFARM_MAP_STYLE_URL/);
+  assert.match(mapComponent, /onSaveBoundary/);
+  assert.match(mapComponent, /coordinates: \[\[ring\]\]/);
+  assert.match(mapComponent, /currentBoundaryRevision/);
+  assert.match(mapComponent, /Geometri lokal tetap dipertahankan/);
+  assert.match(packageJson, /"maplibre-gl": "\^6\.23\.1"/);
+  assert.match(styles, /\.farm-gis-map-canvas/);
+  assert.match(styles, /\.farm-gis-draw-actions/);
+  assert.match(styles, /maplibregl-ctrl-attrib/);
 });
