@@ -951,6 +951,86 @@ test("agricultural operations enforce role, assignment, cycle integrity and offl
       "Irrigation completed and checked.","field completion notes must remain visible on the task record");
     assert.deepEqual(completedTaskList.json().data.find((item:{id:string;completionChecklist?:string[]})=>item.id===taskId).completionChecklist,
       ["instruction_followed","crop_or_land_inspected","result_verified"],"structured field checklist must persist on the task record");
+    // Force audit failure after task completion and activity writes are attempted.
+    // The status transition, activity and audit event must roll back together.
+    const completionRollbackMutationId="40000000-0000-4000-8000-000000000021";
+    // Keep this additional probe on its own Fastify instance so it cannot
+    // consume the primary integration test's shared rate-limit bucket.
+    const completionRollbackApp=buildApp(pool);
+    const completionRollbackTask=await completionRollbackApp.inject({
+      method:"POST",url:taskUrl,headers:headers(ownerToken),
+      payload:{clientMutationId:completionRollbackMutationId,taskType:"scouting",
+        title:"Rollback completion atomicity probe",priority:"normal",
+        assignedMembershipId:"10000000-0000-4000-8000-000000000116"}
+    });
+    assert.equal(completionRollbackTask.statusCode,201);
+    const completionRollbackTaskId=completionRollbackTask.json().data.id as string;
+    const completionRollbackAdminUrl=process.env.DATABASE_URL;
+    assert.ok(completionRollbackAdminUrl,"disposable integration database URL is required for completion rollback injection");
+    assert.equal(process.env.NODE_ENV,"test","completion rollback injection must run only in test mode");
+    const completionRollbackDatabaseName=new URL(completionRollbackAdminUrl).pathname.split("/").filter(Boolean).at(-1)??"";
+    assert.match(completionRollbackDatabaseName,/(?:^|_)(?:test|rehearsal)(?:_|$)/i,
+      "completion rollback injection is restricted to a disposable test or rehearsal database");
+    const completionRollbackAdminPool=new Pool({connectionString:completionRollbackAdminUrl,max:1});
+    const completionRollbackTrigger="ci_force_care_task_completion_audit_failure";
+    const completionRollbackFunction="ci_force_care_task_completion_audit_failure_fn";
+    const readCompletionRollbackEvidence=async()=>{
+      const client=await pool.connect();
+      try{
+        await client.query("BEGIN");
+        await client.query("SELECT set_config('app.tenant_id',$1,true)",[tenantId]);
+        const result=await client.query(
+          `SELECT t.status,t.completion_summary,t.completion_checklist,t.started_at,t.completed_at,
+            (SELECT count(*)::integer FROM care_task_activities a
+              WHERE a.tenant_id=t.tenant_id AND a.care_task_id=t.id AND a.event_type='completed') AS activities,
+            (SELECT count(*)::integer FROM audit_logs l
+              WHERE l.tenant_id=t.tenant_id AND l.action='care_task.completed'
+                AND l.resource_type='care_task' AND l.resource_id=t.id::text) AS audits
+           FROM care_tasks t WHERE t.tenant_id=$1 AND t.id=$2`,
+          [tenantId,completionRollbackTaskId]
+        );
+        await client.query("COMMIT");
+        return result.rows[0];
+      }finally{client.release();}
+    };
+    try{
+      const before=await readCompletionRollbackEvidence();
+      assert.equal(before.status,"assigned");
+      assert.equal(before.started_at,null,"assigned task has no start timestamp before completion");
+      await completionRollbackAdminPool.query(`
+        CREATE OR REPLACE FUNCTION tsrfarm.${completionRollbackFunction}()
+        RETURNS trigger LANGUAGE plpgsql AS $ci$
+        BEGIN
+          IF NEW.action='care_task.completed' THEN
+            RAISE EXCEPTION 'CI forced failure after care task completion writes';
+          END IF;
+          RETURN NEW;
+        END;
+        $ci$;
+      `);
+      await completionRollbackAdminPool.query(`
+        CREATE TRIGGER ${completionRollbackTrigger}
+        BEFORE INSERT ON tsrfarm.audit_logs
+        FOR EACH ROW EXECUTE FUNCTION tsrfarm.${completionRollbackFunction}()
+      `);
+      const failedCompletion=await completionRollbackApp.inject({
+        method:"POST",
+        url:`/api/v1/tenants/${tenantId}/care-tasks/${completionRollbackTaskId}/complete`,
+        headers:headers(fieldWorkerToken),
+        payload:{completionSummary:"Uji penyelesaian yang harus dibatalkan",
+          completionChecklist:["instruction_followed","result_verified"]}
+      });
+      assert.equal(failedCompletion.statusCode,500,
+        `audit failure must abort care task completion; response=${failedCompletion.body}`);
+      assert.deepEqual(await readCompletionRollbackEvidence(),before,
+        "failed completion must leave task status, completion evidence, activity and audit unchanged");
+    }finally{
+      await completionRollbackAdminPool.query(`DROP TRIGGER IF EXISTS ${completionRollbackTrigger} ON tsrfarm.audit_logs`).catch(()=>undefined);
+      await completionRollbackAdminPool.query(`DROP FUNCTION IF EXISTS tsrfarm.${completionRollbackFunction}()`).catch(()=>undefined);
+      await completionRollbackAdminPool.end();
+      await completionRollbackApp.close();
+    }
+
     const completedTaskActivities=await app.inject({
       method:"GET",url:`/api/v1/tenants/${tenantId}/care-tasks/${taskId}/activities`,
       headers:headers(ownerToken)
