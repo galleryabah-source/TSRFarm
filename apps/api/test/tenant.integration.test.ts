@@ -848,9 +848,9 @@ test("tenant farm and plot API enforces membership, role permissions and RLS wit
     const betaPlotId = "20000000-0000-4000-8000-000000000033";
     const betaFarmIdForPlot = "20000000-0000-4000-8000-000000000022";
     const betaPlotBefore = await adminPool.query(
-      `SELECT p.name, p.updated_at,
+      `SELECT p.name, p.updated_at, CASE WHEN p.boundary IS NULL THEN NULL ELSE public.ST_AsGeoJSON(p.boundary)::jsonb END AS boundary,
          (SELECT count(*)::int FROM tsrfarm.audit_logs
-          WHERE tenant_id=$1 AND resource_type='plot' AND resource_id=$2::text AND action='plot.updated') AS audits
+          WHERE tenant_id=$1 AND resource_type='plot' AND resource_id=$2::text AND action IN ('plot.updated','plot.boundary_updated')) AS audits
        FROM tsrfarm.plots p WHERE p.tenant_id=$1 AND p.id=$2::uuid AND p.farm_id=$3::uuid`,
       [betaTenant, betaPlotId, betaFarmIdForPlot]
     );
@@ -859,7 +859,7 @@ test("tenant farm and plot API enforces membership, role permissions and RLS wit
       method: "PATCH",
       url: `/api/v1/tenants/${alphaTenant}/farms/${betaFarmIdForPlot}/plots/${betaPlotId}`,
       headers: { authorization: `Bearer ${alphaOwnerToken}` },
-      payload: { name: "Cross-tenant plot mutation must be rejected" }
+      payload: { name: "Cross-tenant plot mutation must be rejected", boundary: { type: "MultiPolygon", coordinates: [[[[107,-6.8],[107.001,-6.8],[107.001,-6.801],[107,-6.801],[107,-6.8]]]] } }
     });
     assert.equal(crossTenantPlotPatch.statusCode, 404);
     assert.equal(crossTenantPlotPatch.json().error.code, "RESOURCE_NOT_FOUND");
