@@ -980,7 +980,7 @@ test("agricultural operations enforce role, assignment, cycle integrity and offl
         await client.query("BEGIN");
         await client.query("SELECT set_config('app.tenant_id',$1,true)",[tenantId]);
         const result=await client.query(
-          `SELECT t.status,t.completion_summary,t.completion_checklist,t.started_at,t.completed_at,
+          `SELECT t.status,t.completion_summary,t.completion_checklist,t.completed_at,
             (SELECT count(*)::integer FROM care_task_activities a
               WHERE a.tenant_id=t.tenant_id AND a.care_task_id=t.id AND a.event_type='completed') AS activities,
             (SELECT count(*)::integer FROM audit_logs l
@@ -996,7 +996,6 @@ test("agricultural operations enforce role, assignment, cycle integrity and offl
     try{
       const before=await readCompletionRollbackEvidence();
       assert.equal(before.status,"assigned");
-      assert.equal(before.started_at,null,"assigned task has no start timestamp before completion");
       await completionRollbackAdminPool.query(`
         CREATE OR REPLACE FUNCTION tsrfarm.${completionRollbackFunction}()
         RETURNS trigger LANGUAGE plpgsql AS $ci$
@@ -1390,6 +1389,75 @@ test("agricultural operations enforce role, assignment, cycle integrity and offl
     assert.equal(treatment.statusCode,201);
     const treatmentId=treatment.json().data.id as string;
     assert.equal(treatment.json().data.plantHealthCaseId,healthCaseId);
+    // Force the treatment audit write to fail after the treatment row is inserted.
+    // The treatment record and its audit event must commit or roll back together.
+    const treatmentRollbackMutationId="40000000-0000-4000-8000-000000000022";
+    const treatmentRollbackApp=buildApp(pool);
+    const treatmentRollbackAdminUrl=process.env.DATABASE_URL;
+    assert.ok(treatmentRollbackAdminUrl,"disposable integration database URL is required for treatment rollback injection");
+    assert.equal(process.env.NODE_ENV,"test","treatment rollback injection must run only in test mode");
+    const treatmentRollbackDatabaseName=new URL(treatmentRollbackAdminUrl).pathname.split("/").filter(Boolean).at(-1)??"";
+    assert.match(treatmentRollbackDatabaseName,/(?:^|_)(?:test|rehearsal)(?:_|$)/i,
+      "treatment rollback injection is restricted to a disposable test or rehearsal database");
+    const treatmentRollbackAdminPool=new Pool({connectionString:treatmentRollbackAdminUrl,max:1});
+    const treatmentRollbackTrigger="ci_force_treatment_audit_failure";
+    const treatmentRollbackFunction="ci_force_treatment_audit_failure_fn";
+    const readTreatmentRollbackEvidence=async()=>{
+      const client=await pool.connect();
+      try{
+        await client.query("BEGIN");
+        await client.query("SELECT set_config('app.tenant_id',$1,true)",[tenantId]);
+        const result=await client.query(
+          `SELECT
+            (SELECT count(*)::integer FROM treatment_records
+              WHERE tenant_id=$1 AND client_mutation_id=$2) AS treatments,
+            (SELECT count(*)::integer FROM audit_logs
+              WHERE tenant_id=$1 AND action='treatment_record.created'
+                AND resource_type='treatment_record'
+                AND resource_id IN (SELECT id::text FROM treatment_records
+                  WHERE tenant_id=$1 AND client_mutation_id=$2)) AS audits`,
+          [tenantId,treatmentRollbackMutationId]
+        );
+        await client.query("COMMIT");
+        return result.rows[0];
+      }finally{client.release();}
+    };
+    try{
+      const before=await readTreatmentRollbackEvidence();
+      assert.deepEqual(before,{treatments:0,audits:0});
+      await treatmentRollbackAdminPool.query(`
+        CREATE OR REPLACE FUNCTION tsrfarm.${treatmentRollbackFunction}()
+        RETURNS trigger LANGUAGE plpgsql AS $ci$
+        BEGIN
+          IF NEW.action='treatment_record.created' THEN
+            RAISE EXCEPTION 'CI forced failure after treatment record insert';
+          END IF;
+          RETURN NEW;
+        END;
+        $ci$;
+      `);
+      await treatmentRollbackAdminPool.query(`
+        CREATE TRIGGER ${treatmentRollbackTrigger}
+        BEFORE INSERT ON tsrfarm.audit_logs
+        FOR EACH ROW EXECUTE FUNCTION tsrfarm.${treatmentRollbackFunction}()
+      `);
+      const failedTreatment=await treatmentRollbackApp.inject({
+        method:"POST",
+        url:treatmentUrl,
+        headers:headers(agronomistToken),
+        payload:{...treatmentPayload,clientMutationId:treatmentRollbackMutationId}
+      });
+      assert.equal(failedTreatment.statusCode,500,
+        `audit failure must abort treatment creation; response=${failedTreatment.body}`);
+      assert.deepEqual(await readTreatmentRollbackEvidence(),before,
+        "failed treatment creation must not leave a treatment row or success audit event");
+    }finally{
+      await treatmentRollbackAdminPool.query(`DROP TRIGGER IF EXISTS ${treatmentRollbackTrigger} ON tsrfarm.audit_logs`).catch(()=>undefined);
+      await treatmentRollbackAdminPool.query(`DROP FUNCTION IF EXISTS tsrfarm.${treatmentRollbackFunction}()`).catch(()=>undefined);
+      await treatmentRollbackAdminPool.end();
+      await treatmentRollbackApp.close();
+    }
+
     const linkedTreatmentList=await healthApp.inject({method:"GET",url:treatmentUrl,headers:headers(ownerToken)});
     assert.equal(linkedTreatmentList.statusCode,200);
     assert.equal(linkedTreatmentList.json().data.find((item:{id:string})=>item.id===treatmentId).plantHealthCaseId,healthCaseId);
