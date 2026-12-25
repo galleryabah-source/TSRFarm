@@ -52,6 +52,7 @@ export function FarmGisMap({ plots, selectedPlotId, center, onSelectPlot, onSave
   const plotsRef = useRef(plots);
   const saveRef = useRef(onSaveBoundary);
   const selectRef = useRef(onSelectPlot);
+  const centerRef = useRef(center);
   const drawingRef = useRef(false);
   const draftRef = useRef<DraftPoint[]>([]);
   const [ready, setReady] = useState(false);
@@ -64,6 +65,7 @@ export function FarmGisMap({ plots, selectedPlotId, center, onSelectPlot, onSave
   plotsRef.current = plots;
   saveRef.current = onSaveBoundary;
   selectRef.current = onSelectPlot;
+  centerRef.current = center;
 
   const geojson = useMemo(() => collection(plots), [plots]);
 
@@ -85,8 +87,8 @@ export function FarmGisMap({ plots, selectedPlotId, center, onSelectPlot, onSave
       map = new Map({
         container: containerRef.current,
         style: STYLE_URL,
-        center: center ? [center.longitude, center.latitude] : [118, -2],
-        zoom: center ? 14 : 4.7,
+        center: centerRef.current ? [centerRef.current.longitude, centerRef.current.latitude] : [118, -2],
+        zoom: centerRef.current ? 14 : 4.7,
         attributionControl: true,
         cooperativeGestures: true
       });
@@ -139,18 +141,18 @@ export function FarmGisMap({ plots, selectedPlotId, center, onSelectPlot, onSave
         });
         const bounds = boundsFor(plotsRef.current);
         if (bounds) map.fitBounds(bounds, { padding: 56, maxZoom: 17, duration: 0 });
-        else if (center) map.flyTo({ center: [center.longitude, center.latitude], zoom: 14, duration: 0 });
+        else if (centerRef.current) map.flyTo({ center: [centerRef.current.longitude, centerRef.current.latitude], zoom: 14, duration: 0 });
+        map.on("mouseenter", "tsrfarm-plots-fill", () => { if (map) map.getCanvas().style.cursor = "pointer"; });
+        map.on("mouseleave", "tsrfarm-plots-fill", () => { if (map) map.getCanvas().style.cursor = drawingRef.current ? "crosshair" : ""; });
         setReady(true);
       });
-      map.on("mouseenter", "tsrfarm-plots-fill", () => { if (map) map.getCanvas().style.cursor = "pointer"; });
-      map.on("mouseleave", "tsrfarm-plots-fill", () => { if (map) map.getCanvas().style.cursor = drawingRef.current ? "crosshair" : ""; });
     }).catch(() => setError("Peta tidak dapat dimuat. Periksa koneksi atau konfigurasi layanan peta."));
     return () => {
       disposed = true;
       map?.remove();
       mapRef.current = null;
     };
-  }, [center, updateDraftSource]);
+  }, [updateDraftSource]);
 
   useEffect(() => {
     const map = mapRef.current;
