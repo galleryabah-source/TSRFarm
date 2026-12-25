@@ -237,6 +237,116 @@ test("cultivation lifecycle enforces crop ownership, transitions, observations a
     });
     assert.equal(activate.statusCode, 200);
 
+    // Care templates are tenant-owned, published as immutable versions, and
+    // applied atomically/idempotently to one planting cycle.
+    const careTemplateProbeApp=buildApp(pool);
+    try {
+      const templateUrl=`/api/v1/tenants/${tenantId}/care-templates`;
+      const templatePayload={
+        cropId,name:"CI Rice Care Schedule",description:"Integration fixture for tenant isolation and template application.",
+        items:[
+          {sequenceNo:1,offsetDays:1,taskType:"scouting",title:"Inspect seedling establishment",priority:"normal"},
+          {sequenceNo:2,offsetDays:4,taskType:"watering",title:"Check soil moisture",priority:"high"}
+        ]
+      };
+      const templateCounts=async()=>{
+        const result=await tenantQuery(
+          `SELECT
+            (SELECT count(*)::int FROM care_templates WHERE tenant_id=$1) AS templates,
+            (SELECT count(*)::int FROM care_template_versions WHERE tenant_id=$1) AS versions,
+            (SELECT count(*)::int FROM care_template_items WHERE tenant_id=$1) AS items,
+            (SELECT count(*)::int FROM audit_logs WHERE tenant_id=$1 AND action='care_template.published') AS audits`,
+          [tenantId]
+        );
+        return result.rows[0];
+      };
+      const beforeViewerTemplate=await templateCounts();
+      const viewerTemplateDenied=await careTemplateProbeApp.inject({
+        method:"POST",url:templateUrl,headers:{authorization:`Bearer ${viewerToken}`},payload:templatePayload
+      });
+      assert.equal(viewerTemplateDenied.statusCode,403,
+        "viewer cannot publish tenant care templates");
+      assert.deepEqual(await templateCounts(),beforeViewerTemplate,
+        "denied template publication must not create template, version, item or audit rows");
+
+      const duplicateSequence=await careTemplateProbeApp.inject({
+        method:"POST",url:templateUrl,headers,payload:{...templatePayload,items:[
+          templatePayload.items[0],{...templatePayload.items[1],sequenceNo:1}
+        ]}
+      });
+      assert.equal(duplicateSequence.statusCode,400);
+      assert.equal(duplicateSequence.json().error.code,"DUPLICATE_SEQUENCE");
+      assert.deepEqual(await templateCounts(),beforeViewerTemplate,
+        "invalid template sequence must fail before any template rows are written");
+
+      const publishedTemplate=await careTemplateProbeApp.inject({
+        method:"POST",url:templateUrl,headers,payload:templatePayload
+      });
+      assert.equal(publishedTemplate.statusCode,201);
+      assert.equal(publishedTemplate.json().data.itemCount,2);
+      const templateVersionId=publishedTemplate.json().data.versionId as string;
+      const listedTemplates=await careTemplateProbeApp.inject({
+        method:"GET",url:templateUrl,headers
+      });
+      assert.equal(listedTemplates.statusCode,200);
+      assert.ok(listedTemplates.json().data.some((item:{versionId:string})=>item.versionId===templateVersionId));
+
+      const applyTemplateUrl=`/api/v1/tenants/${tenantId}/planting-cycles/${cycleId}/care-tasks/apply-template`;
+      const applyPayload={templateVersionId};
+      const appliedTemplate=await careTemplateProbeApp.inject({
+        method:"POST",url:applyTemplateUrl,headers,payload:applyPayload
+      });
+      assert.equal(appliedTemplate.statusCode,200);
+      assert.equal(appliedTemplate.json().data.createdCount,2);
+      assert.equal(appliedTemplate.json().data.alreadyApplied,false);
+      const appliedTaskCount=await tenantQuery(
+        "SELECT count(*)::int AS count FROM care_tasks WHERE tenant_id=$1 AND planting_cycle_id=$2 AND source_template_version_id=$3",
+        [tenantId,cycleId,templateVersionId]
+      );
+      assert.equal(appliedTaskCount.rows[0].count,2);
+      const appliedActivityCount=await tenantQuery(
+        "SELECT count(*)::int AS count FROM care_task_activities WHERE tenant_id=$1 AND planting_cycle_id=$2 AND care_task_id IN (SELECT id FROM care_tasks WHERE tenant_id=$1 AND planting_cycle_id=$2 AND source_template_version_id=$3)",
+        [tenantId,cycleId,templateVersionId]
+      );
+      assert.equal(appliedActivityCount.rows[0].count,2);
+
+      const applyReplay=await careTemplateProbeApp.inject({
+        method:"POST",url:applyTemplateUrl,headers,payload:applyPayload
+      });
+      assert.equal(applyReplay.statusCode,200);
+      assert.equal(applyReplay.json().data.createdCount,0);
+      assert.equal(applyReplay.json().data.alreadyApplied,true);
+      const afterApplyReplay=await tenantQuery(
+        `SELECT
+          (SELECT count(*)::int FROM care_tasks WHERE tenant_id=$1 AND planting_cycle_id=$2 AND source_template_version_id=$3) AS tasks,
+          (SELECT count(*)::int FROM care_task_activities WHERE tenant_id=$1 AND planting_cycle_id=$2 AND care_task_id IN (SELECT id FROM care_tasks WHERE tenant_id=$1 AND planting_cycle_id=$2 AND source_template_version_id=$3)) AS activities`,
+        [tenantId,cycleId,templateVersionId]
+      );
+      assert.deepEqual(afterApplyReplay.rows[0],{tasks:2,activities:2},
+        "reapplying the same version must not duplicate tasks or creation activities");
+
+      const betaTemplate=await careTemplateProbeApp.inject({
+        method:"POST",url:`/api/v1/tenants/${betaTenantId}/care-templates`,
+        headers:{authorization:`Bearer ${betaOwnerToken}`},
+        payload:{...templatePayload,name:"CI Beta Private Care Schedule"}
+      });
+      assert.equal(betaTemplate.statusCode,201);
+      const crossTenantTemplateApply=await careTemplateProbeApp.inject({
+        method:"POST",url:applyTemplateUrl,headers,
+        payload:{templateVersionId:betaTemplate.json().data.versionId}
+      });
+      assert.equal(crossTenantTemplateApply.statusCode,404,
+        "Alpha cannot apply a Beta-owned template version even when its UUID is known");
+      const alphaAfterCrossTenantTemplate=await tenantQuery(
+        "SELECT count(*)::int AS count FROM care_tasks WHERE tenant_id=$1 AND planting_cycle_id=$2 AND source_template_version_id=$3",
+        [tenantId,cycleId,betaTemplate.json().data.versionId]
+      );
+      assert.equal(alphaAfterCrossTenantTemplate.rows[0].count,0,
+        "cross-tenant template denial must not create care tasks");
+    } finally {
+      await careTemplateProbeApp.close();
+    }
+
     // Execute the declared cycle:write permission against every tenant role.
     // Denied roles must leave both the cycle event stream and audit log intact.
     const cycleWriteCases = [
