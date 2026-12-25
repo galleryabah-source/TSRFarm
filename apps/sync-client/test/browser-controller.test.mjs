@@ -133,6 +133,29 @@ test("passes the stable device identity to the tenant batch transport", async ()
   assert.equal(sentCredential, "credential-id.high-entropy-secret");
 });
 
+test("exposes boundary conflict storage only for the authenticated tenant and stable device", async () => {
+  const store = { save: async () => {}, get: async () => undefined, list: async () => [] };
+  const deps = dependencies({
+    boundaryConflictStore: store,
+    deviceIdentityStore: { getOrCreate: async () => "device-stable-1" }
+  });
+  const controller = new BrowserSyncController({
+    baseUrl: "https://api.example.test",
+    getActiveSession: async () => session("tenant-a"),
+    dependencies: deps
+  });
+  assert.equal(await controller.getBoundaryConflictStore(), store);
+});
+
+test("does not expose boundary conflict storage without an authenticated tenant", async () => {
+  const controller = new BrowserSyncController({
+    baseUrl: "https://api.example.test",
+    getActiveSession: async () => null,
+    dependencies: dependencies()
+  });
+  await assert.rejects(controller.getBoundaryConflictStore(), /authenticated tenant session/);
+});
+
 test("does not start when the browser is offline", async () => {
   let sessionReads = 0;
   const controller = new BrowserSyncController({
