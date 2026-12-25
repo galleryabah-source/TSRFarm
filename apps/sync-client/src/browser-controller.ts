@@ -16,6 +16,7 @@ import { IndexedDbOutbox, flushOutbox, openSyncDatabase, META_STORE, type Offlin
 import { IndexedDbSyncLeaseStorage, SyncLeaseCoordinator, type SyncLeaseStorage } from "./lease.js";
 import { runSyncRuntime, type SyncRuntimeResult } from "./runtime.js";
 import { IndexedDbBoundaryConflictStore, type BoundaryConflictStore } from "./boundary-conflict-store.js";
+import { applyBoundaryAcknowledgement, type BoundaryAcknowledgement, type BoundaryMutation } from "./boundary-conflicts.js";
 
 export type BrowserSyncSession = {
   tenantId: string;
@@ -190,6 +191,22 @@ export class BrowserSyncController {
     if (!deviceId.trim()) throw new Error("Device identity is unavailable");
     return this.dependencies.boundaryConflictStore ??
       new IndexedDbBoundaryConflictStore(session.tenantId, deviceId);
+  }
+
+  /** Persist a server acknowledgement without losing the original local geometry. */
+  async persistBoundaryAcknowledgement(
+    operationId: string,
+    acknowledgement: BoundaryAcknowledgement
+  ): Promise<BoundaryMutation> {
+    if (acknowledgement.operationId !== operationId) {
+      throw new Error("Boundary acknowledgement operation ID mismatch");
+    }
+    const store = await this.getBoundaryConflictStore();
+    const existing = await store.get(operationId);
+    if (!existing) throw new Error("Boundary mutation was not found in the active tenant/device queue");
+    const updated = applyBoundaryAcknowledgement(existing, acknowledgement);
+    await store.save(updated);
+    return updated;
   }
 
   async runOnce(): Promise<BrowserSyncResult> {

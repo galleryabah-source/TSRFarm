@@ -156,6 +156,58 @@ test("does not expose boundary conflict storage without an authenticated tenant"
   await assert.rejects(controller.getBoundaryConflictStore(), /authenticated tenant session/);
 });
 
+test("persists a boundary conflict acknowledgement without losing local geometry", async () => {
+  const square = x => ({ type: "MultiPolygon", coordinates: [[[[x,0],[x+1,0],[x+1,1],[x,1],[x,0]]]] });
+  const operation = {
+    operationId: "10000000-0000-4000-8000-000000000001",
+    type: "plot.boundary.update",
+    plotId: "20000000-0000-4000-8000-000000000001",
+    expectedBoundaryRevision: 4,
+    boundary: square(2),
+    baseGeometry: square(0),
+    status: "inflight",
+    attempts: 0,
+    nextAttemptAt: 1,
+    createdAt: 1
+  };
+  const records = new Map([[operation.operationId, operation]]);
+  const store = {
+    save: async value => records.set(value.operationId, value),
+    get: async id => records.get(id),
+    list: async () => [...records.values()]
+  };
+  const controller = new BrowserSyncController({
+    baseUrl: "https://api.example.test",
+    getActiveSession: async () => session("tenant-a"),
+    dependencies: dependencies({ boundaryConflictStore: store })
+  });
+  const updated = await controller.persistBoundaryAcknowledgement(operation.operationId, {
+    operationId: operation.operationId,
+    status: "conflict",
+    code: "PLOT_BOUNDARY_VERSION_CONFLICT",
+    currentBoundaryRevision: 5,
+    currentBoundary: square(10)
+  });
+  assert.equal(updated.status, "conflict_review");
+  assert.deepEqual(updated.boundary, square(2));
+  assert.deepEqual(updated.baseGeometry, square(0));
+  assert.deepEqual(updated.serverGeometry, square(10));
+  assert.equal((await store.get(operation.operationId)).serverRevision, 5);
+});
+
+test("rejects boundary acknowledgement when operation is outside active tenant/device queue", async () => {
+  const controller = new BrowserSyncController({
+    baseUrl: "https://api.example.test",
+    getActiveSession: async () => session("tenant-a"),
+    dependencies: dependencies({
+      boundaryConflictStore: { save: async () => {}, get: async () => undefined, list: async () => [] }
+    })
+  });
+  await assert.rejects(controller.persistBoundaryAcknowledgement("missing-op", {
+    operationId: "missing-op", status: "accepted"
+  }), /not found in the active tenant\/device queue/);
+});
+
 test("does not start when the browser is offline", async () => {
   let sessionReads = 0;
   const controller = new BrowserSyncController({
