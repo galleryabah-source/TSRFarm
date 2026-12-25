@@ -817,10 +817,14 @@ test("cultivation lifecycle enforces crop ownership, transitions, observations a
       url:`/api/v1/tenants/${tenantId}/care-tasks/${outcomeTaskId}/media/${assignedUploadIntentId}/confirm`,
       headers:fieldWorkerHeaders
     });
-    assert.equal(replayConfirm.statusCode,409,
-      "a consumed upload intent cannot be confirmed a second time");
+    assert.equal(replayConfirm.statusCode,200,
+      "an exact retry of a consumed upload intent returns the canonical media asset");
+    assert.equal(replayConfirm.json().replayed,true,
+      "an exact retry is explicitly marked as a replay");
+    assert.equal(replayConfirm.json().data.id,assignedUploadIntentId,
+      "an exact retry returns the same canonical media asset");
     assert.equal(storageConfirmRequests,confirmStorageAfterSuccess,
-      "replayed confirmation is rejected before contacting Storage");
+      "replayed confirmation returns from the database without contacting Storage");
     assert.equal(await readMediaAssetCount(),mediaAssetsBeforeAssignedConfirm+1,
       "replayed confirmation cannot create a duplicate media asset");
     const replayAudit=await tenantQuery(
