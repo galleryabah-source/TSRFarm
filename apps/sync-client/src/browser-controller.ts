@@ -15,6 +15,7 @@ import {
 import { IndexedDbOutbox, flushOutbox, openSyncDatabase, META_STORE, type OfflineOutbox, type SyncTransport } from "./outbox.js";
 import { IndexedDbSyncLeaseStorage, SyncLeaseCoordinator, type SyncLeaseStorage } from "./lease.js";
 import { runSyncRuntime, type SyncRuntimeResult } from "./runtime.js";
+import { IndexedDbBoundaryConflictStore, type BoundaryConflictStore } from "./boundary-conflict-store.js";
 
 export type BrowserSyncSession = {
   tenantId: string;
@@ -119,6 +120,7 @@ export type BrowserSyncDependencies = {
   outbox?: OfflineOutbox;
   changeFeedTransport?: ChangeFeedTransport;
   changeFeedStore?: ChangeFeedStore;
+  boundaryConflictStore?: BoundaryConflictStore;
 };
 
 export type BrowserSyncControllerOptions = {
@@ -175,6 +177,19 @@ export class BrowserSyncController {
   stop(): void {
     this.generation++;
     notify(this.options.onStatus, { status: "idle" });
+  }
+
+  /** Resolve the durable boundary conflict store for the currently authenticated tenant/device. */
+  async getBoundaryConflictStore(): Promise<BoundaryConflictStore> {
+    const session = await this.options.getActiveSession();
+    if (!session || !session.tenantId.trim() || !session.subjectId.trim()) {
+      throw new Error("An authenticated tenant session is required for boundary conflict storage");
+    }
+    const deviceIdentityStore = this.dependencies.deviceIdentityStore ?? new IndexedDbDeviceIdentityStore();
+    const deviceId = await deviceIdentityStore.getOrCreate();
+    if (!deviceId.trim()) throw new Error("Device identity is unavailable");
+    return this.dependencies.boundaryConflictStore ??
+      new IndexedDbBoundaryConflictStore(session.tenantId, deviceId);
   }
 
   async runOnce(): Promise<BrowserSyncResult> {
