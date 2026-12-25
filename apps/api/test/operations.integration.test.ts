@@ -219,6 +219,57 @@ test("agricultural operations enforce role, assignment, cycle integrity and offl
         `${role} receipt denial must not persist stock movement or audit side effects`);
     }
 
+    // Inject a failure after the receipt movement INSERT but before its audit
+    // event. The failed request must roll back the movement as one transaction.
+    const receiptRollbackMutationId="60000000-0000-4000-8000-000000000010";
+    const adminDatabaseUrl=process.env.DATABASE_URL;
+    assert.ok(adminDatabaseUrl,"disposable integration database URL is required for rollback injection");
+    assert.equal(process.env.NODE_ENV,"test","failure injection must run only in test mode");
+    const databaseName=new URL(adminDatabaseUrl).pathname.split("/").filter(Boolean).at(-1)??"";
+    assert.match(databaseName,/(?:^|_)(?:test|rehearsal)(?:_|$)/i,"failure injection is restricted to a disposable test or rehearsal database");
+    const receiptAdminPool=new Pool({connectionString:adminDatabaseUrl,max:1});
+    const receiptFailureFunction="ci_force_farm_input_receipt_audit_failure_fn";
+    const receiptFailureTrigger="ci_force_farm_input_receipt_audit_failure";
+    try {
+      await receiptAdminPool.query(`
+        CREATE OR REPLACE FUNCTION tsrfarm.${receiptFailureFunction}()
+        RETURNS trigger LANGUAGE plpgsql AS $ci$
+        BEGIN
+          IF NEW.action='farm_input.received' THEN
+            RAISE EXCEPTION 'CI forced failure after farm input receipt movement';
+          END IF;
+          RETURN NEW;
+        END;
+        $ci$;
+      `);
+      await receiptAdminPool.query(`
+        CREATE TRIGGER ${receiptFailureTrigger}
+        BEFORE INSERT ON tsrfarm.audit_logs
+        FOR EACH ROW EXECUTE FUNCTION tsrfarm.${receiptFailureFunction}()
+      `);
+      const receiptRollbackBefore=await readDeniedReceiptEffects();
+      const failedReceipt=await farmInputApp.inject({
+        method:"POST",url:`/api/v1/tenants/${tenantId}/farm-inputs/${inputId}/receipts`,
+        headers:headers(ownerToken),payload:{
+          clientMutationId:receiptRollbackMutationId,
+          quantity:1,unitCost:175,occurredAt:"2026-12-09T04:00:00.000Z"
+        }
+      });
+      assert.equal(failedReceipt.statusCode,500,
+        `an audit failure after receipt movement insertion must abort the receipt transaction; response=${failedReceipt.body}`);
+      assert.deepEqual(await readDeniedReceiptEffects(),receiptRollbackBefore,
+        "receipt movement, derived stock balance and audit evidence must roll back together");
+      const failedReceiptRows=await pool.query(
+        "SELECT count(*)::integer AS count FROM farm_input_movements WHERE tenant_id=$1 AND client_mutation_id=$2",
+        [tenantId,receiptRollbackMutationId]
+      );
+      assert.equal(failedReceiptRows.rows[0].count,0,"failed receipt idempotency key must not be persisted");
+    } finally {
+      await receiptAdminPool.query(`DROP TRIGGER IF EXISTS ${receiptFailureTrigger} ON tsrfarm.audit_logs`).catch(()=>undefined);
+      await receiptAdminPool.query(`DROP FUNCTION IF EXISTS tsrfarm.${receiptFailureFunction}()`).catch(()=>undefined);
+      await receiptAdminPool.end();
+    }
+
     const receiptOne=await farmInputApp.inject({
       method:"POST",url:`/api/v1/tenants/${tenantId}/farm-inputs/${inputId}/receipts`,
       headers:headers(ownerToken),payload:{
