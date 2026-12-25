@@ -866,9 +866,9 @@ test("tenant farm and plot API enforces membership, role permissions and RLS wit
     assert.equal(crossTenantPlotPatch.headers["cache-control"], "no-store");
     assert.equal(crossTenantPlotPatch.headers.pragma, "no-cache");
     const betaPlotAfter = await adminPool.query(
-      `SELECT p.name, p.updated_at,
+      `SELECT p.name, p.updated_at, CASE WHEN p.boundary IS NULL THEN NULL ELSE public.ST_AsGeoJSON(p.boundary)::jsonb END AS boundary,
          (SELECT count(*)::int FROM tsrfarm.audit_logs
-          WHERE tenant_id=$1 AND resource_type='plot' AND resource_id=$2::text AND action='plot.updated') AS audits
+          WHERE tenant_id=$1 AND resource_type='plot' AND resource_id=$2::text AND action IN ('plot.updated','plot.boundary_updated')) AS audits
        FROM tsrfarm.plots p WHERE p.tenant_id=$1 AND p.id=$2::uuid AND p.farm_id=$3::uuid`,
       [betaTenant, betaPlotId, betaFarmIdForPlot]
     );
