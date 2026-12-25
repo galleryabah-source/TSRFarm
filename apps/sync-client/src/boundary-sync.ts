@@ -94,6 +94,13 @@ export async function flushBoundaryMutations(
   checkpoint?: BoundarySyncCheckpoint
 ): Promise<{ accepted: number; conflicts: number; rejected: number; deferred: number }> {
   await checkpoint?.();
+  // A tab may close after persisting inflight but before its acknowledgement.
+  // The active sync lease makes reclaiming safe; resend with the same idempotency key.
+  const orphaned = await store.list("inflight");
+  for (const mutation of orphaned) {
+    await checkpoint?.();
+    await store.save({ ...mutation, status: "pending", nextAttemptAt: Math.min(mutation.nextAttemptAt, now) });
+  }
   const pending = (await store.list("pending"))
     .filter(item => item.nextAttemptAt <= now)
     .slice(0, Math.min(Math.max(limit, 1), 25));
