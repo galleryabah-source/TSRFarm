@@ -1517,6 +1517,38 @@ test("agricultural operations enforce role, assignment, cycle integrity and offl
       rejectedTreatmentEvidence.release();
     }
 
+    // A same-tenant plant-health case from a different cycle is still an
+    // invalid treatment parent. Tenant equality alone must not bypass cycle scope.
+    const crossCycleCaseTreatmentMutationId="40000000-0000-4000-8000-000000000033";
+    const crossCycleTreatmentProbeApp=buildApp(pool);
+    try {
+      const crossCycleCaseTreatment=await crossCycleTreatmentProbeApp.inject({
+        method:"POST",
+        url:`/api/v1/tenants/${tenantId}/planting-cycles/${secondCycleId}/treatments`,
+        headers:headers(agronomistToken),
+        payload:{...treatmentPayload,clientMutationId:crossCycleCaseTreatmentMutationId,
+          careTaskId:undefined,plantHealthCaseId:healthCaseId}
+      });
+      assert.equal(crossCycleCaseTreatment.statusCode,400);
+      assert.equal(crossCycleCaseTreatment.json().error.code,"INVALID_PLANT_HEALTH_CASE");
+    } finally {
+      await crossCycleTreatmentProbeApp.close();
+    }
+    const crossCycleTreatmentEvidence=await pool.connect();
+    try {
+      await crossCycleTreatmentEvidence.query("BEGIN");
+      await crossCycleTreatmentEvidence.query("SELECT set_config('app.tenant_id',$1,true)",[tenantId]);
+      const absent=await crossCycleTreatmentEvidence.query(
+        "SELECT count(*)::integer AS count FROM treatment_records WHERE tenant_id=$1 AND client_mutation_id=$2",
+        [tenantId,crossCycleCaseTreatmentMutationId]
+      );
+      assert.equal(absent.rows[0].count,0,
+        "same-tenant cross-cycle case reference must not persist a treatment");
+      await crossCycleTreatmentEvidence.query("COMMIT");
+    } finally {
+      crossCycleTreatmentEvidence.release();
+    }
+
     const treatment=await healthApp.inject({method:"POST",url:treatmentUrl,headers:headers(agronomistToken),payload:treatmentPayload});
     assert.equal(treatment.statusCode,201);
     const treatmentId=treatment.json().data.id as string;
