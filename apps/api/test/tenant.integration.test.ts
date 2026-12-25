@@ -250,7 +250,7 @@ test("tenant farm and plot API enforces membership, role permissions and RLS wit
           `SELECT p.name, p.updated_at,
              (SELECT count(*)::int FROM tsrfarm.audit_logs
               WHERE tenant_id=$1 AND resource_type='plot' AND resource_id=$2::text AND action='plot.updated') AS audits
-           FROM tsrfarm.plots p WHERE p.tenant_id=$1 AND p.id=$2::uuid`,
+           FROM tsrfarm.plots p WHERE p.tenant_id=$1::uuid AND p.id=$2::uuid::uuid`,
           [alphaTenant, patchTargetId]
         );
         const patch = await plotPatchMatrixApp.inject({
@@ -1270,9 +1270,9 @@ test("tenant farm and plot API enforces membership, role permissions and RLS wit
       const boundaryRollbackState=await boundaryAdminPool.query(
         `SELECT p.boundary_revision AS revision,
           (SELECT count(*)::int FROM tsrfarm.plot_boundary_mutation_receipts r
-           WHERE r.tenant_id=$1 AND r.plot_id=$2 AND r.client_mutation_id=$3) AS receipts,
+           WHERE r.tenant_id=$1::uuid AND r.plot_id=$2::uuid AND r.client_mutation_id=$3::uuid) AS receipts,
           (SELECT count(*)::int FROM tsrfarm.audit_logs a
-           WHERE a.tenant_id=$1 AND a.resource_id=$2 AND a.action='plot.boundary_updated') AS audits
+           WHERE a.tenant_id=$1::uuid AND a.resource_id=$2::text AND a.action='plot.boundary_updated') AS audits
          FROM tsrfarm.plots p WHERE p.tenant_id=$1 AND p.id=$2`,
         [alphaTenant,plotId,failedBoundaryMutationId]
       );
