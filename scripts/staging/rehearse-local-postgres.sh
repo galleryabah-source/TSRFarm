@@ -82,7 +82,7 @@ for migration in \
   psql_file "database/migrations/$migration"
 done
 
-printf '\n[4/8] Provisioning restricted runtime test identity and applying migrations 0007–0051\n'
+printf '\n[4/8] Provisioning restricted runtime test identity and applying migrations 0007–0054\n'
 psql_file "database/tests/prepare_runtime_role.sql"
 for migration in \
   0007_tenant_identity_bootstrap_and_audit_hardening.sql \
@@ -128,7 +128,7 @@ for migration in \
   0048_costing_run_snapshot_registry.sql \
   0049_cime_outbox_dispatcher_fenced.sql \
   0050_plant_health_execution_links.sql \
-  0051_plant_health_effectiveness_followups.sql \\
+  0051_plant_health_effectiveness_followups.sql \
   0052_plot_boundary_postgis.sql \
   0053_plot_boundary_revision.sql \
   0054_plot_boundary_mutation_receipts.sql; do
