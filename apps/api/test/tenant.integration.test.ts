@@ -1133,6 +1133,47 @@ test("tenant farm and plot API enforces membership, role permissions and RLS wit
     assert.equal(actualParentPlots.statusCode, 200);
     assert.equal(actualParentPlots.json().data.find((plot: {id:string}) => plot.id === plotId).name, "North Plot");
 
+    const invalidBoundary = await app.inject({
+      method: "PATCH",
+      url: `/api/v1/tenants/${alphaTenant}/farms/${farmId}/plots/${plotId}`,
+      headers: { authorization: `Bearer ${alphaOwnerToken}` },
+      payload: { boundary: { type: "MultiPolygon", coordinates: [[[[107,-6.8],[108,-6.8],[108,-6.9],[107,-6.8]]]] } }
+    });
+    assert.equal(invalidBoundary.statusCode, 400);
+    assert.equal(invalidBoundary.json().error.code, "INVALID_PLOT_BOUNDARY");
+
+    const setBoundary = await app.inject({
+      method: "PATCH",
+      url: `/api/v1/tenants/${alphaTenant}/farms/${farmId}/plots/${plotId}`,
+      headers: { authorization: `Bearer ${alphaOwnerToken}` },
+      payload: { boundary: { type: "MultiPolygon", coordinates: [[[[107,-6.8],[107.001,-6.8],[107.001,-6.801],[107,-6.801],[107,-6.8]]]] } }
+    });
+    assert.equal(setBoundary.statusCode, 200);
+    assert.equal(setBoundary.json().data.boundary.type, "MultiPolygon");
+
+    const boundaryPlots = await app.inject({
+      method: "GET",
+      url: `/api/v1/tenants/${alphaTenant}/farms/${farmId}/plots`,
+      headers: { authorization: `Bearer ${alphaOwnerToken}` }
+    });
+    assert.equal(boundaryPlots.statusCode, 200);
+    assert.equal(boundaryPlots.json().data.find((plot: {id:string}) => plot.id === plotId).boundary.type, "MultiPolygon");
+
+    const boundaryAudit = await pool.connect();
+    try {
+      await boundaryAudit.query("BEGIN");
+      await boundaryAudit.query("SELECT set_config('app.tenant_id', $1, true)", [alphaTenant]);
+      const event = await boundaryAudit.query(
+        "SELECT count(*)::int AS total FROM audit_logs WHERE tenant_id=$1 AND resource_id=$2 AND action='plot.boundary_updated'",
+        [alphaTenant, plotId]
+      );
+      assert.equal(event.rows[0].total, 1);
+      await boundaryAudit.query("COMMIT");
+    } finally {
+      await boundaryAudit.query("ROLLBACK").catch(() => undefined);
+      boundaryAudit.release();
+    }
+
     const archivePlot = await app.inject({
       method: "POST",
       url: `/api/v1/tenants/${alphaTenant}/farms/${farmId}/plots/${plotId}/archive`,
@@ -1149,7 +1190,7 @@ test("tenant farm and plot API enforces membership, role permissions and RLS wit
         "SELECT count(*)::int AS total FROM audit_logs WHERE tenant_id = $1 AND resource_id = ANY($2::text[])",
         [alphaTenant, [farmId, plotId]]
       );
-      assert.equal(auditCount.rows[0].total, 3);
+      assert.equal(auditCount.rows[0].total, 4);
       await auditClient.query("COMMIT");
     } finally {
       await auditClient.query("ROLLBACK").catch(() => undefined);
