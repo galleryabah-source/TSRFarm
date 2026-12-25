@@ -90,7 +90,6 @@ export function FarmGisMap({ plots, selectedPlotId, center, onSelectPlot, onSave
         style: STYLE_URL,
         center: centerRef.current ? [centerRef.current.longitude, centerRef.current.latitude] : [118, -2],
         zoom: centerRef.current ? 14 : 4.7,
-        attributionControl: true,
         cooperativeGestures: true
       });
       mapRef.current = map;
