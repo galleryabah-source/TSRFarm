@@ -324,6 +324,12 @@ test("cultivation lifecycle enforces crop ownership, transitions, observations a
       );
       assert.deepEqual(afterApplyReplay.rows[0],{tasks:2,activities:2},
         "reapplying the same version must not duplicate tasks or creation activities");
+      const applyAuditCount=await tenantQuery(
+        "SELECT count(*)::int AS count FROM audit_logs WHERE tenant_id=$1 AND action='care_template.applied' AND resource_type='planting_cycle' AND resource_id=$2::text",
+        [tenantId,cycleId]
+      );
+      assert.equal(applyAuditCount.rows[0].count,1,
+        "first application creates one audit event; exact replay creates no duplicate audit event");
 
       const betaTemplate=await careTemplateProbeApp.inject({
         method:"POST",url:`/api/v1/tenants/${betaTenantId}/care-templates`,
