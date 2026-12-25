@@ -2064,6 +2064,33 @@ test("agricultural operations enforce role, assignment, cycle integrity and offl
     });
     assert.equal(saleReplay.statusCode,200);
     assert.equal(saleReplay.json().replayed,true);
+
+    // Two simultaneous requests carrying the same idempotency key and payload
+    // must produce one sale and one set of financial/stock side effects.
+    const sameMutationId="50000000-0000-4000-8000-000000000012";
+    const sameMutationPayload={...salePayload,clientMutationId:sameMutationId,
+      quantity:1,unitPrice:12500,buyerName:"Pembeli Idempotent"};
+    const sameMutationBefore=await readDeniedSaleEvidence();
+    const sameMutationResults=await Promise.all([
+      stockApp.inject({method:"POST",url:salesUrl,headers:headers(ownerToken),payload:sameMutationPayload}),
+      stockApp.inject({method:"POST",url:salesUrl,headers:headers(ownerToken),payload:sameMutationPayload})
+    ]);
+    assert.deepEqual(sameMutationResults.map(result=>result.statusCode).sort((a,b)=>a-b),[200,201],
+      "concurrent identical mutation requests must yield one creation and one replay");
+    assert.equal(sameMutationResults.filter(result=>result.json().replayed===false).length,1);
+    assert.equal(sameMutationResults.filter(result=>result.json().replayed===true).length,1);
+    const sameMutationAfter=await readDeniedSaleEvidence();
+    assert.equal(Number(sameMutationAfter.quantity_available),Number(sameMutationBefore.quantity_available)-1,
+      "same idempotency key must decrement stock exactly once");
+    assert.equal(Number(sameMutationAfter.sales)-Number(sameMutationBefore.sales),1,
+      "same idempotency key must create one sale row");
+    assert.equal(Number(sameMutationAfter.movements)-Number(sameMutationBefore.movements),1,
+      "same idempotency key must create one stock movement");
+    assert.equal(Number(sameMutationAfter.sale_ledger)-Number(sameMutationBefore.sale_ledger),1,
+      "same idempotency key must post one revenue ledger entry");
+    assert.equal(Number(sameMutationAfter.sale_audits)-Number(sameMutationBefore.sale_audits),2,
+      "same idempotency key must append exactly the sale and ledger audit events");
+
     const saleConflict=await stockApp.inject({
       method:"POST",url:salesUrl,headers:headers(ownerToken),
       payload:{...salePayload,quantity:2}
