@@ -1,3 +1,4 @@
+@import "maplibre-gl/dist/maplibre-gl.css";
 @import "./design-tokens.css";
 
 * { box-sizing: border-box; }
