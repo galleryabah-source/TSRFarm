@@ -12,7 +12,8 @@ import { CareCalendar } from "./care-calendar";
 import { GrowthMonitoringTimeline } from "./growth-monitoring-timeline";
 
 type Farm = { id:string; name:string; regency?:string|null; latitude?:number|string|null; longitude?:number|string|null; areaValue?:number|null; areaUnit?:string|null };
-type Plot = { id:string; farmId:string; name:string; status:string; areaValue?:number|null; areaUnit?:string|null; soilType?:string|null };
+type PlotBoundary = { type:"MultiPolygon"; coordinates:number[][][][] };
+type Plot = { id:string; farmId:string; name:string; status:string; areaValue?:number|null; areaUnit?:string|null; soilType?:string|null; boundary?:PlotBoundary|null };
 type Cycle = { id:string; plotId:string; cropId:string; cropName:string; cropCode:string; name:string; status:string; plantedOn?:string|null; expectedHarvestOn?:string|null; currentStageId?:string|null; currentStageName?:string|null };
 type Crop = { crop_id:string; code:string; name:string };
 type ObservationMetric = { cropMetricId:string; numericValue?:number|string|null; textValue?:string|null; booleanValue?:boolean|null; unit?:string|null };
@@ -92,6 +93,26 @@ type CommandCenterData = {
 
 function uid() {
   return typeof crypto !== "undefined" && "randomUUID" in crypto ? crypto.randomUUID() : `${Date.now()}-${Math.random().toString(16).slice(2)}`;
+}
+
+function plotBoundarySvgPath(boundary: PlotBoundary | null | undefined): string | null {
+  if (!boundary || boundary.type !== "MultiPolygon" || !Array.isArray(boundary.coordinates)) return null;
+  const rings = boundary.coordinates.flatMap(polygon => Array.isArray(polygon) ? polygon : []);
+  const points = rings.flatMap(ring => Array.isArray(ring) ? ring : []).filter(pair =>
+    Array.isArray(pair) && pair.length >= 2 && Number.isFinite(pair[0]) && Number.isFinite(pair[1])
+    && pair[0] >= -180 && pair[0] <= 180 && pair[1] >= -90 && pair[1] <= 90
+  );
+  if (points.length < 4) return null;
+  const minX=Math.min(...points.map(p=>p[0])), maxX=Math.max(...points.map(p=>p[0]));
+  const minY=Math.min(...points.map(p=>p[1])), maxY=Math.max(...points.map(p=>p[1]));
+  const width=maxX-minX || 0.00001, height=maxY-minY || 0.00001;
+  const scale=Math.min(560/width,280/height);
+  const offsetX=(600-width*scale)/2, offsetY=(320-height*scale)/2;
+  return rings.map(ring => ring.map((pair,index) => {
+    const x=offsetX+(pair[0]-minX)*scale;
+    const y=320-(offsetY+(pair[1]-minY)*scale);
+    return `${index===0?"M":"L"} ${x.toFixed(2)} ${y.toFixed(2)}`;
+  }).join(" ")+" Z").join(" ");
 }
 
 export function FarmManagement({ tenantId, role }: { tenantId:string; role:string }) {
@@ -358,7 +379,7 @@ export function FarmManagement({ tenantId, role }: { tenantId:string; role:strin
       <section id="farm-gis-workspace" className="farm-card farm-gis-workspace" aria-labelledby="farm-gis-heading">
         <div className="farm-section-heading">
           <div><p className="eyebrow">GIS · RUANG SPASIAL KEBUN</p><h3 id="farm-gis-heading">Peta kebun & petak</h3>
-            <p className="muted">Lokasi pusat kebun berasal dari koordinat farm yang tersimpan. Batas petak belum digambar karena skema petak belum memiliki geometri spasial.</p>
+            <p className="muted">Batas petak ditampilkan hanya jika geometri GeoJSON tervalidasi tersedia. Titik pusat kebun tetap menjadi data lokasi yang terpisah.</p>
           </div>
           <span className={farms.find(item=>item.id===farmId)?.latitude!=null&&farms.find(item=>item.id===farmId)?.longitude!=null?"state-pill state-active":"state-pill state-planned"}>
             {farms.find(item=>item.id===farmId)?.latitude!=null&&farms.find(item=>item.id===farmId)?.longitude!=null?"Titik kebun tersedia":"Titik kebun belum tersedia"}
@@ -375,7 +396,20 @@ export function FarmManagement({ tenantId, role }: { tenantId:string; role:strin
             <span><strong>{plot.name}</strong><small>{plot.areaValue!=null?`${plot.areaValue} ${plot.areaUnit??""}`:"Luas belum dicatat"} · {plot.soilType??"Jenis tanah belum dicatat"}</small></span>
             <span className="farm-gis-plot-status">{plot.status}</span>
           </button>)}</div>}
-        <p className="farm-gis-integrity-note">Titik pusat kebun dan batas petak adalah dua data berbeda. Peta petak memerlukan koordinat atau geometri petak yang tervalidasi.</p>
+        {(() => {
+          const selectedPlot=plots.find(item=>item.id===plotId && item.farmId===farmId);
+          const boundaryPath=plotBoundarySvgPath(selectedPlot?.boundary);
+          return <div className="farm-gis-boundary-panel" aria-live="polite">
+            <div><strong>{selectedPlot ? `Batas petak · ${selectedPlot.name}` : "Pilih petak untuk melihat batas"}</strong>
+              <small>{boundaryPath ? "Geometri GeoJSON tersimpan · visualisasi proporsional, bukan citra/peta dasar" : "Belum ada geometri batas yang tercatat untuk petak ini."}</small></div>
+            {boundaryPath ? <svg className="farm-gis-boundary-svg" viewBox="0 0 600 320" role="img" aria-label={`Visualisasi geometri batas ${selectedPlot?.name}`}>
+              <defs><pattern id="farm-gis-grid" width="24" height="24" patternUnits="userSpaceOnUse"><path d="M 24 0 L 0 0 0 24" fill="none" stroke="currentColor" strokeOpacity=".10" strokeWidth="1"/></pattern></defs>
+              <rect width="600" height="320" fill="url(#farm-gis-grid)" />
+              <path d={boundaryPath} fill="var(--tsr-brand-100)" fillOpacity=".8" stroke="var(--tsr-brand-800)" strokeWidth="3" fillRule="evenodd" strokeLinejoin="round"/>
+            </svg> : <div className="farm-gis-boundary-empty">⌖ <span>Batas petak belum tersedia</span></div>}
+          </div>;
+        })()}
+        <p className="farm-gis-integrity-note">Titik pusat kebun dan batas petak adalah dua data berbeda. Visualisasi polygon menggunakan geometri yang tersimpan; bukan hasil perkiraan koordinat atau citra satelit.</p>
       </section>
       <div className="farm-metrics">
         <article><span>Farm</span><strong>{farms.length}</strong></article>

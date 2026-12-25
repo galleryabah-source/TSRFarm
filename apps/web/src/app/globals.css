@@ -693,3 +693,11 @@ footer { padding: 30px 0; color: #829087; font-size: 12px; }
 .farm-gis-location strong { color:var(--tsr-brand-950); font-size:13px; }
 .farm-gis-location small { color:var(--tsr-muted); font-size:11px; }
 .farm-gis-location a { margin-left:auto; color:var(--tsr-brand-900); font-size:11px; font-weight:700; white-space:nowrap; }
+
+.farm-gis-boundary-panel { margin-top:14px; padding:14px; border:1px solid var(--tsr-line); border-radius:14px; background:var(--tsr-surface); }
+.farm-gis-boundary-panel > div:first-child { display:grid; gap:4px; }
+.farm-gis-boundary-panel strong { color:var(--tsr-ink); font-size:12px; }
+.farm-gis-boundary-panel small { color:var(--tsr-muted); font-size:10px; }
+.farm-gis-boundary-svg { display:block; width:100%; max-height:360px; margin-top:12px; border:1px solid var(--tsr-line); border-radius:10px; background:var(--tsr-surface-muted); }
+.farm-gis-boundary-empty { display:grid; place-items:center; gap:8px; min-height:150px; margin-top:12px; border:1px dashed var(--tsr-line); border-radius:10px; color:var(--tsr-muted); font-size:24px; }
+.farm-gis-boundary-empty span { font-size:11px; }
