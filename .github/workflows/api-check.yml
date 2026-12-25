@@ -2,7 +2,7 @@ name: API checks
 
 on:
   push:
-    branches: [main, "feature/**", "security/**", "workstream/**", "integration/**"]
+    branches: [main, "feature/**", "security/**", "workstream/**", "integration/**", "test/**", "config/**"]
     paths:
       - "apps/api/**"
       - "apps/sync-client/**"
