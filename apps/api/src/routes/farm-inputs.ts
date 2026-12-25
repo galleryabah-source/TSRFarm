@@ -90,7 +90,7 @@ export async function registerFarmInputRoutes(app:FastifyInstance,pool:Pool):Pro
       clientMutationId:uuid,quantity:{type:"number",exclusiveMinimum:0},unitCost:{type:"number",minimum:0.0001},occurredAt:{type:"string",format:"date-time"},notes:{type:"string",maxLength:2000}
     }}}},
     (req,reply)=>withTenantContext(req,reply,pool,req.params.tenantId,"ledger:write",async(client,actor)=>{
-      const item=await client.query("SELECT id,default_unit_cost,currency FROM farm_input_items WHERE tenant_id=$1 AND id=$2 AND is_active FOR UPDATE",[actor.tenantId,req.params.itemId]);
+      const item=await client.query("SELECT id,default_unit_cost,currency,is_active FROM farm_input_items WHERE tenant_id=$1 AND id=$2 FOR UPDATE",[actor.tenantId,req.params.itemId]);
       if(!item.rows[0]) return missing();
       const b=req.body, hash=digest({itemId:req.params.itemId,...b});
       await client.query("SELECT pg_advisory_xact_lock(hashtextextended($1,0))",[actor.tenantId+":"+b.clientMutationId]);
@@ -98,6 +98,7 @@ export async function registerFarmInputRoutes(app:FastifyInstance,pool:Pool):Pro
       if(existing.rows[0]) return existing.rows[0].request_hash===hash
         ? {body:{data:{id:existing.rows[0].id},replayed:true}}
         : invalid("IDEMPOTENCY_KEY_REUSED","clientMutationId telah dipakai untuk mutasi berbeda.",409);
+      if(!item.rows[0].is_active) return missing();
       const inserted=await client.query(`
         INSERT INTO farm_input_movements(tenant_id,input_item_id,movement_type,quantity_delta,unit_cost,currency,occurred_at,notes,client_mutation_id,request_hash,created_by_membership_id)
         VALUES($1,$2,'receipt',$3,$4,$5,$6,$7,$8,$9,$10) RETURNING id,quantity_delta AS quantity,unit_cost AS "unitCost",occurred_at AS "occurredAt",created_at AS "createdAt"`,
@@ -116,8 +117,7 @@ export async function registerFarmInputRoutes(app:FastifyInstance,pool:Pool):Pro
     (req,reply)=>withTenantContext(req,reply,pool,req.params.tenantId,"ledger:write",async(client,actor)=>{
       const cycle=await client.query("SELECT id,status FROM planting_cycles WHERE tenant_id=$1 AND id=$2 FOR SHARE",[actor.tenantId,req.params.cycleId]);
       if(!cycle.rows[0]) return invalid("CYCLE_NOT_FOUND","Siklus tanam tidak ditemukan.",404);
-      if(cycle.rows[0].status!=="active") return invalid("CYCLE_NOT_ACTIVE","Pemakaian input hanya dapat dicatat pada siklus aktif.",409);
-      const item=await client.query("SELECT id,name,quantity_unit,default_unit_cost,currency FROM farm_input_items WHERE tenant_id=$1 AND id=$2 AND is_active FOR UPDATE",[actor.tenantId,req.params.itemId]);
+      const item=await client.query("SELECT id,name,quantity_unit,default_unit_cost,currency,is_active FROM farm_input_items WHERE tenant_id=$1 AND id=$2 FOR UPDATE",[actor.tenantId,req.params.itemId]);
       if(!item.rows[0]) return missing();
       const b=req.body, hash=digest({cycleId:req.params.cycleId,itemId:req.params.itemId,...b});
       await client.query("SELECT pg_advisory_xact_lock(hashtextextended($1,0))",[actor.tenantId+":"+b.clientMutationId]);
@@ -125,6 +125,8 @@ export async function registerFarmInputRoutes(app:FastifyInstance,pool:Pool):Pro
       if(replay.rows[0]) return replay.rows[0].request_hash===hash
         ? {body:{data:{id:replay.rows[0].id},replayed:true}}
         : invalid("IDEMPOTENCY_KEY_REUSED","clientMutationId telah dipakai untuk mutasi berbeda.",409);
+      if(cycle.rows[0].status!=="active") return invalid("CYCLE_NOT_ACTIVE","Pemakaian input hanya dapat dicatat pada siklus aktif.",409);
+      if(!item.rows[0].is_active) return missing();
       if(b.treatmentRecordId){
         const treatment=await client.query("SELECT id FROM treatment_records WHERE tenant_id=$1 AND planting_cycle_id=$2 AND id=$3",[actor.tenantId,req.params.cycleId,b.treatmentRecordId]);
         if(!treatment.rows[0]) return invalid("INVALID_TREATMENT_SOURCE","Catatan perlakuan tidak ditemukan pada siklus ini.");
