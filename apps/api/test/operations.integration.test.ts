@@ -1258,7 +1258,7 @@ test("agricultural operations enforce role, assignment, cycle integrity and offl
     const alphaForeignAssessmentWrite=await healthApp.inject({
       method:"POST",url:`${alphaForeignCaseBase}/assessments`,headers:headers(ownerToken),
       payload:{assessmentKind:"differential",diagnosisMethod:"manual",
-        candidateCauses:[{category:"environmental",label:"Water stress"}],
+        candidateCauses:[{category:"water",label:"Water stress"}],
         evidenceSummary:"Unauthorized cross-tenant assessment probe"}
     });
     assert.equal(alphaForeignAssessmentWrite.statusCode,404);
