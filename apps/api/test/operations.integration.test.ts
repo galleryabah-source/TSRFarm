@@ -2104,7 +2104,8 @@ test("agricultural operations enforce role, assignment, cycle integrity and offl
     assert.equal(oversell.json().error.code,"INSUFFICIENT_HARVEST_STOCK");
     const stockLotsAfterSale=await stockApp.inject({method:"GET",url:stockLotsUrl,headers:headers(viewerToken)});
     assert.equal(stockLotsAfterSale.statusCode,200);
-    assert.equal(Number(stockLotsAfterSale.json().data[0].quantityAvailable),7);
+    assert.equal(Number(stockLotsAfterSale.json().data[0].quantityAvailable),6,
+      "the initial sale and one idempotent replayed mutation must decrement stock exactly four units in total");
 
     const stockMovementCheck=await pool.connect();
     try{
@@ -2114,17 +2115,19 @@ test("agricultural operations enforce role, assignment, cycle integrity and offl
         "SELECT movement_type,quantity_delta FROM harvest_stock_movements WHERE tenant_id=$1 AND stock_lot_id=$2 ORDER BY created_at",
         [tenantId,stockLotId]
       );
-      assert.equal(movements.rows.length,2);
+      assert.equal(movements.rows.length,3);
       assert.equal(movements.rows[0].movement_type,"receipt");
       assert.equal(Number(movements.rows[0].quantity_delta),10);
       assert.equal(movements.rows[1].movement_type,"sale");
       assert.equal(Number(movements.rows[1].quantity_delta),-3);
+      assert.equal(movements.rows[2].movement_type,"sale");
+      assert.equal(Number(movements.rows[2].quantity_delta),-1);
       const linkedRevenue=await stockMovementCheck.query(
         "SELECT count(*)::integer AS count,sum(amount)::numeric AS amount FROM farm_ledger_entries WHERE tenant_id=$1 AND harvest_record_id=$2 AND category='harvest-sale'",
         [tenantId,harvestId]
       );
-      assert.equal(linkedRevenue.rows[0].count,1);
-      assert.equal(Number(linkedRevenue.rows[0].amount),45000);
+      assert.equal(linkedRevenue.rows[0].count,2);
+      assert.equal(Number(linkedRevenue.rows[0].amount),57500);
       await stockMovementCheck.query("COMMIT");
     }finally{
       stockMovementCheck.release();
