@@ -1275,10 +1275,12 @@ test("agricultural operations enforce role, assignment, cycle integrity and offl
       method:"GET",url:`${alphaForeignCaseBase}/followups`,headers:headers(ownerToken)
     });
     assert.equal(alphaForeignFollowupRead.statusCode,404);
+    const deniedFollowupMutationId="40000000-0000-4000-8000-000000000019";
+    const deniedFollowupObservationMutationId="40000000-0000-4000-8000-000000000020";
     const alphaForeignFollowupWrite=await healthApp.inject({
       method:"POST",url:`${alphaForeignCaseBase}/followups`,headers:headers(ownerToken),
-      payload:{clientMutationId:"40000000-0000-4000-8000-000000000019",
-        observation:{clientMutationId:"40000000-0000-4000-8000-000000000020",
+      payload:{clientMutationId:deniedFollowupMutationId,
+        observation:{clientMutationId:deniedFollowupObservationMutationId,
           observedAt:"2026-12-07T08:00:00+07:00",summary:"Unauthorized follow-up probe"},
         outcome:"improved",severityAfter:"low",symptomSummary:"Unauthorized follow-up"}
     });
@@ -1292,12 +1294,16 @@ test("agricultural operations enforce role, assignment, cycle integrity and offl
         `SELECT c.case_status,
           (SELECT count(*)::integer FROM plant_health_assessments a WHERE a.tenant_id=c.tenant_id AND a.case_id=c.id) AS assessments,
           (SELECT count(*)::integer FROM plant_health_followups f WHERE f.tenant_id=c.tenant_id AND f.plant_health_case_id=c.id) AS followups,
+          (SELECT count(*)::integer FROM observations o WHERE o.tenant_id=c.tenant_id
+            AND o.client_mutation_id=$3) AS followup_observations,
           (SELECT count(*)::integer FROM audit_logs l WHERE l.tenant_id=c.tenant_id AND l.resource_id=c.id::text
-            AND l.action IN ('plant_health_case.assessment_added','plant_health_case.status_changed')) AS case_audits
+            AND l.action IN ('plant_health_case.assessment_added','plant_health_case.status_changed')) AS case_audits,
+          (SELECT count(*)::integer FROM audit_logs l WHERE l.tenant_id=c.tenant_id
+            AND l.action='plant_health_followup.created') AS followup_audits
          FROM plant_health_cases c WHERE c.tenant_id=$1 AND c.id=$2`,
-        [betaTenantId,betaHealthCaseId]
+        [betaTenantId,betaHealthCaseId,deniedFollowupObservationMutationId]
       );
-      assert.deepEqual(unchanged.rows[0],{case_status:"open",assessments:0,followups:0,case_audits:0},
+      assert.deepEqual(unchanged.rows[0],{case_status:"open",assessments:0,followups:0,followup_observations:0,case_audits:0,followup_audits:0},
         "denied Alpha probes must not mutate Beta case, add assessments/follow-ups, or write case audit events");
       await betaCaseEvidence.query("COMMIT");
     } finally {
