@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { createApiProxyRequestHeaders } from "../../../../lib/api-proxy-headers.mjs";
 
 type RouteContext = { params: Promise<{ path: string[] }> };
 
@@ -57,19 +58,7 @@ async function proxy(request: NextRequest, context: RouteContext) {
     apiBaseUrl
   );
   upstreamUrl.search = request.nextUrl.search;
-  const headers = new Headers();
-  // Forward only the explicit authentication, device-proof and request metadata
-  // headers required by the upstream API. Never forward cookies or arbitrary headers.
-  for (const name of [
-    "authorization",
-    "x-device-credential",
-    "content-type",
-    "accept",
-    "x-request-id"
-  ]) {
-    const value = request.headers.get(name);
-    if (value) headers.set(name, value);
-  }
+  const headers = createApiProxyRequestHeaders(request.headers);
 
   try {
     const method = request.method;
