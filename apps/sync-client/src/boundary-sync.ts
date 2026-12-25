@@ -57,7 +57,7 @@ export function createHttpBoundaryMutationTransport(options: {
       }
     }
 
-    if (response.status === 401 || response.status === 403 || response.status === 408 || response.status === 429 || response.status >= 500) {
+    if (response.status === 401 || response.status === 408 || response.status === 429 || response.status >= 500) {
       throw new Error(`Boundary sync temporarily unavailable (HTTP ${response.status})`);
     }
 
