@@ -2523,6 +2523,86 @@ test("agricultural operations enforce role, assignment, cycle integrity and offl
       assert.ok([ -1,-2 ].includes(conflictEvidence.quantityDelta));
       assert.equal(conflictEvidence.stockBalance,6+conflictEvidence.quantityDelta,
         "the conflicting replay must not decrement stock a second time");
+      // Receipt replay must remain exactly-once under concurrent identical
+      // requests, while a different payload using the same key is rejected.
+      const readReceiptConcurrencyEvidence=async(mutationId:string)=>{
+        const client=await pool.connect();
+        try{
+          await client.query("BEGIN");
+          await client.query("SELECT set_config('app.tenant_id',$1,true)",[tenantId]);
+          const movement=await client.query(
+            `SELECT count(*)::integer AS count,
+              COALESCE(sum(quantity_delta),0)::numeric AS delta,
+              COALESCE(array_agg(id::text),ARRAY[]::text[]) AS ids
+             FROM farm_input_movements
+             WHERE tenant_id=$1 AND input_item_id=$2 AND client_mutation_id=$3`,
+            [tenantId,inputId,mutationId]
+          );
+          const audit=await client.query(
+            `SELECT count(*)::integer AS count FROM audit_logs
+             WHERE tenant_id=$1 AND action='farm_input.received'
+               AND resource_type='farm_input_movement' AND resource_id=ANY($2::text[])`,
+            [tenantId,movement.rows[0].ids]
+          );
+          const balance=await client.query(
+            "SELECT COALESCE(sum(quantity_delta),0)::numeric AS balance FROM farm_input_movements WHERE tenant_id=$1 AND input_item_id=$2",
+            [tenantId,inputId]
+          );
+          await client.query("COMMIT");
+          return {count:movement.rows[0].count,delta:Number(movement.rows[0].delta),
+            auditCount:audit.rows[0].count,balance:Number(balance.rows[0].balance)};
+        }finally{client.release();}
+      };
+      const identicalReceiptMutationId="60000000-0000-4000-8000-000000000023";
+      const identicalReceiptPayload={
+        clientMutationId:identicalReceiptMutationId,quantity:2,unitCost:180,
+        occurredAt:"2026-12-18T03:00:00.000Z",notes:"Receipt replay identik"
+      };
+      const identicalReceiptResults=await Promise.all([
+        farmInputConcurrencyApp.inject({
+          method:"POST",url:`/api/v1/tenants/${tenantId}/farm-inputs/${inputId}/receipts`,
+          headers:headers(ownerToken),payload:identicalReceiptPayload
+        }),
+        farmInputConcurrencyApp.inject({
+          method:"POST",url:`/api/v1/tenants/${tenantId}/farm-inputs/${inputId}/receipts`,
+          headers:headers(ownerToken),payload:identicalReceiptPayload
+        })
+      ]);
+      assert.deepEqual(identicalReceiptResults.map(response=>response.statusCode).sort((a,b)=>a-b),[200,201],
+        "concurrent identical receipt retries must create once and replay once");
+      assert.equal(identicalReceiptResults[0].json().data.id,identicalReceiptResults[1].json().data.id);
+      const identicalReceiptEvidence=await readReceiptConcurrencyEvidence(identicalReceiptMutationId);
+      assert.deepEqual(identicalReceiptEvidence,{
+        count:1,delta:2,auditCount:1,balance:conflictEvidence.stockBalance+2
+      },"identical receipt replay must append one movement and one audit only");
+      const conflictingReceiptBalanceBefore=identicalReceiptEvidence.balance;
+
+      const conflictingReceiptMutationId="60000000-0000-4000-8000-000000000024";
+      const conflictingReceiptResults=await Promise.all([
+        farmInputConcurrencyApp.inject({
+          method:"POST",url:`/api/v1/tenants/${tenantId}/farm-inputs/${inputId}/receipts`,
+          headers:headers(ownerToken),
+          payload:{clientMutationId:conflictingReceiptMutationId,quantity:2,unitCost:190,
+            occurredAt:"2026-12-19T03:00:00.000Z",notes:"Receipt payload A"}
+        }),
+        farmInputConcurrencyApp.inject({
+          method:"POST",url:`/api/v1/tenants/${tenantId}/farm-inputs/${inputId}/receipts`,
+          headers:headers(ownerToken),
+          payload:{clientMutationId:conflictingReceiptMutationId,quantity:3,unitCost:200,
+            occurredAt:"2026-12-19T03:01:00.000Z",notes:"Receipt payload B"}
+        })
+      ]);
+      assert.deepEqual(conflictingReceiptResults.map(response=>response.statusCode).sort((a,b)=>a-b),[201,409],
+        "concurrent receipt key reuse with different payloads must commit once and reject once");
+      assert.equal(conflictingReceiptResults.find(response=>response.statusCode===409)?.json().error.code,
+        "IDEMPOTENCY_KEY_REUSED");
+      const conflictingReceiptEvidence=await readReceiptConcurrencyEvidence(conflictingReceiptMutationId);
+      assert.equal(conflictingReceiptEvidence.count,1);
+      assert.equal(conflictingReceiptEvidence.auditCount,1);
+      assert.ok([2,3].includes(conflictingReceiptEvidence.delta));
+      assert.equal(conflictingReceiptEvidence.balance,
+        conflictingReceiptBalanceBefore+conflictingReceiptEvidence.delta,
+        "a rejected conflicting receipt must not add a second stock movement");
     }finally{
       await farmInputConcurrencyApp.close();
     }
