@@ -1137,7 +1137,7 @@ test("tenant farm and plot API enforces membership, role permissions and RLS wit
       method: "PATCH",
       url: `/api/v1/tenants/${alphaTenant}/farms/${farmId}/plots/${plotId}`,
       headers: { authorization: `Bearer ${alphaOwnerToken}` },
-      payload: { boundary: { type: "MultiPolygon", coordinates: [[[[107,-6.8],[108,-6.8],[108,-6.9],[107,-6.8]]]] } }
+      payload: { boundary: { type: "MultiPolygon", coordinates: [[[[107,-6.8],[107.002,-6.802],[107,-6.802],[107.002,-6.8],[107,-6.8]]]] } }
     });
     assert.equal(invalidBoundary.statusCode, 400);
     assert.equal(invalidBoundary.json().error.code, "INVALID_PLOT_BOUNDARY");
