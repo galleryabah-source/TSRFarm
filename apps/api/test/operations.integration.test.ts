@@ -1798,7 +1798,7 @@ test("agricultural operations enforce role, assignment, cycle integrity and offl
     assert.ok(adminDatabaseUrl,"disposable integration database URL is required for rollback injection");
     assert.equal(process.env.NODE_ENV,"test","failure injection must run only in test mode");
     const databaseName=new URL(adminDatabaseUrl).pathname.split("/").filter(Boolean).at(-1)??"";
-    assert.match(databaseName,/test/i,"failure injection is restricted to a test database");
+    assert.match(databaseName,/(?:^|_)(?:test|rehearsal)(?:_|$)/i,"failure injection is restricted to a disposable test or rehearsal database");
     const adminPool=new Pool({connectionString:adminDatabaseUrl,max:1});
     const failureTriggerName="ci_force_harvest_sale_movement_failure";
     const failureFunctionName="ci_force_harvest_sale_movement_failure_fn";
