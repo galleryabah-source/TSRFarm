@@ -1245,7 +1245,7 @@ test("tenant farm and plot API enforces membership, role permissions and RLS wit
         "SELECT count(*)::int AS total FROM audit_logs WHERE tenant_id = $1 AND resource_id = ANY($2::text[])",
         [alphaTenant, [farmId, plotId]]
       );
-      assert.equal(auditCount.rows[0].total, 4);
+      assert.equal(auditCount.rows[0].total, 5);
       await auditClient.query("COMMIT");
     } finally {
       await auditClient.query("ROLLBACK").catch(() => undefined);
