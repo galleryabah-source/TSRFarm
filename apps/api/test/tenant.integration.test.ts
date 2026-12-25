@@ -1189,7 +1189,7 @@ test("tenant farm and plot API enforces membership, role permissions and RLS wit
 
     const conflictingConcurrentPayloads = await Promise.all([
       { expectedBoundaryRevision: 2, clientMutationId: "30000000-0000-4000-8000-000000000007", boundary: { type: "MultiPolygon", coordinates: [[[[107.05,-6.8],[107.051,-6.8],[107.051,-6.801],[107.05,-6.801],[107.05,-6.8]]]] } },
-      { expectedBoundaryRevision: 2, clientMutationId: "30000000-0000-4000-8000-000000000007", boundary: { type: "MultiPolygon", coordinates: [[[[107.06,-6.8],[107.061,-6.8],[107.061,-6.801],[107.06,-6.801],[107.06,-6.8]]]] } } }
+      { expectedBoundaryRevision: 2, clientMutationId: "30000000-0000-4000-8000-000000000007", boundary: { type: "MultiPolygon", coordinates: [[[[107.06,-6.8],[107.061,-6.8],[107.061,-6.801],[107.06,-6.801],[107.06,-6.8]]]] } }
     ].map(payload=>concurrentApp.inject({
       method: "PATCH",
       url: `/api/v1/tenants/${alphaTenant}/farms/${farmId}/plots/${plotId}`,
