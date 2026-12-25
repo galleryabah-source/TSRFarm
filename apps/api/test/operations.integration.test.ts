@@ -2315,7 +2315,8 @@ test("agricultural operations enforce role, assignment, cycle integrity and offl
     });
     assert.equal(economics.statusCode,200);
     assert.equal(economics.json().data[0].currency,"IDR");
-    assert.equal(Number(economics.json().data[0].totalRevenue),295000);
+    assert.equal(Number(economics.json().data[0].totalRevenue),307500,
+      "economics revenue must include the original ledger entry and both distinct stock sales");
 
     const performance=await app.inject({
       method:"GET",url:`/api/v1/tenants/${tenantId}/planting-cycles/${cycleId}/performance`,
