@@ -4,6 +4,7 @@ import { FormEvent, useCallback, useEffect, useMemo, useState } from "react";
 import { createSupabaseBrowserClient } from "@/lib/supabase/client";
 import { IndexedDbDeviceIdentityStore } from "../../../sync-client/src/browser-controller";
 import { IndexedDbOutbox } from "../../../sync-client/src/outbox";
+import { IndexedDbBoundaryConflictStore } from "../../../sync-client/src/boundary-conflict-store";
 import { FarmOperations } from "./farm-operations";
 import { PlantHealthPanel } from "./plant-health-panel";
 import { CropEncyclopedia } from "./crop-encyclopedia";
@@ -251,18 +252,34 @@ export function FarmManagement({ tenantId, role }: { tenantId:string; role:strin
   },[farms,farmId]);
   const savePlotBoundary=useCallback(async(selectedPlotId:string,boundary:PlotBoundary,expectedRevision:number)=>{
     if(!farmId)throw new Error("Pilih kebun sebelum menyimpan batas lahan.");
+    const selectedPlot=plots.find(plot=>plot.id===selectedPlotId);
+    const clientMutationId=uid();
     try{
       await request<ApiEnvelope<Plot>>(`/api/v1/tenants/${tenantId}/farms/${farmId}/plots/${selectedPlotId}`,{
         method:"PATCH",
-        body:JSON.stringify({boundary,expectedBoundaryRevision:expectedRevision,clientMutationId:uid()})
+        body:JSON.stringify({boundary,expectedBoundaryRevision:expectedRevision,clientMutationId})
       });
     }catch(error){
       const failure=error as Error & {code?:string};
-      if(failure.code==="PLOT_BOUNDARY_VERSION_CONFLICT")await loadPlots();
-      throw error;
+      if(failure.code==="PLOT_BOUNDARY_VERSION_CONFLICT"){await loadPlots();throw error;}
+      const isOffline=typeof navigator!=="undefined"&&!navigator.onLine;
+      const isNetworkFailure=failure.name==="TypeError";
+      if(!isOffline&&!isNetworkFailure)throw error;
+      const deviceId=await new IndexedDbDeviceIdentityStore().getOrCreate();
+      const queue=new IndexedDbBoundaryConflictStore(tenantId,deviceId);
+      const now=Date.now();
+      await queue.save({
+        operationId:clientMutationId,type:"plot.boundary.update",farmId,plotId:selectedPlotId,
+        expectedBoundaryRevision:expectedRevision,boundary,
+        baseGeometry:selectedPlot?.boundary??{type:"MultiPolygon",coordinates:[]},
+        status:"pending",attempts:0,nextAttemptAt:now,createdAt:now
+      });
+      setPlots(current=>current.map(plot=>plot.id===selectedPlotId?{...plot,boundary}:plot));
+      setNotice("Batas lahan disimpan lokal dan menunggu sinkronisasi. Perubahan belum menjadi data server.");
+      return;
     }
     await loadPlots();
-  },[farmId,loadPlots,request,tenantId]);
+  },[farmId,loadPlots,plots,request,tenantId]);
 
   const selectedCycle=cycles.find(c=>c.id===cycleId)??null;
 
