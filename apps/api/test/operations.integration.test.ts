@@ -1326,6 +1326,45 @@ test("agricultural operations enforce role, assignment, cycle integrity and offl
     assert.equal(linkedTaskReplay.statusCode,200);
     assert.equal(linkedTaskReplay.json().data.plantHealthCaseId,healthCaseId);
 
+    // A task already bound to one case cannot be recorded as treatment for
+    // another case in the same tenant and planting cycle.
+    const alternateHealthCase=await healthApp.inject({
+      method:"POST",url:healthCaseUrl,headers:headers(ownerToken),
+      payload:{clientMutationId:"40000000-0000-4000-8000-000000000034",severity:"moderate",
+        affectedPlantPart:"stem",symptomSummary:"Separate stem discoloration",
+        firstObservedAt:"2026-12-04T09:00:00+07:00"}
+    });
+    assert.equal(alternateHealthCase.statusCode,201);
+    const alternateHealthCaseId=alternateHealthCase.json().data.id as string;
+    const mismatchedTreatmentMutationId="40000000-0000-4000-8000-000000000035";
+    const mismatchProbeApp=buildApp(pool);
+    try {
+      const mismatch=await mismatchProbeApp.inject({
+        method:"POST",url:treatmentUrl,headers:headers(agronomistToken),
+        payload:{clientMutationId:mismatchedTreatmentMutationId,careTaskId:linkedTaskId,
+          plantHealthCaseId:alternateHealthCaseId,treatmentClass:"nutrient",
+          materialName:"Compost",appliedAt:"2026-12-05T08:00:00+07:00"}
+      });
+      assert.equal(mismatch.statusCode,409);
+      assert.equal(mismatch.json().error.code,"CARE_TASK_CASE_MISMATCH");
+    } finally {
+      await mismatchProbeApp.close();
+    }
+    const mismatchEvidence=await pool.connect();
+    try {
+      await mismatchEvidence.query("BEGIN");
+      await mismatchEvidence.query("SELECT set_config('app.tenant_id',$1,true)",[tenantId]);
+      const absent=await mismatchEvidence.query(
+        "SELECT count(*)::integer AS count FROM treatment_records WHERE tenant_id=$1 AND client_mutation_id=$2",
+        [tenantId,mismatchedTreatmentMutationId]
+      );
+      assert.equal(absent.rows[0].count,0,
+        "a care task cannot be rebound to a different same-cycle health case");
+      await mismatchEvidence.query("COMMIT");
+    } finally {
+      mismatchEvidence.release();
+    }
+
     const treatmentPayload={
       clientMutationId:"40000000-0000-4000-8000-000000000002",
       careTaskId:linkedTaskId,plantHealthCaseId:healthCaseId,
