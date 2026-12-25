@@ -2894,6 +2894,37 @@ test("agricultural operations enforce role, assignment, cycle integrity and offl
     } finally {
       auditClient.release();
     }
+    // Close the cycle through the canonical lifecycle endpoint. Previously
+    // committed operation keys must still replay; new writes must be rejected.
+    const cancelledCycle=await app.inject({
+      method:"POST",url:`/api/v1/tenants/${tenantId}/planting-cycles/${cycleId}/status`,
+      headers:headers(ownerToken),payload:{status:"cancelled"}
+    });
+    assert.equal(cancelledCycle.statusCode,200);
+    const closedCycleReplays=await Promise.all([
+      app.inject({method:"POST",url:taskUrl,headers:headers(ownerToken),payload:taskPayload}),
+      app.inject({method:"POST",url:treatmentUrl,headers:headers(agronomistToken),payload:treatmentPayload}),
+      app.inject({method:"POST",url:harvestUrl,headers:headers(fieldWorkerToken),payload:harvestPayload}),
+      app.inject({method:"POST",url:ledgerUrl,headers:headers(ownerToken),payload:ledgerPayload})
+    ]);
+    assert.deepEqual(closedCycleReplays.map(response=>response.statusCode),[200,200,200,200],
+      "exact retries of committed operations must replay after the planting cycle is closed");
+    assert.ok(closedCycleReplays.every(response=>response.json().replayed===true),
+      "closed-cycle retries must be marked as replays");
+    const closedCycleNewWrites=await Promise.all([
+      app.inject({method:"POST",url:taskUrl,headers:headers(ownerToken),
+        payload:{...taskPayload,clientMutationId:"40000000-0000-4000-8000-000000000031",title:"New closed-cycle task"}}),
+      app.inject({method:"POST",url:treatmentUrl,headers:headers(agronomistToken),
+        payload:{...treatmentPayload,clientMutationId:"40000000-0000-4000-8000-000000000032",materialName:"New closed-cycle treatment"}}),
+      app.inject({method:"POST",url:harvestUrl,headers:headers(fieldWorkerToken),
+        payload:{...harvestPayload,clientMutationId:"40000000-0000-4000-8000-000000000033",quantityGross:13}}),
+      app.inject({method:"POST",url:ledgerUrl,headers:headers(ownerToken),
+        payload:{...ledgerPayload,clientMutationId:"40000000-0000-4000-8000-000000000034",amount:260000}})
+    ]);
+    assert.deepEqual(closedCycleNewWrites.map(response=>response.statusCode),[409,409,409,409],
+      "new writes must remain blocked after the cycle is cancelled");
+    assert.deepEqual(closedCycleNewWrites.map(response=>response.json().error.code),
+      ["CYCLE_CLOSED","CYCLE_NOT_ACTIVE","CYCLE_NOT_HARVESTABLE","CYCLE_NOT_ACCOUNTABLE"]);
     assert.ok(auditCount>=3);
     assert.ok(treatmentId);
   } finally {
