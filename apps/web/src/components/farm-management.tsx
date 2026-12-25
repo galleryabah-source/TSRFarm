@@ -286,6 +286,7 @@ export function FarmManagement({ tenantId, role }: { tenantId:string; role:strin
         baseGeometry:selectedPlot?.boundary??{type:"MultiPolygon",coordinates:[]},
         status:"pending",attempts:0,nextAttemptAt:now,createdAt:now
       });
+      await refreshBoundaryQueueSummary();
       setPlots(current=>current.map(plot=>plot.id===selectedPlotId?{...plot,boundary}:plot));
       setNotice("Batas lahan disimpan lokal dan menunggu sinkronisasi. Perubahan belum menjadi data server.");
       return;
