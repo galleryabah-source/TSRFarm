@@ -208,6 +208,13 @@ export async function registerTenantRoutes(app: FastifyInstance, pool: Pool): Pr
   }, (request, reply) => withTenantContext(request, reply, pool, request.params.tenantId, "plot:write",
     async (client, actor) => {
       const b = request.body;
+      if (b.boundary) {
+        const lockedPlot = await client.query(
+          "SELECT id FROM plots WHERE id=$1 AND farm_id=$2 AND tenant_id=$3 FOR UPDATE",
+          [request.params.plotId, request.params.farmId, actor.tenantId]
+        );
+        if (!lockedPlot.rows[0]) return missing("Plot");
+      }
       if (b.boundary && (b.expectedBoundaryRevision === undefined || !b.clientMutationId)) {
         return { statusCode: 400, body: { error: { code: "BOUNDARY_REVISION_REQUIRED", message: "expectedBoundaryRevision dan clientMutationId wajib disertakan saat mengubah batas petak." } } };
       }
