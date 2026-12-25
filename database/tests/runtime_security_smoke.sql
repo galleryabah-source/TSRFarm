@@ -532,7 +532,7 @@ DECLARE
     'production_costing_policy_rules', 'costing_decision_evidence',
     'costing_run_snapshots', 'costing_run_source_manifest', 'costing_run_denominator_snapshots', 'sync_operations', 'sync_changes',
     'sync_bootstrap_sessions', 'sync_bootstrap_items', 'sync_devices',
-    'sync_device_credentials', 'sync_device_enrollment_challenges',
+    'sync_device_credentials', 'sync_device_enrollment_challenges', 'plot_boundary_mutation_receipts',
     'crops', 'crop_varieties', 'growth_stages', 'crop_metrics', 'crop_metric_interpretations',
     'published_crop_encyclopedia', 'approved_agronomy_evidence'
   ];

@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import type { FastifyInstance } from "fastify";
 import type { Pool } from "pg";
 import { withTenantContext, type TenantResult } from "../auth/tenant-context.js";
@@ -15,7 +16,7 @@ type PlotBody = {
   name: string; areaValue?: number; areaUnit?: "m2" | "ha" | "acre";
   soilType?: string; cultivationSystem?: string; irrigationType?: string; notes?: string;
 };
-type PlotPatch = Partial<PlotBody> & { boundary?: { type: "MultiPolygon"; coordinates: number[][][][] }; expectedBoundaryRevision?: number };
+type PlotPatch = Partial<PlotBody> & { boundary?: { type: "MultiPolygon"; coordinates: number[][][][] }; expectedBoundaryRevision?: number; clientMutationId?: string };
 
 const uuidSchema = { type: "string", format: "uuid" };
 const tenantParamsSchema = {
@@ -55,6 +56,7 @@ const plotProperties = {
   irrigationType: { type: "string", maxLength: 120 },
   notes: { type: "string", maxLength: 4000 },
   expectedBoundaryRevision: { type: "integer", minimum: 0 },
+  clientMutationId: { type: "string", format: "uuid" },
   boundary: {
     type: "object", required: ["type", "coordinates"], additionalProperties: false,
     properties: {
@@ -206,8 +208,26 @@ export async function registerTenantRoutes(app: FastifyInstance, pool: Pool): Pr
   }, (request, reply) => withTenantContext(request, reply, pool, request.params.tenantId, "plot:write",
     async (client, actor) => {
       const b = request.body;
-      if (b.boundary && b.expectedBoundaryRevision === undefined) {
-        return { statusCode: 400, body: { error: { code: "BOUNDARY_REVISION_REQUIRED", message: "expectedBoundaryRevision wajib disertakan saat mengubah batas petak." } } };
+      if (b.boundary && (b.expectedBoundaryRevision === undefined || !b.clientMutationId)) {
+        return { statusCode: 400, body: { error: { code: "BOUNDARY_REVISION_REQUIRED", message: "expectedBoundaryRevision dan clientMutationId wajib disertakan saat mengubah batas petak." } } };
+      }
+      const requestHash = b.boundary ? createHash("sha256").update(JSON.stringify({
+        expectedBoundaryRevision: b.expectedBoundaryRevision,
+        boundary: b.boundary
+      })).digest("hex") : null;
+      if (b.boundary && b.clientMutationId) {
+        const prior = await client.query(
+          `SELECT request_hash AS "requestHash", response_payload AS response
+           FROM plot_boundary_mutation_receipts
+           WHERE tenant_id=$1 AND plot_id=$2 AND client_mutation_id=$3`,
+          [actor.tenantId, request.params.plotId, b.clientMutationId]
+        );
+        if (prior.rows[0]) {
+          if (prior.rows[0].requestHash !== requestHash) {
+            return { statusCode: 409, body: { error: { code: "IDEMPOTENCY_KEY_REUSED", message: "clientMutationId telah digunakan untuk payload yang berbeda." } } };
+          }
+          return { statusCode: 200, body: { data: prior.rows[0].response, replayed: true } };
+        }
       }
       if (b.boundary) {
         const geometryCheck = await client.query(
@@ -251,6 +271,15 @@ export async function registerTenantRoutes(app: FastifyInstance, pool: Pool): Pr
         );
         if (!current.rows[0]) return missing("Plot");
         return { statusCode: 409, body: { error: { code: "PLOT_BOUNDARY_VERSION_CONFLICT", message: "Batas petak telah berubah. Muat ulang geometri sebelum mengirim perubahan.", currentBoundaryRevision: current.rows[0].boundaryRevision } } };
+      }
+      if (b.boundary && b.clientMutationId && requestHash) {
+        await client.query(
+          `INSERT INTO plot_boundary_mutation_receipts
+            (tenant_id,plot_id,client_mutation_id,request_hash,resulting_revision,response_payload,created_by_membership_id)
+           VALUES ($1,$2,$3,$4,$5,$6::jsonb,$7)`,
+          [actor.tenantId, request.params.plotId, b.clientMutationId, requestHash,
+            result.rows[0].boundaryRevision, JSON.stringify(result.rows[0]), actor.membershipId]
+        );
       }
       await audit(client, actor, b.boundary ? "plot.boundary_updated" : "plot.updated", "plot", request.params.plotId, request.id);
       return { body: { data: result.rows[0] } };
