@@ -2698,8 +2698,9 @@ test("agricultural operations enforce role, assignment, cycle integrity and offl
 
     // Concurrent sales must serialize on the stock-lot row lock. After the
     // initial three-unit sale and one idempotent one-unit sale, six units remain.
-    // Two distinct four-unit mutations compete; only one may commit, with every
-    // linked side effect committed exactly once.
+    // Two distinct four-unit mutations compete; only one may commit.
+    // Later conflicting-key probes use fractional quantities to preserve a
+    // positive balance for the rollback-injection probes.
     const concurrentSaleEvidenceBefore=await readDeniedSaleEvidence();
     const concurrentSalePayload=(clientMutationId:string)=>({
       ...salePayload,clientMutationId,quantity:4,unitPrice:10000,
@@ -2718,7 +2719,7 @@ test("agricultural operations enforce role, assignment, cycle integrity and offl
     assert.deepEqual(
       concurrentSaleResults.map(result=>result.statusCode).sort((a,b)=>a-b),
       [201,409],
-      "exactly one concurrent sale may consume four of the seven remaining units"
+      "exactly one concurrent sale may consume four of the six remaining units"
     );
     const concurrentSaleEvidenceAfter=await readDeniedSaleEvidence();
     assert.equal(Number(concurrentSaleEvidenceAfter.quantity_available),2,
@@ -2739,12 +2740,12 @@ test("agricultural operations enforce role, assignment, cycle integrity and offl
     const conflictingMutationResults=await Promise.all([
       stockApp.inject({
         method:"POST",url:salesUrl,headers:headers(ownerToken),
-        payload:{...salePayload,clientMutationId:conflictingMutationId,quantity:1,
+        payload:{...salePayload,clientMutationId:conflictingMutationId,quantity:0.5,
           unitPrice:11000,buyerName:"Payload concorrente A"}
       }),
       stockApp.inject({
         method:"POST",url:salesUrl,headers:headers(ownerToken),
-        payload:{...salePayload,clientMutationId:conflictingMutationId,quantity:2,
+        payload:{...salePayload,clientMutationId:conflictingMutationId,quantity:0.75,
           unitPrice:9000,buyerName:"Payload concorrente B"}
       })
     ]);
@@ -2755,7 +2756,7 @@ test("agricultural operations enforce role, assignment, cycle integrity and offl
     const conflictingMutationAfter=await readDeniedSaleEvidence();
     const conflictingQuantityDelta=Number(conflictingMutationBefore.quantity_available)-
       Number(conflictingMutationAfter.quantity_available);
-    assert.ok([1,2].includes(conflictingQuantityDelta),
+    assert.ok([0.5,0.75].includes(conflictingQuantityDelta),
       "only the winning conflicting payload may decrement its requested quantity");
     assert.equal(Number(conflictingMutationAfter.sales)-Number(conflictingMutationBefore.sales),1,
       "conflicting concurrent payloads must create exactly one sale row");
@@ -2893,6 +2894,44 @@ test("agricultural operations enforce role, assignment, cycle integrity and offl
       await auditClient.query("COMMIT");
     } finally {
       auditClient.release();
+    }
+    // Close the cycle through the canonical lifecycle endpoint. Previously
+    // committed operation keys must still replay; new writes must be rejected.
+    const cancelledCycle=await app.inject({
+      method:"POST",url:`/api/v1/tenants/${tenantId}/planting-cycles/${cycleId}/status`,
+      headers:headers(ownerToken),payload:{status:"cancelled"}
+    });
+    assert.equal(cancelledCycle.statusCode,200);
+    // Isolate each route probe so the integration test exercises lifecycle
+    // semantics rather than exhausting the in-memory write rate-limit bucket.
+    const closedCycleProbeApps=[buildApp(pool),buildApp(pool),buildApp(pool),buildApp(pool)];
+    try{
+      const closedCycleReplays=await Promise.all([
+        closedCycleProbeApps[0].inject({method:"POST",url:taskUrl,headers:headers(ownerToken),payload:taskPayload}),
+        closedCycleProbeApps[1].inject({method:"POST",url:treatmentUrl,headers:headers(agronomistToken),payload:treatmentPayload}),
+        closedCycleProbeApps[2].inject({method:"POST",url:harvestUrl,headers:headers(fieldWorkerToken),payload:harvestPayload}),
+        closedCycleProbeApps[3].inject({method:"POST",url:ledgerUrl,headers:headers(ownerToken),payload:ledgerPayload})
+      ]);
+      assert.deepEqual(closedCycleReplays.map(response=>response.statusCode),[200,200,200,200],
+        "exact retries of committed operations must replay after the planting cycle is closed");
+      assert.ok(closedCycleReplays.every(response=>response.json().replayed===true),
+        "closed-cycle retries must be marked as replays");
+      const closedCycleNewWrites=await Promise.all([
+        closedCycleProbeApps[0].inject({method:"POST",url:taskUrl,headers:headers(ownerToken),
+          payload:{...taskPayload,clientMutationId:"40000000-0000-4000-8000-000000000031",title:"New closed-cycle task"}}),
+        closedCycleProbeApps[1].inject({method:"POST",url:treatmentUrl,headers:headers(agronomistToken),
+          payload:{...treatmentPayload,clientMutationId:"40000000-0000-4000-8000-000000000032",materialName:"New closed-cycle treatment"}}),
+        closedCycleProbeApps[2].inject({method:"POST",url:harvestUrl,headers:headers(fieldWorkerToken),
+          payload:{...harvestPayload,clientMutationId:"40000000-0000-4000-8000-000000000033",quantityGross:13}}),
+        closedCycleProbeApps[3].inject({method:"POST",url:ledgerUrl,headers:headers(ownerToken),
+          payload:{...ledgerPayload,clientMutationId:"40000000-0000-4000-8000-000000000034",amount:260000}})
+      ]);
+      assert.deepEqual(closedCycleNewWrites.map(response=>response.statusCode),[409,409,409,409],
+        "new writes must remain blocked after the cycle is cancelled");
+      assert.deepEqual(closedCycleNewWrites.map(response=>response.json().error.code),
+        ["CYCLE_CLOSED","CYCLE_NOT_ACTIVE","CYCLE_NOT_HARVESTABLE","CYCLE_NOT_ACCOUNTABLE"]);
+    }finally{
+      await Promise.all(closedCycleProbeApps.map(probe=>probe.close()));
     }
     assert.ok(auditCount>=3);
     assert.ok(treatmentId);
