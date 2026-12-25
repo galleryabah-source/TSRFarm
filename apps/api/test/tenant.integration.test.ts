@@ -1137,7 +1137,7 @@ test("tenant farm and plot API enforces membership, role permissions and RLS wit
       method: "PATCH",
       url: `/api/v1/tenants/${alphaTenant}/farms/${farmId}/plots/${plotId}`,
       headers: { authorization: `Bearer ${alphaOwnerToken}` },
-      payload: { boundary: { type: "MultiPolygon", coordinates: [[[[107,-6.8],[107.002,-6.802],[107,-6.802],[107.002,-6.8],[107,-6.8]]]] } }
+      payload: { expectedBoundaryRevision: 0, boundary: { type: "MultiPolygon", coordinates: [[[[107,-6.8],[107.002,-6.802],[107,-6.802],[107.002,-6.8],[107,-6.8]]]] } }
     });
     assert.equal(invalidBoundary.statusCode, 400);
     assert.equal(invalidBoundary.json().error.code, "INVALID_PLOT_BOUNDARY");
@@ -1146,16 +1146,27 @@ test("tenant farm and plot API enforces membership, role permissions and RLS wit
       method: "PATCH",
       url: `/api/v1/tenants/${alphaTenant}/farms/${farmId}/plots/${plotId}`,
       headers: { authorization: `Bearer ${alphaOwnerToken}` },
-      payload: { boundary: { type: "MultiPolygon", coordinates: [[[[107,-6.8],[107.001,-6.8],[107.001,-6.801],[107,-6.801],[107,-6.8]]]] } }
+      payload: { expectedBoundaryRevision: 0, boundary: { type: "MultiPolygon", coordinates: [[[[107,-6.8],[107.001,-6.8],[107.001,-6.801],[107,-6.801],[107,-6.8]]]] } }
     });
     assert.equal(setBoundary.statusCode, 200);
     assert.equal(setBoundary.json().data.boundary.type, "MultiPolygon");
+    assert.equal(setBoundary.json().data.boundaryRevision, 1);
+
+    const staleBoundaryWrite = await app.inject({
+      method: "PATCH",
+      url: `/api/v1/tenants/${alphaTenant}/farms/${farmId}/plots/${plotId}`,
+      headers: { authorization: `Bearer ${alphaOwnerToken}` },
+      payload: { expectedBoundaryRevision: 0, boundary: { type: "MultiPolygon", coordinates: [[[[107.02,-6.8],[107.021,-6.8],[107.021,-6.801],[107.02,-6.801],[107.02,-6.8]]]] } }
+    });
+    assert.equal(staleBoundaryWrite.statusCode, 409);
+    assert.equal(staleBoundaryWrite.json().error.code, "PLOT_BOUNDARY_VERSION_CONFLICT");
+    assert.equal(staleBoundaryWrite.json().error.currentBoundaryRevision, 1);
 
     const viewerBoundaryWrite = await app.inject({
       method: "PATCH",
       url: `/api/v1/tenants/${alphaTenant}/farms/${farmId}/plots/${plotId}`,
       headers: { authorization: `Bearer ${alphaViewerToken}` },
-      payload: { boundary: { type: "MultiPolygon", coordinates: [[[[107.01,-6.8],[107.011,-6.8],[107.011,-6.801],[107.01,-6.801],[107.01,-6.8]]]] } }
+      payload: { expectedBoundaryRevision: 1, boundary: { type: "MultiPolygon", coordinates: [[[[107.01,-6.8],[107.011,-6.8],[107.011,-6.801],[107.01,-6.801],[107.01,-6.8]]]] } }
     });
     assert.equal(viewerBoundaryWrite.statusCode, 403);
     assert.equal(viewerBoundaryWrite.json().error.code, "PERMISSION_DENIED");
