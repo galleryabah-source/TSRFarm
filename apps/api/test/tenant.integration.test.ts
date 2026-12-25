@@ -1226,6 +1226,66 @@ test("tenant farm and plot API enforces membership, role permissions and RLS wit
     assert.equal(boundaryPlots.statusCode, 200);
     assert.equal(boundaryPlots.json().data.find((plot: {id:string}) => plot.id === plotId).boundary.type, "MultiPolygon");
 
+    // Force the audit append to fail after geometry/revision/receipt writes.
+    // The route transaction must roll all three writes back atomically.
+    const boundaryAdminUrl=process.env.DATABASE_URL;
+    assert.ok(boundaryAdminUrl,"disposable database URL required for boundary audit rollback probe");
+    assert.equal(process.env.NODE_ENV,"test","boundary failure injection is test-only");
+    const boundaryDbName=new URL(boundaryAdminUrl).pathname.split("/").filter(Boolean).at(-1)??"";
+    assert.match(boundaryDbName,/(?:^|_)(?:test|rehearsal)(?:_|$)/i,"boundary failure injection requires disposable database");
+    const boundaryAdminPool=new Pool({connectionString:boundaryAdminUrl,max:1});
+    const boundaryRollbackApp=buildApp(pool);
+    const boundaryFailureFunction="ci_force_plot_boundary_audit_failure_fn";
+    const boundaryFailureTrigger="ci_force_plot_boundary_audit_failure";
+    const failedBoundaryMutationId="30000000-0000-4000-8000-000000000008";
+    try {
+      await boundaryAdminPool.query(`
+        CREATE OR REPLACE FUNCTION tsrfarm.${boundaryFailureFunction}()
+        RETURNS trigger LANGUAGE plpgsql AS $ci$
+        BEGIN
+          IF NEW.action='plot.boundary_updated' THEN
+            RAISE EXCEPTION 'CI forced plot boundary audit failure';
+          END IF;
+          RETURN NEW;
+        END;
+        $ci$;
+      `);
+      await boundaryAdminPool.query(`
+        CREATE TRIGGER ${boundaryFailureTrigger}
+        BEFORE INSERT ON tsrfarm.audit_logs
+        FOR EACH ROW EXECUTE FUNCTION tsrfarm.${boundaryFailureFunction}()
+      `);
+      const failedBoundaryWrite=await boundaryRollbackApp.inject({
+        method:"PATCH",
+        url:`/api/v1/tenants/${alphaTenant}/farms/${farmId}/plots/${plotId}`,
+        headers:{authorization:`Bearer ${alphaOwnerToken}`},
+        payload:{
+          expectedBoundaryRevision:3,
+          clientMutationId:failedBoundaryMutationId,
+          boundary:{type:"MultiPolygon",coordinates:[[[[107.07,-6.8],[107.071,-6.8],[107.071,-6.801],[107.07,-6.801],[107.07,-6.8]]]]}
+        }
+      });
+      assert.equal(failedBoundaryWrite.statusCode,500,
+        `audit failure must abort plot boundary transaction; response=${failedBoundaryWrite.body}`);
+      const boundaryRollbackState=await boundaryAdminPool.query(
+        `SELECT p.boundary_revision AS revision,
+          (SELECT count(*)::int FROM tsrfarm.plot_boundary_mutation_receipts r
+           WHERE r.tenant_id=$1 AND r.plot_id=$2 AND r.client_mutation_id=$3) AS receipts,
+          (SELECT count(*)::int FROM tsrfarm.audit_logs a
+           WHERE a.tenant_id=$1 AND a.resource_id=$2 AND a.action='plot.boundary_updated') AS audits
+         FROM tsrfarm.plots p WHERE p.tenant_id=$1 AND p.id=$2`,
+        [alphaTenant,plotId,failedBoundaryMutationId]
+      );
+      assert.equal(Number(boundaryRollbackState.rows[0].revision),3);
+      assert.equal(boundaryRollbackState.rows[0].receipts,0);
+      assert.equal(boundaryRollbackState.rows[0].audits,3);
+    } finally {
+      await boundaryAdminPool.query(`DROP TRIGGER IF EXISTS ${boundaryFailureTrigger} ON tsrfarm.audit_logs`).catch(()=>undefined);
+      await boundaryAdminPool.query(`DROP FUNCTION IF EXISTS tsrfarm.${boundaryFailureFunction}()`).catch(()=>undefined);
+      await boundaryRollbackApp.close();
+      await boundaryAdminPool.end();
+    }
+
     const boundaryAudit = await pool.connect();
     try {
       await boundaryAudit.query("BEGIN");
