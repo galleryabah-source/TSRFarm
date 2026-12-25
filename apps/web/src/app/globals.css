@@ -1,5 +1,5 @@
-@import "maplibre-gl/dist/maplibre-gl.css";
 @import "./design-tokens.css";
+@import "maplibre-gl/dist/maplibre-gl.css";
 
 * { box-sizing: border-box; }
 html, body { margin: 0; min-height: 100%; background: var(--tsr-canvas); color: var(--tsr-ink); font-family: Inter, ui-sans-serif, system-ui, -apple-system, sans-serif; }
