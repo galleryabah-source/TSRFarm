@@ -163,10 +163,18 @@ export function FarmGisMap({ plots, selectedPlotId, center, onSelectPlot, onSave
     if (map.getLayer("tsrfarm-plots-selected")) {
       map.setFilter("tsrfarm-plots-selected", ["==", ["get", "id"], selectedPlotId]);
     }
-  }, [geojson, selectedPlotId, plots, ready]);\n\n  useEffect(() => {\n    const map = mapRef.current;\n    if (map && center && !boundsFor(plots)) map.flyTo({ center: [center.longitude, center.latitude], zoom: 14, duration: 500 });\n  }, [center, plots]);
+    const focusedBounds = boundsFor(plots.filter(plot => plot.id === selectedPlotId)) ?? boundsFor(plots);
+    if (focusedBounds) map.fitBounds(focusedBounds, { padding: 56, maxZoom: 17, duration: 350 });
+    if (map.getLayer("tsrfarm-plots-selected")) {
+      map.setFilter("tsrfarm-plots-selected", ["==", ["get", "id"], selectedPlotId]);
+    }
+  }, [geojson, selectedPlotId, plots, ready]);
+
+  useEffect(() => {\n    const map = mapRef.current;\n    if (map && center && !boundsFor(plots)) map.flyTo({ center: [center.longitude, center.latitude], zoom: 14, duration: 500 });\n  }, [center, plots]);
 
   const beginDrawing = () => {
     setError("");
+    setConflictRevision(null);
     draftRef.current = [];
     setDraft([]);
     drawingRef.current = true;
@@ -181,6 +189,7 @@ export function FarmGisMap({ plots, selectedPlotId, center, onSelectPlot, onSave
 
   const cancelDrawing = () => {
     drawingRef.current = false;
+    setConflictRevision(null);
     draftRef.current = [];
     setDraft([]);
     setDrawing(false);
@@ -199,11 +208,14 @@ export function FarmGisMap({ plots, selectedPlotId, center, onSelectPlot, onSave
     const boundary: Boundary = { type: "MultiPolygon", coordinates: [[ring]] };
     setSaving(true);
     setError("");
+    setConflictRevision(null);
     try {
       await saveRef.current(selected.id, boundary, Number(selected.boundaryRevision ?? 0));
       cancelDrawing();
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "Batas lahan gagal disimpan.");
+      const failure = cause as Error & { code?: string; currentBoundaryRevision?: number | string };
+      if (failure.code === "PLOT_BOUNDARY_VERSION_CONFLICT") setConflictRevision(failure.currentBoundaryRevision ?? null);
+      setError(failure.message || "Batas lahan gagal disimpan.");
     } finally {
       setSaving(false);
     }
