@@ -2481,9 +2481,10 @@ test("agricultural operations enforce role, assignment, cycle integrity and offl
     });
     assert.equal(crossTenantCycleWrite.statusCode,404);
 
-    // Concurrent sales must serialize on the stock-lot row lock. Two distinct
-    // mutations compete for the remaining seven units; only one four-unit sale
-    // may commit, with every linked side effect committed exactly once.
+    // Concurrent sales must serialize on the stock-lot row lock. After the
+    // initial three-unit sale and one idempotent one-unit sale, six units remain.
+    // Two distinct four-unit mutations compete; only one may commit, with every
+    // linked side effect committed exactly once.
     const concurrentSaleEvidenceBefore=await readDeniedSaleEvidence();
     const concurrentSalePayload=(clientMutationId:string)=>({
       ...salePayload,clientMutationId,quantity:4,unitPrice:10000,
@@ -2505,8 +2506,8 @@ test("agricultural operations enforce role, assignment, cycle integrity and offl
       "exactly one concurrent sale may consume four of the seven remaining units"
     );
     const concurrentSaleEvidenceAfter=await readDeniedSaleEvidence();
-    assert.equal(Number(concurrentSaleEvidenceAfter.quantity_available),3,
-      "serialized concurrent sales must leave three units available");
+    assert.equal(Number(concurrentSaleEvidenceAfter.quantity_available),2,
+      "serialized concurrent sales must leave two units available after one four-unit sale");
     assert.equal(Number(concurrentSaleEvidenceAfter.sales)-Number(concurrentSaleEvidenceBefore.sales),1,
       "only the winning concurrent sale may create a sale row");
     assert.equal(Number(concurrentSaleEvidenceAfter.movements)-Number(concurrentSaleEvidenceBefore.movements),1,
