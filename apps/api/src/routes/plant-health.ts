@@ -39,12 +39,17 @@ export async function registerPlantHealthRoutes(app:FastifyInstance,pool:Pool):P
  (req,reply)=>withTenantContext(req,reply,pool,req.params.tenantId,"plant_health:write",async(client,actor)=>{
   const cycle=await client.query("SELECT status FROM planting_cycles WHERE tenant_id=$1 AND id=$2 FOR SHARE",[actor.tenantId,req.params.cycleId]);
   if(!cycle.rows[0])return missing("Siklus tanam");
+  const hash=digest({cycleId:req.params.cycleId,...req.body});
+  const prior=await client.query("SELECT id,request_hash FROM plant_health_cases WHERE tenant_id=$1 AND client_mutation_id=$2",[actor.tenantId,req.body.clientMutationId]);
+  if(prior.rows[0]){
+   if(prior.rows[0].request_hash!==hash)return invalid("IDEMPOTENCY_CONFLICT","ID mutasi telah digunakan untuk data kasus yang berbeda.",409);
+   return {body:{data:{id:prior.rows[0].id},replayed:true}};
+  }
   if(!["planned","active"].includes(cycle.rows[0].status))return invalid("CYCLE_CLOSED","Kasus baru hanya dapat dibuat pada siklus yang belum ditutup.",409);
   if(req.body.sourceObservationId){
    const observation=await client.query("SELECT id FROM observations WHERE tenant_id=$1 AND planting_cycle_id=$2 AND id=$3",[actor.tenantId,req.params.cycleId,req.body.sourceObservationId]);
    if(!observation.rows[0])return invalid("INVALID_SOURCE_OBSERVATION","Observasi sumber tidak ditemukan pada siklus ini.");
   }
-  const hash=digest({cycleId:req.params.cycleId,...req.body});
   const inserted=await client.query("INSERT INTO plant_health_cases (id,tenant_id,planting_cycle_id,source_observation_id,severity,affected_plant_part,symptom_summary,symptom_details,first_observed_at,created_by_membership_id,client_mutation_id,request_hash) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12) ON CONFLICT (tenant_id,client_mutation_id) DO NOTHING RETURNING id,case_status AS status,severity,symptom_summary AS symptom_summary,created_at AS created_at",
    [randomUUID(),actor.tenantId,req.params.cycleId,req.body.sourceObservationId??null,req.body.severity,req.body.affectedPlantPart??"unknown",req.body.symptomSummary.trim(),req.body.symptomDetails??null,req.body.firstObservedAt,actor.membershipId,req.body.clientMutationId,hash]);
   if(!inserted.rows[0]){
@@ -163,10 +168,6 @@ export async function registerPlantHealthRoutes(app:FastifyInstance,pool:Pool):P
     [actor.tenantId,req.params.cycleId,req.params.caseId]
    );
    if(!healthCase.rows[0])return missing("Kasus kesehatan tanaman");
-   if(["resolved","dismissed"].includes(healthCase.rows[0].case_status))
-    return invalid("CASE_CLOSED","Tindak lanjut tidak dapat ditambahkan pada kasus tertutup.",409);
-   if(Boolean(b.observationId)===Boolean(b.observation))
-    return invalid("FOLLOWUP_OBSERVATION_REQUIRED","Pilih satu observasi yang sudah ada atau kirim observasi tindak lanjut baru.");
    const hash=digest({cycleId:req.params.cycleId,caseId:req.params.caseId,...b});
    await client.query("SELECT pg_advisory_xact_lock(hashtextextended($1,0))",[actor.tenantId+":"+b.clientMutationId]);
    const prior=await client.query(
@@ -178,6 +179,10 @@ export async function registerPlantHealthRoutes(app:FastifyInstance,pool:Pool):P
      return invalid("IDEMPOTENCY_KEY_REUSED","clientMutationId telah digunakan untuk payload tindak lanjut berbeda.",409);
     return {body:{data:{id:prior.rows[0].id},replayed:true}};
    }
+   if(["resolved","dismissed"].includes(healthCase.rows[0].case_status))
+    return invalid("CASE_CLOSED","Tindak lanjut tidak dapat ditambahkan pada kasus tertutup.",409);
+   if(Boolean(b.observationId)===Boolean(b.observation))
+    return invalid("FOLLOWUP_OBSERVATION_REQUIRED","Pilih satu observasi yang sudah ada atau kirim observasi tindak lanjut baru.");
    let treatmentRow:{id:string;applied_at:string}|undefined;
    if(b.treatmentRecordId){
     const treatment=await client.query(
