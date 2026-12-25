@@ -111,3 +111,23 @@ test("recovers an interrupted inflight command and retries with the same operati
   assert.equal(result.accepted, 1);
   assert.equal(store.values.get(mutation.operationId).status, "accepted");
 });
+
+
+test("HTTP 403 permission denial is permanently rejected instead of retried", async () => {
+  const transport = createHttpBoundaryMutationTransport({
+    baseUrl: "https://api.example.test",
+    tenantId: "tenant-1",
+    getAccessToken: async () => "token",
+    fetchImpl: async () => ({
+      ok: false, status: 403,
+      json: async () => ({ error: { code: "FORBIDDEN", message: "Insufficient permission" } })
+    })
+  });
+  const ack = await transport(mutation);
+  assert.deepEqual(ack, {
+    operationId: mutation.operationId,
+    status: "rejected",
+    code: "FORBIDDEN",
+    message: "Insufficient permission"
+  });
+});
