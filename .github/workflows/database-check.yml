@@ -112,11 +112,13 @@ jobs:
           psql -v ON_ERROR_STOP=1 -f database/migrations/0051_plant_health_effectiveness_followups.sql
           psql -v ON_ERROR_STOP=1 -f database/migrations/0052_plot_boundary_postgis.sql
           psql -v ON_ERROR_STOP=1 -f database/migrations/0053_plot_boundary_revision.sql
+          psql -v ON_ERROR_STOP=1 -f database/migrations/0054_plot_boundary_mutation_receipts.sql
 
       - name: Run PostGIS plot boundary schema checks
         run: |
           psql -v ON_ERROR_STOP=1 -f database/tests/plot_boundary_postgis_smoke.sql
           psql -v ON_ERROR_STOP=1 -f database/tests/plot_boundary_revision_smoke.sql
+          psql -v ON_ERROR_STOP=1 -f database/tests/plot_boundary_mutation_receipts_smoke.sql
 
       - name: Run observation media, plant health and soil health schema checks
         run: |
