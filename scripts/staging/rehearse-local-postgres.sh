@@ -6,7 +6,7 @@ ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 API_DIR="$ROOT_DIR/apps/api"
 DB_NAME="tsrfarm_rehearsal"
 CONTAINER_NAME="tsrfarm-rehearsal-$PPID-$$"
-PG_IMAGE="${TSRFARM_PG_IMAGE:-postgres:16}"
+PG_IMAGE="${TSRFARM_PG_IMAGE:-postgis/postgis:16-3.4}"
 POSTGRES_PASSWORD="$(openssl rand -hex 24)"
 CONTAINER_STARTED=0
 
@@ -128,7 +128,8 @@ for migration in \
   0048_costing_run_snapshot_registry.sql \
   0049_cime_outbox_dispatcher_fenced.sql \
   0050_plant_health_execution_links.sql \
-  0051_plant_health_effectiveness_followups.sql; do
+  0051_plant_health_effectiveness_followups.sql \\
+  0052_plot_boundary_postgis.sql; do
   psql_file "database/migrations/$migration"
 done
 
