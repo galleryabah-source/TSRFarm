@@ -55,7 +55,7 @@ jobs:
     timeout-minutes: 30
     services:
       postgres:
-        image: postgres:16
+        image: postgis/postgis:16-3.4
         env:
           POSTGRES_USER: postgres
           POSTGRES_PASSWORD: postgres
@@ -148,6 +148,7 @@ jobs:
           psql -v ON_ERROR_STOP=1 -f database/migrations/0049_cime_outbox_dispatcher_fenced.sql
           psql -v ON_ERROR_STOP=1 -f database/migrations/0050_plant_health_execution_links.sql
           psql -v ON_ERROR_STOP=1 -f database/migrations/0051_plant_health_effectiveness_followups.sql
+          psql -v ON_ERROR_STOP=1 -f database/migrations/0052_plot_boundary_postgis.sql
           psql -v ON_ERROR_STOP=1 -f database/tests/production_costing_policy_smoke.sql
           psql -v ON_ERROR_STOP=1 -f database/tests/costing_decision_evidence_smoke.sql
           psql -v ON_ERROR_STOP=1 -f database/tests/costing_run_snapshot_registry_smoke.sql
@@ -155,6 +156,7 @@ jobs:
           psql -v ON_ERROR_STOP=1 -f database/tests/observation_media_assets_smoke.sql
           psql -v ON_ERROR_STOP=1 -f database/tests/plant_health_cases_smoke.sql
           psql -v ON_ERROR_STOP=1 -f database/tests/plant_health_effectiveness_followups_smoke.sql
+          psql -v ON_ERROR_STOP=1 -f database/tests/plot_boundary_postgis_smoke.sql
           psql -v ON_ERROR_STOP=1 -f database/tests/soil_health_samples_smoke.sql
           psql -v ON_ERROR_STOP=1 -f database/tests/bootstrap_quota_lifecycle_smoke.sql
           psql -v ON_ERROR_STOP=1 -f database/tests/cime_monitor_worker_smoke.sql
