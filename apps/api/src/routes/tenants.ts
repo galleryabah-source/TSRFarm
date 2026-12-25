@@ -92,6 +92,19 @@ function audit(client: import("pg").PoolClient, actor: { userId: string; tenantI
   );
 }
 
+function stableJson(value: unknown): string {
+  if (Array.isArray(value)) return `[${value.map(stableJson).join(",")}]`;
+  if (value && typeof value === "object") {
+    const entries = Object.entries(value as Record<string, unknown>).sort(([a], [b]) => a.localeCompare(b));
+    return `{${entries.map(([key, item]) => `${JSON.stringify(key)}:${stableJson(item)}`).join(",")}}`;
+  }
+  return JSON.stringify(value) ?? "null";
+}
+
+function plotBoundaryEtag(plotId: string, revision: number | string): string {
+  return `"plot-${plotId}-boundary-${revision}"`;
+}
+
 function missing(resource: string): TenantResult {
   return { statusCode: 404, body: { error: { code: "RESOURCE_NOT_FOUND", message: `${resource} tidak ditemukan.` } } };
 }
@@ -218,7 +231,7 @@ export async function registerTenantRoutes(app: FastifyInstance, pool: Pool): Pr
       if (b.boundary && (b.expectedBoundaryRevision === undefined || !b.clientMutationId)) {
         return { statusCode: 400, body: { error: { code: "BOUNDARY_REVISION_REQUIRED", message: "expectedBoundaryRevision dan clientMutationId wajib disertakan saat mengubah batas petak." } } };
       }
-      const requestHash = b.boundary ? createHash("sha256").update(JSON.stringify({
+      const requestHash = b.boundary ? createHash("sha256").update(stableJson({
         expectedBoundaryRevision: b.expectedBoundaryRevision,
         boundary: b.boundary
       })).digest("hex") : null;
@@ -233,12 +246,15 @@ export async function registerTenantRoutes(app: FastifyInstance, pool: Pool): Pr
           if (prior.rows[0].requestHash !== requestHash) {
             return { statusCode: 409, body: { error: { code: "IDEMPOTENCY_KEY_REUSED", message: "clientMutationId telah digunakan untuk payload yang berbeda." } } };
           }
-          return { statusCode: 200, body: { data: prior.rows[0].response, replayed: true } };
+          const replay = prior.rows[0].response;
+          reply.header("ETag", plotBoundaryEtag(request.params.plotId, replay.boundaryRevision));
+          return { statusCode: 200, body: { data: replay, replayed: true } };
         }
       }
       if (b.boundary) {
         const geometryCheck = await client.query(
-          `SELECT public.ST_IsValid(g.geom) AS valid, public.ST_IsEmpty(g.geom) AS empty,
+          `SELECT public.ST_GeometryType(g.geom)='ST_MultiPolygon' AND public.ST_NDims(g.geom)=2 AS type_valid,
+                  public.ST_IsValid(g.geom) AS valid, public.ST_IsEmpty(g.geom) AS empty,
                   public.ST_NPoints(g.geom) AS points,
                   public.ST_XMin(public.Box3D(g.geom)) >= -180 AND public.ST_XMax(public.Box3D(g.geom)) <= 180
                     AND public.ST_YMin(public.Box3D(g.geom)) >= -90 AND public.ST_YMax(public.Box3D(g.geom)) <= 90 AS in_range
@@ -246,7 +262,7 @@ export async function registerTenantRoutes(app: FastifyInstance, pool: Pool): Pr
           [JSON.stringify(b.boundary)]
         );
         const check = geometryCheck.rows[0];
-        if (!check?.valid || check.empty || check.points < 4 || check.points > 10000 || !check.in_range) {
+        if (!check?.type_valid || !check.valid || check.empty || check.points < 4 || check.points > 10000 || !check.in_range) {
           return { statusCode: 400, body: { error: { code: "INVALID_PLOT_BOUNDARY", message: "Batas petak harus berupa MultiPolygon WGS84 yang valid, tidak kosong, dan memiliki maksimal 10.000 titik." } } };
         }
       }
@@ -273,11 +289,13 @@ export async function registerTenantRoutes(app: FastifyInstance, pool: Pool): Pr
       );
       if (!result.rows[0]) {
         const current = await client.query(
-          "SELECT boundary_revision AS \"boundaryRevision\" FROM plots WHERE id=$1 AND farm_id=$2 AND tenant_id=$3",
+          `SELECT boundary_revision AS "boundaryRevision",
+            CASE WHEN boundary IS NULL THEN NULL ELSE public.ST_AsGeoJSON(boundary)::jsonb END AS boundary
+           FROM plots WHERE id=$1 AND farm_id=$2 AND tenant_id=$3`,
           [request.params.plotId, request.params.farmId, actor.tenantId]
         );
         if (!current.rows[0]) return missing("Plot");
-        return { statusCode: 409, body: { error: { code: "PLOT_BOUNDARY_VERSION_CONFLICT", message: "Batas petak telah berubah. Muat ulang geometri sebelum mengirim perubahan.", currentBoundaryRevision: current.rows[0].boundaryRevision } } };
+        return { statusCode: 409, body: { error: { code: "PLOT_BOUNDARY_VERSION_CONFLICT", message: "Batas petak telah berubah. Tinjau geometri terbaru sebelum mengirim perubahan.", currentBoundaryRevision: current.rows[0].boundaryRevision, currentBoundary: current.rows[0].boundary } } };
       }
       if (b.boundary && b.clientMutationId && requestHash) {
         await client.query(
@@ -289,6 +307,7 @@ export async function registerTenantRoutes(app: FastifyInstance, pool: Pool): Pr
         );
       }
       await audit(client, actor, b.boundary ? "plot.boundary_updated" : "plot.updated", "plot", request.params.plotId, request.id);
+      if (b.boundary) reply.header("ETag", plotBoundaryEtag(request.params.plotId, result.rows[0].boundaryRevision));
       return { body: { data: result.rows[0] } };
     }));
 
