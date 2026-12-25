@@ -1,5 +1,6 @@
+@import "./design-tokens.css";
+
 * { box-sizing: border-box; }
-:root { color-scheme: light; --ink: #17251d; --muted: #65746a; --line: #dfe8e1; --green: #176b43; --soft: #f3f8f4; }
 html, body { margin: 0; min-height: 100%; background: #f7faf7; color: var(--ink); font-family: Inter, ui-sans-serif, system-ui, -apple-system, sans-serif; }
 button, input, select { font: inherit; }
 button { border: 0; border-radius: 10px; padding: 12px 18px; background: var(--green); color: white; font-weight: 650; cursor: pointer; }
