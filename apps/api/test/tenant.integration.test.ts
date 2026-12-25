@@ -1151,14 +1151,16 @@ test("tenant farm and plot API enforces membership, role permissions and RLS wit
     assert.equal(setBoundary.statusCode, 200);
     assert.equal(setBoundary.json().data.boundary.type, "MultiPolygon");
     assert.equal(Number(setBoundary.json().data.boundaryRevision), 1);
+    assert.match(setBoundary.headers.etag ?? "", /^"plot-.+-boundary-1"$/);
 
     const exactBoundaryReplay = await app.inject({
       method: "PATCH",
       url: `/api/v1/tenants/${alphaTenant}/farms/${farmId}/plots/${plotId}`,
       headers: { authorization: `Bearer ${alphaOwnerToken}` },
-      payload: { expectedBoundaryRevision: 0, clientMutationId: "30000000-0000-4000-8000-000000000002", boundary: { type: "MultiPolygon", coordinates: [[[[107,-6.8],[107.001,-6.8],[107.001,-6.801],[107,-6.801],[107,-6.8]]]] } }
+      payload: { boundary: { type: "MultiPolygon", coordinates: [[[[107,-6.8],[107.001,-6.8],[107.001,-6.801],[107,-6.801],[107,-6.8]]]] }, clientMutationId: "30000000-0000-4000-8000-000000000002", expectedBoundaryRevision: 0 }
     });
     assert.equal(exactBoundaryReplay.statusCode, 200);
+    assert.equal(exactBoundaryReplay.headers.etag, setBoundary.headers.etag);
     assert.equal(exactBoundaryReplay.json().replayed, true);
     assert.equal(Number(exactBoundaryReplay.json().data.boundaryRevision), 1);
 
@@ -1208,6 +1210,8 @@ test("tenant farm and plot API enforces membership, role permissions and RLS wit
     assert.equal(staleBoundaryWrite.statusCode, 409);
     assert.equal(staleBoundaryWrite.json().error.code, "PLOT_BOUNDARY_VERSION_CONFLICT");
     assert.equal(Number(staleBoundaryWrite.json().error.currentBoundaryRevision), 3);
+    assert.equal(staleBoundaryWrite.json().error.currentBoundary.type, "MultiPolygon");
+    assert.ok(staleBoundaryWrite.json().error.currentBoundary.coordinates.length > 0);
 
     const viewerBoundaryWrite = await app.inject({
       method: "PATCH",
