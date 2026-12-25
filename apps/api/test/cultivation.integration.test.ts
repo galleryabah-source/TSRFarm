@@ -939,6 +939,22 @@ test("cultivation lifecycle enforces crop ownership, transitions, observations a
     assert.ok(["crop_not_linked","soil_results_missing","no_current_approved_evidence","evidence_available"].includes(interpretation.json().data.interpretationStatus));
     assert.match(interpretation.json().data.decisionBoundary,/No nutrient deficiency/);
 
+    // Lock actual endpoint behavior to the six-role permission contract:
+    // every tenant role may read soil results, while only owner/admin/agronomist
+    // may request the interpretation evidence context.
+    for(const [role,roleToken] of Object.entries(roleTokens)){
+      const roleHeaders={authorization:`Bearer ${roleToken}`};
+      const resultRead=await soilApp.inject({method:"GET",url:soilResultUrl,headers:roleHeaders});
+      assert.equal(resultRead.statusCode,200,`${role} must retain soil_health:read access`);
+      const interpretationRead=await soilApp.inject({
+        method:"GET",url:interpretationUrl,headers:roleHeaders
+      });
+      const canInterpret=["owner","admin","agronomist"].includes(role);
+      assert.equal(interpretationRead.statusCode,canInterpret?200:403,
+        `${role} soil_health:interpret route authorization mismatch`);
+      if(!canInterpret)assert.equal(interpretationRead.json().error.code,"PERMISSION_DENIED");
+    }
+
     const decisionSupportApp=buildApp(pool);
     try{
       const decisionSupportUrl=`/api/v1/tenants/${tenantId}/planting-cycles/${cycleId}/decision-support-evidence`;
