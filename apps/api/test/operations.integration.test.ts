@@ -2237,6 +2237,41 @@ test("agricultural operations enforce role, assignment, cycle integrity and offl
     assert.equal(await ledgerAuditCount(),ledgerAuditBeforeWrongCycle,
       "wrong-cycle ledger source must not emit a creation audit");
 
+    // A treatment record from another planting cycle in the same tenant
+    // cannot be attached as a cost source to this cycle's ledger.
+    const wrongCycleTreatmentLedgerMutationId="40000000-0000-4000-8000-000000000036";
+    const treatmentLedgerProbeApp=buildApp(pool);
+    try{
+      const wrongCycleTreatmentLedger=await treatmentLedgerProbeApp.inject({
+        method:"POST",
+        url:`/api/v1/tenants/${tenantId}/planting-cycles/${secondCycleId}/ledger`,
+        headers:headers(ownerToken),
+        payload:{clientMutationId:wrongCycleTreatmentLedgerMutationId,entryType:"cost",
+          category:"treatment",amount:15000,currency:"IDR",
+          occurredAt:"2026-12-10T10:00:00+07:00",treatmentRecordId:treatmentId}
+      });
+      assert.equal(wrongCycleTreatmentLedger.statusCode,400);
+      assert.equal(wrongCycleTreatmentLedger.json().error.code,"INVALID_LEDGER_SOURCE");
+    }finally{
+      await treatmentLedgerProbeApp.close();
+    }
+    const wrongCycleTreatmentLedgerCheck=await pool.connect();
+    try{
+      await wrongCycleTreatmentLedgerCheck.query("BEGIN");
+      await wrongCycleTreatmentLedgerCheck.query("SELECT set_config('app.tenant_id',$1,true)",[tenantId]);
+      const absent=await wrongCycleTreatmentLedgerCheck.query(
+        "SELECT count(*)::integer AS count FROM farm_ledger_entries WHERE tenant_id=$1 AND client_mutation_id=$2",
+        [tenantId,wrongCycleTreatmentLedgerMutationId]
+      );
+      assert.equal(absent.rows[0].count,0,
+        "wrong-cycle treatment source must not persist a ledger entry");
+      await wrongCycleTreatmentLedgerCheck.query("COMMIT");
+    }finally{
+      wrongCycleTreatmentLedgerCheck.release();
+    }
+    assert.equal(await ledgerAuditCount(),ledgerAuditBeforeWrongCycle,
+      "wrong-cycle treatment source must not emit a creation audit");
+
     const ledgerReplay=await app.inject({method:"POST",url:ledgerUrl,headers:headers(ownerToken),payload:ledgerPayload});
     assert.equal(ledgerReplay.statusCode,200);
     const ledgerConflict=await app.inject({
