@@ -877,7 +877,10 @@ test("agricultural operations enforce role, assignment, cycle integrity and offl
         url:`/api/v1/tenants/${tenantId}/care-tasks/${taskId}/media/${mediaId}/confirm`,
         headers:headers(fieldWorkerToken)
       });
-      assert.equal(duplicateMediaConfirm.statusCode,409);
+      assert.equal(duplicateMediaConfirm.statusCode,200,
+        "an exact retry of a confirmed care-task evidence upload returns the canonical asset");
+      assert.equal(duplicateMediaConfirm.json().replayed,true);
+      assert.equal(duplicateMediaConfirm.json().data.id,mediaId);
     } finally {
       globalThis.fetch=originalFetch;
       if(previousStorage.url===undefined) delete process.env.SUPABASE_URL;

@@ -237,6 +237,151 @@ test("cultivation lifecycle enforces crop ownership, transitions, observations a
     });
     assert.equal(activate.statusCode, 200);
 
+    // Care templates are tenant-owned, published as immutable versions, and
+    // applied atomically/idempotently to one planting cycle.
+    const careTemplateProbeApp=buildApp(pool);
+    try {
+      const templateUrl=`/api/v1/tenants/${tenantId}/care-templates`;
+      const templatePayload={
+        cropId,name:"CI Rice Care Schedule",description:"Integration fixture for tenant isolation and template application.",
+        items:[
+          {sequenceNo:1,offsetDays:1,taskType:"scouting",title:"Inspect seedling establishment",priority:"normal"},
+          {sequenceNo:2,offsetDays:4,taskType:"watering",title:"Check soil moisture",priority:"high"}
+        ]
+      };
+      const templateCounts=async()=>{
+        const result=await tenantQuery(
+          `SELECT
+            (SELECT count(*)::int FROM care_templates WHERE tenant_id=$1) AS templates,
+            (SELECT count(*)::int FROM care_template_versions WHERE tenant_id=$1) AS versions,
+            (SELECT count(*)::int FROM care_template_items WHERE tenant_id=$1) AS items,
+            (SELECT count(*)::int FROM audit_logs WHERE tenant_id=$1 AND action='care_template.published') AS audits`,
+          [tenantId]
+        );
+        return result.rows[0];
+      };
+      const beforeViewerTemplate=await templateCounts();
+      const viewerTemplateDenied=await careTemplateProbeApp.inject({
+        method:"POST",url:templateUrl,headers:{authorization:`Bearer ${viewerToken}`},payload:templatePayload
+      });
+      assert.equal(viewerTemplateDenied.statusCode,403,
+        "viewer cannot publish tenant care templates");
+      assert.deepEqual(await templateCounts(),beforeViewerTemplate,
+        "denied template publication must not create template, version, item or audit rows");
+
+      const duplicateSequence=await careTemplateProbeApp.inject({
+        method:"POST",url:templateUrl,headers,payload:{...templatePayload,items:[
+          templatePayload.items[0],{...templatePayload.items[1],sequenceNo:1}
+        ]}
+      });
+      assert.equal(duplicateSequence.statusCode,400);
+      assert.equal(duplicateSequence.json().error.code,"DUPLICATE_SEQUENCE");
+      assert.deepEqual(await templateCounts(),beforeViewerTemplate,
+        "invalid template sequence must fail before any template rows are written");
+
+      const publishedTemplate=await careTemplateProbeApp.inject({
+        method:"POST",url:templateUrl,headers,payload:templatePayload
+      });
+      assert.equal(publishedTemplate.statusCode,201);
+      assert.equal(publishedTemplate.json().data.itemCount,2);
+      const templateVersionId=publishedTemplate.json().data.versionId as string;
+      const listedTemplates=await careTemplateProbeApp.inject({
+        method:"GET",url:templateUrl,headers
+      });
+      assert.equal(listedTemplates.statusCode,200);
+      assert.ok(listedTemplates.json().data.some((item:{versionId:string})=>item.versionId===templateVersionId));
+
+      const applyTemplateUrl=`/api/v1/tenants/${tenantId}/planting-cycles/${cycleId}/care-tasks/apply-template`;
+      const applyPayload={templateVersionId};
+      const appliedTemplate=await careTemplateProbeApp.inject({
+        method:"POST",url:applyTemplateUrl,headers,payload:applyPayload
+      });
+      assert.equal(appliedTemplate.statusCode,200);
+      assert.equal(appliedTemplate.json().data.createdCount,2);
+      assert.equal(appliedTemplate.json().data.alreadyApplied,false);
+      const appliedTaskCount=await tenantQuery(
+        "SELECT count(*)::int AS count FROM care_tasks WHERE tenant_id=$1 AND planting_cycle_id=$2 AND source_template_version_id=$3",
+        [tenantId,cycleId,templateVersionId]
+      );
+      assert.equal(appliedTaskCount.rows[0].count,2);
+      const appliedActivityCount=await tenantQuery(
+        "SELECT count(*)::int AS count FROM care_task_activities WHERE tenant_id=$1 AND planting_cycle_id=$2 AND care_task_id IN (SELECT id FROM care_tasks WHERE tenant_id=$1 AND planting_cycle_id=$2 AND source_template_version_id=$3)",
+        [tenantId,cycleId,templateVersionId]
+      );
+      assert.equal(appliedActivityCount.rows[0].count,2);
+
+      const applyReplay=await careTemplateProbeApp.inject({
+        method:"POST",url:applyTemplateUrl,headers,payload:applyPayload
+      });
+      assert.equal(applyReplay.statusCode,200);
+      assert.equal(applyReplay.json().data.createdCount,0);
+      assert.equal(applyReplay.json().data.alreadyApplied,true);
+      const afterApplyReplay=await tenantQuery(
+        `SELECT
+          (SELECT count(*)::int FROM care_tasks WHERE tenant_id=$1 AND planting_cycle_id=$2 AND source_template_version_id=$3) AS tasks,
+          (SELECT count(*)::int FROM care_task_activities WHERE tenant_id=$1 AND planting_cycle_id=$2 AND care_task_id IN (SELECT id FROM care_tasks WHERE tenant_id=$1 AND planting_cycle_id=$2 AND source_template_version_id=$3)) AS activities`,
+        [tenantId,cycleId,templateVersionId]
+      );
+      assert.deepEqual(afterApplyReplay.rows[0],{tasks:2,activities:2},
+        "reapplying the same version must not duplicate tasks or creation activities");
+      const applyAuditCount=await tenantQuery(
+        "SELECT count(*)::int AS count FROM audit_logs WHERE tenant_id=$1 AND action='care_template.applied' AND resource_type='planting_cycle' AND resource_id=$2::text",
+        [tenantId,cycleId]
+      );
+      assert.equal(applyAuditCount.rows[0].count,1,
+        "first application creates one audit event; exact replay creates no duplicate audit event");
+
+      // Two simultaneous first applications to a separate cycle must serialize
+      // through the cycle row lock and create one canonical task set/audit only.
+      const concurrentCycle=await careTemplateProbeApp.inject({
+        method:"POST",url:`/api/v1/tenants/${tenantId}/plots/${plotId}/planting-cycles`,
+        headers,payload:{cropId,name:"CI Concurrent Template Apply",plantedOn:"2026-12-20"}
+      });
+      assert.equal(concurrentCycle.statusCode,201);
+      const concurrentCycleId=concurrentCycle.json().data.id as string;
+      const concurrentApplyUrl=`/api/v1/tenants/${tenantId}/planting-cycles/${concurrentCycleId}/care-tasks/apply-template`;
+      const concurrentApplyResponses=await Promise.all([
+        careTemplateProbeApp.inject({method:"POST",url:concurrentApplyUrl,headers,payload:applyPayload}),
+        careTemplateProbeApp.inject({method:"POST",url:concurrentApplyUrl,headers,payload:applyPayload})
+      ]);
+      assert.deepEqual(concurrentApplyResponses.map(response=>response.statusCode),[200,200]);
+      assert.deepEqual(
+        concurrentApplyResponses.map(response=>response.json().data.createdCount).sort((a:number,b:number)=>a-b),
+        [0,2],
+        "concurrent application must create the template task set exactly once"
+      );
+      const concurrentApplyState=await tenantQuery(
+        `SELECT
+          (SELECT count(*)::int FROM care_tasks WHERE tenant_id=$1 AND planting_cycle_id=$2 AND source_template_version_id=$3) AS tasks,
+          (SELECT count(*)::int FROM care_task_activities WHERE tenant_id=$1 AND planting_cycle_id=$2 AND care_task_id IN (SELECT id FROM care_tasks WHERE tenant_id=$1 AND planting_cycle_id=$2 AND source_template_version_id=$3)) AS activities,
+          (SELECT count(*)::int FROM audit_logs WHERE tenant_id=$1 AND action='care_template.applied' AND resource_type='planting_cycle' AND resource_id=$2::text) AS audits`,
+        [tenantId,concurrentCycleId,templateVersionId]
+      );
+      assert.deepEqual(concurrentApplyState.rows[0],{tasks:2,activities:2,audits:1},
+        "concurrent first application must leave exactly two tasks, two activities and one audit event");
+
+      const betaTemplate=await careTemplateProbeApp.inject({
+        method:"POST",url:`/api/v1/tenants/${betaTenantId}/care-templates`,
+        headers:{authorization:`Bearer ${betaOwnerToken}`},
+        payload:{...templatePayload,name:"CI Beta Private Care Schedule"}
+      });
+      assert.equal(betaTemplate.statusCode,201);
+      const crossTenantTemplateApply=await careTemplateProbeApp.inject({
+        method:"POST",url:applyTemplateUrl,headers,
+        payload:{templateVersionId:betaTemplate.json().data.versionId}
+      });
+      assert.equal(crossTenantTemplateApply.statusCode,404,
+        "Alpha cannot apply a Beta-owned template version even when its UUID is known");
+      const alphaAfterCrossTenantTemplate=await tenantQuery(
+        "SELECT count(*)::int AS count FROM care_tasks WHERE tenant_id=$1 AND planting_cycle_id=$2 AND source_template_version_id=$3",
+        [tenantId,cycleId,betaTemplate.json().data.versionId]
+      );
+      assert.equal(alphaAfterCrossTenantTemplate.rows[0].count,0,
+        "cross-tenant template denial must not create care tasks");
+    } finally {
+      await careTemplateProbeApp.close();
+    }
+
     // Execute the declared cycle:write permission against every tenant role.
     // Denied roles must leave both the cycle event stream and audit log intact.
     const cycleWriteCases = [
@@ -667,15 +812,37 @@ test("cultivation lifecycle enforces crop ownership, transitions, observations a
     const confirmStorageAfterSuccess=storageConfirmRequests;
     assert.equal(confirmStorageAfterSuccess,assignedConfirmStorageBefore+2,
       "confirmation validates Storage metadata and downloads the object exactly once");
-    const replayConfirm=await outcomeEvaluationApp.inject({
+    const unauthorizedConsumedReplay=await outcomeEvaluationApp.inject({
       method:"POST",
       url:`/api/v1/tenants/${tenantId}/care-tasks/${outcomeTaskId}/media/${assignedUploadIntentId}/confirm`,
-      headers:fieldWorkerHeaders
+      headers:unassignedFieldWorkerHeaders
     });
-    assert.equal(replayConfirm.statusCode,409,
-      "a consumed upload intent cannot be confirmed a second time");
+    assert.equal(unauthorizedConsumedReplay.statusCode,403,
+      "a different field worker cannot replay another worker's already-consumed upload intent");
+    assert.equal(unauthorizedConsumedReplay.json().error.code,"UPLOAD_INTENT_ACCESS_DENIED");
     assert.equal(storageConfirmRequests,confirmStorageAfterSuccess,
-      "replayed confirmation is rejected before contacting Storage");
+      "unauthorized consumed-intent replay is rejected before contacting Storage");
+    const savedStorageServiceKey=process.env.SUPABASE_SERVICE_ROLE_KEY;
+    delete process.env.SUPABASE_SERVICE_ROLE_KEY;
+    let replayConfirm: Awaited<ReturnType<typeof outcomeEvaluationApp.inject>>;
+    try {
+      replayConfirm=await outcomeEvaluationApp.inject({
+        method:"POST",
+        url:`/api/v1/tenants/${tenantId}/care-tasks/${outcomeTaskId}/media/${assignedUploadIntentId}/confirm`,
+        headers:fieldWorkerHeaders
+      });
+    } finally {
+      if(savedStorageServiceKey===undefined) delete process.env.SUPABASE_SERVICE_ROLE_KEY;
+      else process.env.SUPABASE_SERVICE_ROLE_KEY=savedStorageServiceKey;
+    }
+    assert.equal(replayConfirm.statusCode,200,
+      "an exact retry of a consumed upload intent returns the canonical media asset");
+    assert.equal(replayConfirm.json().replayed,true,
+      "an exact retry is explicitly marked as a replay");
+    assert.equal(replayConfirm.json().data.id,assignedUploadIntentId,
+      "an exact retry returns the same canonical media asset");
+    assert.equal(storageConfirmRequests,confirmStorageAfterSuccess,
+      "replayed confirmation returns from the database without contacting Storage");
     assert.equal(await readMediaAssetCount(),mediaAssetsBeforeAssignedConfirm+1,
       "replayed confirmation cannot create a duplicate media asset");
     const replayAudit=await tenantQuery(

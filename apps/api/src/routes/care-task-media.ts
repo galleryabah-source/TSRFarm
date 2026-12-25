@@ -228,9 +228,6 @@ export async function registerCareTaskMediaRoutes(app: FastifyInstance, pool: Po
     (req, reply) => withTenantContext(
       req, reply, pool, req.params.tenantId, "care_task:complete",
       async (client, actor) => {
-        const config = storageConfig();
-        if (!config) return storageErrorMessage();
-
         const intentResult = await client.query<{
           id: string; planting_cycle_id: string; care_task_id: string;
           storage_bucket: string; storage_path: string; content_type: string;
@@ -256,8 +253,25 @@ export async function registerCareTaskMediaRoutes(app: FastifyInstance, pool: Po
              intent.assigned_membership_id !== actor.membershipId)) {
           return invalid("UPLOAD_INTENT_ACCESS_DENIED", "Izin unggah bukan milik petugas yang ditugaskan.", 403);
         }
-        if (intent.consumed_at) return invalid("UPLOAD_INTENT_ALREADY_USED", "Izin unggah sudah digunakan.", 409);
+        if (intent.consumed_at) {
+          const existingAsset = await client.query(
+            `SELECT id,planting_cycle_id AS "plantingCycleId",care_task_id AS "careTaskId",
+                    storage_bucket AS "storageBucket",storage_path AS "storagePath",
+                    content_type AS "contentType",size_bytes AS "sizeBytes",caption,
+                    uploaded_at AS "uploadedAt",created_at AS "createdAt"
+             FROM care_task_media_assets
+             WHERE tenant_id=$1 AND care_task_id=$2 AND id=$3`,
+            [actor.tenantId,req.params.taskId,intent.id]
+          );
+          if (existingAsset.rows[0]) {
+            return { statusCode: 200, body: { data: existingAsset.rows[0], replayed: true } };
+          }
+          return invalid("UPLOAD_INTENT_ALREADY_USED",
+            "Izin unggah sudah digunakan tetapi bukti terkait tidak ditemukan.", 409);
+        }
         if (intent.expired) return invalid("UPLOAD_INTENT_EXPIRED", "Izin unggah telah kedaluwarsa. Buat izin unggah baru.", 410);
+        const config = storageConfig();
+        if (!config) return storageErrorMessage();
 
         let infoResponse: Response;
         try {
