@@ -64,7 +64,11 @@ test("GIS workspace uses tenant plot data and does not invent map coordinates", 
   assert.match(page, /href: "#farm-gis-workspace", label: "Peta GIS"/);
   assert.match(farmManagement, /id="farm-gis-workspace"/);
   assert.match(farmManagement, /plots\.map\(plot/);
-  assert.match(farmManagement, /Koordinat belum tersedia/);
-  assert.match(farmManagement, /Tidak ada posisi, batas lahan, atau luas yang direkayasa/);
+  assert.match(farmManagement, /latitude\?:number\|string\|null/);
+  assert.match(farmManagement, /longitude\?:number\|string\|null/);
+  assert.match(farmManagement, /Titik kebun tersedia/);
+  assert.match(farmManagement, /Batas petak belum digambar/);
+  assert.match(farmManagement, /openstreetmap\.org/);
+  assert.match(farmManagement, /Koordinat pusat kebun belum dicatat/);
   assert.match(styles, /\.farm-gis-plot-list/);
 });
