@@ -1178,11 +1178,34 @@ test("agricultural operations enforce role, assignment, cycle integrity and offl
     });
     assert.equal(betaTaskCreated.statusCode,201);
     const betaTaskId=betaTaskCreated.json().data.id as string;
-    const crossTenantCancel=await app.inject({
+    // Keep these focused authorization probes on a fresh app instance so
+    // unrelated integration requests do not exhaust the per-process limiter.
+    const lifecycleProbeApp=buildApp(pool);
+    const crossTenantCancel=await lifecycleProbeApp.inject({
       method:"POST",url:`/api/v1/tenants/${tenantId}/care-tasks/${betaTaskId}/cancel`,
       headers:headers(ownerToken),payload:{reason:"Cross-tenant cancellation probe"}
     });
     assert.equal(crossTenantCancel.statusCode,404);
+
+    // Probe every remaining lifecycle mutation with a real Beta-owned task.
+    // Alpha must not assign, start, or complete the task by guessing its UUID.
+    const crossTenantAssignment=await lifecycleProbeApp.inject({
+      method:"PATCH",url:`/api/v1/tenants/${tenantId}/care-tasks/${betaTaskId}/assignment`,
+      headers:headers(ownerToken),payload:{assignedMembershipId:null}
+    });
+    assert.equal(crossTenantAssignment.statusCode,404);
+    const crossTenantStart=await lifecycleProbeApp.inject({
+      method:"POST",url:`/api/v1/tenants/${tenantId}/care-tasks/${betaTaskId}/start`,
+      headers:headers(ownerToken)
+    });
+    assert.equal(crossTenantStart.statusCode,404);
+    const crossTenantComplete=await lifecycleProbeApp.inject({
+      method:"POST",url:`/api/v1/tenants/${tenantId}/care-tasks/${betaTaskId}/complete`,
+      headers:headers(ownerToken),
+      payload:{completionSummary:"Must not complete a foreign tenant task."}
+    });
+    assert.equal(crossTenantComplete.statusCode,404);
+
     const betaTaskState=await app.inject({
       method:"GET",url:betaTaskUrl,headers:headers(betaOwnerToken)
     });
@@ -1194,7 +1217,9 @@ test("agricultural operations enforce role, assignment, cycle integrity and offl
     assert.equal(betaTaskActivities.statusCode,200);
     assert.equal(betaTaskActivities.json().data.length,1);
     assert.equal(betaTaskActivities.json().data[0].eventType,"created");
-    const crossTenantActivityRead=await app.inject({
+    assert.equal(betaTaskActivities.json().data.length,1,
+      "denied cross-tenant lifecycle mutations must not append task activities");
+    const crossTenantActivityRead=await lifecycleProbeApp.inject({
       method:"GET",url:`/api/v1/tenants/${tenantId}/care-tasks/${betaTaskId}/activities`,
       headers:headers(ownerToken)
     });
@@ -1204,6 +1229,7 @@ test("agricultural operations enforce role, assignment, cycle integrity and offl
       headers:headers(betaOwnerToken)
     });
     assert.equal(betaActivityAfterForeignRead.json().data.length,1);
+    await lifecycleProbeApp.close();
 
     const healthApp=buildApp(pool);
     const healthCaseUrl=`/api/v1/tenants/${tenantId}/planting-cycles/${cycleId}/plant-health-cases`;
