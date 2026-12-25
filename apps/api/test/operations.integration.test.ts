@@ -1405,6 +1405,65 @@ test("agricultural operations enforce role, assignment, cycle integrity and offl
     };
     const harvestUrl=`/api/v1/tenants/${tenantId}/planting-cycles/${cycleId}/harvests`;
 
+    // Force the audit append to fail after the harvest row is inserted. The
+    // entire operation must roll back on the restricted runtime connection.
+    const rollbackHarvestMutationId="40000000-0000-4000-8000-000000000019";
+    const harvestRollbackAdminUrl=process.env.DATABASE_URL;
+    assert.ok(harvestRollbackAdminUrl,"disposable integration database URL is required for harvest rollback injection");
+    assert.equal(process.env.NODE_ENV,"test","harvest rollback injection must run only in test mode");
+    const harvestRollbackDatabaseName=new URL(harvestRollbackAdminUrl).pathname.split("/").filter(Boolean).at(-1)??"";
+    assert.match(harvestRollbackDatabaseName,/(?:^|_)(?:test|rehearsal)(?:_|$)/i,
+      "harvest rollback injection is restricted to a disposable test or rehearsal database");
+    const harvestRollbackAdminPool=new Pool({connectionString:harvestRollbackAdminUrl,max:1});
+    const harvestRollbackApp=buildApp(pool);
+    const harvestRollbackTrigger="ci_force_harvest_audit_failure";
+    const harvestRollbackFunction="ci_force_harvest_audit_failure_fn";
+    const readHarvestRollbackEvidence=async()=>{
+      const client=await pool.connect();
+      try{
+        await client.query("BEGIN");
+        await client.query("SELECT set_config('app.tenant_id',$1,true)",[tenantId]);
+        const result=await client.query(
+          "SELECT (SELECT count(*)::integer FROM harvest_records WHERE tenant_id=$1 AND client_mutation_id=$2) AS harvests, (SELECT count(*)::integer FROM audit_logs WHERE tenant_id=$1 AND action='harvest_record.created' AND resource_id IN (SELECT id::text FROM harvest_records WHERE tenant_id=$1 AND client_mutation_id=$2)) AS audits",
+          [tenantId,rollbackHarvestMutationId]
+        );
+        await client.query("COMMIT");
+        return result.rows[0];
+      }finally{client.release();}
+    };
+    try{
+      await harvestRollbackAdminPool.query(`
+        CREATE OR REPLACE FUNCTION tsrfarm.${harvestRollbackFunction}()
+        RETURNS trigger LANGUAGE plpgsql AS $ci$
+        BEGIN
+          IF NEW.action='harvest_record.created' THEN
+            RAISE EXCEPTION 'CI forced failure after harvest record insert';
+          END IF;
+          RETURN NEW;
+        END;
+        $ci$;
+      `);
+      await harvestRollbackAdminPool.query(`
+        CREATE TRIGGER ${harvestRollbackTrigger}
+        BEFORE INSERT ON tsrfarm.audit_logs
+        FOR EACH ROW EXECUTE FUNCTION tsrfarm.${harvestRollbackFunction}()
+      `);
+      const before=await readHarvestRollbackEvidence();
+      const failedHarvest=await harvestRollbackApp.inject({
+        method:"POST",url:harvestUrl,headers:headers(fieldWorkerToken),
+        payload:{...harvestPayload,clientMutationId:rollbackHarvestMutationId}
+      });
+      assert.equal(failedHarvest.statusCode,500,
+        `audit failure must abort harvest record creation; response=${failedHarvest.body}`);
+      assert.deepEqual(await readHarvestRollbackEvidence(),before,
+        "failed harvest must leave neither a harvest record nor a successful audit event");
+    }finally{
+      await harvestRollbackAdminPool.query(`DROP TRIGGER IF EXISTS ${harvestRollbackTrigger} ON tsrfarm.audit_logs`).catch(()=>undefined);
+      await harvestRollbackAdminPool.query(`DROP FUNCTION IF EXISTS tsrfarm.${harvestRollbackFunction}()`).catch(()=>undefined);
+      await harvestRollbackAdminPool.end();
+      await harvestRollbackApp.close();
+    }
+
     // A cycle belonging to another tenant cannot receive harvest records.
     const foreignHarvestMutationId="40000000-0000-4000-8000-000000000011";
     const foreignHarvestAttempt=await app.inject({
