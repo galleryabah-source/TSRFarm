@@ -1,0 +1,48 @@
+:root {
+  color-scheme: light;
+
+  /* TSRFARM brand identity */
+  --tsr-brand-950: #063b20;
+  --tsr-brand-900: #07552b;
+  --tsr-brand-800: #087c35;
+  --tsr-brand-700: #149447;
+  --tsr-brand-100: #ddf2e2;
+  --tsr-brand-50: #f0f8f2;
+
+  /* Surfaces and text */
+  --tsr-canvas: #f4f7f5;
+  --tsr-surface: #ffffff;
+  --tsr-surface-muted: #f8faf9;
+  --tsr-ink: #17231c;
+  --tsr-muted: #66736b;
+  --tsr-line: #e1e8e3;
+
+  /* Semantic status */
+  --tsr-success: #16834a;
+  --tsr-warning: #b7791f;
+  --tsr-danger: #c93636;
+  --tsr-info: #2563a6;
+
+  /* Geometry and spacing */
+  --tsr-radius-control: 10px;
+  --tsr-radius-card: 16px;
+  --tsr-radius-panel: 18px;
+  --tsr-shadow-card: 0 8px 24px rgb(18 54 31 / 5%);
+  --tsr-shadow-popover: 0 16px 40px rgb(18 54 31 / 12%);
+  --tsr-space-1: 4px;
+  --tsr-space-2: 8px;
+  --tsr-space-3: 12px;
+  --tsr-space-4: 16px;
+  --tsr-space-5: 20px;
+  --tsr-space-6: 24px;
+  --tsr-space-8: 32px;
+  --tsr-space-10: 40px;
+  --tsr-space-12: 48px;
+
+  /* Existing application aliases: keep current components stable while migrating */
+  --ink: var(--tsr-ink);
+  --muted: var(--tsr-muted);
+  --line: var(--tsr-line);
+  --green: var(--tsr-brand-800);
+  --soft: var(--tsr-brand-50);
+}
