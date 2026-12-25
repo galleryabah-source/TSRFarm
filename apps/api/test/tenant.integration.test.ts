@@ -1151,6 +1151,15 @@ test("tenant farm and plot API enforces membership, role permissions and RLS wit
     assert.equal(setBoundary.statusCode, 200);
     assert.equal(setBoundary.json().data.boundary.type, "MultiPolygon");
 
+    const viewerBoundaryWrite = await app.inject({
+      method: "PATCH",
+      url: `/api/v1/tenants/${alphaTenant}/farms/${farmId}/plots/${plotId}`,
+      headers: { authorization: `Bearer ${alphaViewerToken}` },
+      payload: { boundary: { type: "MultiPolygon", coordinates: [[[[107.01,-6.8],[107.011,-6.8],[107.011,-6.801],[107.01,-6.801],[107.01,-6.8]]]] } }
+    });
+    assert.equal(viewerBoundaryWrite.statusCode, 403);
+    assert.equal(viewerBoundaryWrite.json().error.code, "PERMISSION_DENIED");
+
     const boundaryPlots = await app.inject({
       method: "GET",
       url: `/api/v1/tenants/${alphaTenant}/farms/${farmId}/plots`,
