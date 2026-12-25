@@ -124,5 +124,5 @@ This is the per-method/path policy ledger for the current registered API invento
 5. Verify pooled PostgreSQL tenant context isolation.
 6. Do not interpret this source manifest as production security sign-off.
 
-**Inventory:** 93 unique method/path patterns.  
+**Inventory:** 91 unique method/path patterns.  
 **Decision:** authorization acceptance remains OPEN.
