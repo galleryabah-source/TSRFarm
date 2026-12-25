@@ -11,6 +11,7 @@ export const dynamic = "force-dynamic";
 
 const navigation = [
   { href: "#command-overview", label: "Dashboard", mark: "⌂" },
+  { href: "#farm-gis-workspace", label: "Peta GIS", mark: "⌖" },
   { href: "#farm-structure", label: "Kebun & Lahan", mark: "▧" },
   { href: "#planting-cycles", label: "Budidaya", mark: "♧" },
   { href: "#farm-operations", label: "Care Task", mark: "✓" },
