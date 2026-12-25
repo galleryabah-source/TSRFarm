@@ -687,3 +687,9 @@ footer { padding: 30px 0; color: #829087; font-size: 12px; }
 .farm-gis-plot-status { margin-left:auto; color:var(--tsr-muted); font-size:10px; }
 .farm-gis-integrity-note { margin:13px 0 0; padding:10px 12px; border-left:3px solid var(--tsr-warning); border-radius:0 8px 8px 0; background:#fffaf0; color:#76531c; font-size:11px; line-height:1.5; }
 @media (max-width:760px) { .farm-gis-plot-list { grid-template-columns:minmax(0,1fr); } .tsr-content .farm-gis-workspace { padding:14px; } }
+
+.farm-gis-location { display:flex; align-items:center; gap:11px; margin:14px 0 10px; padding:13px; border:1px solid var(--tsr-brand-100); border-radius:12px; background:var(--tsr-brand-50); }
+.farm-gis-location > span:nth-child(2) { display:grid; gap:4px; min-width:0; }
+.farm-gis-location strong { color:var(--tsr-brand-950); font-size:13px; }
+.farm-gis-location small { color:var(--tsr-muted); font-size:11px; }
+.farm-gis-location a { margin-left:auto; color:var(--tsr-brand-900); font-size:11px; font-weight:700; white-space:nowrap; }
