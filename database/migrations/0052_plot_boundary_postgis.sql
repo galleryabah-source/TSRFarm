@@ -3,6 +3,21 @@
 -- must never receive extension-management or DDL privileges.
 BEGIN;
 CREATE EXTENSION IF NOT EXISTS postgis WITH SCHEMA public;
+
+-- Some PostGIS container images also provision postgis_topology and grant
+-- PUBLIC sequence privileges in its schema. Runtime identities must not
+-- inherit extension-owned sequence access; the application uses no topology
+-- objects. Preserve extension ownership and metadata while removing access.
+DO $postgis_extension_acl$
+BEGIN
+  IF EXISTS (SELECT 1 FROM pg_namespace WHERE nspname = 'topology') THEN
+    REVOKE ALL PRIVILEGES ON ALL SEQUENCES IN SCHEMA topology FROM PUBLIC;
+    REVOKE ALL PRIVILEGES ON ALL SEQUENCES IN SCHEMA topology FROM app_runtime;
+    REVOKE ALL PRIVILEGES ON ALL SEQUENCES IN SCHEMA topology FROM app_runtime_ci;
+  END IF;
+END;
+$postgis_extension_acl$;
+
 SET LOCAL search_path TO tsrfarm, public;
 
 ALTER TABLE plots
