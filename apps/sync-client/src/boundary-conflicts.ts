@@ -39,7 +39,9 @@ export function applyBoundaryAcknowledgement(
     throw new Error("Boundary acknowledgement operation ID mismatch");
   }
   if (acknowledgement.status === "accepted") {
-    return { ...operation, status: "accepted", lastError: undefined };
+    const accepted = { ...operation, status: "accepted" as const };
+    delete accepted.lastError;
+    return accepted;
   }
   if (acknowledgement.status === "conflict") {
     if (!Number.isSafeInteger(acknowledgement.currentBoundaryRevision)
@@ -51,7 +53,7 @@ export function applyBoundaryAcknowledgement(
       status: "conflict_review",
       lastError: acknowledgement.message ?? acknowledgement.code,
       serverRevision: acknowledgement.currentBoundaryRevision,
-      serverGeometry: acknowledgement.currentBoundary
+      ...(acknowledgement.currentBoundary ? { serverGeometry: acknowledgement.currentBoundary } : {})
     };
   }
   return {
