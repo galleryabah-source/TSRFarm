@@ -702,3 +702,18 @@ footer { padding: 30px 0; color: #829087; font-size: 12px; }
 .farm-gis-boundary-svg { display:block; width:100%; max-height:360px; margin-top:12px; border:1px solid var(--tsr-line); border-radius:10px; background:var(--tsr-surface-muted); }
 .farm-gis-boundary-empty { display:grid; place-items:center; gap:8px; min-height:150px; margin-top:12px; border:1px dashed var(--tsr-line); border-radius:10px; color:var(--tsr-muted); font-size:24px; }
 .farm-gis-boundary-empty span { font-size:11px; }
+
+.farm-gis-map-shell{margin-top:18px;border:1px solid var(--line);border-radius:14px;overflow:hidden;background:#fff}
+.farm-gis-map-toolbar{display:flex;align-items:center;justify-content:space-between;gap:14px;padding:14px 16px;border-bottom:1px solid var(--line)}
+.farm-gis-map-toolbar strong,.farm-gis-map-toolbar small{display:block}
+.farm-gis-map-toolbar strong{font-size:14px}
+.farm-gis-map-toolbar small{margin-top:4px;color:var(--muted);font-size:12px}
+.farm-gis-map-canvas{width:100%;height:clamp(320px,48vw,560px);background:#edf2ee}
+.farm-gis-map-loading{position:absolute;margin:-42px 12px 0;padding:7px 10px;border-radius:8px;background:#fff;color:var(--muted);font-size:12px;pointer-events:none}
+.farm-gis-draw-actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.farm-gis-draw-actions span{color:var(--muted);font-size:12px}
+.farm-gis-draw-hint{margin:0;padding:10px 16px;background:#fff8ec;color:#81531c;font-size:12px;line-height:1.5}
+.farm-gis-integrity-note{margin:0;padding:10px 16px;border-top:1px solid var(--line);color:var(--muted);font-size:11px;line-height:1.5}
+.farm-gis-map-shell .maplibregl-ctrl-group{border-radius:10px;box-shadow:0 2px 12px #142c1b18}
+.farm-gis-map-shell .maplibregl-ctrl-attrib{font-size:10px}
+@media(max-width:640px){.farm-gis-map-toolbar{align-items:flex-start;flex-direction:column}.farm-gis-draw-actions{width:100%}.farm-gis-draw-actions button{flex:1}.farm-gis-map-canvas{height:360px}}
