@@ -15,7 +15,7 @@ type PlotBody = {
   name: string; areaValue?: number; areaUnit?: "m2" | "ha" | "acre";
   soilType?: string; cultivationSystem?: string; irrigationType?: string; notes?: string;
 };
-type PlotPatch = Partial<PlotBody>;
+type PlotPatch = Partial<PlotBody> & { boundary?: { type: "MultiPolygon"; coordinates: number[][][][] } };
 
 const uuidSchema = { type: "string", format: "uuid" };
 const tenantParamsSchema = {
@@ -53,7 +53,20 @@ const plotProperties = {
   soilType: { type: "string", maxLength: 120 },
   cultivationSystem: { type: "string", maxLength: 120 },
   irrigationType: { type: "string", maxLength: 120 },
-  notes: { type: "string", maxLength: 4000 }
+  notes: { type: "string", maxLength: 4000 },
+  boundary: {
+    type: "object", required: ["type", "coordinates"], additionalProperties: false,
+    properties: {
+      type: { const: "MultiPolygon" },
+      coordinates: { type: "array", minItems: 1, maxItems: 1000, items: {
+        type: "array", minItems: 1, maxItems: 1000, items: {
+          type: "array", minItems: 4, maxItems: 10000, items: {
+            type: "array", minItems: 2, maxItems: 2, items: { type: "number" }
+          }
+        }
+      } }
+    }
+  }
 };
 const farmCreateSchema = {
   body: { type: "object", required: ["name"], properties: farmProperties, additionalProperties: false }
@@ -155,6 +168,7 @@ export async function registerTenantRoutes(app: FastifyInstance, pool: Pool): Pr
         `SELECT id, farm_id AS "farmId", name, area_value AS "areaValue",
                 area_unit AS "areaUnit", soil_type AS "soilType",
                 cultivation_system AS "cultivationSystem", irrigation_type AS "irrigationType",
+                CASE WHEN boundary IS NULL THEN NULL ELSE public.ST_AsGeoJSON(boundary)::jsonb END AS boundary,
                 status, notes, created_at AS "createdAt", updated_at AS "updatedAt"
          FROM plots WHERE farm_id = $1 ORDER BY name ASC, id ASC LIMIT 200`,
         [request.params.farmId]
@@ -191,23 +205,41 @@ export async function registerTenantRoutes(app: FastifyInstance, pool: Pool): Pr
   }, (request, reply) => withTenantContext(request, reply, pool, request.params.tenantId, "plot:write",
     async (client, actor) => {
       const b = request.body;
+      if (b.boundary) {
+        const geometryCheck = await client.query(
+          `SELECT public.ST_IsValid(g.geom) AS valid, public.ST_IsEmpty(g.geom) AS empty,
+                  public.ST_NPoints(g.geom) AS points,
+                  public.ST_XMin(public.Box3D(g.geom)) >= -180 AND public.ST_XMax(public.Box3D(g.geom)) <= 180
+                    AND public.ST_YMin(public.Box3D(g.geom)) >= -90 AND public.ST_YMax(public.Box3D(g.geom)) <= 90 AS in_range
+           FROM (SELECT public.ST_SetSRID(public.ST_GeomFromGeoJSON($1),4326) AS geom) g`,
+          [JSON.stringify(b.boundary)]
+        );
+        const check = geometryCheck.rows[0];
+        if (!check?.valid || check.empty || check.points < 4 || check.points > 10000 || !check.in_range) {
+          return { statusCode: 400, body: { error: { code: "INVALID_PLOT_BOUNDARY", message: "Batas petak harus berupa MultiPolygon WGS84 yang valid, tidak kosong, dan memiliki maksimal 10.000 titik." } } };
+        }
+      }
       const result = await client.query(
         `UPDATE plots SET name = COALESCE($4, name),
            area_value = COALESCE($5, area_value), area_unit = COALESCE($6, area_unit),
            soil_type = COALESCE($7, soil_type), cultivation_system = COALESCE($8, cultivation_system),
            irrigation_type = COALESCE($9, irrigation_type), notes = COALESCE($10, notes),
+           boundary = CASE WHEN $11::jsonb IS NULL THEN boundary
+             ELSE public.ST_Multi(public.ST_SetSRID(public.ST_GeomFromGeoJSON($11::text),4326)) END,
            updated_at = now()
          WHERE id = $1 AND farm_id = $2 AND tenant_id = $3
          RETURNING id, farm_id AS "farmId", name, area_value AS "areaValue",
                    area_unit AS "areaUnit", soil_type AS "soilType",
                    cultivation_system AS "cultivationSystem", irrigation_type AS "irrigationType",
+                   CASE WHEN boundary IS NULL THEN NULL ELSE public.ST_AsGeoJSON(boundary)::jsonb END AS boundary,
                    status, notes, created_at AS "createdAt", updated_at AS "updatedAt"`,
         [request.params.plotId, request.params.farmId, actor.tenantId, b.name?.trim() ?? null,
           b.areaValue ?? null, b.areaUnit ?? null, b.soilType ?? null,
-          b.cultivationSystem ?? null, b.irrigationType ?? null, b.notes ?? null]
+          b.cultivationSystem ?? null, b.irrigationType ?? null, b.notes ?? null,
+          b.boundary ? JSON.stringify(b.boundary) : null]
       );
       if (!result.rows[0]) return missing("Plot");
-      await audit(client, actor, "plot.updated", "plot", request.params.plotId, request.id);
+      await audit(client, actor, b.boundary ? "plot.boundary_updated" : "plot.updated", "plot", request.params.plotId, request.id);
       return { body: { data: result.rows[0] } };
     }));
 
