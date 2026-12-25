@@ -98,3 +98,16 @@ test("HTTP transport maps server revision conflicts without overwriting local ge
   assert.equal(ack.currentBoundaryRevision, 3);
   assert.deepEqual(ack.currentBoundary, geometry);
 });
+
+test("recovers an interrupted inflight command and retries with the same operation ID", async () => {
+  const interrupted = { ...mutation, status: "inflight" };
+  const store = memoryStore([interrupted]);
+  let sentId;
+  const result = await flushBoundaryMutations(store, async row => {
+    sentId = row.operationId;
+    return { operationId: row.operationId, status: "accepted" };
+  }, 10);
+  assert.equal(sentId, mutation.operationId);
+  assert.equal(result.accepted, 1);
+  assert.equal(store.values.get(mutation.operationId).status, "accepted");
+});
