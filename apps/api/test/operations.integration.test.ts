@@ -2333,20 +2333,20 @@ test("agricultural operations enforce role, assignment, cycle integrity and offl
       grade:"A",unit:"kg",records:1,gross:12,netRecorded:10,rejected:2
     }]);
     assert.deepEqual(performance.json().data.harvestSalesByGrade,[{
-      grade:"A",unit:"kg",currency:"IDR",saleCount:1,quantitySold:3,revenue:45000
+      grade:"A",unit:"kg",currency:"IDR",saleCount:2,quantitySold:4,revenue:57500
     }]);
     assert.deepEqual(performance.json().data.harvestReconciliation,[{
       harvestRecordId:harvestId,grade:"A",unit:"kg",expectedStockQuantity:10,receivedQuantity:10,
-      soldQuantity:3,availableQuantity:7,movementNetQuantity:7,movementSoldQuantity:3,
+      soldQuantity:4,availableQuantity:6,movementNetQuantity:6,movementSoldQuantity:4,
       receiptVariance:0,movementBalanceVariance:0,salesVariance:0,movementSalesVariance:0,status:"balanced"
     }]);
     assert.ok(Array.isArray(performance.json().data.economics));
     const profitability=performance.json().data.profitabilityByCurrency.find((row:{currency:string})=>row.currency==="IDR");
     assert.ok(profitability,"cycle profitability must be grouped by currency");
     assert.equal(Number(profitability.totalCost)>0,true);
-    assert.equal(Number(profitability.realizedRevenue),295000);
-    assert.equal(Number(profitability.harvestSalesRevenue),45000);
-    assert.equal(Number(profitability.harvestSalesLedgerRevenue),45000);
+    assert.equal(Number(profitability.realizedRevenue),307500);
+    assert.equal(Number(profitability.harvestSalesRevenue),57500);
+    assert.equal(Number(profitability.harvestSalesLedgerRevenue),57500);
     assert.equal(Number(profitability.salesLedgerVariance),0,
       "recorded stock sales and the immutable harvest-sale ledger posting must reconcile");
     assert.equal(Number(profitability.netProfit),
