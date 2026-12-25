@@ -1797,7 +1797,7 @@ test("agricultural operations enforce role, assignment, cycle integrity and offl
     const adminDatabaseUrl=process.env.DATABASE_URL;
     assert.ok(adminDatabaseUrl,"disposable integration database URL is required for rollback injection");
     assert.equal(process.env.NODE_ENV,"test","failure injection must run only in test mode");
-    const databaseName=new URL(adminDatabaseUrl).pathname.replace(/^\\//,"");
+    const databaseName=new URL(adminDatabaseUrl).pathname.split("/").filter(Boolean).at(-1)??"";
     assert.match(databaseName,/test/i,"failure injection is restricted to a test database");
     const adminPool=new Pool({connectionString:adminDatabaseUrl,max:1});
     const failureTriggerName="ci_force_harvest_sale_movement_failure";
@@ -1805,14 +1805,14 @@ test("agricultural operations enforce role, assignment, cycle integrity and offl
     try {
       await adminPool.query(`
         CREATE OR REPLACE FUNCTION tsrfarm.${failureFunctionName}()
-        RETURNS trigger LANGUAGE plpgsql AS $
+        RETURNS trigger LANGUAGE plpgsql AS $ci$
         BEGIN
           IF NEW.movement_type='sale' THEN
             RAISE EXCEPTION 'CI forced failure after sale and stock update';
           END IF;
           RETURN NEW;
         END;
-        $;
+        $ci$;
       `);
       await adminPool.query(`
         CREATE TRIGGER ${failureTriggerName}
