@@ -58,7 +58,15 @@ async function proxy(request: NextRequest, context: RouteContext) {
   );
   upstreamUrl.search = request.nextUrl.search;
   const headers = new Headers();
-  for (const name of ["authorization", "content-type", "accept", "x-request-id"]) {
+  // Forward only the explicit authentication, device-proof and request metadata
+  // headers required by the upstream API. Never forward cookies or arbitrary headers.
+  for (const name of [
+    "authorization",
+    "x-device-credential",
+    "content-type",
+    "accept",
+    "x-request-id"
+  ]) {
     const value = request.headers.get(name);
     if (value) headers.set(name, value);
   }
