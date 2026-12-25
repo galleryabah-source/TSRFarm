@@ -22,7 +22,6 @@ import { registerSoilHealthRoutes } from "./routes/soil-health.js";
 import { registerSyncRoutes } from "./routes/sync.js";
 import { registerDeviceRoutes } from "./routes/devices.js";
 import { registerBootstrapRoutes } from "./routes/bootstrap.js";
-import { registerPlotBoundaryRoutes } from "./routes/plot-boundaries.js";
 import { ProcessLocalRateLimiter, rateLimitPolicy } from "./security-controls.js";
 
 export function buildApp(pool: Pool): FastifyInstance {
@@ -123,7 +122,6 @@ export function buildApp(pool: Pool): FastifyInstance {
   app.register(async (instance) => registerSyncRoutes(instance, pool));
   app.register(async (instance) => registerDeviceRoutes(instance, pool));
   app.register(async (instance) => registerBootstrapRoutes(instance, pool));
-  app.register(async (instance) => registerPlotBoundaryRoutes(instance, pool));
   app.setErrorHandler((error, request, reply) => {
     request.log.error({
       eventCode: "UNHANDLED_REQUEST_ERROR",
