@@ -954,7 +954,10 @@ test("agricultural operations enforce role, assignment, cycle integrity and offl
     // Force audit failure after task completion and activity writes are attempted.
     // The status transition, activity and audit event must roll back together.
     const completionRollbackMutationId="40000000-0000-4000-8000-000000000021";
-    const completionRollbackTask=await app.inject({
+    // Keep this additional probe on its own Fastify instance so it cannot
+    // consume the primary integration test's shared rate-limit bucket.
+    const completionRollbackApp=buildApp(pool);
+    const completionRollbackTask=await completionRollbackApp.inject({
       method:"POST",url:taskUrl,headers:headers(ownerToken),
       payload:{clientMutationId:completionRollbackMutationId,taskType:"scouting",
         title:"Rollback completion atomicity probe",priority:"normal",
@@ -969,7 +972,6 @@ test("agricultural operations enforce role, assignment, cycle integrity and offl
     assert.match(completionRollbackDatabaseName,/(?:^|_)(?:test|rehearsal)(?:_|$)/i,
       "completion rollback injection is restricted to a disposable test or rehearsal database");
     const completionRollbackAdminPool=new Pool({connectionString:completionRollbackAdminUrl,max:1});
-    const completionRollbackApp=buildApp(pool);
     const completionRollbackTrigger="ci_force_care_task_completion_audit_failure";
     const completionRollbackFunction="ci_force_care_task_completion_audit_failure_fn";
     const readCompletionRollbackEvidence=async()=>{
