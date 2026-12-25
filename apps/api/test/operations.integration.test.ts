@@ -145,6 +145,61 @@ test("agricultural operations enforce role, assignment, cycle integrity and offl
     assert.deepEqual(await readCostingEvidence(),evidenceBeforeDenied,
       "unauthorized or unconfigured costing approvals must not persist decision evidence");
 
+    // Force audit failure after costing decision evidence INSERT; both records
+    // must remain atomic and the evidence must not leak through readiness.
+    const costingRollbackEvidenceReference="CI-COSTING-ROLLBACK-FAILURE";
+    const costingAdminDatabaseUrl=process.env.DATABASE_URL;
+    assert.ok(costingAdminDatabaseUrl,"disposable integration database URL is required for costing rollback injection");
+    assert.equal(process.env.NODE_ENV,"test","failure injection must run only in test mode");
+    const costingDatabaseName=new URL(costingAdminDatabaseUrl).pathname.split("/").filter(Boolean).at(-1)??"";
+    assert.match(costingDatabaseName,/(?:^|_)(?:test|rehearsal)(?:_|$)/i,"failure injection is restricted to a disposable test or rehearsal database");
+    const costingAdminPool=new Pool({connectionString:costingAdminDatabaseUrl,max:1});
+    // A separate Fastify instance gives this failure probe an isolated
+    // in-memory rate-limit bucket without weakening production limits.
+    const costingRollbackApp=buildApp(pool);
+    const costingFailureFunction="ci_force_costing_decision_audit_failure_fn";
+    const costingFailureTrigger="ci_force_costing_decision_audit_failure";
+    try {
+      await costingAdminPool.query(`
+        CREATE OR REPLACE FUNCTION tsrfarm.${costingFailureFunction}()
+        RETURNS trigger LANGUAGE plpgsql AS $ci$
+        BEGIN
+          IF NEW.action='production_costing_policy.decision_evidence_registered' THEN
+            RAISE EXCEPTION 'CI forced failure after costing decision evidence insert';
+          END IF;
+          RETURN NEW;
+        END;
+        $ci$;
+      `);
+      await costingAdminPool.query(`
+        CREATE TRIGGER ${costingFailureTrigger}
+        BEFORE INSERT ON tsrfarm.audit_logs
+        FOR EACH ROW EXECUTE FUNCTION tsrfarm.${costingFailureFunction}()
+      `);
+      const costingRollbackBefore=await readCostingEvidence();
+      const failedCostingEvidence=await costingRollbackApp.inject({
+        method:"POST",url:costingEvidenceUrl,headers:headers(ownerToken),payload:{
+          evidenceKind:"owner_decision",decision:"rejected",matrixRevision:"CI-ROLLBACK-1",
+          evidenceReference:costingRollbackEvidenceReference,
+          decisionNote:"Uji kegagalan audit harus membatalkan bukti keputusan",
+          decidedAt:"2026-12-20T03:08:00.000Z"
+        }
+      });
+      assert.equal(failedCostingEvidence.statusCode,500,
+        `an audit failure after costing decision evidence insertion must abort the transaction; response=${failedCostingEvidence.body}`);
+      assert.deepEqual(await readCostingEvidence(),costingRollbackBefore,
+        "costing decision evidence and its audit event must roll back together");
+      const failedEvidenceRows=await pool.query(
+        "SELECT count(*)::integer AS count FROM costing_decision_evidence WHERE tenant_id=$1 AND policy_id=$2 AND evidence_reference=$3",
+        [tenantId,policyId,costingRollbackEvidenceReference]
+      );
+      assert.equal(failedEvidenceRows.rows[0].count,0,"failed costing decision evidence must not be persisted");
+    } finally {
+      await costingAdminPool.query(`DROP TRIGGER IF EXISTS ${costingFailureTrigger} ON tsrfarm.audit_logs`).catch(()=>undefined);
+      await costingAdminPool.query(`DROP FUNCTION IF EXISTS tsrfarm.${costingFailureFunction}()`).catch(()=>undefined);
+      await costingAdminPool.end();
+    }
+
     const ownerDecision=await app.inject({
       method:"POST",url:costingEvidenceUrl,headers:headers(ownerToken),payload:{
         evidenceKind:"owner_decision",decision:"approved",matrixRevision:"CI-1",
