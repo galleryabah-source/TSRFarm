@@ -11,7 +11,7 @@ import { DeviceManagement } from "./device-management";
 import { CareCalendar } from "./care-calendar";
 import { GrowthMonitoringTimeline } from "./growth-monitoring-timeline";
 
-type Farm = { id:string; name:string; regency?:string|null; areaValue?:number|null; areaUnit?:string|null };
+type Farm = { id:string; name:string; regency?:string|null; latitude?:number|string|null; longitude?:number|string|null; areaValue?:number|null; areaUnit?:string|null };
 type Plot = { id:string; farmId:string; name:string; status:string; areaValue?:number|null; areaUnit?:string|null; soilType?:string|null };
 type Cycle = { id:string; plotId:string; cropId:string; cropName:string; cropCode:string; name:string; status:string; plantedOn?:string|null; expectedHarvestOn?:string|null; currentStageId?:string|null; currentStageName?:string|null };
 type Crop = { crop_id:string; code:string; name:string };
@@ -355,6 +355,28 @@ export function FarmManagement({ tenantId, role }: { tenantId:string; role:strin
     </section>}
     <CareCalendar tenantId={tenantId} />
     {loading?<div className="empty-state">Memuat data kebun…</div>:<>
+      <section id="farm-gis-workspace" className="farm-card farm-gis-workspace" aria-labelledby="farm-gis-heading">
+        <div className="farm-section-heading">
+          <div><p className="eyebrow">GIS · RUANG SPASIAL KEBUN</p><h3 id="farm-gis-heading">Peta kebun & petak</h3>
+            <p className="muted">Lokasi pusat kebun berasal dari koordinat farm yang tersimpan. Batas petak belum digambar karena skema petak belum memiliki geometri spasial.</p>
+          </div>
+          <span className={farms.find(item=>item.id===farmId)?.latitude!=null&&farms.find(item=>item.id===farmId)?.longitude!=null?"state-pill state-active":"state-pill state-planned"}>
+            {farms.find(item=>item.id===farmId)?.latitude!=null&&farms.find(item=>item.id===farmId)?.longitude!=null?"Titik kebun tersedia":"Titik kebun belum tersedia"}
+          </span>
+        </div>
+        {farmId && farms.find(item=>item.id===farmId)?.latitude!=null && farms.find(item=>item.id===farmId)?.longitude!=null ? <div className="farm-gis-location">
+          <span className="farm-gis-plot-symbol" aria-hidden="true">⌖</span>
+          <span><strong>{farms.find(item=>item.id===farmId)?.name}</strong><small>Koordinat pusat kebun · {Number(farms.find(item=>item.id===farmId)?.latitude).toFixed(6)}, {Number(farms.find(item=>item.id===farmId)?.longitude).toFixed(6)}</small></span>
+          <a href={`https://www.openstreetmap.org/?mlat=${farms.find(item=>item.id===farmId)?.latitude}&mlon=${farms.find(item=>item.id===farmId)?.longitude}#map=16/${farms.find(item=>item.id===farmId)?.latitude}/${farms.find(item=>item.id===farmId)?.longitude}`} target="_blank" rel="noreferrer">Buka peta</a>
+        </div> : <p className="muted">Koordinat pusat kebun belum dicatat. Lengkapi lokasi farm sebelum menampilkan titik pada peta.</p>}
+        {plots.length===0 ? <p className="muted">Belum ada petak untuk ditampilkan pada ruang GIS.</p> :
+          <div className="farm-gis-plot-list">{plots.map(plot=><button key={plot.id} type="button" className={plotId===plot.id?"farm-gis-plot active":"farm-gis-plot"} onClick={()=>setPlotId(plot.id)}>
+            <span className="farm-gis-plot-symbol" aria-hidden="true">⌖</span>
+            <span><strong>{plot.name}</strong><small>{plot.areaValue!=null?`${plot.areaValue} ${plot.areaUnit??""}`:"Luas belum dicatat"} · {plot.soilType??"Jenis tanah belum dicatat"}</small></span>
+            <span className="farm-gis-plot-status">{plot.status}</span>
+          </button>)}</div>}
+        <p className="farm-gis-integrity-note">Titik pusat kebun dan batas petak adalah dua data berbeda. Peta petak memerlukan koordinat atau geometri petak yang tervalidasi.</p>
+      </section>
       <div className="farm-metrics">
         <article><span>Farm</span><strong>{farms.length}</strong></article>
         <article><span>Plot aktif</span><strong>{activePlots.length}</strong></article>
