@@ -2517,6 +2517,40 @@ test("agricultural operations enforce role, assignment, cycle integrity and offl
     assert.equal(Number(concurrentSaleEvidenceAfter.sale_audits)-Number(concurrentSaleEvidenceBefore.sale_audits),2,
       "only the winning concurrent sale may append its sale and ledger audit events");
 
+    // Concurrent reuse of one mutation key with different payloads must not
+    // let both requests pass the initial replay lookup and create side effects.
+    const conflictingMutationId="50000000-0000-4000-8000-000000000013";
+    const conflictingMutationBefore=await readDeniedSaleEvidence();
+    const conflictingMutationResults=await Promise.all([
+      stockApp.inject({
+        method:"POST",url:salesUrl,headers:headers(ownerToken),
+        payload:{...salePayload,clientMutationId:conflictingMutationId,quantity:1,
+          unitPrice:11000,buyerName:"Payload concorrente A"}
+      }),
+      stockApp.inject({
+        method:"POST",url:salesUrl,headers:headers(ownerToken),
+        payload:{...salePayload,clientMutationId:conflictingMutationId,quantity:2,
+          unitPrice:9000,buyerName:"Payload concorrente B"}
+      })
+    ]);
+    assert.deepEqual(conflictingMutationResults.map(result=>result.statusCode).sort((a,b)=>a-b),[201,409],
+      "concurrent reuse of one idempotency key with different payloads must create one sale and reject the other");
+    const conflictingMutationRejection=conflictingMutationResults.find(result=>result.statusCode===409);
+    assert.equal(conflictingMutationRejection?.json().error.code,"IDEMPOTENCY_KEY_REUSED");
+    const conflictingMutationAfter=await readDeniedSaleEvidence();
+    const conflictingQuantityDelta=Number(conflictingMutationBefore.quantity_available)-
+      Number(conflictingMutationAfter.quantity_available);
+    assert.ok([1,2].includes(conflictingQuantityDelta),
+      "only the winning conflicting payload may decrement its requested quantity");
+    assert.equal(Number(conflictingMutationAfter.sales)-Number(conflictingMutationBefore.sales),1,
+      "conflicting concurrent payloads must create exactly one sale row");
+    assert.equal(Number(conflictingMutationAfter.movements)-Number(conflictingMutationBefore.movements),1,
+      "conflicting concurrent payloads must create exactly one stock movement");
+    assert.equal(Number(conflictingMutationAfter.sale_ledger)-Number(conflictingMutationBefore.sale_ledger),1,
+      "conflicting concurrent payloads must create exactly one revenue ledger entry");
+    assert.equal(Number(conflictingMutationAfter.sale_audits)-Number(conflictingMutationBefore.sale_audits),2,
+      "conflicting concurrent payloads must append only the winning sale and ledger audit events");
+
     // Inject a failure after the sale row and stock balance update have run.
     // This test is restricted to the disposable CI database and uses an admin
     // connection only to install/remove the temporary failure trigger.
