@@ -859,7 +859,7 @@ test("tenant farm and plot API enforces membership, role permissions and RLS wit
       method: "PATCH",
       url: `/api/v1/tenants/${alphaTenant}/farms/${betaFarmIdForPlot}/plots/${betaPlotId}`,
       headers: { authorization: `Bearer ${alphaOwnerToken}` },
-      payload: { name: "Cross-tenant plot mutation must be rejected", expectedBoundaryRevision: 0, boundary: { type: "MultiPolygon", coordinates: [[[[107,-6.8],[107.001,-6.8],[107.001,-6.801],[107,-6.801],[107,-6.8]]]] } }
+      payload: { name: "Cross-tenant plot mutation must be rejected", expectedBoundaryRevision: 0, clientMutationId: "30000000-0000-4000-8000-000000000005", boundary: { type: "MultiPolygon", coordinates: [[[[107,-6.8],[107.001,-6.8],[107.001,-6.801],[107,-6.801],[107,-6.8]]]] } }
     });
     assert.equal(crossTenantPlotPatch.statusCode, 404);
     assert.equal(crossTenantPlotPatch.json().error.code, "RESOURCE_NOT_FOUND");
@@ -1137,7 +1137,7 @@ test("tenant farm and plot API enforces membership, role permissions and RLS wit
       method: "PATCH",
       url: `/api/v1/tenants/${alphaTenant}/farms/${farmId}/plots/${plotId}`,
       headers: { authorization: `Bearer ${alphaOwnerToken}` },
-      payload: { expectedBoundaryRevision: 0, boundary: { type: "MultiPolygon", coordinates: [[[[107,-6.8],[107.002,-6.802],[107,-6.802],[107.002,-6.8],[107,-6.8]]]] } }
+      payload: { expectedBoundaryRevision: 0, clientMutationId: "30000000-0000-4000-8000-000000000001", boundary: { type: "MultiPolygon", coordinates: [[[[107,-6.8],[107.002,-6.802],[107,-6.802],[107.002,-6.8],[107,-6.8]]]] } }
     });
     assert.equal(invalidBoundary.statusCode, 400);
     assert.equal(invalidBoundary.json().error.code, "INVALID_PLOT_BOUNDARY");
@@ -1146,17 +1146,36 @@ test("tenant farm and plot API enforces membership, role permissions and RLS wit
       method: "PATCH",
       url: `/api/v1/tenants/${alphaTenant}/farms/${farmId}/plots/${plotId}`,
       headers: { authorization: `Bearer ${alphaOwnerToken}` },
-      payload: { expectedBoundaryRevision: 0, boundary: { type: "MultiPolygon", coordinates: [[[[107,-6.8],[107.001,-6.8],[107.001,-6.801],[107,-6.801],[107,-6.8]]]] } }
+      payload: { expectedBoundaryRevision: 0, clientMutationId: "30000000-0000-4000-8000-000000000002", boundary: { type: "MultiPolygon", coordinates: [[[[107,-6.8],[107.001,-6.8],[107.001,-6.801],[107,-6.801],[107,-6.8]]]] } }
     });
     assert.equal(setBoundary.statusCode, 200);
     assert.equal(setBoundary.json().data.boundary.type, "MultiPolygon");
     assert.equal(Number(setBoundary.json().data.boundaryRevision), 1);
 
+    const exactBoundaryReplay = await app.inject({
+      method: "PATCH",
+      url: `/api/v1/tenants/${alphaTenant}/farms/${farmId}/plots/${plotId}`,
+      headers: { authorization: `Bearer ${alphaOwnerToken}` },
+      payload: { expectedBoundaryRevision: 0, clientMutationId: "30000000-0000-4000-8000-000000000002", boundary: { type: "MultiPolygon", coordinates: [[[[107,-6.8],[107.001,-6.8],[107.001,-6.801],[107,-6.801],[107,-6.8]]]] } }
+    });
+    assert.equal(exactBoundaryReplay.statusCode, 200);
+    assert.equal(exactBoundaryReplay.json().replayed, true);
+    assert.equal(Number(exactBoundaryReplay.json().data.boundaryRevision), 1);
+
+    const changedPayloadReplay = await app.inject({
+      method: "PATCH",
+      url: `/api/v1/tenants/${alphaTenant}/farms/${farmId}/plots/${plotId}`,
+      headers: { authorization: `Bearer ${alphaOwnerToken}` },
+      payload: { expectedBoundaryRevision: 0, clientMutationId: "30000000-0000-4000-8000-000000000002", boundary: { type: "MultiPolygon", coordinates: [[[[107.03,-6.8],[107.031,-6.8],[107.031,-6.801],[107.03,-6.801],[107.03,-6.8]]]] } }
+    });
+    assert.equal(changedPayloadReplay.statusCode, 409);
+    assert.equal(changedPayloadReplay.json().error.code, "IDEMPOTENCY_KEY_REUSED");
+
     const staleBoundaryWrite = await app.inject({
       method: "PATCH",
       url: `/api/v1/tenants/${alphaTenant}/farms/${farmId}/plots/${plotId}`,
       headers: { authorization: `Bearer ${alphaOwnerToken}` },
-      payload: { expectedBoundaryRevision: 0, boundary: { type: "MultiPolygon", coordinates: [[[[107.02,-6.8],[107.021,-6.8],[107.021,-6.801],[107.02,-6.801],[107.02,-6.8]]]] } }
+      payload: { expectedBoundaryRevision: 0, clientMutationId: "30000000-0000-4000-8000-000000000003", boundary: { type: "MultiPolygon", coordinates: [[[[107.02,-6.8],[107.021,-6.8],[107.021,-6.801],[107.02,-6.801],[107.02,-6.8]]]] } }
     });
     assert.equal(staleBoundaryWrite.statusCode, 409);
     assert.equal(staleBoundaryWrite.json().error.code, "PLOT_BOUNDARY_VERSION_CONFLICT");
@@ -1166,7 +1185,7 @@ test("tenant farm and plot API enforces membership, role permissions and RLS wit
       method: "PATCH",
       url: `/api/v1/tenants/${alphaTenant}/farms/${farmId}/plots/${plotId}`,
       headers: { authorization: `Bearer ${alphaViewerToken}` },
-      payload: { expectedBoundaryRevision: 1, boundary: { type: "MultiPolygon", coordinates: [[[[107.01,-6.8],[107.011,-6.8],[107.011,-6.801],[107.01,-6.801],[107.01,-6.8]]]] } }
+      payload: { expectedBoundaryRevision: 1, clientMutationId: "30000000-0000-4000-8000-000000000004", boundary: { type: "MultiPolygon", coordinates: [[[[107.01,-6.8],[107.011,-6.8],[107.011,-6.801],[107.01,-6.801],[107.01,-6.8]]]] } }
     });
     assert.equal(viewerBoundaryWrite.statusCode, 403);
     assert.equal(viewerBoundaryWrite.json().error.code, "PERMISSION_DENIED");
