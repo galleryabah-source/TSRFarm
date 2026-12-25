@@ -1244,7 +1244,6 @@ test("agricultural operations enforce role, assignment, cycle integrity and offl
 
     const treatmentUrl=`/api/v1/tenants/${tenantId}/planting-cycles/${cycleId}/treatments`;
 
-
     // A real Beta-owned plant-health case must remain isolated across every
     // nested assessment, status, and follow-up endpoint.
     const betaHealthCaseCreated=await healthApp.inject({
