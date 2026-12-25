@@ -222,12 +222,12 @@ test("agricultural operations enforce role, assignment, cycle integrity and offl
     // Inject a failure after the receipt movement INSERT but before its audit
     // event. The failed request must roll back the movement as one transaction.
     const receiptRollbackMutationId="60000000-0000-4000-8000-000000000010";
-    const adminDatabaseUrl=process.env.DATABASE_URL;
-    assert.ok(adminDatabaseUrl,"disposable integration database URL is required for rollback injection");
+    const receiptAdminDatabaseUrl=process.env.DATABASE_URL;
+    assert.ok(receiptAdminDatabaseUrl,"disposable integration database URL is required for rollback injection");
     assert.equal(process.env.NODE_ENV,"test","failure injection must run only in test mode");
-    const databaseName=new URL(adminDatabaseUrl).pathname.split("/").filter(Boolean).at(-1)??"";
-    assert.match(databaseName,/(?:^|_)(?:test|rehearsal)(?:_|$)/i,"failure injection is restricted to a disposable test or rehearsal database");
-    const receiptAdminPool=new Pool({connectionString:adminDatabaseUrl,max:1});
+    const receiptDatabaseName=new URL(receiptAdminDatabaseUrl).pathname.split("/").filter(Boolean).at(-1)??"";
+    assert.match(receiptDatabaseName,/(?:^|_)(?:test|rehearsal)(?:_|$)/i,"failure injection is restricted to a disposable test or rehearsal database");
+    const receiptAdminPool=new Pool({connectionString:receiptAdminDatabaseUrl,max:1});
     const receiptFailureFunction="ci_force_farm_input_receipt_audit_failure_fn";
     const receiptFailureTrigger="ci_force_farm_input_receipt_audit_failure";
     try {
