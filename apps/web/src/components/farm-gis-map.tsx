@@ -160,9 +160,6 @@ export function FarmGisMap({ plots, selectedPlotId, center, onSelectPlot, onSave
     if (!map?.isStyleLoaded()) return;
     const source = map.getSource("tsrfarm-plots") as GeoJSONSource | undefined;
     source?.setData(geojson);
-    if (map.getLayer("tsrfarm-plots-selected")) {
-      map.setFilter("tsrfarm-plots-selected", ["==", ["get", "id"], selectedPlotId]);
-    }
     const focusedBounds = boundsFor(plots.filter(plot => plot.id === selectedPlotId)) ?? boundsFor(plots);
     if (focusedBounds) map.fitBounds(focusedBounds, { padding: 56, maxZoom: 17, duration: 350 });
     if (map.getLayer("tsrfarm-plots-selected")) {
@@ -170,7 +167,12 @@ export function FarmGisMap({ plots, selectedPlotId, center, onSelectPlot, onSave
     }
   }, [geojson, selectedPlotId, plots, ready]);
 
-  useEffect(() => {\n    const map = mapRef.current;\n    if (map && center && !boundsFor(plots)) map.flyTo({ center: [center.longitude, center.latitude], zoom: 14, duration: 500 });\n  }, [center, plots]);
+  useEffect(() => {
+    const map = mapRef.current;
+    if (map && center && !boundsFor(plots)) {
+      map.flyTo({ center: [center.longitude, center.latitude], zoom: 14, duration: 500 });
+    }
+  }, [center, plots]);
 
   const beginDrawing = () => {
     setError("");
