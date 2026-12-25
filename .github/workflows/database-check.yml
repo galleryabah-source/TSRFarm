@@ -2,7 +2,7 @@ name: Database checks
 
 on:
   push:
-    branches: [main, "feature/**", "security/**", "workstream/**", "integration/**"]
+    branches: [main, "feature/**", "security/**", "workstream/**", "integration/**", "test/**", "config/**"]
   pull_request:
     branches: [main, "feature/**", "security/**", "integration/**"]
 
