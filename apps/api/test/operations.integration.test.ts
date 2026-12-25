@@ -2064,6 +2064,33 @@ test("agricultural operations enforce role, assignment, cycle integrity and offl
     });
     assert.equal(saleReplay.statusCode,200);
     assert.equal(saleReplay.json().replayed,true);
+
+    // Two simultaneous requests carrying the same idempotency key and payload
+    // must produce one sale and one set of financial/stock side effects.
+    const sameMutationId="50000000-0000-4000-8000-000000000012";
+    const sameMutationPayload={...salePayload,clientMutationId:sameMutationId,
+      quantity:1,unitPrice:12500,buyerName:"Pembeli Idempotent"};
+    const sameMutationBefore=await readDeniedSaleEvidence();
+    const sameMutationResults=await Promise.all([
+      stockApp.inject({method:"POST",url:salesUrl,headers:headers(ownerToken),payload:sameMutationPayload}),
+      stockApp.inject({method:"POST",url:salesUrl,headers:headers(ownerToken),payload:sameMutationPayload})
+    ]);
+    assert.deepEqual(sameMutationResults.map(result=>result.statusCode).sort((a,b)=>a-b),[200,201],
+      "concurrent identical mutation requests must yield one creation and one replay");
+    assert.equal(sameMutationResults.filter(result=>result.json().replayed===false).length,1);
+    assert.equal(sameMutationResults.filter(result=>result.json().replayed===true).length,1);
+    const sameMutationAfter=await readDeniedSaleEvidence();
+    assert.equal(Number(sameMutationAfter.quantity_available),Number(sameMutationBefore.quantity_available)-1,
+      "same idempotency key must decrement stock exactly once");
+    assert.equal(Number(sameMutationAfter.sales)-Number(sameMutationBefore.sales),1,
+      "same idempotency key must create one sale row");
+    assert.equal(Number(sameMutationAfter.movements)-Number(sameMutationBefore.movements),1,
+      "same idempotency key must create one stock movement");
+    assert.equal(Number(sameMutationAfter.sale_ledger)-Number(sameMutationBefore.sale_ledger),1,
+      "same idempotency key must post one revenue ledger entry");
+    assert.equal(Number(sameMutationAfter.sale_audits)-Number(sameMutationBefore.sale_audits),2,
+      "same idempotency key must append exactly the sale and ledger audit events");
+
     const saleConflict=await stockApp.inject({
       method:"POST",url:salesUrl,headers:headers(ownerToken),
       payload:{...salePayload,quantity:2}
@@ -2077,7 +2104,8 @@ test("agricultural operations enforce role, assignment, cycle integrity and offl
     assert.equal(oversell.json().error.code,"INSUFFICIENT_HARVEST_STOCK");
     const stockLotsAfterSale=await stockApp.inject({method:"GET",url:stockLotsUrl,headers:headers(viewerToken)});
     assert.equal(stockLotsAfterSale.statusCode,200);
-    assert.equal(Number(stockLotsAfterSale.json().data[0].quantityAvailable),7);
+    assert.equal(Number(stockLotsAfterSale.json().data[0].quantityAvailable),6,
+      "the initial sale and one idempotent replayed mutation must decrement stock exactly four units in total");
 
     const stockMovementCheck=await pool.connect();
     try{
@@ -2087,17 +2115,19 @@ test("agricultural operations enforce role, assignment, cycle integrity and offl
         "SELECT movement_type,quantity_delta FROM harvest_stock_movements WHERE tenant_id=$1 AND stock_lot_id=$2 ORDER BY created_at",
         [tenantId,stockLotId]
       );
-      assert.equal(movements.rows.length,2);
+      assert.equal(movements.rows.length,3);
       assert.equal(movements.rows[0].movement_type,"receipt");
       assert.equal(Number(movements.rows[0].quantity_delta),10);
       assert.equal(movements.rows[1].movement_type,"sale");
       assert.equal(Number(movements.rows[1].quantity_delta),-3);
+      assert.equal(movements.rows[2].movement_type,"sale");
+      assert.equal(Number(movements.rows[2].quantity_delta),-1);
       const linkedRevenue=await stockMovementCheck.query(
         "SELECT count(*)::integer AS count,sum(amount)::numeric AS amount FROM farm_ledger_entries WHERE tenant_id=$1 AND harvest_record_id=$2 AND category='harvest-sale'",
         [tenantId,harvestId]
       );
-      assert.equal(linkedRevenue.rows[0].count,1);
-      assert.equal(Number(linkedRevenue.rows[0].amount),45000);
+      assert.equal(linkedRevenue.rows[0].count,2);
+      assert.equal(Number(linkedRevenue.rows[0].amount),57500);
       await stockMovementCheck.query("COMMIT");
     }finally{
       stockMovementCheck.release();
@@ -2285,7 +2315,8 @@ test("agricultural operations enforce role, assignment, cycle integrity and offl
     });
     assert.equal(economics.statusCode,200);
     assert.equal(economics.json().data[0].currency,"IDR");
-    assert.equal(Number(economics.json().data[0].totalRevenue),295000);
+    assert.equal(Number(economics.json().data[0].totalRevenue),307500,
+      "economics revenue must include the original ledger entry and both distinct stock sales");
 
     const performance=await app.inject({
       method:"GET",url:`/api/v1/tenants/${tenantId}/planting-cycles/${cycleId}/performance`,
@@ -2302,20 +2333,20 @@ test("agricultural operations enforce role, assignment, cycle integrity and offl
       grade:"A",unit:"kg",records:1,gross:12,netRecorded:10,rejected:2
     }]);
     assert.deepEqual(performance.json().data.harvestSalesByGrade,[{
-      grade:"A",unit:"kg",currency:"IDR",saleCount:1,quantitySold:3,revenue:45000
+      grade:"A",unit:"kg",currency:"IDR",saleCount:2,quantitySold:4,revenue:57500
     }]);
     assert.deepEqual(performance.json().data.harvestReconciliation,[{
       harvestRecordId:harvestId,grade:"A",unit:"kg",expectedStockQuantity:10,receivedQuantity:10,
-      soldQuantity:3,availableQuantity:7,movementNetQuantity:7,movementSoldQuantity:3,
+      soldQuantity:4,availableQuantity:6,movementNetQuantity:6,movementSoldQuantity:4,
       receiptVariance:0,movementBalanceVariance:0,salesVariance:0,movementSalesVariance:0,status:"balanced"
     }]);
     assert.ok(Array.isArray(performance.json().data.economics));
     const profitability=performance.json().data.profitabilityByCurrency.find((row:{currency:string})=>row.currency==="IDR");
     assert.ok(profitability,"cycle profitability must be grouped by currency");
     assert.equal(Number(profitability.totalCost)>0,true);
-    assert.equal(Number(profitability.realizedRevenue),295000);
-    assert.equal(Number(profitability.harvestSalesRevenue),45000);
-    assert.equal(Number(profitability.harvestSalesLedgerRevenue),45000);
+    assert.equal(Number(profitability.realizedRevenue),307500);
+    assert.equal(Number(profitability.harvestSalesRevenue),57500);
+    assert.equal(Number(profitability.harvestSalesLedgerRevenue),57500);
     assert.equal(Number(profitability.salesLedgerVariance),0,
       "recorded stock sales and the immutable harvest-sale ledger posting must reconcile");
     assert.equal(Number(profitability.netProfit),
@@ -2346,8 +2377,8 @@ test("agricultural operations enforce role, assignment, cycle integrity and offl
       ["linked","unlinked"].includes(row.traceability)));
     assert.ok(Array.isArray(performance.json().data.stockByUnit));
     assert.equal(performance.json().data.stockByUnit[0].unit,"kg");
-    assert.equal(Number(performance.json().data.stockByUnit[0].available),7);
-    assert.equal(Number(performance.json().data.stockByUnit[0].sold),3);
+    assert.equal(Number(performance.json().data.stockByUnit[0].available),6);
+    assert.equal(Number(performance.json().data.stockByUnit[0].sold),4);
     assert.equal(performance.json().data.access.finance,true);
     assert.equal(performance.json().data.access.inventory,true);
 
@@ -2386,7 +2417,8 @@ test("agricultural operations enforce role, assignment, cycle integrity and offl
     assert.ok(Array.isArray(commandData.harvestStock));
     const commandFinance=commandData.financials.find((row:{currency:string})=>row.currency==="IDR");
     assert.ok(commandFinance);
-    assert.equal(Number(commandFinance.totalRevenue),295000);
+    assert.equal(Number(commandFinance.totalRevenue),307500,
+      "command center revenue must reconcile with all committed stock sales");
     assert.equal(Number(commandFinance.grossMargin),
       Number(commandFinance.totalRevenue)-Number(commandFinance.totalCost));
     assert.equal(commandData.access.finance,true);
@@ -2423,7 +2455,8 @@ test("agricultural operations enforce role, assignment, cycle integrity and offl
       assert.equal(response.statusCode,expectedStatus,`${role} economics access must match ledger:read policy`);
       if(expectedStatus===200){
         assert.equal(response.json().data[0].currency,"IDR");
-        assert.equal(Number(response.json().data[0].totalRevenue),295000);
+        assert.equal(Number(response.json().data[0].totalRevenue),307500,
+          `${role} economics revenue must reconcile with committed stock sales`);
       }else{
         assert.equal(response.json().error.code,"PERMISSION_DENIED");
       }
@@ -2448,9 +2481,10 @@ test("agricultural operations enforce role, assignment, cycle integrity and offl
     });
     assert.equal(crossTenantCycleWrite.statusCode,404);
 
-    // Concurrent sales must serialize on the stock-lot row lock. Two distinct
-    // mutations compete for the remaining seven units; only one four-unit sale
-    // may commit, with every linked side effect committed exactly once.
+    // Concurrent sales must serialize on the stock-lot row lock. After the
+    // initial three-unit sale and one idempotent one-unit sale, six units remain.
+    // Two distinct four-unit mutations compete; only one may commit, with every
+    // linked side effect committed exactly once.
     const concurrentSaleEvidenceBefore=await readDeniedSaleEvidence();
     const concurrentSalePayload=(clientMutationId:string)=>({
       ...salePayload,clientMutationId,quantity:4,unitPrice:10000,
@@ -2472,8 +2506,8 @@ test("agricultural operations enforce role, assignment, cycle integrity and offl
       "exactly one concurrent sale may consume four of the seven remaining units"
     );
     const concurrentSaleEvidenceAfter=await readDeniedSaleEvidence();
-    assert.equal(Number(concurrentSaleEvidenceAfter.quantity_available),3,
-      "serialized concurrent sales must leave three units available");
+    assert.equal(Number(concurrentSaleEvidenceAfter.quantity_available),2,
+      "serialized concurrent sales must leave two units available after one four-unit sale");
     assert.equal(Number(concurrentSaleEvidenceAfter.sales)-Number(concurrentSaleEvidenceBefore.sales),1,
       "only the winning concurrent sale may create a sale row");
     assert.equal(Number(concurrentSaleEvidenceAfter.movements)-Number(concurrentSaleEvidenceBefore.movements),1,
