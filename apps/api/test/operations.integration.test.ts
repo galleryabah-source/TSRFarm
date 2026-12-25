@@ -1242,6 +1242,9 @@ test("agricultural operations enforce role, assignment, cycle integrity and offl
     assert.equal(healthCaseCreated.statusCode,201);
     const healthCaseId=healthCaseCreated.json().data.id as string;
 
+    const treatmentUrl=`/api/v1/tenants/${tenantId}/planting-cycles/${cycleId}/treatments`;
+
+
     // A real Beta-owned plant-health case must remain isolated across every
     // nested assessment, status, and follow-up endpoint.
     const betaHealthCaseCreated=await healthApp.inject({
@@ -1371,7 +1374,6 @@ test("agricultural operations enforce role, assignment, cycle integrity and offl
       treatmentClass:"nutrient",materialName:"Compost",
       appliedAt:"2026-12-05T08:00:00+07:00",doseValue:2,doseUnit:"kg"
     };
-    const treatmentUrl=`/api/v1/tenants/${tenantId}/planting-cycles/${cycleId}/treatments`;
 
     // Foreign-tenant cycle identifiers must be rejected before treatment writes.
     const foreignTreatmentMutationId="40000000-0000-4000-8000-000000000010";
