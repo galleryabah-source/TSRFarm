@@ -168,7 +168,7 @@ export async function registerTenantRoutes(app: FastifyInstance, pool: Pool): Pr
         `SELECT id, farm_id AS "farmId", name, area_value AS "areaValue",
                 area_unit AS "areaUnit", soil_type AS "soilType",
                 cultivation_system AS "cultivationSystem", irrigation_type AS "irrigationType",
-                CASE WHEN boundary IS NULL THEN NULL ELSE ST_AsGeoJSON(boundary)::jsonb END AS boundary,
+                CASE WHEN boundary IS NULL THEN NULL ELSE public.ST_AsGeoJSON(boundary)::jsonb END AS boundary,
                 status, notes, created_at AS "createdAt", updated_at AS "updatedAt"
          FROM plots WHERE farm_id = $1 ORDER BY name ASC, id ASC LIMIT 200`,
         [request.params.farmId]
@@ -207,11 +207,11 @@ export async function registerTenantRoutes(app: FastifyInstance, pool: Pool): Pr
       const b = request.body;
       if (b.boundary) {
         const geometryCheck = await client.query(
-          `SELECT ST_IsValid(g.geom) AS valid, ST_IsEmpty(g.geom) AS empty,
-                  ST_NPoints(g.geom) AS points,
-                  ST_XMin(Box3D(g.geom)) >= -180 AND ST_XMax(Box3D(g.geom)) <= 180
-                    AND ST_YMin(Box3D(g.geom)) >= -90 AND ST_YMax(Box3D(g.geom)) <= 90 AS in_range
-           FROM (SELECT ST_SetSRID(ST_GeomFromGeoJSON($1),4326) AS geom) g`,
+          `SELECT public.ST_IsValid(g.geom) AS valid, public.ST_IsEmpty(g.geom) AS empty,
+                  public.ST_NPoints(g.geom) AS points,
+                  public.ST_XMin(public.Box3D(g.geom)) >= -180 AND public.ST_XMax(public.Box3D(g.geom)) <= 180
+                    AND public.ST_YMin(public.Box3D(g.geom)) >= -90 AND public.ST_YMax(public.Box3D(g.geom)) <= 90 AS in_range
+           FROM (SELECT public.ST_SetSRID(public.ST_GeomFromGeoJSON($1),4326) AS geom) g`,
           [JSON.stringify(b.boundary)]
         );
         const check = geometryCheck.rows[0];
@@ -225,13 +225,13 @@ export async function registerTenantRoutes(app: FastifyInstance, pool: Pool): Pr
            soil_type = COALESCE($7, soil_type), cultivation_system = COALESCE($8, cultivation_system),
            irrigation_type = COALESCE($9, irrigation_type), notes = COALESCE($10, notes),
            boundary = CASE WHEN $11::jsonb IS NULL THEN boundary
-             ELSE ST_Multi(ST_SetSRID(ST_GeomFromGeoJSON($11::text),4326)) END,
+             ELSE public.ST_Multi(public.ST_SetSRID(public.ST_GeomFromGeoJSON($11::text),4326)) END,
            updated_at = now()
          WHERE id = $1 AND farm_id = $2 AND tenant_id = $3
          RETURNING id, farm_id AS "farmId", name, area_value AS "areaValue",
                    area_unit AS "areaUnit", soil_type AS "soilType",
                    cultivation_system AS "cultivationSystem", irrigation_type AS "irrigationType",
-                   CASE WHEN boundary IS NULL THEN NULL ELSE ST_AsGeoJSON(boundary)::jsonb END AS boundary,
+                   CASE WHEN boundary IS NULL THEN NULL ELSE public.ST_AsGeoJSON(boundary)::jsonb END AS boundary,
                    status, notes, created_at AS "createdAt", updated_at AS "updatedAt"`,
         [request.params.plotId, request.params.farmId, actor.tenantId, b.name?.trim() ?? null,
           b.areaValue ?? null, b.areaUnit ?? null, b.soilType ?? null,
