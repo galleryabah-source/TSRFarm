@@ -34,11 +34,12 @@ export type SyncTransport = (operations: OfflineSyncOperation[]) => Promise<Sync
 export type SyncCheckpoint = () => Promise<void>;
 
 const DB_NAME = "tsrfarm-offline-sync";
-const DB_VERSION = 3;
+const DB_VERSION = 4;
 const STORE = "outboxV3";
 const LEGACY_STORE = "outbox";
 export const META_STORE = "meta";
 const SNAPSHOT_STORE = "snapshotItems";
+export const BOUNDARY_CONFLICT_STORE = "boundaryConflicts";
 
 export function openSyncDatabase(): Promise<IDBDatabase> {
   return new Promise((resolve,reject)=>{
@@ -51,6 +52,9 @@ export function openSyncDatabase(): Promise<IDBDatabase> {
         db.createObjectStore(STORE,{keyPath:["tenantId","deviceId","operationId"]});
       }
       if(!db.objectStoreNames.contains(META_STORE)) db.createObjectStore(META_STORE);
+      if(!db.objectStoreNames.contains(BOUNDARY_CONFLICT_STORE)) {
+        db.createObjectStore(BOUNDARY_CONFLICT_STORE,{keyPath:["tenantId","deviceId","operationId"]});
+      }
       if(!db.objectStoreNames.contains(SNAPSHOT_STORE)) {
         db.createObjectStore(SNAPSHOT_STORE,{keyPath:["tenantId","entityType","entityId"]});
       }
