@@ -751,6 +751,18 @@ export async function registerOperationsRoutes(app: FastifyInstance, pool: Pool)
         [actor.tenantId,req.params.cycleId,req.params.lotId]);
       const lot=lotResult.rows[0];
       if(!lot) return missing("Lot stok panen");
+      // A concurrent request may have committed the same mutation key while
+      // this transaction waited for the stock-lot row lock. Recheck the key
+      // before availability/quantity validation so a conflicting payload is
+      // reported as an idempotency conflict, never as a stock-state error.
+      const lockedReplay=await client.query(
+        "SELECT id,request_hash FROM harvest_stock_sales WHERE tenant_id=$1 AND client_mutation_id=$2",
+        [actor.tenantId,b.clientMutationId]);
+      if(lockedReplay.rows[0]){
+        if(lockedReplay.rows[0].request_hash!==requestHash)
+          return invalid("IDEMPOTENCY_KEY_REUSED","clientMutationId telah digunakan untuk penjualan berbeda.",409);
+        return {body:{data:{id:lockedReplay.rows[0].id},replayed:true}};
+      }
       if(lot.status!=="available") return invalid("STOCK_LOT_NOT_AVAILABLE","Lot stok tidak tersedia untuk penjualan.",409);
       if(Number(b.quantity)>Number(lot.quantity_available))
         return invalid("INSUFFICIENT_HARVEST_STOCK","Jumlah penjualan melebihi stok yang tersedia.",409);
