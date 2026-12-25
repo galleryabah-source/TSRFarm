@@ -978,6 +978,50 @@ test("cultivation lifecycle enforces crop ownership, transitions, observations a
       method:"GET",url:`/api/v1/tenants/${tenantId}/plots/${betaPlotId}/soil-samples`,headers
     });
     assert.equal(soilCrossTenant.statusCode,404);
+
+    // A foreign sample UUID must not become readable or writable by combining
+    // it with an Alpha tenant/plot URL. Probe all sample-scoped handlers using
+    // a real Beta-owned sample and verify the owning tenant remains unchanged.
+    const betaSoilSample=await soilApp.inject({
+      method:"POST",
+      url:`/api/v1/tenants/${betaTenantId}/plots/${betaPlotId}/soil-samples`,
+      headers:{authorization:`Bearer ${betaOwnerToken}`},
+      payload:{
+        clientMutationId:"81000000-0000-4000-8000-000000000099",
+        sampleCode:"CI-BETA-SOIL-PRIVATE",
+        plantingCycleId:betaCycleId,
+        sampledAt:"2026-12-09T03:00:00.000Z",
+        sampleDepthCm:20,
+        samplingMethod:"composite"
+      }
+    });
+    assert.equal(betaSoilSample.statusCode,201);
+    const betaSoilSampleId=betaSoilSample.json().data.id as string;
+    const mismatchedSampleUrls=[
+      `/api/v1/tenants/${tenantId}/plots/${plotId}/soil-samples/${betaSoilSampleId}/results`,
+      `/api/v1/tenants/${tenantId}/plots/${plotId}/soil-samples/${betaSoilSampleId}/interpretation-context`,
+      `/api/v1/tenants/${tenantId}/plots/${betaPlotId}/soil-samples/${betaSoilSampleId}/results`,
+      `/api/v1/tenants/${tenantId}/plots/${betaPlotId}/soil-samples/${betaSoilSampleId}/interpretation-context`
+    ];
+    for(const url of mismatchedSampleUrls){
+      const response=await soilApp.inject({method:"GET",url,headers});
+      assert.equal(response.statusCode,404,`Alpha must not read foreign sample through mismatched parent path: ${url}`);
+    }
+    const foreignResultWrite=await soilApp.inject({
+      method:"POST",
+      url:`/api/v1/tenants/${tenantId}/plots/${betaPlotId}/soil-samples/${betaSoilSampleId}/results`,
+      headers:{authorization:`Bearer ${roleTokens.agronomist}`},
+      payload:{parameterCode:"ph_water",parameterLabel:"pH H2O",numericValue:6.1,unit:"pH",analyticalMethod:"Glass electrode"}
+    });
+    assert.equal(foreignResultWrite.statusCode,404);
+    const betaSampleAfterDenials=await soilApp.inject({
+      method:"GET",
+      url:`/api/v1/tenants/${betaTenantId}/plots/${betaPlotId}/soil-samples/${betaSoilSampleId}/results`,
+      headers:{authorization:`Bearer ${betaOwnerToken}`}
+    });
+    assert.equal(betaSampleAfterDenials.statusCode,200);
+    assert.equal(betaSampleAfterDenials.json().data.length,0,
+      "denied foreign result writes must not create measurements in the owning tenant");
     await soilApp.close();
 
 
