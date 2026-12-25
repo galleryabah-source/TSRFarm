@@ -1171,6 +1171,34 @@ test("tenant farm and plot API enforces membership, role permissions and RLS wit
     assert.equal(changedPayloadReplay.statusCode, 409);
     assert.equal(changedPayloadReplay.json().error.code, "IDEMPOTENCY_KEY_REUSED");
 
+    const concurrentBoundaryPayload = {
+      expectedBoundaryRevision: 1,
+      clientMutationId: "30000000-0000-4000-8000-000000000006",
+      boundary: { type: "MultiPolygon" as const, coordinates: [[[[107.04,-6.8],[107.041,-6.8],[107.041,-6.801],[107.04,-6.801],[107.04,-6.8]]]] }
+    };
+    const concurrentBoundaryRequests = await Promise.all([1,2].map(() => concurrentApp.inject({
+      method: "PATCH",
+      url: `/api/v1/tenants/${alphaTenant}/farms/${farmId}/plots/${plotId}`,
+      headers: { authorization: `Bearer ${alphaOwnerToken}` },
+      payload: concurrentBoundaryPayload
+    })));
+    assert.deepEqual(concurrentBoundaryRequests.map(response=>response.statusCode).sort(), [200,200]);
+    assert.equal(concurrentBoundaryRequests.filter(response=>response.json().replayed===true).length, 1);
+    assert.equal(concurrentBoundaryRequests[0].json().data.boundaryRevision, concurrentBoundaryRequests[1].json().data.boundaryRevision);
+    assert.equal(Number(concurrentBoundaryRequests[0].json().data.boundaryRevision), 2);
+
+    const conflictingConcurrentPayloads = await Promise.all([
+      { expectedBoundaryRevision: 2, clientMutationId: "30000000-0000-4000-8000-000000000007", boundary: { type: "MultiPolygon", coordinates: [[[[107.05,-6.8],[107.051,-6.8],[107.051,-6.801],[107.05,-6.801],[107.05,-6.8]]]] } },
+      { expectedBoundaryRevision: 2, clientMutationId: "30000000-0000-4000-8000-000000000007", boundary: { type: "MultiPolygon", coordinates: [[[[107.06,-6.8],[107.061,-6.8],[107.061,-6.801],[107.06,-6.801],[107.06,-6.8]]]] } }
+    ].map(payload=>concurrentApp.inject({
+      method: "PATCH",
+      url: `/api/v1/tenants/${alphaTenant}/farms/${farmId}/plots/${plotId}`,
+      headers: { authorization: `Bearer ${alphaOwnerToken}` },
+      payload
+    })));
+    assert.deepEqual(conflictingConcurrentPayloads.map(response=>response.statusCode).sort(), [200,409]);
+    assert.equal(conflictingConcurrentPayloads.find(response=>response.statusCode===409)?.json().error.code, "IDEMPOTENCY_KEY_REUSED");
+
     const staleBoundaryWrite = await app.inject({
       method: "PATCH",
       url: `/api/v1/tenants/${alphaTenant}/farms/${farmId}/plots/${plotId}`,
@@ -1179,13 +1207,13 @@ test("tenant farm and plot API enforces membership, role permissions and RLS wit
     });
     assert.equal(staleBoundaryWrite.statusCode, 409);
     assert.equal(staleBoundaryWrite.json().error.code, "PLOT_BOUNDARY_VERSION_CONFLICT");
-    assert.equal(Number(staleBoundaryWrite.json().error.currentBoundaryRevision), 1);
+    assert.equal(Number(staleBoundaryWrite.json().error.currentBoundaryRevision), 3);
 
     const viewerBoundaryWrite = await app.inject({
       method: "PATCH",
       url: `/api/v1/tenants/${alphaTenant}/farms/${farmId}/plots/${plotId}`,
       headers: { authorization: `Bearer ${alphaViewerToken}` },
-      payload: { expectedBoundaryRevision: 1, clientMutationId: "30000000-0000-4000-8000-000000000004", boundary: { type: "MultiPolygon", coordinates: [[[[107.01,-6.8],[107.011,-6.8],[107.011,-6.801],[107.01,-6.801],[107.01,-6.8]]]] } }
+      payload: { expectedBoundaryRevision: 3, clientMutationId: "30000000-0000-4000-8000-000000000004", boundary: { type: "MultiPolygon", coordinates: [[[[107.01,-6.8],[107.011,-6.8],[107.011,-6.801],[107.01,-6.801],[107.01,-6.8]]]] } }
     });
     assert.equal(viewerBoundaryWrite.statusCode, 403);
     assert.equal(viewerBoundaryWrite.json().error.code, "PERMISSION_DENIED");
@@ -1206,7 +1234,7 @@ test("tenant farm and plot API enforces membership, role permissions and RLS wit
         "SELECT count(*)::int AS total FROM audit_logs WHERE tenant_id=$1 AND resource_id=$2 AND action='plot.boundary_updated'",
         [alphaTenant, plotId]
       );
-      assert.equal(event.rows[0].total, 1);
+      assert.equal(event.rows[0].total, 3);
       await boundaryAudit.query("COMMIT");
     } finally {
       await boundaryAudit.query("ROLLBACK").catch(() => undefined);
@@ -1229,7 +1257,7 @@ test("tenant farm and plot API enforces membership, role permissions and RLS wit
         "SELECT count(*)::int AS total FROM audit_logs WHERE tenant_id = $1 AND resource_id = ANY($2::text[])",
         [alphaTenant, [farmId, plotId]]
       );
-      assert.equal(auditCount.rows[0].total, 4);
+      assert.equal(auditCount.rows[0].total, 6);
       await auditClient.query("COMMIT");
     } finally {
       await auditClient.query("ROLLBACK").catch(() => undefined);
