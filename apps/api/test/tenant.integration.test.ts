@@ -1150,7 +1150,7 @@ test("tenant farm and plot API enforces membership, role permissions and RLS wit
     });
     assert.equal(setBoundary.statusCode, 200);
     assert.equal(setBoundary.json().data.boundary.type, "MultiPolygon");
-    assert.equal(setBoundary.json().data.boundaryRevision, 1);
+    assert.equal(Number(setBoundary.json().data.boundaryRevision), 1);
 
     const staleBoundaryWrite = await app.inject({
       method: "PATCH",
@@ -1160,7 +1160,7 @@ test("tenant farm and plot API enforces membership, role permissions and RLS wit
     });
     assert.equal(staleBoundaryWrite.statusCode, 409);
     assert.equal(staleBoundaryWrite.json().error.code, "PLOT_BOUNDARY_VERSION_CONFLICT");
-    assert.equal(staleBoundaryWrite.json().error.currentBoundaryRevision, 1);
+    assert.equal(Number(staleBoundaryWrite.json().error.currentBoundaryRevision), 1);
 
     const viewerBoundaryWrite = await app.inject({
       method: "PATCH",
