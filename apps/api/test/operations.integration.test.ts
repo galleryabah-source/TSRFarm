@@ -297,6 +297,86 @@ test("agricultural operations enforce role, assignment, cycle integrity and offl
       clientMutationId:"60000000-0000-4000-8000-000000000003",
       quantity:4,occurredAt:"2026-12-12T03:00:00.000Z",notes:"Pemupukan uji integrasi"
     };
+    // Force the movement insert to fail after the expense ledger row has been
+    // written. The transaction must roll back ledger, movement and audit together.
+    const consumptionRollbackMutationId="60000000-0000-4000-8000-000000000012";
+    const consumptionAdminDatabaseUrl=process.env.DATABASE_URL;
+    assert.ok(consumptionAdminDatabaseUrl,"disposable integration database URL is required for consumption rollback injection");
+    assert.equal(process.env.NODE_ENV,"test","failure injection must run only in test mode");
+    const consumptionDatabaseName=new URL(consumptionAdminDatabaseUrl).pathname.split("/").filter(Boolean).at(-1)??"";
+    assert.match(consumptionDatabaseName,/(?:^|_)(?:test|rehearsal)(?:_|$)/i,"failure injection is restricted to a disposable test or rehearsal database");
+    const consumptionAdminPool=new Pool({connectionString:consumptionAdminDatabaseUrl,max:1});
+    const consumptionFailureFunction="ci_force_farm_input_consumption_movement_failure_fn";
+    const consumptionFailureTrigger="ci_force_farm_input_consumption_movement_failure";
+    const readConsumptionRollbackEffects=async()=>{
+      const client=await pool.connect();
+      try{
+        await client.query("BEGIN");
+        await client.query("SELECT set_config('app.tenant_id',$1,true)",[tenantId]);
+        const movements=await client.query(
+          "SELECT count(*)::integer AS count,COALESCE(sum(quantity_delta),0)::numeric AS balance FROM farm_input_movements WHERE tenant_id=$1 AND input_item_id=$2",
+          [tenantId,inputId]
+        );
+        const ledger=await client.query(
+          "SELECT count(*)::integer AS count,COALESCE(sum(amount),0)::numeric AS amount FROM farm_ledger_entries WHERE tenant_id=$1 AND planting_cycle_id=$2 AND category='farm-input-consumption'",
+          [tenantId,cycleId]
+        );
+        const audits=await client.query(
+          "SELECT count(*)::integer AS count FROM audit_logs WHERE tenant_id=$1 AND action='farm_input.consumed' AND resource_type='farm_input_movement'",
+          [tenantId]
+        );
+        await client.query("COMMIT");
+        return {
+          movementCount:movements.rows[0].count,
+          stockBalance:Number(movements.rows[0].balance),
+          ledgerCount:ledger.rows[0].count,
+          ledgerAmount:Number(ledger.rows[0].amount),
+          auditCount:audits.rows[0].count
+        };
+      }finally{client.release();}
+    };
+    try {
+      await consumptionAdminPool.query(`
+        CREATE OR REPLACE FUNCTION tsrfarm.${consumptionFailureFunction}()
+        RETURNS trigger LANGUAGE plpgsql AS $ci$
+        BEGIN
+          IF NEW.movement_type='consumption' THEN
+            RAISE EXCEPTION 'CI forced failure after farm input consumption ledger insert';
+          END IF;
+          RETURN NEW;
+        END;
+        $ci$;
+      `);
+      await consumptionAdminPool.query(`
+        CREATE TRIGGER ${consumptionFailureTrigger}
+        BEFORE INSERT ON tsrfarm.farm_input_movements
+        FOR EACH ROW EXECUTE FUNCTION tsrfarm.${consumptionFailureFunction}()
+      `);
+      const consumptionRollbackBefore=await readConsumptionRollbackEffects();
+      const failedConsumption=await farmInputApp.inject({
+        method:"POST",url:`/api/v1/tenants/${tenantId}/planting-cycles/${cycleId}/farm-inputs/${inputId}/consumptions`,
+        headers:headers(ownerToken),payload:{
+          ...consumptionPayload,
+          clientMutationId:consumptionRollbackMutationId,
+          quantity:1,
+          notes:"Uji rollback konsumsi"
+        }
+      });
+      assert.equal(failedConsumption.statusCode,500,
+        `a movement failure after expense ledger insertion must abort consumption; response=${failedConsumption.body}`);
+      assert.deepEqual(await readConsumptionRollbackEffects(),consumptionRollbackBefore,
+        "consumption movement, stock balance, expense ledger and audit evidence must roll back together");
+      const failedConsumptionRows=await pool.query(
+        "SELECT count(*)::integer AS count FROM farm_input_movements WHERE tenant_id=$1 AND client_mutation_id=$2",
+        [tenantId,consumptionRollbackMutationId]
+      );
+      assert.equal(failedConsumptionRows.rows[0].count,0,"failed consumption idempotency key must not be persisted");
+    } finally {
+      await consumptionAdminPool.query(`DROP TRIGGER IF EXISTS ${consumptionFailureTrigger} ON tsrfarm.farm_input_movements`).catch(()=>undefined);
+      await consumptionAdminPool.query(`DROP FUNCTION IF EXISTS tsrfarm.${consumptionFailureFunction}()`).catch(()=>undefined);
+      await consumptionAdminPool.end();
+    }
+
     const consumed=await farmInputApp.inject({
       method:"POST",url:`/api/v1/tenants/${tenantId}/planting-cycles/${cycleId}/farm-inputs/${inputId}/consumptions`,
       headers:headers(ownerToken),payload:consumptionPayload
