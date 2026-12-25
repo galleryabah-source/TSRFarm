@@ -1480,6 +1480,43 @@ test("agricultural operations enforce role, assignment, cycle integrity and offl
     assert.equal(await auditCountForTreatment(),auditCountBeforeWrongParent,
       "wrong-parent treatment must not emit a creation audit");
 
+    // Treatment references must be independently tenant- and cycle-scoped.
+    // A foreign task or health case UUID must not be attachable to Alpha's cycle.
+    const foreignTaskTreatmentMutationId="40000000-0000-4000-8000-000000000031";
+    const foreignCaseTreatmentMutationId="40000000-0000-4000-8000-000000000032";
+    const treatmentReferenceProbeApp=buildApp(pool);
+    try {
+      const foreignTaskTreatment=await treatmentReferenceProbeApp.inject({
+        method:"POST",url:treatmentUrl,headers:headers(agronomistToken),
+        payload:{...treatmentPayload,clientMutationId:foreignTaskTreatmentMutationId,
+          careTaskId:betaTaskId,plantHealthCaseId:undefined}
+      });
+      assert.equal(foreignTaskTreatment.statusCode,400);
+      assert.equal(foreignTaskTreatment.json().error.code,"INVALID_CARE_TASK");
+      const foreignCaseTreatment=await treatmentReferenceProbeApp.inject({
+        method:"POST",url:treatmentUrl,headers:headers(agronomistToken),
+        payload:{...treatmentPayload,clientMutationId:foreignCaseTreatmentMutationId,
+          careTaskId:undefined,plantHealthCaseId:betaHealthCaseId}
+      });
+      assert.equal(foreignCaseTreatment.statusCode,400);
+      assert.equal(foreignCaseTreatment.json().error.code,"INVALID_PLANT_HEALTH_CASE");
+    } finally {
+      await treatmentReferenceProbeApp.close();
+    }
+    const rejectedTreatmentEvidence=await pool.connect();
+    try {
+      await rejectedTreatmentEvidence.query("BEGIN");
+      await rejectedTreatmentEvidence.query("SELECT set_config('app.tenant_id',$1,true)",[tenantId]);
+      const absent=await rejectedTreatmentEvidence.query(
+        "SELECT count(*)::integer AS count FROM treatment_records WHERE tenant_id=$1 AND client_mutation_id=ANY($2::uuid[])",
+        [tenantId,[foreignTaskTreatmentMutationId,foreignCaseTreatmentMutationId]]
+      );
+      assert.equal(absent.rows[0].count,0,"foreign treatment references must not persist");
+      await rejectedTreatmentEvidence.query("COMMIT");
+    } finally {
+      rejectedTreatmentEvidence.release();
+    }
+
     const treatment=await healthApp.inject({method:"POST",url:treatmentUrl,headers:headers(agronomistToken),payload:treatmentPayload});
     assert.equal(treatment.statusCode,201);
     const treatmentId=treatment.json().data.id as string;
