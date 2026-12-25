@@ -1241,6 +1241,69 @@ test("agricultural operations enforce role, assignment, cycle integrity and offl
     });
     assert.equal(healthCaseCreated.statusCode,201);
     const healthCaseId=healthCaseCreated.json().data.id as string;
+
+    // A real Beta-owned plant-health case must remain isolated across every
+    // nested assessment, status, and follow-up endpoint.
+    const betaHealthCaseCreated=await healthApp.inject({
+      method:"POST",
+      url:`/api/v1/tenants/${betaTenantId}/planting-cycles/${betaCycleId}/plant-health-cases`,
+      headers:headers(betaOwnerToken),
+      payload:{clientMutationId:"40000000-0000-4000-8000-000000000018",severity:"moderate",
+        affectedPlantPart:"stem",symptomSummary:"Beta-only stem discoloration",
+        firstObservedAt:"2026-12-04T08:00:00+07:00"}
+    });
+    assert.equal(betaHealthCaseCreated.statusCode,201,JSON.stringify(betaHealthCaseCreated.json()));
+    const betaHealthCaseId=betaHealthCaseCreated.json().data.id as string;
+    const alphaForeignCaseBase=`/api/v1/tenants/${tenantId}/planting-cycles/${betaCycleId}/plant-health-cases/${betaHealthCaseId}`;
+    const alphaForeignAssessments=await healthApp.inject({
+      method:"GET",url:`${alphaForeignCaseBase}/assessments`,headers:headers(ownerToken)
+    });
+    assert.equal(alphaForeignAssessments.statusCode,404);
+    const alphaForeignAssessmentWrite=await healthApp.inject({
+      method:"POST",url:`${alphaForeignCaseBase}/assessments`,headers:headers(ownerToken),
+      payload:{assessmentKind:"differential",diagnosisMethod:"manual",
+        candidateCauses:[{category:"water",label:"Water stress"}],
+        evidenceSummary:"Unauthorized cross-tenant assessment probe"}
+    });
+    assert.equal(alphaForeignAssessmentWrite.statusCode,404);
+    const alphaForeignStatusWrite=await healthApp.inject({
+      method:"PATCH",url:`${alphaForeignCaseBase}/status`,headers:headers(ownerToken),
+      payload:{status:"monitoring"}
+    });
+    assert.equal(alphaForeignStatusWrite.statusCode,404);
+    const alphaForeignFollowupRead=await healthApp.inject({
+      method:"GET",url:`${alphaForeignCaseBase}/followups`,headers:headers(ownerToken)
+    });
+    assert.equal(alphaForeignFollowupRead.statusCode,404);
+    const alphaForeignFollowupWrite=await healthApp.inject({
+      method:"POST",url:`${alphaForeignCaseBase}/followups`,headers:headers(ownerToken),
+      payload:{clientMutationId:"40000000-0000-4000-8000-000000000019",
+        observation:{clientMutationId:"40000000-0000-4000-8000-000000000020",
+          observedAt:"2026-12-07T08:00:00+07:00",summary:"Unauthorized follow-up probe"},
+        outcome:"improved",severityAfter:"low",symptomSummary:"Unauthorized follow-up"}
+    });
+    assert.equal(alphaForeignFollowupWrite.statusCode,404);
+
+    const betaCaseEvidence=await pool.connect();
+    try {
+      await betaCaseEvidence.query("BEGIN");
+      await betaCaseEvidence.query("SELECT set_config('app.tenant_id',$1,true)",[betaTenantId]);
+      const unchanged=await betaCaseEvidence.query(
+        `SELECT c.case_status,
+          (SELECT count(*)::integer FROM plant_health_assessments a WHERE a.tenant_id=c.tenant_id AND a.case_id=c.id) AS assessments,
+          (SELECT count(*)::integer FROM plant_health_followups f WHERE f.tenant_id=c.tenant_id AND f.plant_health_case_id=c.id) AS followups,
+          (SELECT count(*)::integer FROM audit_logs l WHERE l.tenant_id=c.tenant_id AND l.resource_id=c.id
+            AND l.action IN ('plant_health_case.assessment_added','plant_health_case.status_changed')) AS case_audits
+         FROM plant_health_cases c WHERE c.tenant_id=$1 AND c.id=$2`,
+        [betaTenantId,betaHealthCaseId]
+      );
+      assert.deepEqual(unchanged.rows[0],{case_status:"open",assessments:0,followups:0,case_audits:0},
+        "denied Alpha probes must not mutate Beta case, add assessments/follow-ups, or write case audit events");
+      await betaCaseEvidence.query("COMMIT");
+    } finally {
+      betaCaseEvidence.release();
+    }
+
     const linkedTaskCreated=await healthApp.inject({
       method:"POST",url:taskUrl,headers:headers(ownerToken),
       payload:{clientMutationId:"40000000-0000-4000-8000-000000000012",taskType:"disease_control",
