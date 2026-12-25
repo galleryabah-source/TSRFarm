@@ -83,3 +83,14 @@ test("GIS workspace uses MapLibre and tenant-authoritative PostGIS boundaries", 
   assert.match(styles, /\.farm-gis-draw-actions/);
   assert.match(styles, /maplibregl-ctrl-attrib/);
 });
+
+
+test("GIS workspace exposes device-local offline boundary queue health", async () => {
+  const farmManagement = await readFile(join(root, "..", "src", "components", "farm-management.tsx"), "utf8");
+  assert.match(farmManagement, /IndexedDbBoundaryConflictStore/);
+  assert.match(farmManagement, /refreshBoundaryQueueSummary/);
+  assert.match(farmManagement, /conflict_review/);
+  assert.match(farmManagement, /Batas lahan offline:/);
+  assert.match(farmManagement, /perlu ditinjau/);
+  assert.match(farmManagement, /ditolak/);
+});
