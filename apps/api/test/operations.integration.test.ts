@@ -2455,7 +2455,8 @@ test("agricultural operations enforce role, assignment, cycle integrity and offl
       assert.equal(response.statusCode,expectedStatus,`${role} economics access must match ledger:read policy`);
       if(expectedStatus===200){
         assert.equal(response.json().data[0].currency,"IDR");
-        assert.equal(Number(response.json().data[0].totalRevenue),295000);
+        assert.equal(Number(response.json().data[0].totalRevenue),307500,
+          `${role} economics revenue must reconcile with committed stock sales`);
       }else{
         assert.equal(response.json().error.code,"PERMISSION_DENIED");
       }
