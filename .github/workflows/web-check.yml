@@ -49,6 +49,8 @@ jobs:
       - name: Test offline sync client
         run: npm test
         working-directory: apps/sync-client
+      - name: Test web application
+        run: npm test
       - run: npm run lint
       - run: npm run build
         env:
