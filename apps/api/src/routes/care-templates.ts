@@ -134,9 +134,11 @@ export async function registerCareTemplateRoutes(app:FastifyInstance,pool:Pool):
      VALUES($1,$2,$3,'created',NULL,'open',$4)`,
      [actor.tenantId,cycle.id,task.id,actor.membershipId]);
    }
-   await client.query(`INSERT INTO audit_logs(tenant_id,actor_user_id,action,resource_type,resource_id,request_id)
-     VALUES($1,$2,'care_template.applied','planting_cycle',$3,$4)`,
-     [actor.tenantId,actor.userId,cycle.id,req.id]);
+   if(inserted.rows.length>0){
+    await client.query(`INSERT INTO audit_logs(tenant_id,actor_user_id,action,resource_type,resource_id,request_id)
+      VALUES($1,$2,'care_template.applied','planting_cycle',$3,$4)`,
+      [actor.tenantId,actor.userId,cycle.id,req.id]);
+   }
    return {body:{data:{cycleId:cycle.id,templateId:version.rows[0].template_id,templateVersionId:version.rows[0].id,
      createdCount:inserted.rows.length,alreadyApplied:inserted.rows.length===0,tasks:inserted.rows}}};
   }));
