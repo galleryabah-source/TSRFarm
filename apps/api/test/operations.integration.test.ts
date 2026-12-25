@@ -2534,6 +2534,64 @@ test("agricultural operations enforce role, assignment, cycle integrity and offl
       await adminPool.end();
     }
 
+    // Fail at the final audit boundary, after sale, stock movement and
+    // revenue ledger inserts have executed. The complete operation must roll back.
+    const auditFailureDatabaseUrl=process.env.DATABASE_URL;
+    assert.ok(auditFailureDatabaseUrl,"disposable integration database URL is required for sale audit rollback injection");
+    const auditFailureDatabaseName=new URL(auditFailureDatabaseUrl).pathname.split("/").filter(Boolean).at(-1)??"";
+    assert.match(auditFailureDatabaseName,/(?:^|_)(?:test|rehearsal)(?:_|$)/i,
+      "sale audit rollback injection is restricted to a disposable test or rehearsal database");
+    const auditFailureAdminPool=new Pool({connectionString:auditFailureDatabaseUrl,max:1});
+    const auditFailureApp=buildApp(pool);
+    const saleAuditFailureTrigger="ci_force_harvest_sale_audit_failure";
+    const saleAuditFailureFunction="ci_force_harvest_sale_audit_failure_fn";
+    const auditFailureMutationId="50000000-0000-4000-8000-000000000011";
+    try{
+      await auditFailureAdminPool.query(`
+        CREATE OR REPLACE FUNCTION tsrfarm.${saleAuditFailureFunction}()
+        RETURNS trigger LANGUAGE plpgsql AS $ci$
+        BEGIN
+          IF NEW.action='harvest_stock_sale.created' THEN
+            RAISE EXCEPTION 'CI forced failure at final harvest sale audit';
+          END IF;
+          RETURN NEW;
+        END;
+        $ci$;
+      `);
+      await auditFailureAdminPool.query(`
+        CREATE TRIGGER ${saleAuditFailureTrigger}
+        BEFORE INSERT ON tsrfarm.audit_logs
+        FOR EACH ROW EXECUTE FUNCTION tsrfarm.${saleAuditFailureFunction}()
+      `);
+      const before=await readDeniedSaleEvidence();
+      const failedAtAudit=await auditFailureApp.inject({
+        method:"POST",url:salesUrl,headers:headers(ownerToken),
+        payload:{...salePayload,clientMutationId:auditFailureMutationId,quantity:1,
+          unitPrice:12345,buyerName:"Pembeli Audit Rollback"}
+      });
+      assert.equal(failedAtAudit.statusCode,500,
+        `a final audit failure must abort the complete harvest sale; response=${failedAtAudit.body}`);
+      assert.deepEqual(await readDeniedSaleEvidence(),before,
+        "sale, stock decrement, movement, revenue ledger and audit evidence must all roll back when final audit fails");
+      const absent=await pool.connect();
+      try{
+        await absent.query("BEGIN");
+        await absent.query("SELECT set_config('app.tenant_id',$1,true)",[tenantId]);
+        const rows=await absent.query(
+          "SELECT (SELECT count(*)::integer FROM harvest_stock_sales WHERE tenant_id=$1 AND client_mutation_id=$2) AS sales, (SELECT count(*)::integer FROM farm_ledger_entries WHERE tenant_id=$1 AND evidence->>'sourceSaleId' IN (SELECT id::text FROM harvest_stock_sales WHERE tenant_id=$1 AND client_mutation_id=$2)) AS ledger",
+          [tenantId,auditFailureMutationId]
+        );
+        assert.deepEqual(rows.rows[0],{sales:0,ledger:0},
+          "failed sale audit must leave no sale idempotency receipt or linked ledger row");
+        await absent.query("COMMIT");
+      }finally{absent.release();}
+    }finally{
+      await auditFailureAdminPool.query(`DROP TRIGGER IF EXISTS ${saleAuditFailureTrigger} ON tsrfarm.audit_logs`).catch(()=>undefined);
+      await auditFailureAdminPool.query(`DROP FUNCTION IF EXISTS tsrfarm.${saleAuditFailureFunction}()`).catch(()=>undefined);
+      await auditFailureAdminPool.end();
+      await auditFailureApp.close();
+    }
+
     const auditClient=await pool.connect();
     let auditCount:number;
     try {
