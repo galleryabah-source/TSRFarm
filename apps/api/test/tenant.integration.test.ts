@@ -1171,6 +1171,22 @@ test("tenant farm and plot API enforces membership, role permissions and RLS wit
     assert.equal(changedPayloadReplay.statusCode, 409);
     assert.equal(changedPayloadReplay.json().error.code, "IDEMPOTENCY_KEY_REUSED");
 
+    const concurrentBoundaryPayload = {
+      expectedBoundaryRevision: 1,
+      clientMutationId: "30000000-0000-4000-8000-000000000006",
+      boundary: { type: "MultiPolygon" as const, coordinates: [[[[107.04,-6.8],[107.041,-6.8],[107.041,-6.801],[107.04,-6.801],[107.04,-6.8]]]] }
+    };
+    const concurrentBoundaryRequests = await Promise.all([1,2].map(() => concurrentApp.inject({
+      method: "PATCH",
+      url: `/api/v1/tenants/${alphaTenant}/farms/${farmId}/plots/${plotId}`,
+      headers: { authorization: `Bearer ${alphaOwnerToken}` },
+      payload: concurrentBoundaryPayload
+    })));
+    assert.deepEqual(concurrentBoundaryRequests.map(response=>response.statusCode).sort(), [200,200]);
+    assert.equal(concurrentBoundaryRequests.filter(response=>response.json().replayed===true).length, 1);
+    assert.equal(concurrentBoundaryRequests[0].json().data.boundaryRevision, concurrentBoundaryRequests[1].json().data.boundaryRevision);
+    assert.equal(Number(concurrentBoundaryRequests[0].json().data.boundaryRevision), 2);
+
     const staleBoundaryWrite = await app.inject({
       method: "PATCH",
       url: `/api/v1/tenants/${alphaTenant}/farms/${farmId}/plots/${plotId}`,
@@ -1206,7 +1222,7 @@ test("tenant farm and plot API enforces membership, role permissions and RLS wit
         "SELECT count(*)::int AS total FROM audit_logs WHERE tenant_id=$1 AND resource_id=$2 AND action='plot.boundary_updated'",
         [alphaTenant, plotId]
       );
-      assert.equal(event.rows[0].total, 1);
+      assert.equal(event.rows[0].total, 2);
       await boundaryAudit.query("COMMIT");
     } finally {
       await boundaryAudit.query("ROLLBACK").catch(() => undefined);
