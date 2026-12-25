@@ -154,6 +154,9 @@ test("agricultural operations enforce role, assignment, cycle integrity and offl
     const costingDatabaseName=new URL(costingAdminDatabaseUrl).pathname.split("/").filter(Boolean).at(-1)??"";
     assert.match(costingDatabaseName,/(?:^|_)(?:test|rehearsal)(?:_|$)/i,"failure injection is restricted to a disposable test or rehearsal database");
     const costingAdminPool=new Pool({connectionString:costingAdminDatabaseUrl,max:1});
+    // A separate Fastify instance gives this failure probe an isolated
+    // in-memory rate-limit bucket without weakening production limits.
+    const costingRollbackApp=buildApp(pool);
     const costingFailureFunction="ci_force_costing_decision_audit_failure_fn";
     const costingFailureTrigger="ci_force_costing_decision_audit_failure";
     try {
@@ -174,7 +177,7 @@ test("agricultural operations enforce role, assignment, cycle integrity and offl
         FOR EACH ROW EXECUTE FUNCTION tsrfarm.${costingFailureFunction}()
       `);
       const costingRollbackBefore=await readCostingEvidence();
-      const failedCostingEvidence=await app.inject({
+      const failedCostingEvidence=await costingRollbackApp.inject({
         method:"POST",url:costingEvidenceUrl,headers:headers(ownerToken),payload:{
           evidenceKind:"owner_decision",decision:"rejected",matrixRevision:"CI-ROLLBACK-1",
           evidenceReference:costingRollbackEvidenceReference,
