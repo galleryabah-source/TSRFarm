@@ -838,6 +838,11 @@ test("cultivation lifecycle enforces crop ownership, transitions, observations a
     assert.equal(evaluationReplay.statusCode,200);
     assert.equal(evaluationReplay.json().replayed,true);
     assert.equal(evaluationReplay.json().data.id,outcomeEvaluation.json().data.id);
+    const evaluationPayloadConflict=await outcomeEvaluationApp.inject({method:"POST",url:outcomeEvaluationUrl,
+      headers:{authorization:`Bearer ${roleTokens.agronomist}`},
+      payload:{...evaluationPayload,summary:"Changed summary with the same mutation key"}});
+    assert.equal(evaluationPayloadConflict.statusCode,409);
+    assert.equal(evaluationPayloadConflict.json().error.code,"IDEMPOTENCY_KEY_REUSED");
     const duplicateEvaluation=await outcomeEvaluationApp.inject({method:"POST",url:outcomeEvaluationUrl,
       headers:{authorization:`Bearer ${roleTokens.agronomist}`},
       payload:{...evaluationPayload,clientMutationId:"83000000-0000-4000-8000-000000000002"}});
@@ -846,6 +851,12 @@ test("cultivation lifecycle enforces crop ownership, transitions, observations a
       headers:{authorization:`Bearer ${roleTokens.field_worker}`}});
     assert.equal(evaluationHistory.statusCode,200);
     assert.equal(evaluationHistory.json().data.length,1);
+    const outcomeEvaluationAudit=await tenantQuery(
+      "SELECT count(*)::integer AS count FROM audit_logs WHERE tenant_id=$1 AND action='care_task.outcome_evaluated' AND resource_id=$2",
+      [tenantId,outcomeEvaluation.json().data.id]
+    );
+    assert.equal(outcomeEvaluationAudit.rows[0].count,1,
+      "initial create and all retries/conflicts must leave exactly one outcome audit event");
 
     const plantHealthReplay=await app.inject({method:"POST",url:plantHealthUrl,headers,payload:plantHealthPayload});
     assert.equal(plantHealthReplay.statusCode,200);
@@ -1141,6 +1152,7 @@ test("cultivation lifecycle enforces crop ownership, transitions, observations a
     assert.equal(offlinePrematureOutcome.statusCode,200);
     assert.equal(offlinePrematureOutcome.json().data.counts.rejected,1);
     assert.equal(offlinePrematureOutcome.json().data.results[0].code,"CARE_TASK_NOT_COMPLETED");
+
     await outcomeEvaluationApp.close();
     outcomeEvaluationApp=undefined;
     const syncReplay = await app.inject({
