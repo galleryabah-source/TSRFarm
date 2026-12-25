@@ -10,10 +10,11 @@ import { CropEncyclopedia } from "./crop-encyclopedia";
 import { DeviceManagement } from "./device-management";
 import { CareCalendar } from "./care-calendar";
 import { GrowthMonitoringTimeline } from "./growth-monitoring-timeline";
+import { FarmGisMap } from "./farm-gis-map";
 
 type Farm = { id:string; name:string; regency?:string|null; latitude?:number|string|null; longitude?:number|string|null; areaValue?:number|null; areaUnit?:string|null };
 type PlotBoundary = { type:"MultiPolygon"; coordinates:number[][][][] };
-type Plot = { id:string; farmId:string; name:string; status:string; areaValue?:number|null; areaUnit?:string|null; soilType?:string|null; boundary?:PlotBoundary|null };
+type Plot = { id:string; farmId:string; name:string; status:string; areaValue?:number|null; areaUnit?:string|null; soilType?:string|null; boundary?:PlotBoundary|null; boundaryRevision?:number|string };
 type Cycle = { id:string; plotId:string; cropId:string; cropName:string; cropCode:string; name:string; status:string; plantedOn?:string|null; expectedHarvestOn?:string|null; currentStageId?:string|null; currentStageName?:string|null };
 type Crop = { crop_id:string; code:string; name:string };
 type ObservationMetric = { cropMetricId:string; numericValue?:number|string|null; textValue?:string|null; booleanValue?:boolean|null; unit?:string|null };
@@ -95,25 +96,6 @@ function uid() {
   return typeof crypto !== "undefined" && "randomUUID" in crypto ? crypto.randomUUID() : `${Date.now()}-${Math.random().toString(16).slice(2)}`;
 }
 
-function plotBoundarySvgPath(boundary: PlotBoundary | null | undefined): string | null {
-  if (!boundary || boundary.type !== "MultiPolygon" || !Array.isArray(boundary.coordinates)) return null;
-  const rings = boundary.coordinates.flatMap(polygon => Array.isArray(polygon) ? polygon : []);
-  const points = rings.flatMap(ring => Array.isArray(ring) ? ring : []).filter(pair =>
-    Array.isArray(pair) && pair.length >= 2 && Number.isFinite(pair[0]) && Number.isFinite(pair[1])
-    && pair[0] >= -180 && pair[0] <= 180 && pair[1] >= -90 && pair[1] <= 90
-  );
-  if (points.length < 4) return null;
-  const minX=Math.min(...points.map(p=>p[0])), maxX=Math.max(...points.map(p=>p[0]));
-  const minY=Math.min(...points.map(p=>p[1])), maxY=Math.max(...points.map(p=>p[1]));
-  const width=maxX-minX || 0.00001, height=maxY-minY || 0.00001;
-  const scale=Math.min(560/width,280/height);
-  const offsetX=(600-width*scale)/2, offsetY=(320-height*scale)/2;
-  return rings.map(ring => ring.map((pair,index) => {
-    const x=offsetX+(pair[0]-minX)*scale;
-    const y=320-(offsetY+(pair[1]-minY)*scale);
-    return `${index===0?"M":"L"} ${x.toFixed(2)} ${y.toFixed(2)}`;
-  }).join(" ")+" Z").join(" ");
-}
 
 export function FarmManagement({ tenantId, role }: { tenantId:string; role:string }) {
   const [farms,setFarms]=useState<Farm[]>([]);
@@ -257,6 +239,21 @@ export function FarmManagement({ tenantId, role }: { tenantId:string; role:strin
   useEffect(()=>{let live=true;loadDecisionEvidence().catch(e=>{if(live){setDecisionEvidence(null);setError(e instanceof Error?e.message:"Gagal memuat bukti Decision Support.");}});const refresh=()=>loadDecisionEvidence().catch(e=>{if(live)setError(e instanceof Error?e.message:"Gagal memperbarui bukti Decision Support.");});window.addEventListener("focus",refresh);window.addEventListener("tsrfarm:sync-complete",refresh);return()=>{live=false;window.removeEventListener("focus",refresh);window.removeEventListener("tsrfarm:sync-complete",refresh);};},[loadDecisionEvidence]);
 
   const activePlots=useMemo(()=>plots.filter(p=>p.status==="active"),[plots]);
+  const gisCenter=useMemo(()=>{
+    const farm=farms.find(item=>item.id===farmId);
+    if(farm?.latitude==null||farm?.longitude==null)return null;
+    const latitude=Number(farm.latitude),longitude=Number(farm.longitude);
+    return Number.isFinite(latitude)&&Number.isFinite(longitude)?{latitude,longitude}:null;
+  },[farms,farmId]);
+  const savePlotBoundary=useCallback(async(selectedPlotId:string,boundary:PlotBoundary,expectedRevision:number)=>{
+    if(!farmId)throw new Error("Pilih kebun sebelum menyimpan batas lahan.");
+    await request<ApiEnvelope<Plot>>(`/api/v1/tenants/${tenantId}/farms/${farmId}/plots/${selectedPlotId}`,{
+      method:"PATCH",
+      body:JSON.stringify({boundary,expectedBoundaryRevision:expectedRevision,clientMutationId:uid()})
+    });
+    await loadPlots();
+  },[farmId,loadPlots,request,tenantId]);
+
   const selectedCycle=cycles.find(c=>c.id===cycleId)??null;
 
   async function runAction(action:()=>Promise<void>, successMessage="Perubahan berhasil disimpan.") {
@@ -396,20 +393,13 @@ export function FarmManagement({ tenantId, role }: { tenantId:string; role:strin
             <span><strong>{plot.name}</strong><small>{plot.areaValue!=null?`${plot.areaValue} ${plot.areaUnit??""}`:"Luas belum dicatat"} · {plot.soilType??"Jenis tanah belum dicatat"}</small></span>
             <span className="farm-gis-plot-status">{plot.status}</span>
           </button>)}</div>}
-        {(() => {
-          const selectedPlot=plots.find(item=>item.id===plotId && item.farmId===farmId);
-          const boundaryPath=plotBoundarySvgPath(selectedPlot?.boundary);
-          return <div className="farm-gis-boundary-panel" aria-live="polite">
-            <div><strong>{selectedPlot ? `Batas petak · ${selectedPlot.name}` : "Pilih petak untuk melihat batas"}</strong>
-              <small>{boundaryPath ? "Geometri GeoJSON tersimpan · visualisasi proporsional, bukan citra/peta dasar" : "Belum ada geometri batas yang tercatat untuk petak ini."}</small></div>
-            {boundaryPath ? <svg className="farm-gis-boundary-svg" viewBox="0 0 600 320" role="img" aria-label={`Visualisasi geometri batas ${selectedPlot?.name}`}>
-              <defs><pattern id="farm-gis-grid" width="24" height="24" patternUnits="userSpaceOnUse"><path d="M 24 0 L 0 0 0 24" fill="none" stroke="currentColor" strokeOpacity=".10" strokeWidth="1"/></pattern></defs>
-              <rect width="600" height="320" fill="url(#farm-gis-grid)" />
-              <path d={boundaryPath} fill="var(--tsr-brand-100)" fillOpacity=".8" stroke="var(--tsr-brand-800)" strokeWidth="3" fillRule="evenodd" strokeLinejoin="round"/>
-            </svg> : <div className="farm-gis-boundary-empty">⌖ <span>Batas petak belum tersedia</span></div>}
-          </div>;
-        })()}
-        <p className="farm-gis-integrity-note">Titik pusat kebun dan batas petak adalah dua data berbeda. Visualisasi polygon menggunakan geometri yang tersimpan; bukan hasil perkiraan koordinat atau citra satelit.</p>
+        <FarmGisMap
+          plots={plots.filter(item=>item.farmId===farmId)}
+          selectedPlotId={plotId}
+          center={gisCenter}
+          onSelectPlot={setPlotId}
+          onSaveBoundary={savePlotBoundary}
+        />
       </section>
       <div className="farm-metrics">
         <article><span>Farm</span><strong>{farms.length}</strong></article>
