@@ -812,6 +812,16 @@ test("cultivation lifecycle enforces crop ownership, transitions, observations a
     const confirmStorageAfterSuccess=storageConfirmRequests;
     assert.equal(confirmStorageAfterSuccess,assignedConfirmStorageBefore+2,
       "confirmation validates Storage metadata and downloads the object exactly once");
+    const unauthorizedConsumedReplay=await outcomeEvaluationApp.inject({
+      method:"POST",
+      url:`/api/v1/tenants/${tenantId}/care-tasks/${outcomeTaskId}/media/${assignedUploadIntentId}/confirm`,
+      headers:unassignedFieldWorkerHeaders
+    });
+    assert.equal(unauthorizedConsumedReplay.statusCode,403,
+      "a different field worker cannot replay another worker's already-consumed upload intent");
+    assert.equal(unauthorizedConsumedReplay.json().error.code,"UPLOAD_INTENT_ACCESS_DENIED");
+    assert.equal(storageConfirmRequests,confirmStorageAfterSuccess,
+      "unauthorized consumed-intent replay is rejected before contacting Storage");
     const replayConfirm=await outcomeEvaluationApp.inject({
       method:"POST",
       url:`/api/v1/tenants/${tenantId}/care-tasks/${outcomeTaskId}/media/${assignedUploadIntentId}/confirm`,
