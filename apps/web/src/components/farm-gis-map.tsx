@@ -1,0 +1,238 @@
+"use client";
+
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import type { Map as MapLibreMap, GeoJSONSource, MapMouseEvent } from "maplibre-gl";
+
+type Boundary = { type: "MultiPolygon"; coordinates: number[][][][] };
+type Plot = { id: string; name: string; boundary?: Boundary | null; boundaryRevision?: number | string };
+type Props = {
+  plots: Plot[];
+  selectedPlotId: string;
+  center?: { longitude: number; latitude: number } | null;
+  onSelectPlot(id: string): void;
+  onSaveBoundary(plotId: string, boundary: Boundary, expectedRevision: number): Promise<void>;
+};
+
+type DraftPoint = [number, number];
+const STYLE_URL = process.env.NEXT_PUBLIC_TSRFARM_MAP_STYLE_URL || "https://tiles.openfreemap.org/styles/liberty";
+
+function collection(plots: Plot[]): GeoJSON.FeatureCollection<GeoJSON.MultiPolygon> {
+  return {
+    type: "FeatureCollection",
+    features: plots.filter(plot => plot.boundary?.type === "MultiPolygon").map(plot => ({
+      type: "Feature" as const,
+      id: plot.id,
+      properties: { id: plot.id, name: plot.name },
+      geometry: plot.boundary as GeoJSON.MultiPolygon
+    }))
+  };
+}
+
+function boundsFor(plots: Plot[]): [[number, number], [number, number]] | null {
+  const positions: number[][] = [];
+  for (const plot of plots) {
+    for (const polygon of plot.boundary?.coordinates ?? []) {
+      for (const ring of polygon) {
+        for (const point of ring) {
+          if (Number.isFinite(point[0]) && Number.isFinite(point[1])) positions.push(point);
+        }
+      }
+    }
+  }
+  if (!positions.length) return null;
+  const xs = positions.map(point => point[0]);
+  const ys = positions.map(point => point[1]);
+  return [[Math.min(...xs), Math.min(...ys)], [Math.max(...xs), Math.max(...ys)]];
+}
+
+export function FarmGisMap({ plots, selectedPlotId, center, onSelectPlot, onSaveBoundary }: Props) {
+  const containerRef = useRef<HTMLDivElement | null>(null);
+  const mapRef = useRef<MapLibreMap | null>(null);
+  const selectedRef = useRef(selectedPlotId);
+  const plotsRef = useRef(plots);
+  const saveRef = useRef(onSaveBoundary);
+  const selectRef = useRef(onSelectPlot);
+  const drawingRef = useRef(false);
+  const draftRef = useRef<DraftPoint[]>([]);
+  const [ready, setReady] = useState(false);
+  const [drawing, setDrawing] = useState(false);
+  const [draft, setDraft] = useState<DraftPoint[]>([]);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState("");
+
+  selectedRef.current = selectedPlotId;
+  plotsRef.current = plots;
+  saveRef.current = onSaveBoundary;
+  selectRef.current = onSelectPlot;
+
+  const geojson = useMemo(() => collection(plots), [plots]);
+
+  const updateDraftSource = useCallback((map: MapLibreMap, points: DraftPoint[]) => {
+    const source = map.getSource("tsrfarm-boundary-draft") as GeoJSONSource | undefined;
+    if (!source) return;
+    const coordinates = points.length >= 3 ? [...points, points[0]!] : points;
+    const geometry: GeoJSON.Geometry = points.length >= 3
+      ? { type: "Polygon", coordinates: [coordinates] }
+      : { type: "LineString", coordinates: points.length >= 2 ? points : [[...(points[0] ?? [0, 0])], [...(points[0] ?? [0, 0])]] };
+    source.setData({ type: "Feature", properties: {}, geometry });
+  }, []);
+
+  useEffect(() => {
+    let disposed = false;
+    let map: MapLibreMap | null = null;
+    void import("maplibre-gl").then(({ Map, NavigationControl, ScaleControl }) => {
+      if (disposed || !containerRef.current) return;
+      map = new Map({
+        container: containerRef.current,
+        style: STYLE_URL,
+        center: center ? [center.longitude, center.latitude] : [118, -2],
+        zoom: center ? 14 : 4.7,
+        attributionControl: true,
+        cooperativeGestures: true
+      });
+      mapRef.current = map;
+      map.addControl(new NavigationControl({ visualizePitch: true }), "top-right");
+      map.addControl(new ScaleControl({ unit: "metric" }), "bottom-left");
+      map.on("load", () => {
+        if (!map || disposed) return;
+        map.addSource("tsrfarm-plots", { type: "geojson", data: collection(plotsRef.current) });
+        map.addLayer({
+          id: "tsrfarm-plots-fill", type: "fill", source: "tsrfarm-plots",
+          paint: { "fill-color": "#279765", "fill-opacity": 0.22 }
+        });
+        map.addLayer({
+          id: "tsrfarm-plots-line", type: "line", source: "tsrfarm-plots",
+          paint: { "line-color": "#16734a", "line-width": 2.5 }
+        });
+        map.addLayer({
+          id: "tsrfarm-plots-selected", type: "line", source: "tsrfarm-plots",
+          filter: ["==", ["get", "id"], selectedRef.current],
+          paint: { "line-color": "#e58b28", "line-width": 4, "line-dasharray": [1.5, 1] }
+        });
+        map.addSource("tsrfarm-boundary-draft", {
+          type: "geojson",
+          data: { type: "Feature", properties: {}, geometry: { type: "LineString", coordinates: [] } }
+        });
+        map.addLayer({
+          id: "tsrfarm-boundary-draft-fill", type: "fill", source: "tsrfarm-boundary-draft",
+          paint: { "fill-color": "#e58b28", "fill-opacity": 0.2 }
+        });
+        map.addLayer({
+          id: "tsrfarm-boundary-draft-line", type: "line", source: "tsrfarm-boundary-draft",
+          paint: { "line-color": "#b96712", "line-width": 3, "line-dasharray": [2, 1] }
+        });
+        map.addLayer({
+          id: "tsrfarm-boundary-draft-points", type: "circle", source: "tsrfarm-boundary-draft",
+          paint: { "circle-radius": 5, "circle-color": "#b96712", "circle-stroke-width": 2, "circle-stroke-color": "#fff" }
+        });
+        map.on("click", (event: MapMouseEvent) => {
+          if (drawingRef.current) {
+            const next: DraftPoint[] = [...draftRef.current, [event.lngLat.lng, event.lngLat.lat]];
+            draftRef.current = next;
+            setDraft(next);
+            updateDraftSource(map!, next);
+            return;
+          }
+          const feature = map!.queryRenderedFeatures(event.point, { layers: ["tsrfarm-plots-fill"] })[0];
+          const id = feature?.properties?.id;
+          if (typeof id === "string") selectRef.current(id);
+        });
+        const bounds = boundsFor(plotsRef.current);
+        if (bounds) map.fitBounds(bounds, { padding: 56, maxZoom: 17, duration: 0 });
+        else if (center) map.flyTo({ center: [center.longitude, center.latitude], zoom: 14, duration: 0 });
+        setReady(true);
+      });
+      map.on("mouseenter", "tsrfarm-plots-fill", () => { if (map) map.getCanvas().style.cursor = "pointer"; });
+      map.on("mouseleave", "tsrfarm-plots-fill", () => { if (map) map.getCanvas().style.cursor = drawingRef.current ? "crosshair" : ""; });
+    }).catch(() => setError("Peta tidak dapat dimuat. Periksa koneksi atau konfigurasi layanan peta."));
+    return () => {
+      disposed = true;
+      map?.remove();
+      mapRef.current = null;
+    };
+  }, [center, updateDraftSource]);
+
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map?.isStyleLoaded()) return;
+    const source = map.getSource("tsrfarm-plots") as GeoJSONSource | undefined;
+    source?.setData(geojson);
+    if (map.getLayer("tsrfarm-plots-selected")) {
+      map.setFilter("tsrfarm-plots-selected", ["==", ["get", "id"], selectedPlotId]);
+    }
+  }, [geojson, selectedPlotId, ready]);
+
+  const beginDrawing = () => {
+    setError("");
+    draftRef.current = [];
+    setDraft([]);
+    drawingRef.current = true;
+    setDrawing(true);
+    const map = mapRef.current;
+    if (map) {
+      map.doubleClickZoom.disable();
+      map.getCanvas().style.cursor = "crosshair";
+      updateDraftSource(map, []);
+    }
+  };
+
+  const cancelDrawing = () => {
+    drawingRef.current = false;
+    draftRef.current = [];
+    setDraft([]);
+    setDrawing(false);
+    const map = mapRef.current;
+    if (map) {
+      map.doubleClickZoom.enable();
+      map.getCanvas().style.cursor = "";
+      updateDraftSource(map, []);
+    }
+  };
+
+  const saveDrawing = async () => {
+    const selected = plots.find(plot => plot.id === selectedPlotId);
+    if (!selected || draft.length < 3) return;
+    const ring = [...draft, draft[0]!];
+    const boundary: Boundary = { type: "MultiPolygon", coordinates: [[ring]] };
+    setSaving(true);
+    setError("");
+    try {
+      await saveRef.current(selected.id, boundary, Number(selected.boundaryRevision ?? 0));
+      cancelDrawing();
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Batas lahan gagal disimpan.");
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const selected = plots.find(plot => plot.id === selectedPlotId);
+  const boundaryCount = plots.filter(plot => plot.boundary).length;
+
+  return (
+    <section className="farm-gis-map-shell" aria-label="Peta GIS interaktif">
+      <div className="farm-gis-map-toolbar">
+        <div>
+          <strong>{selected ? selected.name : "Peta kebun"}</strong>
+          <small>{boundaryCount} dari {plots.length} petak memiliki geometri batas · PostGIS WGS84</small>
+        </div>
+        {!drawing ? (
+          <button type="button" className="button-quiet" disabled={!selected} onClick={beginDrawing}>Gambar batas lahan</button>
+        ) : (
+          <div className="farm-gis-draw-actions">
+            <span>{draft.length} titik ditambahkan</span>
+            <button type="button" className="button-quiet" onClick={cancelDrawing} disabled={saving}>Batal</button>
+            <button type="button" onClick={saveDrawing} disabled={saving || draft.length < 3}>
+              {saving ? "Menyimpan…" : "Simpan batas"}
+            </button>
+          </div>
+        )}
+      </div>
+      {drawing && <p className="farm-gis-draw-hint">Klik peta untuk menambahkan titik sudut secara berurutan. Minimal 3 titik; klik Simpan batas untuk menutup polygon. Geometri akan divalidasi server sebelum disimpan.</p>}
+      {error && <p className="error" role="alert">{error}</p>}
+      <div ref={containerRef} className="farm-gis-map-canvas" />
+      {!ready && <p className="farm-gis-map-loading">Memuat peta vektor…</p>}
+      <p className="farm-gis-integrity-note">Peta dasar © OpenFreeMap · OpenMapTiles · OpenStreetMap. Batas petak berasal dari data tenant yang tersimpan; tidak ada geometri yang diperkirakan otomatis.</p>
+    </section>
+  );
+}
