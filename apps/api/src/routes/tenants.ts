@@ -205,6 +205,20 @@ export async function registerTenantRoutes(app: FastifyInstance, pool: Pool): Pr
   }, (request, reply) => withTenantContext(request, reply, pool, request.params.tenantId, "plot:write",
     async (client, actor) => {
       const b = request.body;
+      if (b.boundary) {
+        const geometryCheck = await client.query(
+          `SELECT ST_IsValid(g.geom) AS valid, ST_IsEmpty(g.geom) AS empty,
+                  ST_NPoints(g.geom) AS points,
+                  ST_XMin(Box3D(g.geom)) >= -180 AND ST_XMax(Box3D(g.geom)) <= 180
+                    AND ST_YMin(Box3D(g.geom)) >= -90 AND ST_YMax(Box3D(g.geom)) <= 90 AS in_range
+           FROM (SELECT ST_SetSRID(ST_GeomFromGeoJSON($1),4326) AS geom) g`,
+          [JSON.stringify(b.boundary)]
+        );
+        const check = geometryCheck.rows[0];
+        if (!check?.valid || check.empty || check.points < 4 || check.points > 10000 || !check.in_range) {
+          return { statusCode: 400, body: { error: { code: "INVALID_PLOT_BOUNDARY", message: "Batas petak harus berupa MultiPolygon WGS84 yang valid, tidak kosong, dan memiliki maksimal 10.000 titik." } } };
+        }
+      }
       const result = await client.query(
         `UPDATE plots SET name = COALESCE($4, name),
            area_value = COALESCE($5, area_value), area_unit = COALESCE($6, area_unit),
