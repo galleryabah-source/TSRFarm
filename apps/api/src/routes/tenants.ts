@@ -235,6 +235,11 @@ export async function registerTenantRoutes(app: FastifyInstance, pool: Pool): Pr
         expectedBoundaryRevision: b.expectedBoundaryRevision,
         boundary: b.boundary
       })).digest("hex") : null;
+      // Keep replay compatibility with receipts written before canonical key sorting.
+      const legacyRequestHash = b.boundary ? createHash("sha256").update(JSON.stringify({
+        expectedBoundaryRevision: b.expectedBoundaryRevision,
+        boundary: b.boundary
+      })).digest("hex") : null;
       if (b.boundary && b.clientMutationId) {
         const prior = await client.query(
           `SELECT request_hash AS "requestHash", response_payload AS response
@@ -243,7 +248,7 @@ export async function registerTenantRoutes(app: FastifyInstance, pool: Pool): Pr
           [actor.tenantId, request.params.plotId, b.clientMutationId]
         );
         if (prior.rows[0]) {
-          if (prior.rows[0].requestHash !== requestHash) {
+          if (prior.rows[0].requestHash !== requestHash && prior.rows[0].requestHash !== legacyRequestHash) {
             return { statusCode: 409, body: { error: { code: "IDEMPOTENCY_KEY_REUSED", message: "clientMutationId telah digunakan untuk payload yang berbeda." } } };
           }
           const replay = prior.rows[0].response;
