@@ -130,7 +130,8 @@ for migration in \
   0050_plant_health_execution_links.sql \
   0051_plant_health_effectiveness_followups.sql \\
   0052_plot_boundary_postgis.sql \
-  0053_plot_boundary_revision.sql; do
+  0053_plot_boundary_revision.sql \
+  0054_plot_boundary_mutation_receipts.sql; do
   psql_file "database/migrations/$migration"
 done
 
