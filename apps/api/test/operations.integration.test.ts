@@ -1791,6 +1791,51 @@ test("agricultural operations enforce role, assignment, cycle integrity and offl
     assert.equal(Number(concurrentSaleEvidenceAfter.sale_audits)-Number(concurrentSaleEvidenceBefore.sale_audits),2,
       "only the winning concurrent sale may append its sale and ledger audit events");
 
+    // Inject a failure after the sale row and stock balance update have run.
+    // This test is restricted to the disposable CI database and uses an admin
+    // connection only to install/remove the temporary failure trigger.
+    const adminDatabaseUrl=process.env.DATABASE_URL;
+    assert.ok(adminDatabaseUrl,"disposable integration database URL is required for rollback injection");
+    assert.equal(process.env.NODE_ENV,"test","failure injection must run only in test mode");
+    const databaseName=new URL(adminDatabaseUrl).pathname.replace(/^\\//,"");
+    assert.match(databaseName,/test/i,"failure injection is restricted to a test database");
+    const adminPool=new Pool({connectionString:adminDatabaseUrl,max:1});
+    const failureTriggerName="ci_force_harvest_sale_movement_failure";
+    const failureFunctionName="ci_force_harvest_sale_movement_failure_fn";
+    try {
+      await adminPool.query(`
+        CREATE OR REPLACE FUNCTION tsrfarm.${failureFunctionName}()
+        RETURNS trigger LANGUAGE plpgsql AS $
+        BEGIN
+          IF NEW.movement_type='sale' THEN
+            RAISE EXCEPTION 'CI forced failure after sale and stock update';
+          END IF;
+          RETURN NEW;
+        END;
+        $;
+      `);
+      await adminPool.query(`
+        CREATE TRIGGER ${failureTriggerName}
+        BEFORE INSERT ON tsrfarm.harvest_stock_movements
+        FOR EACH ROW EXECUTE FUNCTION tsrfarm.${failureFunctionName}()
+      `);
+
+      const rollbackEvidenceBefore=await readDeniedSaleEvidence();
+      const forcedRollback=await stockApp.inject({
+        method:"POST",url:salesUrl,headers:headers(ownerToken),
+        payload:concurrentSalePayload("50000000-0000-4000-8000-000000000010")
+      });
+      assert.equal(forcedRollback.statusCode,500,
+        "a failure while appending the stock movement must abort the sale transaction");
+      const rollbackEvidenceAfter=await readDeniedSaleEvidence();
+      assert.deepEqual(rollbackEvidenceAfter,rollbackEvidenceBefore,
+        "sale row, stock balance, movement, revenue ledger and audit events must all roll back together");
+    } finally {
+      await adminPool.query(`DROP TRIGGER IF EXISTS ${failureTriggerName} ON tsrfarm.harvest_stock_movements`).catch(()=>undefined);
+      await adminPool.query(`DROP FUNCTION IF EXISTS tsrfarm.${failureFunctionName}()`).catch(()=>undefined);
+      await adminPool.end();
+    }
+
     const auditClient=await pool.connect();
     let auditCount:number;
     try {
