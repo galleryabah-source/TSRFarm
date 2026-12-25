@@ -824,7 +824,7 @@ test("cultivation lifecycle enforces crop ownership, transitions, observations a
       "unauthorized consumed-intent replay is rejected before contacting Storage");
     const savedStorageServiceKey=process.env.SUPABASE_SERVICE_ROLE_KEY;
     delete process.env.SUPABASE_SERVICE_ROLE_KEY;
-    let replayConfirm;
+    let replayConfirm: Awaited<ReturnType<typeof outcomeEvaluationApp.inject>>;
     try {
       replayConfirm=await outcomeEvaluationApp.inject({
         method:"POST",
