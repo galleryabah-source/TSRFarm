@@ -17,6 +17,7 @@ import { IndexedDbSyncLeaseStorage, SyncLeaseCoordinator, type SyncLeaseStorage 
 import { runSyncRuntime, type SyncRuntimeResult } from "./runtime.js";
 import { IndexedDbBoundaryConflictStore, type BoundaryConflictStore } from "./boundary-conflict-store.js";
 import { applyBoundaryAcknowledgement, type BoundaryAcknowledgement, type BoundaryMutation } from "./boundary-conflicts.js";
+import { createHttpBoundaryMutationTransport, flushBoundaryMutations } from "./boundary-sync.js";
 
 export type BrowserSyncSession = {
   tenantId: string;
@@ -135,6 +136,7 @@ export type BrowserSyncControllerOptions = {
   bootstrapPageSize?: number;
   bootstrapMaxPagesPerRun?: number;
   pushBatchSize?: number;
+  boundaryBatchSize?: number;
   changePageSize?: number;
   changeMaxPagesPerRun?: number;
   now?: () => number;
@@ -154,7 +156,7 @@ function online(): boolean {
 }
 
 /**
- * Browser-facing composition root for bootstrap -> outbox push -> change-feed pull.
+ * Browser-facing composition root for bootstrap -> observation/boundary push -> change-feed pull.
  *
  * The host application supplies its authenticated session and batch sender. The
  * controller owns stable device identity, per-tab ownership, IndexedDB stores,
@@ -308,6 +310,11 @@ export class BrowserSyncController {
         },
         push: async ({ checkpoint }) => {
           await this.assertSession(tenantId, subjectId, generation);
+          const checkpointSync = async () => {
+            await checkpoint();
+            await this.assertSession(tenantId, subjectId, generation);
+          };
+          const syncNow = (this.options.now ?? Date.now)();
           await flushOutbox(
             outbox,
             async operations => {
@@ -315,12 +322,24 @@ export class BrowserSyncController {
               const deviceCredential = await getDeviceCredential();
               return session.sendBatch(operations, deviceCredential);
             },
-            (this.options.now ?? Date.now)(),
+            syncNow,
             this.options.pushBatchSize ?? 25,
-            async () => {
-              await checkpoint();
-              await this.assertSession(tenantId, subjectId, generation);
-            }
+            checkpointSync
+          );
+          const boundaryStore = this.dependencies.boundaryConflictStore ??
+            new IndexedDbBoundaryConflictStore(tenantId, deviceId);
+          const boundaryTransport = createHttpBoundaryMutationTransport({
+            baseUrl: this.options.baseUrl,
+            tenantId,
+            getAccessToken,
+            ...(this.options.fetchImpl ? { fetchImpl: this.options.fetchImpl } : {})
+          });
+          await flushBoundaryMutations(
+            boundaryStore,
+            boundaryTransport,
+            syncNow,
+            this.options.boundaryBatchSize ?? 10,
+            checkpointSync
           );
         },
         pull: async ({ checkpoint }) => {
