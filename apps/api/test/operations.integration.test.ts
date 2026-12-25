@@ -1693,6 +1693,30 @@ test("agricultural operations enforce role, assignment, cycle integrity and offl
     });
     assert.equal(duplicateEvaluation.statusCode,409);
     assert.equal(duplicateEvaluation.json().error.code,"FOLLOWUP_ALREADY_RECORDED");
+
+    const resolveCase=await healthApp.inject({
+      method:"PATCH",url:`${healthCaseUrl}/${healthCaseId}/status`,
+      headers:headers(ownerToken),payload:{status:"resolved",resolutionSummary:"Gejala membaik setelah tindak lanjut terverifikasi."}
+    });
+    assert.equal(resolveCase.statusCode,200);
+    const closedCaseFollowupReplay=await healthApp.inject({
+      method:"POST",url:followupUrl,headers:headers(fieldWorkerToken),payload:followupPayload
+    });
+    assert.equal(closedCaseFollowupReplay.statusCode,200,
+      "an exact follow-up retry must replay after its health case is resolved");
+    assert.equal(closedCaseFollowupReplay.json().replayed,true);
+    const newClosedCaseFollowup=await healthApp.inject({
+      method:"POST",url:followupUrl,headers:headers(fieldWorkerToken),
+      payload:{...followupPayload,clientMutationId:"40000000-0000-4000-8000-000000000036",
+        symptomSummary:"New follow-up after closure"}
+    });
+    assert.equal(newClosedCaseFollowup.statusCode,409);
+    assert.equal(newClosedCaseFollowup.json().error.code,"CASE_CLOSED");
+    const closedCaseFollowupList=await healthApp.inject({
+      method:"GET",url:followupUrl,headers:headers(ownerToken)
+    });
+    assert.equal(closedCaseFollowupList.json().data.length,1,
+      "a replay or rejected post-closure write must not append another follow-up");
     await healthApp.close();
 
     const analyticsApp=buildApp(pool);
@@ -2925,6 +2949,25 @@ test("agricultural operations enforce role, assignment, cycle integrity and offl
       "new writes must remain blocked after the cycle is cancelled");
     assert.deepEqual(closedCycleNewWrites.map(response=>response.json().error.code),
       ["CYCLE_CLOSED","CYCLE_NOT_ACTIVE","CYCLE_NOT_HARVESTABLE","CYCLE_NOT_ACCOUNTABLE"]);
+
+    const closedCycleCaseReplay=await app.inject({
+      method:"POST",url:healthCaseUrl,headers:headers(ownerToken),payload:{
+        clientMutationId:"40000000-0000-4000-8000-000000000011",severity:"high",
+        affectedPlantPart:"leaf",symptomSummary:"Leaf yellowing with brown spots",
+        firstObservedAt:"2026-12-04T07:00:00+07:00"
+      }
+    });
+    assert.equal(closedCycleCaseReplay.statusCode,200,
+      "an exact plant-health case retry must replay after the planting cycle is cancelled");
+    assert.equal(closedCycleCaseReplay.json().replayed,true);
+    const newClosedCycleCase=await app.inject({
+      method:"POST",url:healthCaseUrl,headers:headers(ownerToken),payload:{
+        clientMutationId:"40000000-0000-4000-8000-000000000035",severity:"moderate",
+        symptomSummary:"New case on cancelled cycle",firstObservedAt:"2026-12-20T07:00:00+07:00"
+      }
+    });
+    assert.equal(newClosedCycleCase.statusCode,409);
+    assert.equal(newClosedCycleCase.json().error.code,"CYCLE_CLOSED");
     assert.ok(auditCount>=3);
     assert.ok(treatmentId);
   } finally {
