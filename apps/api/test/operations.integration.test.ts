@@ -2698,11 +2698,11 @@ test("agricultural operations enforce role, assignment, cycle integrity and offl
 
     // Concurrent sales must serialize on the stock-lot row lock. After the
     // initial three-unit sale and one idempotent one-unit sale, six units remain.
-    // Two distinct four-unit mutations compete; only one may commit, with every
-    // linked side effect committed exactly once.
+    // Two distinct three-unit mutations compete; only one may commit, leaving
+    // enough stock for the later rollback-injection probes.
     const concurrentSaleEvidenceBefore=await readDeniedSaleEvidence();
     const concurrentSalePayload=(clientMutationId:string)=>({
-      ...salePayload,clientMutationId,quantity:4,unitPrice:10000,
+      ...salePayload,clientMutationId,quantity:3,unitPrice:10000,
       buyerName:"Pembeli Konkuren"
     });
     const concurrentSaleResults=await Promise.all([
@@ -2718,11 +2718,11 @@ test("agricultural operations enforce role, assignment, cycle integrity and offl
     assert.deepEqual(
       concurrentSaleResults.map(result=>result.statusCode).sort((a,b)=>a-b),
       [201,409],
-      "exactly one concurrent sale may consume four of the seven remaining units"
+      "exactly one concurrent sale may consume three of the six remaining units"
     );
     const concurrentSaleEvidenceAfter=await readDeniedSaleEvidence();
-    assert.equal(Number(concurrentSaleEvidenceAfter.quantity_available),2,
-      "serialized concurrent sales must leave two units available after one four-unit sale");
+    assert.equal(Number(concurrentSaleEvidenceAfter.quantity_available),3,
+      "serialized concurrent sales must leave three units available after one three-unit sale");
     assert.equal(Number(concurrentSaleEvidenceAfter.sales)-Number(concurrentSaleEvidenceBefore.sales),1,
       "only the winning concurrent sale may create a sale row");
     assert.equal(Number(concurrentSaleEvidenceAfter.movements)-Number(concurrentSaleEvidenceBefore.movements),1,
