@@ -1292,7 +1292,7 @@ test("agricultural operations enforce role, assignment, cycle integrity and offl
         `SELECT c.case_status,
           (SELECT count(*)::integer FROM plant_health_assessments a WHERE a.tenant_id=c.tenant_id AND a.case_id=c.id) AS assessments,
           (SELECT count(*)::integer FROM plant_health_followups f WHERE f.tenant_id=c.tenant_id AND f.plant_health_case_id=c.id) AS followups,
-          (SELECT count(*)::integer FROM audit_logs l WHERE l.tenant_id=c.tenant_id AND l.resource_id=c.id
+          (SELECT count(*)::integer FROM audit_logs l WHERE l.tenant_id=c.tenant_id AND l.resource_id=c.id::text
             AND l.action IN ('plant_health_case.assessment_added','plant_health_case.status_changed')) AS case_audits
          FROM plant_health_cases c WHERE c.tenant_id=$1 AND c.id=$2`,
         [betaTenantId,betaHealthCaseId]
