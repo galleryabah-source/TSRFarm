@@ -1780,6 +1780,66 @@ test("agricultural operations enforce role, assignment, cycle integrity and offl
     } finally {
       foreignLedgerCheck.release();
     }
+    // Force audit failure after the ledger entry INSERT is attempted. A
+    // failed accounting write must not leave an un-audited ledger row.
+    const rollbackLedgerMutationId="40000000-0000-4000-8000-000000000020";
+    const ledgerRollbackAdminUrl=process.env.DATABASE_URL;
+    assert.ok(ledgerRollbackAdminUrl,"disposable integration database URL is required for ledger rollback injection");
+    assert.equal(process.env.NODE_ENV,"test","ledger rollback injection must run only in test mode");
+    const ledgerRollbackDatabaseName=new URL(ledgerRollbackAdminUrl).pathname.split("/").filter(Boolean).at(-1)??"";
+    assert.match(ledgerRollbackDatabaseName,/(?:^|_)(?:test|rehearsal)(?:_|$)/i,
+      "ledger rollback injection is restricted to a disposable test or rehearsal database");
+    const ledgerRollbackAdminPool=new Pool({connectionString:ledgerRollbackAdminUrl,max:1});
+    const ledgerRollbackApp=buildApp(pool);
+    const ledgerRollbackTrigger="ci_force_ledger_entry_audit_failure";
+    const ledgerRollbackFunction="ci_force_ledger_entry_audit_failure_fn";
+    const readLedgerRollbackEvidence=async()=>{
+      const client=await pool.connect();
+      try{
+        await client.query("BEGIN");
+        await client.query("SELECT set_config('app.tenant_id',$1,true)",[tenantId]);
+        const result=await client.query(
+          "SELECT (SELECT count(*)::integer FROM farm_ledger_entries WHERE tenant_id=$1 AND client_mutation_id=$2) AS entries, (SELECT count(*)::integer FROM audit_logs WHERE tenant_id=$1 AND action='farm_ledger_entry.created' AND resource_id IN (SELECT id::text FROM farm_ledger_entries WHERE tenant_id=$1 AND client_mutation_id=$2)) AS audits",
+          [tenantId,rollbackLedgerMutationId]
+        );
+        await client.query("COMMIT");
+        return result.rows[0];
+      }finally{client.release();}
+    };
+    try{
+      await ledgerRollbackAdminPool.query(`
+        CREATE OR REPLACE FUNCTION tsrfarm.${ledgerRollbackFunction}()
+        RETURNS trigger LANGUAGE plpgsql AS $ci$
+        BEGIN
+          IF NEW.action='farm_ledger_entry.created' THEN
+            RAISE EXCEPTION 'CI forced failure after ledger entry insert';
+          END IF;
+          RETURN NEW;
+        END;
+        $ci$;
+      `);
+      await ledgerRollbackAdminPool.query(`
+        CREATE TRIGGER ${ledgerRollbackTrigger}
+        BEFORE INSERT ON tsrfarm.audit_logs
+        FOR EACH ROW EXECUTE FUNCTION tsrfarm.${ledgerRollbackFunction}()
+      `);
+      const before=await readLedgerRollbackEvidence();
+      const failedLedger=await ledgerRollbackApp.inject({
+        method:"POST",url:ledgerUrl,headers:headers(ownerToken),
+        payload:{...ledgerPayload,clientMutationId:rollbackLedgerMutationId,amount:12345,
+          description:"Uji rollback ledger"}
+      });
+      assert.equal(failedLedger.statusCode,500,
+        `audit failure must abort ledger entry creation; response=${failedLedger.body}`);
+      assert.deepEqual(await readLedgerRollbackEvidence(),before,
+        "failed ledger entry must leave neither accounting row nor successful audit event");
+    }finally{
+      await ledgerRollbackAdminPool.query(`DROP TRIGGER IF EXISTS ${ledgerRollbackTrigger} ON tsrfarm.audit_logs`).catch(()=>undefined);
+      await ledgerRollbackAdminPool.query(`DROP FUNCTION IF EXISTS tsrfarm.${ledgerRollbackFunction}()`).catch(()=>undefined);
+      await ledgerRollbackAdminPool.end();
+      await ledgerRollbackApp.close();
+    }
+
     const ledger=await app.inject({method:"POST",url:ledgerUrl,headers:headers(ownerToken),payload:ledgerPayload});
     assert.equal(ledger.statusCode,201);
 
