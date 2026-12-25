@@ -228,9 +228,6 @@ export async function registerCareTaskMediaRoutes(app: FastifyInstance, pool: Po
     (req, reply) => withTenantContext(
       req, reply, pool, req.params.tenantId, "care_task:complete",
       async (client, actor) => {
-        const config = storageConfig();
-        if (!config) return storageErrorMessage();
-
         const intentResult = await client.query<{
           id: string; planting_cycle_id: string; care_task_id: string;
           storage_bucket: string; storage_path: string; content_type: string;
@@ -273,6 +270,8 @@ export async function registerCareTaskMediaRoutes(app: FastifyInstance, pool: Po
             "Izin unggah sudah digunakan tetapi bukti terkait tidak ditemukan.", 409);
         }
         if (intent.expired) return invalid("UPLOAD_INTENT_EXPIRED", "Izin unggah telah kedaluwarsa. Buat izin unggah baru.", 410);
+        const config = storageConfig();
+        if (!config) return storageErrorMessage();
 
         let infoResponse: Response;
         try {
