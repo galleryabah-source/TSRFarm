@@ -2571,9 +2571,11 @@ test("agricultural operations enforce role, assignment, cycle integrity and offl
       assert.deepEqual(identicalReceiptResults.map(response=>response.statusCode).sort((a,b)=>a-b),[200,201],
         "concurrent identical receipt retries must create once and replay once");
       assert.equal(identicalReceiptResults[0].json().data.id,identicalReceiptResults[1].json().data.id);
-      assert.deepEqual(await readReceiptConcurrencyEvidence(identicalReceiptMutationId),
-        {count:1,delta:2,auditCount:1,balance:8+[ -1,-2 ].includes(conflictEvidence.quantityDelta)?0:0},
-        "identical receipt replay must append one movement and one audit only");
+      const identicalReceiptEvidence=await readReceiptConcurrencyEvidence(identicalReceiptMutationId);
+      assert.deepEqual(identicalReceiptEvidence,{
+        count:1,delta:2,auditCount:1,balance:conflictEvidence.stockBalance+2
+      },"identical receipt replay must append one movement and one audit only");
+      const conflictingReceiptBalanceBefore=identicalReceiptEvidence.balance;
 
       const conflictingReceiptMutationId="60000000-0000-4000-8000-000000000024";
       const conflictingReceiptResults=await Promise.all([
@@ -2598,6 +2600,9 @@ test("agricultural operations enforce role, assignment, cycle integrity and offl
       assert.equal(conflictingReceiptEvidence.count,1);
       assert.equal(conflictingReceiptEvidence.auditCount,1);
       assert.ok([2,3].includes(conflictingReceiptEvidence.delta));
+      assert.equal(conflictingReceiptEvidence.balance,
+        conflictingReceiptBalanceBefore+conflictingReceiptEvidence.delta,
+        "a rejected conflicting receipt must not add a second stock movement");
     }finally{
       await farmInputConcurrencyApp.close();
     }
