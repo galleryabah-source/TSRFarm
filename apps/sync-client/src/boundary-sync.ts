@@ -50,7 +50,7 @@ export function createHttpBoundaryMutationTransport(options: {
           operationId: mutation.operationId,
           status: "conflict",
           code: "PLOT_BOUNDARY_VERSION_CONFLICT",
-          message: typeof error.message === "string" ? error.message : undefined,
+          ...(typeof error.message === "string" ? { message: error.message } : {}),
           currentBoundaryRevision: revision,
           ...(isBoundaryGeometry(error.currentBoundary) ? { currentBoundary: error.currentBoundary } : {})
         };
