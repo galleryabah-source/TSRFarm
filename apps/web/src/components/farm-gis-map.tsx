@@ -60,6 +60,7 @@ export function FarmGisMap({ plots, selectedPlotId, center, onSelectPlot, onSave
   const [draft, setDraft] = useState<DraftPoint[]>([]);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
+  const [conflictRevision, setConflictRevision] = useState<number | string | null>(null);
 
   selectedRef.current = selectedPlotId;
   plotsRef.current = plots;
@@ -162,7 +163,7 @@ export function FarmGisMap({ plots, selectedPlotId, center, onSelectPlot, onSave
     if (map.getLayer("tsrfarm-plots-selected")) {
       map.setFilter("tsrfarm-plots-selected", ["==", ["get", "id"], selectedPlotId]);
     }
-  }, [geojson, selectedPlotId, ready]);
+  }, [geojson, selectedPlotId, plots, ready]);\n\n  useEffect(() => {\n    const map = mapRef.current;\n    if (map && center && !boundsFor(plots)) map.flyTo({ center: [center.longitude, center.latitude], zoom: 14, duration: 500 });\n  }, [center, plots]);
 
   const beginDrawing = () => {
     setError("");
@@ -231,7 +232,7 @@ export function FarmGisMap({ plots, selectedPlotId, center, onSelectPlot, onSave
         )}
       </div>
       {drawing && <p className="farm-gis-draw-hint">Klik peta untuk menambahkan titik sudut secara berurutan. Minimal 3 titik; klik Simpan batas untuk menutup polygon. Geometri akan divalidasi server sebelum disimpan.</p>}
-      {error && <p className="error" role="alert">{error}</p>}
+      {error && <p className="error" role="alert">{error}{conflictRevision !== null ? ` Versi server terbaru: ${conflictRevision}. Geometri lokal tetap dipertahankan pada peta untuk ditinjau; jangan kirim ulang sebelum rekonsiliasi.` : ""}</p>}
       <div ref={containerRef} className="farm-gis-map-canvas" />
       {!ready && <p className="farm-gis-map-loading">Memuat peta vektor…</p>}
       <p className="farm-gis-integrity-note">Peta dasar © OpenFreeMap · OpenMapTiles · OpenStreetMap. Batas petak berasal dari data tenant yang tersimpan; tidak ada geometri yang diperkirakan otomatis.</p>
