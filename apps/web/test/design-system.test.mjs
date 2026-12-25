@@ -47,7 +47,7 @@ test("authenticated shell follows the approved light-sidebar dashboard structure
     "command-overview", "farm-structure", "planting-cycles", "farm-operations",
     "plant-health", "cycle-performance", "plant-encyclopedia", "device-management"
   ]) {
-    assert.ok(page.includes(`href="#${anchor}"`), `sidebar link missing: ${anchor}`);
+    assert.ok(page.includes(`href: "#${anchor}"`), `sidebar navigation target missing: ${anchor}`);
     assert.ok(farmManagement.includes(`id="${anchor}"`), `sidebar target missing: ${anchor}`);
   }
 });
