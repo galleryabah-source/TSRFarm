@@ -2603,6 +2603,49 @@ test("agricultural operations enforce role, assignment, cycle integrity and offl
       assert.equal(conflictingReceiptEvidence.balance,
         conflictingReceiptBalanceBefore+conflictingReceiptEvidence.delta,
         "a rejected conflicting receipt must not add a second stock movement");
+
+      // Exact retries remain replayable after an item is deactivated. A replay
+      // must not re-run mutable inventory eligibility checks or create effects.
+      const winningConsumptionIndex=competingConsumptions.findIndex(response=>response.statusCode===201);
+      assert.notEqual(winningConsumptionIndex,-1);
+      const winningConsumptionPayload={
+        clientMutationId:concurrentOverspendMutationIds[winningConsumptionIndex],
+        quantity:10,occurredAt:"2026-12-16T03:00:00.000Z",notes:"Uji konsumsi bersamaan"
+      };
+      const lifecycleClient=await pool.connect();
+      try{
+        await lifecycleClient.query("BEGIN");
+        await lifecycleClient.query("SELECT set_config('app.tenant_id',$1,true)",[tenantId]);
+        await lifecycleClient.query("UPDATE farm_input_items SET is_active=false WHERE tenant_id=$1 AND id=$2",[tenantId,inputId]);
+        await lifecycleClient.query("COMMIT");
+      }finally{lifecycleClient.release();}
+      try{
+        const consumptionReplay=await farmInputConcurrencyApp.inject({
+          method:"POST",
+          url:`/api/v1/tenants/${tenantId}/planting-cycles/${cycleId}/farm-inputs/${inputId}/consumptions`,
+          headers:headers(ownerToken),payload:winningConsumptionPayload
+        });
+        assert.equal(consumptionReplay.statusCode,200,
+          "an exact consumption retry must replay even after the inventory item is deactivated");
+        assert.equal(consumptionReplay.json().replayed,true);
+        const receiptReplay=await farmInputConcurrencyApp.inject({
+          method:"POST",
+          url:`/api/v1/tenants/${tenantId}/farm-inputs/${inputId}/receipts`,
+          headers:headers(ownerToken),payload:identicalReceiptPayload
+        });
+        assert.equal(receiptReplay.statusCode,200,
+          "an exact receipt retry must replay even after the inventory item is deactivated");
+        assert.equal(receiptReplay.json().replayed,true);
+        assert.equal(receiptReplay.json().data.id,identicalReceiptResults[0].json().data.id);
+      }finally{
+        const restoreClient=await pool.connect();
+        try{
+          await restoreClient.query("BEGIN");
+          await restoreClient.query("SELECT set_config('app.tenant_id',$1,true)",[tenantId]);
+          await restoreClient.query("UPDATE farm_input_items SET is_active=true WHERE tenant_id=$1 AND id=$2",[tenantId,inputId]);
+          await restoreClient.query("COMMIT");
+        }finally{restoreClient.release();}
+      }
     }finally{
       await farmInputConcurrencyApp.close();
     }
