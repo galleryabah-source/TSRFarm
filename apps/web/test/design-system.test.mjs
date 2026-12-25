@@ -30,3 +30,24 @@ test("web application imports the canonical TSRFARM design tokens", async () => 
   assert.match(contract, /sidebar: \*\*light\*\*/);
   assert.match(contract, /Visual regression and change control/);
 });
+
+
+test("authenticated shell follows the approved light-sidebar dashboard structure", async () => {
+  const [page, styles, farmManagement] = await Promise.all([
+    readFile(join(appRoot, "page.tsx"), "utf8"),
+    readFile(join(appRoot, "globals.css"), "utf8"),
+    readFile(join(root, "..", "src", "components", "farm-management.tsx"), "utf8")
+  ]);
+  assert.match(page, /className="tsr-app-shell"/);
+  assert.match(page, /className="tsr-sidebar"/);
+  assert.match(page, /Dashboard Operasional Kebun/);
+  assert.match(styles, /\.tsr-sidebar\s*\{[^}]*background:var\(--tsr-surface\)/s);
+  assert.match(styles, /@media \(max-width:760px\)/);
+  for (const anchor of [
+    "command-overview", "farm-structure", "planting-cycles", "farm-operations",
+    "plant-health", "cycle-performance", "plant-encyclopedia", "device-management"
+  ]) {
+    assert.ok(page.includes(`href="#${anchor}"`), `sidebar link missing: ${anchor}`);
+    assert.ok(farmManagement.includes(`id="${anchor}"`), `sidebar target missing: ${anchor}`);
+  }
+});
