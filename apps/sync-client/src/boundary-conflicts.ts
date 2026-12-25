@@ -13,6 +13,7 @@ export type BoundaryConflictState =
 export type BoundaryMutation = {
   operationId: string;
   type: "plot.boundary.update";
+  farmId: string;
   plotId: string;
   expectedBoundaryRevision: number;
   boundary: BoundaryGeometry;
@@ -89,6 +90,7 @@ export function createBoundaryResolution(
   return {
     operationId: newOperationId,
     type: "plot.boundary.update",
+    farmId: conflicted.farmId,
     plotId: conflicted.plotId,
     expectedBoundaryRevision: latestServer.revision,
     boundary: resolvedGeometry,
