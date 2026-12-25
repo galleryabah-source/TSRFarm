@@ -43,6 +43,8 @@ test("authenticated shell follows the approved light-sidebar dashboard structure
   assert.match(page, /Dashboard Operasional Kebun/);
   assert.match(styles, /\.tsr-sidebar\s*\{[^}]*background:var\(--tsr-surface\)/s);
   assert.match(styles, /@media \(max-width:760px\)/);
+  assert.match(styles, /\.tsr-content \.farm-card[^\{]*\{[^}]*background:var\(--tsr-surface\)/s);
+  assert.match(styles, /\.tsr-content \.command-nav a:hover/);
   for (const anchor of [
     "command-overview", "farm-structure", "planting-cycles", "farm-operations",
     "plant-health", "cycle-performance", "plant-encyclopedia", "device-management"
