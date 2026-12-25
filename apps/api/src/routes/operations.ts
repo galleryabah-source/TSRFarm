@@ -104,8 +104,16 @@ export async function registerOperationsRoutes(app: FastifyInstance, pool: Pool)
     {schema:{params:tenantCycleParams,...careTaskSchema}},(req,reply)=>withTenantContext(req,reply,pool,req.params.tenantId,"care_task:write",async(client,actor)=>{
       const cycle=await cycleState(client,actor.tenantId,req.params.cycleId);
       if(!cycle.rows[0]) return missing("Siklus tanam");
-      if(!["planned","active"].includes(cycle.rows[0].status)) return invalid("CYCLE_CLOSED","Tugas baru hanya dapat dibuat pada siklus yang belum ditutup.",409);
       const b=req.body;
+      const requestHash=digest({cycleId:req.params.cycleId,...b});
+      const prior=await client.query("SELECT id,request_hash FROM care_tasks WHERE tenant_id=$1 AND client_mutation_id=$2",[actor.tenantId,b.clientMutationId]);
+      if(prior.rows[0]){
+        if(prior.rows[0].request_hash!==requestHash) return invalid("IDEMPOTENCY_KEY_REUSED","clientMutationId telah digunakan untuk payload berbeda.",409);
+        const replay=await client.query(`SELECT id,title,status,priority,task_type AS "taskType",scheduled_for AS "scheduledFor",due_at AS "dueAt",
+          assigned_membership_id AS "assignedMembershipId",plant_health_case_id AS "plantHealthCaseId",created_at AS "createdAt" FROM care_tasks WHERE tenant_id=$1 AND id=$2`,[actor.tenantId,prior.rows[0].id]);
+        return {body:{data:replay.rows[0],replayed:true}};
+      }
+      if(!["planned","active"].includes(cycle.rows[0].status)) return invalid("CYCLE_CLOSED","Tugas baru hanya dapat dibuat pada siklus yang belum ditutup.",409);
       if(b.dueAt&&b.scheduledFor&&Date.parse(b.dueAt)<Date.parse(b.scheduledFor)) return invalid("INVALID_TASK_WINDOW","Batas waktu tidak boleh mendahului jadwal.");
       if(b.assignedMembershipId){
         const membership=await client.query("SELECT id FROM tenant_memberships WHERE tenant_id=$1 AND id=$2 AND status='active'",[actor.tenantId,b.assignedMembershipId]);
@@ -120,7 +128,7 @@ export async function registerOperationsRoutes(app: FastifyInstance, pool: Pool)
         if(!healthCase.rows[0]) return invalid("INVALID_PLANT_HEALTH_CASE","Kasus kesehatan tanaman tidak ditemukan pada siklus ini.");
         if(["resolved","dismissed"].includes(healthCase.rows[0].case_status)) return invalid("PLANT_HEALTH_CASE_CLOSED","Kasus kesehatan tanaman telah ditutup.",409);
       }
-      const hash=digest({cycleId:req.params.cycleId,...b});
+      const hash=requestHash;
       const inserted=await client.query(`INSERT INTO care_tasks
         (tenant_id,planting_cycle_id,task_type,title,description,priority,status,scheduled_for,due_at,
          assigned_membership_id,source_observation_id,plant_health_case_id,client_mutation_id,request_hash,created_by_membership_id)
@@ -260,8 +268,14 @@ export async function registerOperationsRoutes(app: FastifyInstance, pool: Pool)
   app.post<{Params:TenantCycleParams;Body:TreatmentBody}>("/api/v1/tenants/:tenantId/planting-cycles/:cycleId/treatments",
     {schema:{params:tenantCycleParams,...treatmentSchema}},(req,reply)=>withTenantContext(req,reply,pool,req.params.tenantId,"treatment:write",async(client,actor)=>{
       const cycle=await cycleState(client,actor.tenantId,req.params.cycleId); if(!cycle.rows[0]) return missing("Siklus tanam");
-      if(cycle.rows[0].status!=="active") return invalid("CYCLE_NOT_ACTIVE","Perlakuan hanya dapat dicatat pada siklus aktif.",409);
       const b=req.body;
+      const prior=await client.query("SELECT id,request_hash,plant_health_case_id FROM treatment_records WHERE tenant_id=$1 AND client_mutation_id=$2",[actor.tenantId,b.clientMutationId]);
+      if(prior.rows[0]){
+        const priorHash=digest({cycleId:req.params.cycleId,...b,plantHealthCaseId:prior.rows[0].plant_health_case_id});
+        if(prior.rows[0].request_hash!==priorHash) return invalid("IDEMPOTENCY_KEY_REUSED","clientMutationId telah digunakan untuk payload perlakuan berbeda.",409);
+        return {body:{data:{id:prior.rows[0].id},replayed:true}};
+      }
+      if(cycle.rows[0].status!=="active") return invalid("CYCLE_NOT_ACTIVE","Perlakuan hanya dapat dicatat pada siklus aktif.",409);
       if(b.withholdingUntil&&Date.parse(b.withholdingUntil)<Date.parse(b.appliedAt)) return invalid("INVALID_WITHHOLDING_WINDOW","Tanggal akhir masa tunggu tidak boleh mendahului aplikasi.");
       let linkedCaseId=b.plantHealthCaseId??null;
       if(b.careTaskId){
@@ -308,8 +322,14 @@ export async function registerOperationsRoutes(app: FastifyInstance, pool: Pool)
   app.post<{Params:TenantCycleParams;Body:HarvestBody}>("/api/v1/tenants/:tenantId/planting-cycles/:cycleId/harvests",
     {schema:{params:tenantCycleParams,...harvestSchema}},(req,reply)=>withTenantContext(req,reply,pool,req.params.tenantId,"harvest:write",async(client,actor)=>{
       const cycle=await cycleState(client,actor.tenantId,req.params.cycleId); if(!cycle.rows[0]) return missing("Siklus tanam");
-      if(!["active","harvested"].includes(cycle.rows[0].status)) return invalid("CYCLE_NOT_HARVESTABLE","Panen hanya dapat dicatat pada siklus aktif atau telah memasuki fase panen.",409);
       const b=req.body;
+      const requestHash=digest({cycleId:req.params.cycleId,...b});
+      const prior=await client.query("SELECT id,request_hash FROM harvest_records WHERE tenant_id=$1 AND client_mutation_id=$2",[actor.tenantId,b.clientMutationId]);
+      if(prior.rows[0]){
+        if(prior.rows[0].request_hash!==requestHash) return invalid("IDEMPOTENCY_KEY_REUSED","clientMutationId telah digunakan untuk payload panen berbeda.",409);
+        return {body:{data:{id:prior.rows[0].id},replayed:true}};
+      }
+      if(!["active","harvested"].includes(cycle.rows[0].status)) return invalid("CYCLE_NOT_HARVESTABLE","Panen hanya dapat dicatat pada siklus aktif atau telah memasuki fase panen.",409);
       if(b.quantityNet!==undefined&&b.quantityNet>b.quantityGross) return invalid("INVALID_HARVEST_QUANTITY","Berat bersih tidak boleh melebihi berat kotor.");
       if(b.rejectedQuantity!==undefined&&b.rejectedQuantity>b.quantityGross) return invalid("INVALID_REJECTED_QUANTITY","Jumlah hasil ditolak tidak boleh melebihi berat kotor.");
       if(b.quantityNet!==undefined&&b.rejectedQuantity!==undefined&&b.quantityNet+b.rejectedQuantity>b.quantityGross)
@@ -346,8 +366,14 @@ export async function registerOperationsRoutes(app: FastifyInstance, pool: Pool)
   app.post<{Params:TenantCycleParams;Body:LedgerBody}>("/api/v1/tenants/:tenantId/planting-cycles/:cycleId/ledger",
     {schema:{params:tenantCycleParams,...ledgerSchema}},(req,reply)=>withTenantContext(req,reply,pool,req.params.tenantId,"ledger:write",async(client,actor)=>{
       const cycle=await cycleState(client,actor.tenantId,req.params.cycleId); if(!cycle.rows[0]) return missing("Siklus tanam");
-      if(!["active","harvested","failed"].includes(cycle.rows[0].status)) return invalid("CYCLE_NOT_ACCOUNTABLE","Pencatatan ekonomi belum tersedia untuk siklus yang belum berjalan.",409);
       const b=req.body;
+      const requestHash=digest({cycleId:req.params.cycleId,...b});
+      const prior=await client.query("SELECT id,request_hash FROM farm_ledger_entries WHERE tenant_id=$1 AND client_mutation_id=$2",[actor.tenantId,b.clientMutationId]);
+      if(prior.rows[0]){
+        if(prior.rows[0].request_hash!==requestHash) return invalid("IDEMPOTENCY_KEY_REUSED","clientMutationId telah digunakan untuk transaksi berbeda.",409);
+        return {body:{data:{id:prior.rows[0].id},replayed:true}};
+      }
+      if(!["active","harvested","failed"].includes(cycle.rows[0].status)) return invalid("CYCLE_NOT_ACCOUNTABLE","Pencatatan ekonomi belum tersedia untuk siklus yang belum berjalan.",409);
       const sourceCount=[b.careTaskId,b.treatmentRecordId,b.harvestRecordId].filter(Boolean).length;
       if(sourceCount>1) return invalid("MULTIPLE_LEDGER_SOURCES","Satu transaksi hanya boleh terkait dengan satu sumber operasional.");
       if(b.harvestRecordId&&b.entryType!=="revenue") return invalid("INVALID_LEDGER_SOURCE_TYPE","Hasil panen hanya dapat menjadi sumber pendapatan.");
