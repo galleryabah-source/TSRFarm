@@ -2,9 +2,9 @@ name: Database checks
 
 on:
   push:
-    branches: [main, "feature/**", "security/**", "workstream/**", "integration/**", "test/**", "config/**"]
+    branches: [main, "feature/**", "security/**", "workstream/**", "integration/**", "test/**", "config/**", "design/**", "gis/**"]
   pull_request:
-    branches: [main, "feature/**", "security/**", "integration/**", "test/**", "config/**"]
+    branches: [main, "feature/**", "security/**", "integration/**", "test/**", "config/**", "design/**", "gis/**"]
 
 concurrency:
   # Keep push and pull_request runs independent; each event supersedes only
@@ -234,3 +234,62 @@ jobs:
               RAISE EXCEPTION 'Supabase Data API roles must not access private schema';
             END IF;
           END \$\$;"
+
+
+  postgis-capability-smoke:
+    runs-on: ubuntu-latest
+    services:
+      postgis:
+        image: postgis/postgis:16-3.4
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: tsrfarm_spatial_test
+        ports:
+          - 5433:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d tsrfarm_spatial_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+    steps:
+      - name: Check PostGIS service readiness
+        env:
+          PGPASSWORD: postgres
+        run: pg_isready -h localhost -p 5433 -U postgres -d tsrfarm_spatial_test
+
+      - name: Install and verify PostGIS extension
+        env:
+          PGPASSWORD: postgres
+        run: |
+          psql -h localhost -p 5433 -U postgres -d tsrfarm_spatial_test -v ON_ERROR_STOP=1 <<'SQL'
+          CREATE EXTENSION IF NOT EXISTS postgis;
+          DO $postgis_capability$
+          DECLARE
+            version_text text;
+            polygon geometry;
+            area_m2 double precision;
+          BEGIN
+            SELECT postgis_full_version() INTO version_text;
+            IF version_text NOT ILIKE '%POSTGIS="3.4%' THEN
+              RAISE EXCEPTION 'Unexpected PostGIS version: %', version_text;
+            END IF;
+            polygon := ST_GeomFromText(
+              'MULTIPOLYGON(((107.0000 -6.8000,107.0010 -6.8000,107.0010 -6.8010,107.0000 -6.8010,107.0000 -6.8000)))',
+              4326
+            );
+            IF ST_SRID(polygon) <> 4326 OR NOT ST_IsValid(polygon) OR ST_IsEmpty(polygon) THEN
+              RAISE EXCEPTION 'PostGIS geometry validation capability failed';
+            END IF;
+            area_m2 := ST_Area(polygon::geography);
+            IF area_m2 <= 0 OR area_m2 > 20000 THEN
+              RAISE EXCEPTION 'Unexpected geography area calculation: %', area_m2;
+            END IF;
+          END;
+          $postgis_capability$;
+          SELECT postgis_full_version();
+          SELECT round(ST_Area(ST_GeomFromText(
+            'MULTIPOLYGON(((107.0000 -6.8000,107.0010 -6.8000,107.0010 -6.8010,107.0000 -6.8010,107.0000 -6.8000)))',
+            4326
+          )::geography)::numeric, 2) AS sample_area_m2;
+          SQL
