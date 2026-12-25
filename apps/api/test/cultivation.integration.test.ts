@@ -838,6 +838,11 @@ test("cultivation lifecycle enforces crop ownership, transitions, observations a
     assert.equal(evaluationReplay.statusCode,200);
     assert.equal(evaluationReplay.json().replayed,true);
     assert.equal(evaluationReplay.json().data.id,outcomeEvaluation.json().data.id);
+    const evaluationPayloadConflict=await outcomeEvaluationApp.inject({method:"POST",url:outcomeEvaluationUrl,
+      headers:{authorization:`Bearer ${roleTokens.agronomist}`},
+      payload:{...evaluationPayload,summary:"Changed summary with the same mutation key"}});
+    assert.equal(evaluationPayloadConflict.statusCode,409);
+    assert.equal(evaluationPayloadConflict.json().error.code,"IDEMPOTENCY_KEY_REUSED");
     const duplicateEvaluation=await outcomeEvaluationApp.inject({method:"POST",url:outcomeEvaluationUrl,
       headers:{authorization:`Bearer ${roleTokens.agronomist}`},
       payload:{...evaluationPayload,clientMutationId:"83000000-0000-4000-8000-000000000002"}});
@@ -846,6 +851,12 @@ test("cultivation lifecycle enforces crop ownership, transitions, observations a
       headers:{authorization:`Bearer ${roleTokens.field_worker}`}});
     assert.equal(evaluationHistory.statusCode,200);
     assert.equal(evaluationHistory.json().data.length,1);
+    const outcomeEvaluationAudit=await tenantQuery(
+      "SELECT count(*)::integer AS count FROM audit_logs WHERE tenant_id=$1 AND action='care_task.outcome_evaluated' AND resource_id=$2",
+      [tenantId,outcomeEvaluation.json().data.id]
+    );
+    assert.equal(outcomeEvaluationAudit.rows[0].count,1,
+      "initial create and all retries/conflicts must leave exactly one outcome audit event");
 
     const plantHealthReplay=await app.inject({method:"POST",url:plantHealthUrl,headers,payload:plantHealthPayload});
     assert.equal(plantHealthReplay.statusCode,200);
@@ -1141,60 +1152,6 @@ test("cultivation lifecycle enforces crop ownership, transitions, observations a
     assert.equal(offlinePrematureOutcome.statusCode,200);
     assert.equal(offlinePrematureOutcome.json().data.counts.rejected,1);
     assert.equal(offlinePrematureOutcome.json().data.results[0].code,"CARE_TASK_NOT_COMPLETED");
-
-    // Outcome evaluation is an agronomist-reviewed record over a completed
-    // task's canonical baseline and a follow-up observation linked to that task.
-    const evaluationFollowup=await outcomeEvaluationApp.inject({
-      method:"POST",url:`/api/v1/tenants/${tenantId}/planting-cycles/${cycleId}/observations`,
-      headers,payload:{clientMutationId:"83000000-0000-4000-8000-000000000001",
-        observedAt:"2026-12-26T04:10:00.000Z",summary:"Follow-up observation for care outcome",
-        sourceCareTaskId:outcomeTaskId}
-    });
-    assert.equal(evaluationFollowup.statusCode,201);
-    const evaluationFollowupId=evaluationFollowup.json().data.id as string;
-    const outcomeEvaluationUrl=`/api/v1/tenants/${tenantId}/planting-cycles/${cycleId}/care-tasks/${outcomeTaskId}/outcome-evaluations`;
-    const outcomeEvaluationPayload={
-      clientMutationId:"83000000-0000-4000-8000-000000000002",
-      followupObservationId:evaluationFollowupId,outcome:"mixed",
-      summary:"Perubahan teramati, tetapi bukti belum cukup untuk menyimpulkan manfaat agronomis.",
-      uncertaintyNotes:"Pengamatan lanjutan masih diperlukan."
-    };
-    const viewerOutcomeDenied=await outcomeEvaluationApp.inject({
-      method:"POST",url:outcomeEvaluationUrl,
-      headers:{authorization:`Bearer ${viewerToken}`},payload:outcomeEvaluationPayload
-    });
-    assert.equal(viewerOutcomeDenied.statusCode,403,
-      "viewer must not receive care_task:assess capability");
-    const outcomeCreated=await outcomeEvaluationApp.inject({
-      method:"POST",url:outcomeEvaluationUrl,headers,payload:outcomeEvaluationPayload
-    });
-    assert.equal(outcomeCreated.statusCode,201);
-    assert.equal(outcomeCreated.json().replayed,false);
-    const outcomeEvaluationId=outcomeCreated.json().data.id as string;
-    const outcomeReplay=await outcomeEvaluationApp.inject({
-      method:"POST",url:outcomeEvaluationUrl,headers,payload:outcomeEvaluationPayload
-    });
-    assert.equal(outcomeReplay.statusCode,200);
-    assert.equal(outcomeReplay.json().replayed,true);
-    assert.equal(outcomeReplay.json().data.id,outcomeEvaluationId,
-      "exact retry must return the original outcome evaluation");
-    const outcomeConflict=await outcomeEvaluationApp.inject({
-      method:"POST",url:outcomeEvaluationUrl,headers,
-      payload:{...outcomeEvaluationPayload,summary:"Changed evaluation payload"}
-    });
-    assert.equal(outcomeConflict.statusCode,409);
-    assert.equal(outcomeConflict.json().error.code,"IDEMPOTENCY_KEY_REUSED");
-    const outcomeList=await outcomeEvaluationApp.inject({
-      method:"GET",url:outcomeEvaluationUrl,headers
-    });
-    assert.equal(outcomeList.statusCode,200);
-    assert.equal(outcomeList.json().data.length,1);
-    const outcomeAudit=await tenantQuery(
-      "SELECT count(*)::integer AS count FROM audit_logs WHERE tenant_id=$1 AND action='care_task.outcome_evaluated' AND resource_id=$2",
-      [tenantId,outcomeEvaluationId]
-    );
-    assert.equal(outcomeAudit.rows[0].count,1,
-      "creation and exact retries must produce exactly one outcome audit event");
 
     await outcomeEvaluationApp.close();
     outcomeEvaluationApp=undefined;
