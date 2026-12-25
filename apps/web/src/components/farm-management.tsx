@@ -355,6 +355,21 @@ export function FarmManagement({ tenantId, role }: { tenantId:string; role:strin
     </section>}
     <CareCalendar tenantId={tenantId} />
     {loading?<div className="empty-state">Memuat data kebun…</div>:<>
+      <section id="farm-gis-workspace" className="farm-card farm-gis-workspace" aria-labelledby="farm-gis-heading">
+        <div className="farm-section-heading">
+          <div><p className="eyebrow">GIS · RUANG SPASIAL KEBUN</p><h3 id="farm-gis-heading">Peta kebun & petak</h3>
+            <p className="muted">Daftar petak ditampilkan dari tenant aktif. Peta spasial akan aktif setelah koordinat batas atau titik petak tersedia dari sumber data resmi.</p>
+          </div>
+          <span className="state-pill state-planned">Koordinat belum tersedia</span>
+        </div>
+        {plots.length===0 ? <p className="muted">Belum ada petak untuk ditampilkan pada ruang GIS.</p> :
+          <div className="farm-gis-plot-list">{plots.map(plot=><button key={plot.id} type="button" className={plotId===plot.id?"farm-gis-plot active":"farm-gis-plot"} onClick={()=>setPlotId(plot.id)}>
+            <span className="farm-gis-plot-symbol" aria-hidden="true">⌖</span>
+            <span><strong>{plot.name}</strong><small>{plot.areaValue!=null?`${plot.areaValue} ${plot.areaUnit??""}`:"Luas belum dicatat"} · {plot.soilType??"Jenis tanah belum dicatat"}</small></span>
+            <span className="farm-gis-plot-status">{plot.status}</span>
+          </button>)}</div>}
+        <p className="farm-gis-integrity-note">Tidak ada posisi, batas lahan, atau luas yang direkayasa. Tambahkan koordinat melalui alur data lahan yang tervalidasi sebelum peta ditampilkan.</p>
+      </section>
       <div className="farm-metrics">
         <article><span>Farm</span><strong>{farms.length}</strong></article>
         <article><span>Plot aktif</span><strong>{activePlots.length}</strong></article>
