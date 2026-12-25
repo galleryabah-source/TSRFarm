@@ -331,6 +331,35 @@ test("cultivation lifecycle enforces crop ownership, transitions, observations a
       assert.equal(applyAuditCount.rows[0].count,1,
         "first application creates one audit event; exact replay creates no duplicate audit event");
 
+      // Two simultaneous first applications to a separate cycle must serialize
+      // through the cycle row lock and create one canonical task set/audit only.
+      const concurrentCycle=await careTemplateProbeApp.inject({
+        method:"POST",url:`/api/v1/tenants/${tenantId}/plots/${plotId}/planting-cycles`,
+        headers,payload:{cropId,name:"CI Concurrent Template Apply",plantedOn:"2026-12-20"}
+      });
+      assert.equal(concurrentCycle.statusCode,201);
+      const concurrentCycleId=concurrentCycle.json().data.id as string;
+      const concurrentApplyUrl=`/api/v1/tenants/${tenantId}/planting-cycles/${concurrentCycleId}/care-tasks/apply-template`;
+      const concurrentApplyResponses=await Promise.all([
+        careTemplateProbeApp.inject({method:"POST",url:concurrentApplyUrl,headers,payload:applyPayload}),
+        careTemplateProbeApp.inject({method:"POST",url:concurrentApplyUrl,headers,payload:applyPayload})
+      ]);
+      assert.deepEqual(concurrentApplyResponses.map(response=>response.statusCode),[200,200]);
+      assert.deepEqual(
+        concurrentApplyResponses.map(response=>response.json().data.createdCount).sort((a:number,b:number)=>a-b),
+        [0,2],
+        "concurrent application must create the template task set exactly once"
+      );
+      const concurrentApplyState=await tenantQuery(
+        `SELECT
+          (SELECT count(*)::int FROM care_tasks WHERE tenant_id=$1 AND planting_cycle_id=$2 AND source_template_version_id=$3) AS tasks,
+          (SELECT count(*)::int FROM care_task_activities WHERE tenant_id=$1 AND planting_cycle_id=$2 AND care_task_id IN (SELECT id FROM care_tasks WHERE tenant_id=$1 AND planting_cycle_id=$2 AND source_template_version_id=$3)) AS activities,
+          (SELECT count(*)::int FROM audit_logs WHERE tenant_id=$1 AND action='care_template.applied' AND resource_type='planting_cycle' AND resource_id=$2::text) AS audits`,
+        [tenantId,concurrentCycleId,templateVersionId]
+      );
+      assert.deepEqual(concurrentApplyState.rows[0],{tasks:2,activities:2,audits:1},
+        "concurrent first application must leave exactly two tasks, two activities and one audit event");
+
       const betaTemplate=await careTemplateProbeApp.inject({
         method:"POST",url:`/api/v1/tenants/${betaTenantId}/care-templates`,
         headers:{authorization:`Bearer ${betaOwnerToken}`},
