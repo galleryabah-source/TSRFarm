@@ -2435,6 +2435,98 @@ test("agricultural operations enforce role, assignment, cycle integrity and offl
     assert.equal(fieldCommandCenter.json().data.access.finance,false);
     assert.ok(fieldCommandCenter.json().data.careAlerts);
 
+    // Concurrent farm-input consumption must serialize on the inventory item:
+    // only one 10-unit request can consume the remaining 16 units.
+    const farmInputConcurrencyApp=buildApp(pool);
+    const concurrentOverspendMutationIds=[
+      "60000000-0000-4000-8000-000000000020",
+      "60000000-0000-4000-8000-000000000021"
+    ];
+    const concurrentConflictMutationId="60000000-0000-4000-8000-000000000022";
+    const readConcurrentInputEvidence=async(mutationIds:string[])=>{
+      const client=await pool.connect();
+      try{
+        await client.query("BEGIN");
+        await client.query("SELECT set_config('app.tenant_id',$1,true)",[tenantId]);
+        const movements=await client.query(
+          `SELECT count(*)::integer AS count,
+            count(DISTINCT ledger_entry_id)::integer AS ledger_count,
+            COALESCE(sum(quantity_delta),0)::numeric AS delta,
+            COALESCE(array_agg(id::text),ARRAY[]::text[]) AS ids
+           FROM farm_input_movements
+           WHERE tenant_id=$1 AND input_item_id=$2 AND client_mutation_id=ANY($3::uuid[])`,
+          [tenantId,inputId,mutationIds]
+        );
+        const stock=await client.query(
+          "SELECT COALESCE(sum(quantity_delta),0)::numeric AS balance FROM farm_input_movements WHERE tenant_id=$1 AND input_item_id=$2",
+          [tenantId,inputId]
+        );
+        const audits=await client.query(
+          `SELECT count(*)::integer AS count FROM audit_logs
+           WHERE tenant_id=$1 AND action='farm_input.consumed'
+             AND resource_type='farm_input_movement'
+             AND resource_id=ANY($2::text[])`,
+          [tenantId,movements.rows[0].ids]
+        );
+        await client.query("COMMIT");
+        return {
+          movementCount:movements.rows[0].count,
+          ledgerCount:movements.rows[0].ledger_count,
+          quantityDelta:Number(movements.rows[0].delta),
+          stockBalance:Number(stock.rows[0].balance),
+          auditCount:audits.rows[0].count
+        };
+      }finally{client.release();}
+    };
+    try{
+      const competingConsumptions=await Promise.all(concurrentOverspendMutationIds.map(clientMutationId=>
+        farmInputConcurrencyApp.inject({
+          method:"POST",
+          url:`/api/v1/tenants/${tenantId}/planting-cycles/${cycleId}/farm-inputs/${inputId}/consumptions`,
+          headers:headers(ownerToken),
+          payload:{clientMutationId,quantity:10,occurredAt:"2026-12-16T03:00:00.000Z",notes:"Uji konsumsi bersamaan"}
+        })
+      ));
+      assert.deepEqual(competingConsumptions.map(response=>response.statusCode).sort((a,b)=>a-b),[201,409],
+        "two simultaneous 10-unit consumptions against 16 units must yield one commit and one insufficient-stock rejection");
+      const rejectedOverspend=competingConsumptions.find(response=>response.statusCode===409);
+      assert.equal(rejectedOverspend?.json().error.code,"INSUFFICIENT_FARM_INPUT_STOCK");
+      const overspendEvidence=await readConcurrentInputEvidence(concurrentOverspendMutationIds);
+      assert.deepEqual(overspendEvidence,{
+        movementCount:1,ledgerCount:1,quantityDelta:-10,stockBalance:6,auditCount:1
+      },"concurrent overdraw must persist exactly one movement, expense ledger and audit event");
+
+      // Reusing one mutation key with different payloads must produce one
+      // committed consumption and a deterministic idempotency conflict.
+      const conflictingPayloads=await Promise.all([
+        farmInputConcurrencyApp.inject({
+          method:"POST",
+          url:`/api/v1/tenants/${tenantId}/planting-cycles/${cycleId}/farm-inputs/${inputId}/consumptions`,
+          headers:headers(ownerToken),
+          payload:{clientMutationId:concurrentConflictMutationId,quantity:1,occurredAt:"2026-12-17T03:00:00.000Z",notes:"Payload A"}
+        }),
+        farmInputConcurrencyApp.inject({
+          method:"POST",
+          url:`/api/v1/tenants/${tenantId}/planting-cycles/${cycleId}/farm-inputs/${inputId}/consumptions`,
+          headers:headers(ownerToken),
+          payload:{clientMutationId:concurrentConflictMutationId,quantity:2,occurredAt:"2026-12-17T03:01:00.000Z",notes:"Payload B"}
+        })
+      ]);
+      assert.deepEqual(conflictingPayloads.map(response=>response.statusCode).sort((a,b)=>a-b),[201,409],
+        "concurrent reuse of one farm-input mutation key with different payloads must commit once and reject once");
+      const idempotencyConflict=conflictingPayloads.find(response=>response.statusCode===409);
+      assert.equal(idempotencyConflict?.json().error.code,"IDEMPOTENCY_KEY_REUSED");
+      const conflictEvidence=await readConcurrentInputEvidence([concurrentConflictMutationId]);
+      assert.equal(conflictEvidence.movementCount,1);
+      assert.equal(conflictEvidence.ledgerCount,1);
+      assert.equal(conflictEvidence.auditCount,1);
+      assert.ok([ -1,-2 ].includes(conflictEvidence.quantityDelta));
+      assert.equal(conflictEvidence.stockBalance,6+conflictEvidence.quantityDelta,
+        "the conflicting replay must not decrement stock a second time");
+    }finally{
+      await farmInputConcurrencyApp.close();
+    }
+
     const foreignTenantCommandCenter=await app.inject({
       method:"GET",url:`/api/v1/tenants/${betaTenantId}/command-center`,
       headers:headers(ownerToken)
