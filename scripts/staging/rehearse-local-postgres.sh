@@ -129,7 +129,8 @@ for migration in \
   0049_cime_outbox_dispatcher_fenced.sql \
   0050_plant_health_execution_links.sql \
   0051_plant_health_effectiveness_followups.sql \\
-  0052_plot_boundary_postgis.sql; do
+  0052_plot_boundary_postgis.sql \
+  0053_plot_boundary_revision.sql; do
   psql_file "database/migrations/$migration"
 done
 
