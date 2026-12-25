@@ -114,6 +114,7 @@ export function FarmManagement({ tenantId, role }: { tenantId:string; role:strin
   const [error,setError]=useState("");
   const [notice,setNotice]=useState("");
   const [pendingCount,setPendingCount]=useState<number|null>(null);
+  const [boundaryQueueSummary,setBoundaryQueueSummary]=useState<{pending:number;conflicts:number;rejected:number}|null>(null);
   const [commandCenter,setCommandCenter]=useState<CommandCenterData|null>(null);
   const [cyclePerformance,setCyclePerformance]=useState<CyclePerformance|null>(null);
   const [cyclePerformanceLoading,setCyclePerformanceLoading]=useState(false);
@@ -145,6 +146,17 @@ export function FarmManagement({ tenantId, role }: { tenantId:string; role:strin
     const outbox=new IndexedDbOutbox(deviceId,tenantId);
     const pending=await outbox.pending(Date.now(),50);
     setPendingCount(pending.length);
+  },[tenantId]);
+
+  const refreshBoundaryQueueSummary=useCallback(async()=>{
+    const deviceId=await new IndexedDbDeviceIdentityStore().getOrCreate();
+    const queue=new IndexedDbBoundaryConflictStore(tenantId,deviceId);
+    const rows=await queue.list();
+    setBoundaryQueueSummary({
+      pending:rows.filter(row=>row.status==="pending"||row.status==="inflight").length,
+      conflicts:rows.filter(row=>row.status==="conflict_review").length,
+      rejected:rows.filter(row=>row.status==="rejected").length
+    });
   },[tenantId]);
 
   const loadCommandCenter=useCallback(async()=>{
@@ -239,7 +251,7 @@ export function FarmManagement({ tenantId, role }: { tenantId:string; role:strin
   },[cycleId,request,tenantId]);
   useEffect(()=>{let live=true;loadCompletedCareTasks().catch(()=>{if(live)setCompletedCareTasks([]);});return()=>{live=false;};},[loadCompletedCareTasks]);
   useEffect(()=>{let live=true;if(!cycleId){setRecoveryIntelligence(null);setRecoveryLoading(false);return()=>{live=false;};}setRecoveryLoading(true);request<ApiEnvelope<RecoveryIntelligenceData>>(`/api/v1/tenants/${tenantId}/planting-cycles/${cycleId}/recovery-intelligence?limit=50`).then(result=>{if(live)setRecoveryIntelligence(result.data);}).catch(e=>{if(live){setRecoveryIntelligence(null);setError(e instanceof Error?e.message:"Gagal memuat Recovery Intelligence.");}}).finally(()=>{if(live)setRecoveryLoading(false);});return()=>{live=false;};},[cycleId,request,tenantId]);
-  useEffect(()=>{let live=true;const refresh=()=>refreshPendingCount().catch(()=>{if(live)setPendingCount(null);});refresh();window.addEventListener("focus",refresh);window.addEventListener("tsrfarm:sync-complete",refresh);return()=>{live=false;window.removeEventListener("focus",refresh);window.removeEventListener("tsrfarm:sync-complete",refresh);};},[refreshPendingCount]);
+  useEffect(()=>{let live=true;const refresh=()=>{refreshPendingCount().catch(()=>{if(live)setPendingCount(null);});refreshBoundaryQueueSummary().catch(()=>{if(live)setBoundaryQueueSummary(null);});};refresh();window.addEventListener("focus",refresh);window.addEventListener("tsrfarm:sync-complete",refresh);return()=>{live=false;window.removeEventListener("focus",refresh);window.removeEventListener("tsrfarm:sync-complete",refresh);};},[refreshPendingCount,refreshBoundaryQueueSummary]);
   useEffect(()=>{const refresh=()=>loadRecoveryIntelligence().catch(e=>setError(e instanceof Error?e.message:"Gagal memperbarui Recovery Intelligence."));window.addEventListener("focus",refresh);window.addEventListener("tsrfarm:sync-complete",refresh);return()=>{window.removeEventListener("focus",refresh);window.removeEventListener("tsrfarm:sync-complete",refresh);};},[loadRecoveryIntelligence]);
   useEffect(()=>{let live=true;loadDecisionEvidence().catch(e=>{if(live){setDecisionEvidence(null);setError(e instanceof Error?e.message:"Gagal memuat bukti Decision Support.");}});const refresh=()=>loadDecisionEvidence().catch(e=>{if(live)setError(e instanceof Error?e.message:"Gagal memperbarui bukti Decision Support.");});window.addEventListener("focus",refresh);window.addEventListener("tsrfarm:sync-complete",refresh);return()=>{live=false;window.removeEventListener("focus",refresh);window.removeEventListener("tsrfarm:sync-complete",refresh);};},[loadDecisionEvidence]);
 
@@ -296,7 +308,8 @@ export function FarmManagement({ tenantId, role }: { tenantId:string; role:strin
   }
 
   return <section id="command-overview" className="farm-management" aria-labelledby="farm-heading">
-    <div className="farm-heading"><div><p className="eyebrow">PHASE 6.1.11 · OPERASIONAL</p><h2 id="farm-heading">Manajemen kebun</h2><p className="muted">Data operasional dimuat dari API tenant yang telah diverifikasi.</p>{pendingCount!==null&&<p className="muted">{pendingCount} observasi menunggu sinkronisasi pada perangkat ini.</p>}</div>
+    <div className="farm-heading"><div><p className="eyebrow">PHASE 6.1.11 · OPERASIONAL</p><h2 id="farm-heading">Manajemen kebun</h2><p className="muted">Data operasional dimuat dari API tenant yang telah diverifikasi.</p>{pendingCount!==null&&<p className="muted">{pendingCount} observasi menunggu sinkronisasi pada perangkat ini.</p>}
+        {boundaryQueueSummary&&<p className="muted" role="status">Batas lahan offline: {boundaryQueueSummary.pending} menunggu sinkronisasi · {boundaryQueueSummary.conflicts} perlu ditinjau · {boundaryQueueSummary.rejected} ditolak.</p>}</div>
       <button className="button-quiet" type="button" onClick={()=>{setLoading(true);Promise.all([loadFarms(),loadPlots(),loadCycles(),loadObservations(),refreshPendingCount(),loadCommandCenter(),loadRecoveryIntelligence(),loadDecisionEvidence()]).catch(e=>setError(e instanceof Error?e.message:"Gagal memuat ulang.")).finally(()=>setLoading(false));}}>Muat ulang</button>
     </div>
     {error&&<p className="error" role="alert">{error}</p>}{notice&&<p className="success-note" role="status">{notice}</p>}
