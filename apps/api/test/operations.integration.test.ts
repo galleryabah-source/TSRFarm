@@ -2417,7 +2417,8 @@ test("agricultural operations enforce role, assignment, cycle integrity and offl
     assert.ok(Array.isArray(commandData.harvestStock));
     const commandFinance=commandData.financials.find((row:{currency:string})=>row.currency==="IDR");
     assert.ok(commandFinance);
-    assert.equal(Number(commandFinance.totalRevenue),295000);
+    assert.equal(Number(commandFinance.totalRevenue),307500,
+      "command center revenue must reconcile with all committed stock sales");
     assert.equal(Number(commandFinance.grossMargin),
       Number(commandFinance.totalRevenue)-Number(commandFinance.totalCost));
     assert.equal(commandData.access.finance,true);
