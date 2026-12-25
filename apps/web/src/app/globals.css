@@ -1,7 +1,7 @@
 @import "./design-tokens.css";
 
 * { box-sizing: border-box; }
-html, body { margin: 0; min-height: 100%; background: #f7faf7; color: var(--ink); font-family: Inter, ui-sans-serif, system-ui, -apple-system, sans-serif; }
+html, body { margin: 0; min-height: 100%; background: var(--tsr-canvas); color: var(--tsr-ink); font-family: Inter, ui-sans-serif, system-ui, -apple-system, sans-serif; }
 button, input, select { font: inherit; }
 button { border: 0; border-radius: 10px; padding: 12px 18px; background: var(--green); color: white; font-weight: 650; cursor: pointer; }
 button:hover { background: #105535; }
@@ -618,4 +618,55 @@ footer { padding: 30px 0; color: #829087; font-size: 12px; }
 }
 @media (prefers-reduced-motion:reduce) {
   .tsr-nav a { transition:none; }
+}
+
+
+/* Shared surface contract for existing operational modules */
+.tsr-content .sync-workspace,
+.tsr-content .analytics-panel,
+.tsr-content .costing-panel,
+.tsr-content .farm-card,
+.tsr-content .command-center,
+.tsr-content .decision-support-panel,
+.tsr-content .command-center-recovery {
+  border:1px solid var(--tsr-line);
+  border-radius:var(--tsr-radius-card);
+  background:var(--tsr-surface);
+  box-shadow:var(--tsr-shadow-card);
+}
+.tsr-content .farm-management { margin-top:18px; padding-top:20px; border-top:0; }
+.tsr-content .farm-heading h2,
+.tsr-content .command-center-heading h3,
+.tsr-content .analytics-heading h2 { color:var(--tsr-ink); letter-spacing:-.025em; }
+.tsr-content .farm-metrics article,
+.tsr-content .command-center-metrics article {
+  border:1px solid var(--tsr-line);
+  border-radius:var(--tsr-radius-card);
+  background:var(--tsr-surface);
+  box-shadow:var(--tsr-shadow-card);
+}
+.tsr-content .farm-metrics article span,
+.tsr-content .command-center-metrics article span { color:var(--tsr-muted); }
+.tsr-content .farm-metrics article strong,
+.tsr-content .command-center-metrics article strong { color:var(--tsr-brand-900); font-variant-numeric:tabular-nums; }
+.tsr-content .farm-card { padding:20px; }
+.tsr-content .farm-card h3,
+.tsr-content .command-center-grid h4 { color:var(--tsr-ink); }
+.tsr-content .choice,
+.tsr-content .cycle-item { border-color:var(--tsr-line); border-radius:12px; }
+.tsr-content .choice.active,
+.tsr-content .cycle-item.active { border-color:var(--tsr-brand-700); background:var(--tsr-brand-50); color:var(--tsr-brand-950); }
+.tsr-content .command-nav { display:flex; flex-wrap:wrap; gap:7px; margin:14px 0 18px; }
+.tsr-content .command-nav a { padding:7px 10px; border:1px solid var(--tsr-line); border-radius:999px; background:var(--tsr-surface); color:var(--tsr-muted); font-size:11px; text-decoration:none; }
+.tsr-content .command-nav a:hover { border-color:var(--tsr-brand-700); background:var(--tsr-brand-50); color:var(--tsr-brand-900); }
+.tsr-content .button-quiet { border-color:var(--tsr-line); background:var(--tsr-surface); color:var(--tsr-ink); }
+.tsr-content .button-quiet:hover { background:var(--tsr-brand-50); }
+.tsr-content button:not(.button-quiet):not(.choice):not(.cycle-item) { border-radius:var(--tsr-radius-control); }
+@media (max-width:760px) {
+  .tsr-content .farm-metrics { grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; }
+  .tsr-content .farm-metrics article { padding:12px; }
+  .tsr-content .farm-metrics article strong { font-size:21px; }
+  .tsr-content .farm-grid { grid-template-columns:minmax(0,1fr); }
+  .tsr-content .farm-card { padding:15px; }
+  .tsr-content .command-center-metrics { grid-template-columns:repeat(2,minmax(0,1fr)); }
 }
