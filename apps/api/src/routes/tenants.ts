@@ -15,7 +15,7 @@ type PlotBody = {
   name: string; areaValue?: number; areaUnit?: "m2" | "ha" | "acre";
   soilType?: string; cultivationSystem?: string; irrigationType?: string; notes?: string;
 };
-type PlotPatch = Partial<PlotBody> & { boundary?: { type: "MultiPolygon"; coordinates: number[][][][] } };
+type PlotPatch = Partial<PlotBody> & { boundary?: { type: "MultiPolygon"; coordinates: number[][][][] }; expectedBoundaryRevision?: number };
 
 const uuidSchema = { type: "string", format: "uuid" };
 const tenantParamsSchema = {
@@ -54,6 +54,7 @@ const plotProperties = {
   cultivationSystem: { type: "string", maxLength: 120 },
   irrigationType: { type: "string", maxLength: 120 },
   notes: { type: "string", maxLength: 4000 },
+  expectedBoundaryRevision: { type: "integer", minimum: 0 },
   boundary: {
     type: "object", required: ["type", "coordinates"], additionalProperties: false,
     properties: {
@@ -169,7 +170,7 @@ export async function registerTenantRoutes(app: FastifyInstance, pool: Pool): Pr
                 area_unit AS "areaUnit", soil_type AS "soilType",
                 cultivation_system AS "cultivationSystem", irrigation_type AS "irrigationType",
                 CASE WHEN boundary IS NULL THEN NULL ELSE public.ST_AsGeoJSON(boundary)::jsonb END AS boundary,
-                status, notes, created_at AS "createdAt", updated_at AS "updatedAt"
+                boundary_revision AS "boundaryRevision", status, notes, created_at AS "createdAt", updated_at AS "updatedAt"
          FROM plots WHERE farm_id = $1 ORDER BY name ASC, id ASC LIMIT 200`,
         [request.params.farmId]
       );
@@ -205,6 +206,9 @@ export async function registerTenantRoutes(app: FastifyInstance, pool: Pool): Pr
   }, (request, reply) => withTenantContext(request, reply, pool, request.params.tenantId, "plot:write",
     async (client, actor) => {
       const b = request.body;
+      if (b.boundary && b.expectedBoundaryRevision === undefined) {
+        return { statusCode: 400, body: { error: { code: "BOUNDARY_REVISION_REQUIRED", message: "expectedBoundaryRevision wajib disertakan saat mengubah batas petak." } } };
+      }
       if (b.boundary) {
         const geometryCheck = await client.query(
           `SELECT public.ST_IsValid(g.geom) AS valid, public.ST_IsEmpty(g.geom) AS empty,
@@ -226,19 +230,28 @@ export async function registerTenantRoutes(app: FastifyInstance, pool: Pool): Pr
            irrigation_type = COALESCE($9, irrigation_type), notes = COALESCE($10, notes),
            boundary = CASE WHEN $11::jsonb IS NULL THEN boundary
              ELSE public.ST_Multi(public.ST_SetSRID(public.ST_GeomFromGeoJSON($11::text),4326)) END,
+           boundary_revision = CASE WHEN $11::jsonb IS NULL THEN boundary_revision ELSE boundary_revision + 1 END,
            updated_at = now()
          WHERE id = $1 AND farm_id = $2 AND tenant_id = $3
+           AND ($11::jsonb IS NULL OR boundary_revision = $12)
          RETURNING id, farm_id AS "farmId", name, area_value AS "areaValue",
                    area_unit AS "areaUnit", soil_type AS "soilType",
                    cultivation_system AS "cultivationSystem", irrigation_type AS "irrigationType",
                    CASE WHEN boundary IS NULL THEN NULL ELSE public.ST_AsGeoJSON(boundary)::jsonb END AS boundary,
-                   status, notes, created_at AS "createdAt", updated_at AS "updatedAt"`,
+                   boundary_revision AS "boundaryRevision", status, notes, created_at AS "createdAt", updated_at AS "updatedAt"`,
         [request.params.plotId, request.params.farmId, actor.tenantId, b.name?.trim() ?? null,
           b.areaValue ?? null, b.areaUnit ?? null, b.soilType ?? null,
           b.cultivationSystem ?? null, b.irrigationType ?? null, b.notes ?? null,
-          b.boundary ? JSON.stringify(b.boundary) : null]
+          b.boundary ? JSON.stringify(b.boundary) : null, b.expectedBoundaryRevision ?? null]
       );
-      if (!result.rows[0]) return missing("Plot");
+      if (!result.rows[0]) {
+        const current = await client.query(
+          "SELECT boundary_revision AS \"boundaryRevision\" FROM plots WHERE id=$1 AND farm_id=$2 AND tenant_id=$3",
+          [request.params.plotId, request.params.farmId, actor.tenantId]
+        );
+        if (!current.rows[0]) return missing("Plot");
+        return { statusCode: 409, body: { error: { code: "PLOT_BOUNDARY_VERSION_CONFLICT", message: "Batas petak telah berubah. Muat ulang geometri sebelum mengirim perubahan.", currentBoundaryRevision: current.rows[0].boundaryRevision } } };
+      }
       await audit(client, actor, b.boundary ? "plot.boundary_updated" : "plot.updated", "plot", request.params.plotId, request.id);
       return { body: { data: result.rows[0] } };
     }));
