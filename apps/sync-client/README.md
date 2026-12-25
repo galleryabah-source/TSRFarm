@@ -287,9 +287,12 @@ Plot-boundary edits use a dedicated tenant/device-scoped IndexedDB queue and are
 
 - Local edits retain the base geometry, proposed geometry, farm/plot identity, and expected server revision.
 - A transport failure returns the command to `pending` with bounded exponential backoff.
+- HTTP 401, 408, 429, and 5xx responses are treated as temporary; HTTP 403 and other non-retryable 4xx responses are terminal `rejected` acknowledgements and are not retried.
 - A successful PATCH marks the command `accepted`; the server's mutation receipt makes a retry safe if the original response was lost.
 - A stale revision becomes `conflict_review` and retains both local and latest server geometry. No automatic last-write-wins merge is performed.
 - A conflict resolution must create a new operation ID against the latest server revision; the original command remains available for review.
 - Access tokens are resolved for each request and are never written to IndexedDB. Tenant and device scope are injected from the authenticated browser session.
 
 The web GIS currently queues edits when the browser is offline or the fetch layer reports a network failure. The next foreground sync invocation delivers them; this package does not run a background timer or service worker.
+
+The farm workspace surfaces device-local boundary queue totals (pending/inflight, conflict review, and rejected) and refreshes them after a local edit, foreground focus, or completed sync. These indicators are scoped to the active tenant and browser device; they do not imply that a local edit has been committed to the server.
