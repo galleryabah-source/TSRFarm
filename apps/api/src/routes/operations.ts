@@ -194,9 +194,11 @@ export async function registerOperationsRoutes(app: FastifyInstance, pool: Pool)
       if(actor.role==="field_worker"&&task.assignee!==actor.membershipId) return invalid("TASK_NOT_ASSIGNED_TO_ACTOR","Petugas hanya dapat menyelesaikan tugas yang ditugaskan kepadanya.",403);
       if(!["assigned","in_progress"].includes(task.status)) return invalid("INVALID_TASK_TRANSITION","Hanya tugas yang ditugaskan atau sedang dikerjakan yang dapat diselesaikan.",409);
       const checklist=submittedChecklist;
-      const updated=await client.query(`UPDATE care_tasks SET status='completed',completion_summary=$1,completion_checklist=$2::jsonb,completed_at=clock_timestamp(),
+      const updated=await client.query(`UPDATE care_tasks SET status='completed',completion_summary=$1,completion_checklist=$2::jsonb,
+        started_at=COALESCE(started_at,clock_timestamp()),completed_at=clock_timestamp(),
         completed_by_membership_id=$3,updated_at=clock_timestamp() WHERE tenant_id=$4 AND id=$5
-        RETURNING id,status,completion_summary AS "completionSummary",completion_checklist AS "completionChecklist",completed_at AS "completedAt"`,
+        RETURNING id,status,completion_summary AS "completionSummary",completion_checklist AS "completionChecklist",
+          started_at AS "startedAt",completed_at AS "completedAt"`,
         [req.body.completionSummary??null,JSON.stringify(checklist),actor.membershipId,actor.tenantId,task.id]);
       await client.query(`INSERT INTO care_task_activities
         (tenant_id,planting_cycle_id,care_task_id,event_type,from_status,to_status,actor_membership_id)

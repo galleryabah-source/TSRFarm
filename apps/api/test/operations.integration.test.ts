@@ -980,7 +980,7 @@ test("agricultural operations enforce role, assignment, cycle integrity and offl
         await client.query("BEGIN");
         await client.query("SELECT set_config('app.tenant_id',$1,true)",[tenantId]);
         const result=await client.query(
-          `SELECT t.status,t.completion_summary,t.completion_checklist,t.completed_at,
+          `SELECT t.status,t.completion_summary,t.completion_checklist,t.started_at,t.completed_at,
             (SELECT count(*)::integer FROM care_task_activities a
               WHERE a.tenant_id=t.tenant_id AND a.care_task_id=t.id AND a.event_type='completed') AS activities,
             (SELECT count(*)::integer FROM audit_logs l
@@ -996,6 +996,7 @@ test("agricultural operations enforce role, assignment, cycle integrity and offl
     try{
       const before=await readCompletionRollbackEvidence();
       assert.equal(before.status,"assigned");
+      assert.equal(before.started_at,null,"assigned task has no start timestamp before completion");
       await completionRollbackAdminPool.query(`
         CREATE OR REPLACE FUNCTION tsrfarm.${completionRollbackFunction}()
         RETURNS trigger LANGUAGE plpgsql AS $ci$
