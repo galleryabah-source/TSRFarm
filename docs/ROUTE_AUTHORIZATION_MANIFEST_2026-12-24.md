@@ -98,7 +98,7 @@ This is the per-method/path policy ledger for the current registered API invento
 | 88 | POST | `/api/v1/tenants/:tenantId/sync/bootstrap` | `tenant_permission_plus_device` | `sync:pull` | active device credential; session bound to device | `bootstrap.ts` |
 | 89 | POST | `/api/v1/tenants/:tenantId/sync/bootstrap/:sessionId/complete` | `tenant_permission` | `care_task:complete` | task lifecycle; field worker must be assignee | `operations.ts` |
 | 90 | POST | `/api/v1/tenants/:tenantId/sync/bootstrap/:sessionId/invalidate` | `tenant_permission_plus_role_guard` | `device:manage` | owner/admin recovery; no device credential required | `bootstrap.ts` |
-| 91 | GET | `/api/v1/tenants/:tenantId/sync/bootstrap/:sessionId/items` | `tenant_permission_plus_device` | `sync:pull` | session and verified creating device match | `bootstrap.ts` |
+| 91 | GET | `/api/v1/tenants/:tenantId/sync/bootstrap/:sessionId/items` | `tenant_permission_plus_device` | `sync:pull` | session and verified creating device match | `bootstrap.ts` |\n| 92 | GET | `/api/v1/tenants/:tenantId/plots/:plotId/boundary` | `tenant_permission` | `plot:read` | tenant-owned plot; PostGIS WGS84 geometry projection; strong revision ETag | `plot-boundaries.ts` |\n| 93 | PUT | `/api/v1/tenants/:tenantId/plots/:plotId/boundary` | `tenant_permission` | `plot:write` | tenant-owned plot row lock; GeoJSON/PostGIS validation; optimistic revision; append-only receipt and audit atomic | `plot-boundaries.ts` |
 
 ## Policy kinds
 - `public`: published public catalog only.
@@ -124,5 +124,5 @@ This is the per-method/path policy ledger for the current registered API invento
 5. Verify pooled PostgreSQL tenant context isolation.
 6. Do not interpret this source manifest as production security sign-off.
 
-**Inventory:** 91 unique method/path patterns.  
+**Inventory:** 93 unique method/path patterns.  
 **Decision:** authorization acceptance remains OPEN.
