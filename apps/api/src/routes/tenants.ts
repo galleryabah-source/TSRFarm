@@ -168,6 +168,7 @@ export async function registerTenantRoutes(app: FastifyInstance, pool: Pool): Pr
         `SELECT id, farm_id AS "farmId", name, area_value AS "areaValue",
                 area_unit AS "areaUnit", soil_type AS "soilType",
                 cultivation_system AS "cultivationSystem", irrigation_type AS "irrigationType",
+                CASE WHEN boundary IS NULL THEN NULL ELSE ST_AsGeoJSON(boundary)::jsonb END AS boundary,
                 status, notes, created_at AS "createdAt", updated_at AS "updatedAt"
          FROM plots WHERE farm_id = $1 ORDER BY name ASC, id ASC LIMIT 200`,
         [request.params.farmId]
@@ -224,7 +225,7 @@ export async function registerTenantRoutes(app: FastifyInstance, pool: Pool): Pr
           b.boundary ? JSON.stringify(b.boundary) : null]
       );
       if (!result.rows[0]) return missing("Plot");
-      await audit(client, actor, "plot.updated", "plot", request.params.plotId, request.id);
+      await audit(client, actor, b.boundary ? "plot.boundary_updated" : "plot.updated", "plot", request.params.plotId, request.id);
       return { body: { data: result.rows[0] } };
     }));
 
