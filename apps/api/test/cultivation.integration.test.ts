@@ -822,11 +822,19 @@ test("cultivation lifecycle enforces crop ownership, transitions, observations a
     assert.equal(unauthorizedConsumedReplay.json().error.code,"UPLOAD_INTENT_ACCESS_DENIED");
     assert.equal(storageConfirmRequests,confirmStorageAfterSuccess,
       "unauthorized consumed-intent replay is rejected before contacting Storage");
-    const replayConfirm=await outcomeEvaluationApp.inject({
-      method:"POST",
-      url:`/api/v1/tenants/${tenantId}/care-tasks/${outcomeTaskId}/media/${assignedUploadIntentId}/confirm`,
-      headers:fieldWorkerHeaders
-    });
+    const savedStorageServiceKey=process.env.SUPABASE_SERVICE_ROLE_KEY;
+    delete process.env.SUPABASE_SERVICE_ROLE_KEY;
+    let replayConfirm;
+    try {
+      replayConfirm=await outcomeEvaluationApp.inject({
+        method:"POST",
+        url:`/api/v1/tenants/${tenantId}/care-tasks/${outcomeTaskId}/media/${assignedUploadIntentId}/confirm`,
+        headers:fieldWorkerHeaders
+      });
+    } finally {
+      if(savedStorageServiceKey===undefined) delete process.env.SUPABASE_SERVICE_ROLE_KEY;
+      else process.env.SUPABASE_SERVICE_ROLE_KEY=savedStorageServiceKey;
+    }
     assert.equal(replayConfirm.statusCode,200,
       "an exact retry of a consumed upload intent returns the canonical media asset");
     assert.equal(replayConfirm.json().replayed,true,
