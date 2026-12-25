@@ -859,7 +859,7 @@ test("tenant farm and plot API enforces membership, role permissions and RLS wit
       method: "PATCH",
       url: `/api/v1/tenants/${alphaTenant}/farms/${betaFarmIdForPlot}/plots/${betaPlotId}`,
       headers: { authorization: `Bearer ${alphaOwnerToken}` },
-      payload: { name: "Cross-tenant plot mutation must be rejected", boundary: { type: "MultiPolygon", coordinates: [[[[107,-6.8],[107.001,-6.8],[107.001,-6.801],[107,-6.801],[107,-6.8]]]] } }
+      payload: { name: "Cross-tenant plot mutation must be rejected", expectedBoundaryRevision: 0, boundary: { type: "MultiPolygon", coordinates: [[[[107,-6.8],[107.001,-6.8],[107.001,-6.801],[107,-6.801],[107,-6.8]]]] } }
     });
     assert.equal(crossTenantPlotPatch.statusCode, 404);
     assert.equal(crossTenantPlotPatch.json().error.code, "RESOURCE_NOT_FOUND");
