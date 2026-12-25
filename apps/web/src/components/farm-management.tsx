@@ -131,7 +131,11 @@ export function FarmManagement({ tenantId, role }: { tenantId:string; role:strin
     if(!token) throw new Error("Sesi login tidak tersedia. Silakan masuk kembali.");
     const response=await fetch(path,{...init,headers:{Authorization:`Bearer ${token}`,...(init.body?{"Content-Type":"application/json"}:{}),...init.headers}});
     const payload=await response.json().catch(()=>({}));
-    if(!response.ok) throw new Error((payload as ApiEnvelope<unknown>).error?.message ?? `Permintaan gagal (HTTP ${response.status}).`);
+    if(!response.ok) {
+      const apiError=(payload as ApiEnvelope<unknown>).error;
+      const failure=Object.assign(new Error(apiError?.message ?? `Permintaan gagal (HTTP ${response.status}).`),apiError??{});
+      throw failure;
+    }
     return payload as T;
   },[]);
 
@@ -247,10 +251,16 @@ export function FarmManagement({ tenantId, role }: { tenantId:string; role:strin
   },[farms,farmId]);
   const savePlotBoundary=useCallback(async(selectedPlotId:string,boundary:PlotBoundary,expectedRevision:number)=>{
     if(!farmId)throw new Error("Pilih kebun sebelum menyimpan batas lahan.");
-    await request<ApiEnvelope<Plot>>(`/api/v1/tenants/${tenantId}/farms/${farmId}/plots/${selectedPlotId}`,{
-      method:"PATCH",
-      body:JSON.stringify({boundary,expectedBoundaryRevision:expectedRevision,clientMutationId:uid()})
-    });
+    try{
+      await request<ApiEnvelope<Plot>>(`/api/v1/tenants/${tenantId}/farms/${farmId}/plots/${selectedPlotId}`,{
+        method:"PATCH",
+        body:JSON.stringify({boundary,expectedBoundaryRevision:expectedRevision,clientMutationId:uid()})
+      });
+    }catch(error){
+      const failure=error as Error & {code?:string};
+      if(failure.code==="PLOT_BOUNDARY_VERSION_CONFLICT")await loadPlots();
+      throw error;
+    }
     await loadPlots();
   },[farmId,loadPlots,request,tenantId]);
 
