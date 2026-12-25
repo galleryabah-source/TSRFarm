@@ -36,8 +36,6 @@ const expectedRoutes: Array<{ method: string; url: string }> = [
   { method: "PATCH", url: "/api/v1/tenants/:tenantId/farms/:farmId/plots/:plotId" },
   { method: "POST", url: "/api/v1/tenants/:tenantId/farms/:farmId/plots/:plotId/archive" },
 
-  { method: "GET", url: "/api/v1/tenants/:tenantId/plots/:plotId/boundary" },
-  { method: "PUT", url: "/api/v1/tenants/:tenantId/plots/:plotId/boundary" },
   { method: "GET", url: "/api/v1/tenants/:tenantId/plots/:plotId/planting-cycles" },
   { method: "POST", url: "/api/v1/tenants/:tenantId/plots/:plotId/planting-cycles" },
   { method: "POST", url: "/api/v1/tenants/:tenantId/planting-cycles/:cycleId/stage" },
@@ -132,7 +130,7 @@ test("authorization manifest exactly matches the executable route inventory", ()
     "tenant_permission_plus_device",
     "tenant_permission_conditional"
   ]);
-  assert.equal(policyRows.length, 93, "every route must have a complete policy classification");
+  assert.equal(policyRows.length, 91, "every route must have a complete policy classification");
   for (const row of policyRows) {
     const policyKind = row[3]!;
     const permission = row[4]!.trim();
@@ -149,7 +147,7 @@ test("authorization manifest exactly matches the executable route inventory", ()
     }
   }
 
-  assert.equal(documentedRoutes.length, 93, "authorization manifest must document exactly 91 routes");
+  assert.equal(documentedRoutes.length, 91, "authorization manifest must document exactly 91 routes");
   assert.equal(new Set(documentedRoutes).size, documentedRoutes.length,
     "authorization manifest contains duplicate method/path entries");
   assert.deepEqual(
@@ -181,7 +179,7 @@ test("registered API routes exactly match the reviewed authorization inventory",
     await app.ready();
     const expected = new Set(expectedRoutes.map(route => routeKey(route.method, route.url)));
     assert.equal(expected.size, expectedRoutes.length, "authorization inventory contains duplicate routes");
-    assert.equal(expectedRoutes.length, 93, "reviewed route inventory count changed");
+    assert.equal(expectedRoutes.length, 91, "reviewed route inventory count changed");
 
     const missing = [...expected].filter(route => !registeredRoutes.has(route)).sort();
     const undocumented = [...registeredRoutes].filter(route => !expected.has(route)).sort();
