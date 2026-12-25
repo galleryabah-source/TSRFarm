@@ -20,7 +20,7 @@ jobs:
     runs-on: ubuntu-latest
     services:
       postgres:
-        image: postgres:16
+        image: postgis/postgis:16-3.4
         env:
           POSTGRES_USER: postgres
           POSTGRES_PASSWORD: postgres
@@ -110,6 +110,10 @@ jobs:
           psql -v ON_ERROR_STOP=1 -f database/migrations/0049_cime_outbox_dispatcher_fenced.sql
           psql -v ON_ERROR_STOP=1 -f database/migrations/0050_plant_health_execution_links.sql
           psql -v ON_ERROR_STOP=1 -f database/migrations/0051_plant_health_effectiveness_followups.sql
+          psql -v ON_ERROR_STOP=1 -f database/migrations/0052_plot_boundary_postgis.sql
+
+      - name: Run PostGIS plot boundary schema checks
+        run: psql -v ON_ERROR_STOP=1 -f database/tests/plot_boundary_postgis_smoke.sql
 
       - name: Run observation media, plant health and soil health schema checks
         run: |
