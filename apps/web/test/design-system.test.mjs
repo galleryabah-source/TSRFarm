@@ -53,3 +53,18 @@ test("authenticated shell follows the approved light-sidebar dashboard structure
     assert.ok(farmManagement.includes(`id="${anchor}"`), `sidebar target missing: ${anchor}`);
   }
 });
+
+
+test("GIS workspace uses tenant plot data and does not invent map coordinates", async () => {
+  const [page, farmManagement, styles] = await Promise.all([
+    readFile(join(appRoot, "page.tsx"), "utf8"),
+    readFile(join(root, "..", "src", "components", "farm-management.tsx"), "utf8"),
+    readFile(join(appRoot, "globals.css"), "utf8")
+  ]);
+  assert.match(page, /href: "#farm-gis-workspace", label: "Peta GIS"/);
+  assert.match(farmManagement, /id="farm-gis-workspace"/);
+  assert.match(farmManagement, /plots\.map\(plot/);
+  assert.match(farmManagement, /Koordinat belum tersedia/);
+  assert.match(farmManagement, /Tidak ada posisi, batas lahan, atau luas yang direkayasa/);
+  assert.match(styles, /\.farm-gis-plot-list/);
+});
