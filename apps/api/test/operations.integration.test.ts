@@ -1483,21 +1483,26 @@ test("agricultural operations enforce role, assignment, cycle integrity and offl
     // Treatment references must be independently tenant- and cycle-scoped.
     // A foreign task or health case UUID must not be attachable to Alpha's cycle.
     const foreignTaskTreatmentMutationId="40000000-0000-4000-8000-000000000031";
-    const foreignTaskTreatment=await healthApp.inject({
-      method:"POST",url:treatmentUrl,headers:headers(agronomistToken),
-      payload:{...treatmentPayload,clientMutationId:foreignTaskTreatmentMutationId,
-        careTaskId:betaTaskId,plantHealthCaseId:undefined}
-    });
-    assert.equal(foreignTaskTreatment.statusCode,400);
-    assert.equal(foreignTaskTreatment.json().error.code,"INVALID_CARE_TASK");
     const foreignCaseTreatmentMutationId="40000000-0000-4000-8000-000000000032";
-    const foreignCaseTreatment=await healthApp.inject({
-      method:"POST",url:treatmentUrl,headers:headers(agronomistToken),
-      payload:{...treatmentPayload,clientMutationId:foreignCaseTreatmentMutationId,
-        careTaskId:undefined,plantHealthCaseId:betaHealthCaseId}
-    });
-    assert.equal(foreignCaseTreatment.statusCode,400);
-    assert.equal(foreignCaseTreatment.json().error.code,"INVALID_PLANT_HEALTH_CASE");
+    const treatmentReferenceProbeApp=buildApp(pool);
+    try {
+      const foreignTaskTreatment=await treatmentReferenceProbeApp.inject({
+        method:"POST",url:treatmentUrl,headers:headers(agronomistToken),
+        payload:{...treatmentPayload,clientMutationId:foreignTaskTreatmentMutationId,
+          careTaskId:betaTaskId,plantHealthCaseId:undefined}
+      });
+      assert.equal(foreignTaskTreatment.statusCode,400);
+      assert.equal(foreignTaskTreatment.json().error.code,"INVALID_CARE_TASK");
+      const foreignCaseTreatment=await treatmentReferenceProbeApp.inject({
+        method:"POST",url:treatmentUrl,headers:headers(agronomistToken),
+        payload:{...treatmentPayload,clientMutationId:foreignCaseTreatmentMutationId,
+          careTaskId:undefined,plantHealthCaseId:betaHealthCaseId}
+      });
+      assert.equal(foreignCaseTreatment.statusCode,400);
+      assert.equal(foreignCaseTreatment.json().error.code,"INVALID_PLANT_HEALTH_CASE");
+    } finally {
+      await treatmentReferenceProbeApp.close();
+    }
     const rejectedTreatmentEvidence=await pool.connect();
     try {
       await rejectedTreatmentEvidence.query("BEGIN");
