@@ -112,6 +112,16 @@ export function FarmGisMap({ plots, selectedPlotId, center, onSelectPlot, onSave
           filter: ["==", ["get", "id"], selectedRef.current],
           paint: { "line-color": "#e58b28", "line-width": 4, "line-dasharray": [1.5, 1] }
         });
+        map.addSource("tsrfarm-farm-center", {
+          type: "geojson",
+          data: centerRef.current
+            ? { type: "Feature", properties: { label: "Pusat kebun" }, geometry: { type: "Point", coordinates: [centerRef.current.longitude, centerRef.current.latitude] } }
+            : { type: "FeatureCollection", features: [] }
+        });
+        map.addLayer({
+          id: "tsrfarm-farm-center-point", type: "circle", source: "tsrfarm-farm-center",
+          paint: { "circle-radius": 7, "circle-color": "#1d5e9b", "circle-stroke-width": 3, "circle-stroke-color": "#ffffff" }
+        });
         map.addSource("tsrfarm-boundary-draft", {
           type: "geojson",
           data: { type: "Feature", properties: {}, geometry: { type: "LineString", coordinates: [] } }
@@ -160,6 +170,10 @@ export function FarmGisMap({ plots, selectedPlotId, center, onSelectPlot, onSave
     if (!map?.isStyleLoaded()) return;
     const source = map.getSource("tsrfarm-plots") as GeoJSONSource | undefined;
     source?.setData(geojson);
+    const centerSource = map.getSource("tsrfarm-farm-center") as GeoJSONSource | undefined;
+    centerSource?.setData(center
+      ? { type: "Feature", properties: { label: "Pusat kebun" }, geometry: { type: "Point", coordinates: [center.longitude, center.latitude] } }
+      : { type: "FeatureCollection", features: [] });
     const focusedBounds = boundsFor(plots.filter(plot => plot.id === selectedPlotId)) ?? boundsFor(plots);
     if (focusedBounds) map.fitBounds(focusedBounds, { padding: 56, maxZoom: 17, duration: 350 });
     if (map.getLayer("tsrfarm-plots-selected")) {
