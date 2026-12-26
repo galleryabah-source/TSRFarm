@@ -86,7 +86,7 @@ function collectTenantPermissions(routeCall: ts.CallExpression): string[] {
     const permissionArg = node.arguments[4];
     const directPermission = stringValue(permissionArg);
     if (directPermission) {
-      permissions.push(directPermission);
+      if (/^[a-z_]+:[a-z_]+$/.test(directPermission)) permissions.push(directPermission);
       return;
     }
     if (permissionArg && ts.isIdentifier(permissionArg)) {
@@ -94,7 +94,7 @@ function collectTenantPermissions(routeCall: ts.CallExpression): string[] {
       if (initializer) {
         walk(initializer, child => {
           const permission = stringValue(child as ts.Expression);
-          if (permission) permissions.push(permission);
+          if (permission && /^[a-z_]+:[a-z_]+$/.test(permission)) permissions.push(permission);
         });
       }
     }
