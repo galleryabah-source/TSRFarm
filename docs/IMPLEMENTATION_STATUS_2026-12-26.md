@@ -220,3 +220,15 @@ Do not average these figures into a production-readiness percentage. Hosting, fi
 - Exact code head `09ee875b2ef32627fb01ac6429ada31608d920b0` passed push API `51953989042`, push Database `51953988901`, push Local staging `51953988908`, PR API `51953995293`, PR Database `51953995281` and PR Local staging `51953995288`. The API PostgreSQL integration job reported 51 tests, 51 passed, 0 failed; the named operations test passed.
 - Matrix totals are now 16 runtime-accepted routes (IDs 3, 7, 9–11, 20–26, 63–66), 1 handler-contract route (ID 2), and 74 candidate-only routes. Overall status remains `OPEN_NOT_ACCEPTANCE`.
 - This evidence is limited to farm-input collection GET. Farm-input creation remains a separate acceptance unit. PR #197 remains Draft/Open/unmerged; committed API lockfile and Docker `npm ci` reproducibility remain open.
+
+## 19. Farm-input inventory creation authorization — exact code head 121bc1026b93fb7a51c297f8d2e465a5353449ca
+
+- Route ID 8, `POST /api/v1/tenants/:tenantId/farm-inputs`, is now recorded as `route_runtime_accepted`.
+- The operations PostgreSQL integration test exercises the registered route with an owner-positive create (HTTP 201), then verifies agronomist, field_worker and viewer receive HTTP 403.
+- The test snapshots the owner's inventory collection before and after denied creation attempts and asserts the item IDs remain identical, proving the denied requests did not persist new inventory items.
+- A valid Alpha owner attempting to create inventory under the Beta tenant URL receives HTTP 403. This verifies tenant membership scope denial; it is not represented as a foreign-object 404 test.
+- The six-role permission contract separately confirms `ledger:write` is granted only to owner, admin and farm_manager. The direct positive route request in this case is owner; admin/farm_manager route-specific positive HTTP calls are not claimed by this evidence.
+- Exact code head `121bc1026b93fb7a51c297f8d2e465a5353449ca` passed API PR run `51955269290`: API build/unit, PostgreSQL integration (51 tests, 51 passed, 0 failed), browser sync E2E and container image build. Database PR run `51955269223` passed migration/RLS and PostGIS smoke. Local staging PR rehearsal `51955269204` passed. Matching push checks also passed: API `51955264993`, Database `51955264988`, Local staging `51955264998`.
+- Matrix totals are now 17 runtime-accepted routes (IDs 3, 7–11, 20–26, 63–66), 1 handler-contract route (ID 2), and 73 candidate-only routes. Overall status remains `OPEN_NOT_ACCEPTANCE`; this is not completion of the 91-route authorization audit.
+- PR #197 remains Draft/Open/unmerged. The API lockfile is still not committed and Docker dependency installation reproducibility remains open. No production deployment or production migration was performed.
+
