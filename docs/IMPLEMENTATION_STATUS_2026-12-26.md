@@ -125,3 +125,12 @@ Do not average these figures into a production-readiness percentage. Hosting, fi
 - Keep PRs Draft until their acceptance evidence is reviewed.
 - Do not merge to `main`, provision hosted infrastructure, change production DNS, apply production migrations or deploy without explicit owner approval.
 - Preserve the canonical roadmap baseline. Record progress as dated evidence rather than silently rewriting phase commitments.
+
+## 9. Runtime authorization evidence update — 2026-12-26
+
+- Route ID 3, `GET /api/v1/identity/me`, is now the first route recorded as `route_runtime_accepted` in `docs/ROUTE_RUNTIME_TEST_MATRIX_2026-12-26.json`.
+- Evidence is the named PostgreSQL integration test `identity discovery exposes only active memberships and active tenants`, executed successfully in API PR workflow run `51944430773` (job `api-postgres-integration`) on code head `5bf1e971efe267e354109c3bfa63e3a3677342d1`.
+- Assertions cover issuer+subject identity binding, foreign issuer rejection, active membership/tenant filtering, disabled-user denial, concurrent account-deactivation serialization, and no-store response headers. The identity route has no tenant role matrix; the matrix records the applicable OIDC identity contract instead.
+- Exact-head push and pull-request workflows are green: API checks, Database checks, and Local staging rehearsal (six workflow runs total). API integration reported 49 tests, 0 failures; the sync-client suite reported 51 tests, 0 failures. API unit-only job intentionally skips DB-dependent identity integration; the PostgreSQL integration job executes it and passed.
+- The other 90 route rows remain `suite_candidate_only_not_route_accepted`; overall matrix status remains `OPEN_NOT_ACCEPTANCE`. No PR merge, production migration, hosted provisioning or deployment was performed.
+- Reproducible Docker dependency installation remains open: the repository still lacks a committed `apps/api/package-lock.json`, and `Dockerfile` still uses `npm install --no-package-lock`. The CI-generated lockfile artifact is not a substitute for a reviewed, tracked lockfile.
