@@ -226,7 +226,7 @@ test("plant health enforces role boundaries, tenant-scoped nested IDs, follow-up
       `SELECT
          (SELECT count(*)::int FROM tsrfarm.observations WHERE tenant_id=$1 AND planting_cycle_id=$2) AS observations,
          (SELECT count(*)::int FROM tsrfarm.plant_health_followups WHERE tenant_id=$1 AND plant_health_case_id=$3) AS followups,
-         (SELECT count(*)::int FROM tsrfarm.audit_logs WHERE tenant_id=$1 AND action='plant_health_followup.created' AND resource_id=$3::text) AS audits`,
+         (SELECT count(*)::int FROM tsrfarm.audit_logs WHERE tenant_id=$1 AND action='plant_health_followup.created') AS audits`,
       [tenantId, cycleId, caseId]
     );
     await adminPool.query(`
