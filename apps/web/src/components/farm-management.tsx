@@ -12,6 +12,7 @@ import { DeviceManagement } from "./device-management";
 import { CareCalendar } from "./care-calendar";
 import { GrowthMonitoringTimeline } from "./growth-monitoring-timeline";
 import { FarmGisMap } from "./farm-gis-map";
+import { BoundaryConflictReview } from "./boundary-conflict-review";
 
 type Farm = { id:string; name:string; regency?:string|null; latitude?:number|string|null; longitude?:number|string|null; areaValue?:number|null; areaUnit?:string|null };
 type PlotBoundary = { type:"MultiPolygon"; coordinates:number[][][][] };
@@ -441,6 +442,7 @@ export function FarmManagement({ tenantId, role }: { tenantId:string; role:strin
           onSelectPlot={setPlotId}
           onSaveBoundary={savePlotBoundary}
         />
+        <BoundaryConflictReview tenantId={tenantId} farmId={farmId} onResolved={() => { void refreshBoundaryQueueSummary(); }} />
       </section>
       <div className="farm-metrics">
         <article><span>Farm</span><strong>{farms.length}</strong></article>
