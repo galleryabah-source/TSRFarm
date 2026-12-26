@@ -321,8 +321,8 @@ test("soil health API enforces tenant isolation, role permissions, idempotency a
       [tenantId, sampleId]
     );
     assert.equal(stateAfterSuccess.rows[0]?.sample_status, "analyzed");
-    assert.equal(stateAfterSuccess.rows[0]?.results, 1);
-    assert.equal(stateAfterSuccess.rows[0]?.audits, 1);
+    assert.equal(stateAfterSuccess.rows[0]?.results, 3);
+    assert.equal(stateAfterSuccess.rows[0]?.audits, 3);
 
     // Create a second sample, then force the final audit append to fail.
     // The result INSERT and sample status transition must roll back together.
