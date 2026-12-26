@@ -1,7 +1,7 @@
 # TSRFARM — Route Authorization Source Audit
 
 **Branch:** `security/runtime-delete-privilege-hardening`  
-**Snapshot:** 2026-12-26  
+**Snapshot:** 2026-12-26 (updated after soil-health runtime probe)  
 **Manifest:** `docs/ROUTE_AUTHORIZATION_MANIFEST_2026-12-24.md`  
 **Status:** Static source-parity controls and selected PostgreSQL-backed runtime probes are implemented. Full 91-route runtime acceptance remains OPEN.
 
@@ -41,7 +41,9 @@ This is source-level drift detection. It is not proof that every guard's busines
 - Membership downgrade, membership suspension and tenant suspension are tested against authorization row-lock serialization.
 - Boundary mutation tests cover idempotent replay, conflicting mutation IDs, stale revisions, denied viewer writes, and atomic rollback of geometry/revision/receipt when audit append fails.
 - `apps/api/test/devices.integration.test.ts` exercises the six tenant roles against device listing/creation and sync/bootstrap boundaries. It snapshots device, challenge, credential, sync, bootstrap and audit state before denied requests and asserts that those requests leave state unchanged. It also exercises cross-tenant device/bootstrap probes and device-management mutation denial.
-- Cultivation, operations, costing, bootstrap-concurrency and tenant-membership-lock integration suites provide additional targeted runtime coverage.
+- `apps/api/test/soil-health.integration.test.ts` now exercises field-worker sample creation, viewer denial with unchanged sample/result/audit counts, exact idempotent replay and conflicting replay, field-worker denial of interpretation, cross-tenant nested sample lookup rejection, agronomist result entry, viewer result read, and atomic rollback of result/status writes when the final audit append is forced to fail.
+- The cultivation integration suite also exercises the care-task media upload-intent failure path with a disposable database trigger; this proves the intent transaction rolls back when the injected database write fails, but does not replace a complete live Storage-provider acceptance test.
+- Operations, costing, bootstrap-concurrency and tenant-membership-lock integration suites provide additional targeted runtime coverage.
 - `database/tests/tenant_rls_catalog_smoke.sql` checks ENABLE/FORCE RLS coverage for the tenant-owned inventory and future tables carrying `tenant_id`.
 - `database/tests/runtime_security_smoke.sql` runs as the actual restricted `app_runtime_ci` login and verifies role attributes, schema access, search path, forbidden DDL/public access, hard-delete restrictions and fail-closed RLS behavior.
 
@@ -50,7 +52,7 @@ These are meaningful controls, but they do not yet constitute a complete negativ
 ## Remaining acceptance gaps — OPEN
 
 1. Expand role/permission runtime probes across every critical permission family and every route where role-specific behavior changes the result.
-2. Expand guessed foreign-ID and mismatched nested parent/child tests across all high-risk writes, including media, soil results, costing evidence, Plant Health and bootstrap sessions.
+2. Expand guessed foreign-ID and mismatched nested parent/child tests across all high-risk writes, especially media, Plant Health follow-ups and bootstrap sessions. Soil sample nested tenant rejection now has a dedicated PostgreSQL-backed runtime probe.
 3. For each denied mutation family, prove that domain rows and all applicable audit, ledger, sync receipt, outbox and media effects remain unchanged. Existing checks cover selected paths, not every mutation family.
 4. Extend pooled-connection failure coverage beyond the forced database-error case to additional rollback/timeout/cancellation paths; retain the sequential, concurrent and failed-request cleanup assertions.
 5. Complete human review of manifest semantics against product/business policy; AST parity can prove source consistency but cannot decide whether a permission is appropriate.
@@ -58,20 +60,18 @@ These are meaningful controls, but they do not yet constitute a complete negativ
 
 ## CI routing observation
 
-PR #195 changes API route and PostgreSQL integration-test files, but its base branch is `sync/boundary-acknowledgement-persistence`. The `pull_request.branches` filter in `.github/workflows/api-check.yml` does not include `sync/**` (or `gis/**`). The latest PR event for PR #195 therefore showed Web Application Checks but no API checks. Its feature-branch push workflow is path-filtered per commit, so a later UI-only commit does not prove that earlier API changes were exercised by the current head's API workflow.
-
-PR #197's API checks do run against its own feature-branch base and validate the current combined API tree, including the base branch content. However, the workflow filter should be corrected for integration-target branches in a dedicated CI change so future API changes targeting `sync/**` or `gis/**` cannot silently miss PR validation. Do not treat the absence of a check as a passing check.
+PR #195 targets `sync/boundary-acknowledgement-persistence`; its earlier PR event did not run API or Database checks because the workflow branch filters omitted `sync/**`. PR #198 now adds `sync/**` to push and pull-request filters for API and Database workflows, and adds `gis/**` to the API pull-request filter. The push and pull-request API/Database workflows for PR #198's current head completed successfully. PR #198 remains Draft, so PR #195 will not inherit the corrected target-branch workflow filter until that configuration change is approved and merged into its base branch. Do not treat an absent check as a passing check.
 
 ## Exact-head CI evidence
 
-The exact PR #197 head inspected for this snapshot is `c7fbd42e29d6587982d95c765f9ff9714ff2ea1d`.
+The exact PR #197 code head inspected for this snapshot is `6d6bf4281139bfe61cfe8b67d535ea2dc2fbcdb6`.
 
-All jobs completed successfully on that SHA:
+On that exact code SHA, API and Database workflows completed successfully:
 
 - **Database checks:** `postgres-migration-and-rls` and `postgis-capability-smoke`.
 - **API checks:** `api-build-and-test`, `api-postgres-integration` and `browser-sync-e2e`.
-- **Local staging rehearsal:** `disposable-postgres-rehearsal`.
+- **Local staging rehearsal:** `disposable-postgres-rehearsal` was still running at the time of this document update; do not count it as passed until the workflow reports success.
 
-This confirms the CI and disposable rehearsal gates for that exact commit. It does not constitute production deployment, real-provider authentication acceptance, production backup/restore evidence or full route-by-route security sign-off. Recheck the exact head after any subsequent commit.
+The API integration workflow includes the new soil-health runtime test and completed successfully on this SHA. This confirms API and database CI, not production deployment, real-provider authentication acceptance, production backup/restore evidence or full route-by-route security sign-off. Recheck the exact head after any subsequent code commit.
 
 **Decision:** route authorization source parity and selected runtime controls have materially improved, but authorization acceptance remains OPEN. PR #197 remains Draft. No merge to `main`, production migration, or production deployment is authorized by this report.
