@@ -37,10 +37,12 @@ test("production costing policy API enforces tenant scope, owner/admin authority
     .setIssuer(issuer).setAudience("tsrfarm-api")
     .setSubject(subject).setIssuedAt().setExpirationTime("5m").sign(privateKey);
 
-  const [ownerToken, adminToken, farmManagerToken, viewerToken, betaOwnerToken] = await Promise.all([
+  const [ownerToken, adminToken, farmManagerToken, agronomistToken, fieldWorkerToken, viewerToken, betaOwnerToken] = await Promise.all([
     tokenFor("ci|alpha-owner"),
     tokenFor("ci|alpha-admin"),
     tokenFor("ci|alpha-farm-manager"),
+    tokenFor("ci|alpha-agronomist"),
+    tokenFor("ci|alpha-field-worker"),
     tokenFor("ci|alpha-viewer"),
     tokenFor("ci|beta-owner")
   ]);
@@ -76,6 +78,32 @@ test("production costing policy API enforces tenant scope, owner/admin authority
     assert.equal(created.statusCode, 201);
     policyId = created.json().data.id as string;
     assert.equal(created.json().data.status, "draft");
+
+    const collectionUrl=`/api/v1/tenants/${tenantId}/production-costing-policies`;
+    const policyReadRoles=[
+      ["owner",ownerToken],["admin",adminToken],["farm_manager",farmManagerToken],
+      ["agronomist",agronomistToken],["viewer",viewerToken]
+    ] as const;
+    for(const [role,token] of policyReadRoles){
+      const collectionRead=await app.inject({
+        method:"GET",url:collectionUrl,headers:{authorization:`Bearer ${token}`}
+      });
+      assert.equal(collectionRead.statusCode,200,`${role} must read costing-policy collection`);
+      assert.ok(collectionRead.json().data.some((policy:{id:string})=>policy.id===policyId),
+        `${role} must see the policy belonging to the active tenant`);
+    }
+    const fieldWorkerCollectionDenied=await app.inject({
+      method:"GET",url:collectionUrl,headers:{authorization:`Bearer ${fieldWorkerToken}`}
+    });
+    assert.equal(fieldWorkerCollectionDenied.statusCode,403);
+
+    const betaCollection=await app.inject({
+      method:"GET",url:`/api/v1/tenants/${betaTenantId}/production-costing-policies`,
+      headers:{authorization:`Bearer ${betaOwnerToken}`}
+    });
+    assert.equal(betaCollection.statusCode,200);
+    assert.equal(betaCollection.json().data.some((policy:{id:string})=>policy.id===policyId),false,
+      "Beta costing-policy collection must not disclose Alpha policy IDs");
 
     const initialReadiness = await app.inject({
       method: "GET",
@@ -156,6 +184,21 @@ test("production costing policy API enforces tenant scope, owner/admin authority
     });
     assert.equal(duplicateRule.statusCode, 409);
     assert.equal(duplicateRule.json().error.code, "COSTING_CATEGORY_RULE_EXISTS");
+
+    for(const [role,token] of policyReadRoles){
+      const roleDetailRead=await app.inject({
+        method:"GET",url:`/api/v1/tenants/${tenantId}/production-costing-policies/${policyId}`,
+        headers:{authorization:`Bearer ${token}`}
+      });
+      assert.equal(roleDetailRead.statusCode,200,`${role} must read the tenant-owned costing policy`);
+      assert.equal(roleDetailRead.json().data.id,policyId);
+      assert.equal(roleDetailRead.json().data.rules.length,1);
+    }
+    const fieldWorkerDetailDenied=await app.inject({
+      method:"GET",url:`/api/v1/tenants/${tenantId}/production-costing-policies/${policyId}`,
+      headers:{authorization:`Bearer ${fieldWorkerToken}`}
+    });
+    assert.equal(fieldWorkerDetailDenied.statusCode,403);
 
     const viewerRead = await app.inject({
       method: "GET",
