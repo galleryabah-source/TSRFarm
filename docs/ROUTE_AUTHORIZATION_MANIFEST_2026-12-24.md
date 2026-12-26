@@ -91,7 +91,7 @@ This is the per-method/path policy ledger for the current registered API invento
 | 81 | POST | `/api/v1/tenants/:tenantId/sync/devices/:deviceId/enrollment/reissue` | `tenant_permission_plus_role_guard` | `device:manage` | owner/admin only; device tenant ownership | `devices.ts` |
 | 82 | POST | `/api/v1/tenants/:tenantId/sync/devices/:deviceId/activate` | `tenant_permission_plus_role_guard` | `device:manage` | owner/admin only; device tenant ownership | `devices.ts` |
 | 83 | POST | `/api/v1/tenants/:tenantId/sync/devices/:deviceId/credentials/rotate` | `tenant_permission_plus_role_guard` | `device:manage` | owner/admin only; device tenant ownership | `devices.ts` |
-| 84 | PATCH | `/api/v1/tenants/:tenantId/sync/devices/:deviceId/assignment` | `tenant_permission` | `care_task:write` | assignee active tenant membership | `operations.ts` |
+| 84 | PATCH | `/api/v1/tenants/:tenantId/sync/devices/:deviceId/assignment` | `tenant_permission_plus_role_guard` | `device:manage` | owner/admin only; assigned membership must belong to the same tenant | `devices.ts` |
 | 85 | POST | `/api/v1/tenants/:tenantId/sync/devices/:deviceId/revoke` | `tenant_permission_plus_role_guard` | `device:manage` | owner/admin only; device tenant ownership | `devices.ts` |
 | 86 | POST | `/api/v1/tenants/:tenantId/sync/batches` | `tenant_permission_plus_device` | `sync:push` | active device credential bound to tenant/membership | `sync.ts` |
 | 87 | GET | `/api/v1/tenants/:tenantId/sync/changes` | `tenant_permission_plus_device` | `sync:pull` | active device credential bound to tenant/membership | `sync.ts` |
