@@ -191,3 +191,60 @@ test("registered API routes exactly match the reviewed authorization inventory",
     await app.close();
   }
 });
+
+
+test("runtime test mapping covers every manifest route and references existing suites", () => {
+  const manifest = readFileSync(
+    new URL("../../../docs/ROUTE_AUTHORIZATION_MANIFEST_2026-12-24.md", import.meta.url),
+    "utf8"
+  );
+  const matrix = JSON.parse(readFileSync(
+    new URL("../../../docs/ROUTE_RUNTIME_TEST_MATRIX_2026-12-26.json", import.meta.url),
+    "utf8"
+  )) as {
+    status: string;
+    manifest_route_count: number;
+    entries: Array<{
+      route_id: number;
+      method: string;
+      route: string;
+      candidate_test_suites: string[];
+      evidence_status: string;
+    }>;
+  };
+  const manifestRows = [...manifest.matchAll(
+    /^\\|\\s*(\\d+)\\s*\\|\\s*(GET|POST|PATCH|PUT|DELETE)\\s*\\|\\s*`([^`]+)`\\s*\\|/gm
+  )].map((match) => ({
+    route_id: Number(match[1]),
+    method: match[2]!,
+    route: match[3]!
+  }));
+
+  assert.equal(matrix.status, "OPEN_NOT_ACCEPTANCE",
+    "candidate mapping must not silently become authorization acceptance");
+  assert.equal(matrix.manifest_route_count, 91);
+  assert.equal(matrix.entries.length, manifestRows.length,
+    "every manifest route must have one runtime test mapping row");
+  assert.equal(new Set(matrix.entries.map((entry) => entry.route_id)).size, matrix.entries.length,
+    "runtime test mapping contains duplicate route IDs");
+
+  const manifestById = new Map(manifestRows.map((row) => [row.route_id, row]));
+  for (const entry of matrix.entries) {
+    const manifestRow = manifestById.get(entry.route_id);
+    assert.ok(manifestRow, `runtime mapping references unknown route ID ${entry.route_id}`);
+    assert.equal(entry.method, manifestRow.method, `method drift for route ID ${entry.route_id}`);
+    assert.equal(entry.route, manifestRow.route, `path drift for route ID ${entry.route_id}`);
+    assert.ok(entry.candidate_test_suites.length > 0,
+      `route ID ${entry.route_id} has no candidate test suite`);
+    assert.equal(entry.evidence_status, "suite_candidate_only_not_route_accepted",
+      `route ID ${entry.route_id} must not be accepted from suite-name mapping alone`);
+
+    for (const suite of entry.candidate_test_suites) {
+      assert.match(suite, /^[a-z0-9-]+\\.test\\.ts$/,
+        `invalid candidate test suite name for route ID ${entry.route_id}`);
+      const suiteSource = readFileSync(new URL(`./${suite}`, import.meta.url), "utf8");
+      assert.match(suiteSource, /\\btest\\s*\\(/,
+        `candidate suite ${suite} has no executable node:test case`);
+    }
+  }
+});
