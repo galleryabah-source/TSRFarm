@@ -1964,6 +1964,38 @@ test("agricultural operations enforce role, assignment, cycle integrity and offl
     assert.equal(stockLotsBeforeSale.json().data.length,1);
     assert.equal(Number(stockLotsBeforeSale.json().data[0].quantityAvailable),10);
 
+    // The stock-lot listing is a harvest:read surface. Verify the complete
+    // reviewed tenant-role contract and that parent-cycle/tenant scoping is
+    // applied to the collection endpoint, not only to individual sale routes.
+    const stockLotReadRoleMatrix=[
+      ["owner",ownerToken],["admin",adminToken],["farm_manager",farmManagerToken],
+      ["agronomist",agronomistToken],["field_worker",fieldWorkerToken],["viewer",viewerToken]
+    ] as const;
+    for(const [role,token] of stockLotReadRoleMatrix){
+      const response=await stockApp.inject({
+        method:"GET",url:stockLotsUrl,headers:headers(token)
+      });
+      assert.equal(response.statusCode,200, `${role} stock-lot listing must match harvest:read policy`);
+      assert.equal(response.json().data.length,1);
+      assert.equal(response.json().data[0].id,stockLotId);
+    }
+    const foreignTenantStockLots=await stockApp.inject({
+      method:"GET",
+      url:`/api/v1/tenants/${betaTenantId}/planting-cycles/${betaCycleId}/stock-lots`,
+      headers:headers(betaOwnerToken)
+    });
+    assert.equal(foreignTenantStockLots.statusCode,200);
+    assert.deepEqual(foreignTenantStockLots.json().data,[],
+      "a valid foreign tenant and cycle must not disclose another tenant's stock lot");
+    const wrongCycleStockLots=await stockApp.inject({
+      method:"GET",
+      url:`/api/v1/tenants/${tenantId}/planting-cycles/${secondCycleId}/stock-lots`,
+      headers:headers(viewerToken)
+    });
+    assert.equal(wrongCycleStockLots.statusCode,200);
+    assert.deepEqual(wrongCycleStockLots.json().data,[],
+      "stock-lot collection must not include lots owned by another cycle in the same tenant");
+
     const salesUrl=`/api/v1/tenants/${tenantId}/planting-cycles/${cycleId}/stock-lots/${stockLotId}/sales`;
     const salePayload={
       clientMutationId:"50000000-0000-4000-8000-000000000002",
