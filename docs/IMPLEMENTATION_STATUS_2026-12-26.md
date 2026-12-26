@@ -16,9 +16,9 @@ No production deployment is evidenced by this status. No merge to `main` is auth
 |---|---:|---|---|---|---|
 | MapLibre + PostGIS GIS | [#195](https://github.com/galleryabah-source/TSRFarm/pull/195) | `b0821642ec7a66ae733392122a293f41a52e086e` | Open, Draft, not merged | Web checks, PostGIS capability smoke, PostgreSQL migration/RLS all successful | Browser visual UAT; select and validate production basemap/style provider, attribution, availability and service terms; set HTTPS `NEXT_PUBLIC_TSRFARM_MAP_STYLE_URL` in the intended environment |
 | Offline boundary synchronization | [#196](https://github.com/galleryabah-source/TSRFarm/pull/196) | `221cdbb5e9744fdab041f2f83185267e7961623c` | Open, Draft, not merged | API build/test, PostgreSQL integration, browser sync E2E, disposable PostgreSQL rehearsal, database and PostGIS checks successful | Field-device/browser UAT under real intermittent connectivity; verify recovery and conflict-resolution usability |
-| Route authorization and Plant Health security | [#197](https://github.com/galleryabah-source/TSRFarm/pull/197) | Branch head `ef610301da59a45dbe9d6b6d925ce8e28491539a` (docs-only after code head `af13a57f90849db488b519f029b315583a84728a`) | Open, Draft, not merged | Code head `af13a57...`: API, Database and Local staging push + PR all green. Latest docs-only head `ef610301...`: Database push run `51916445852` and API/Database/Local staging PR runs `51916450697`, `51916450724`, `51916450709` all successful. | Reproducible dependency lock still open; expand adversarial runtime coverage across all critical route families and roles; human review of permission semantics |
+| Route authorization and Plant Health security | [#197](https://github.com/galleryabah-source/TSRFarm/pull/197) | `9483d85a10a904479f3bfe205693d5d06752d2c9` | Open, Draft, not merged | Exact-head push runs: API `51921731225`, Database `51921731289`; exact-head PR runs: API `51921738400`, Database `51921738409`, Local staging `51921738383` — all completed successfully. API includes build/test, PostgreSQL integration, browser sync E2E and container image build. | Commit the generated API lockfile; update Dockerfile to use `npm ci`; complete runtime route × role × method × object acceptance and human review |
 
-CI statements above apply only to the exact commit SHAs shown. For PR #197, the code validation remains tied to `af13a57...`; the current `ef610301...` head adds documentation only and has fresh successful workflow results recorded above. A later code commit requires fresh checks.
+CI statements above apply only to the exact commit SHAs shown. PR #197 exact head `9483d85a10a904479f3bfe205693d5d06752d2c9` has fresh successful push, pull_request and disposable staging runs listed above. A later code commit requires fresh checks.
 
 | CI branch-filter hardening | [#198](https://github.com/galleryabah-source/TSRFarm/pull/198) | `2d1908e03f3325dbbef745a61eb79e06a69334ee` | Open, Draft, not merged | API and Database checks successful on both push and pull_request events (exact head `2d1908e03f3325dbbef745f029b315583a84728a`) | Must be accepted into the `sync/**` target branch before PR #195 can inherit its corrected API PR-event filter; no merge performed |
 
@@ -32,6 +32,13 @@ CI statements above apply only to the exact commit SHAs shown. For PR #197, the 
 - Exact-head CI for code commit `af13a57f90849db488b519f029b315583a84728a` is green on both push and pull_request events: API checks, Database checks, and Local staging rehearsal.
 
 Static source parity and CI are necessary but not sufficient proof that every business authorization decision is correct. Continue runtime tests for all six tenant roles against critical permission families. Denied operations must leave domain rows, audit records, ledger entries, sync receipts and outbox state unchanged.
+
+## 3A. Reproducible API dependency checkpoint
+
+- The API CI resolver generated `apps/api/package-lock.json` with Node.js 22/npm 10 and validated the generated dependency graph using `npm ci` on the earlier exact head `a7c57738d20dbfb6697af92020de666a3c6f36ff`.
+- The generated lockfile was uploaded as the short-lived Actions artifact `tsrfarm-api-package-lock` for review; it is not committed to the branch.
+- The current workflow prefers `npm ci` when a committed lockfile exists, but the Dockerfile still uses `npm install --no-package-lock` and therefore remains non-reproducible.
+- Do not mark the container dependency gate complete until the exact generated lockfile is committed, Dockerfile uses `npm ci`, and the exact resulting container build passes.
 
 ## 4. Architecture and domain slices already represented in the repository
 
