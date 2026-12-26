@@ -300,7 +300,8 @@ BEGIN
     SELECT
       constraint_record.conname AS constraint_name,
       source_relation.relname AS source_table,
-      target_relation.relname AS target_table
+      target_relation.relname AS target_table,
+      pg_get_constraintdef(constraint_record.oid) AS constraint_definition
     FROM pg_constraint constraint_record
     JOIN pg_class source_relation
       ON source_relation.oid = constraint_record.conrelid
@@ -331,10 +332,11 @@ BEGIN
       )
   LOOP
     RAISE EXCEPTION
-      'Tenant-owned FK %.% -> % must pair tenant_id on both sides',
+      'Tenant-owned FK %.% -> % must pair tenant_id on both sides: %',
       foreign_key_record.source_table,
       foreign_key_record.constraint_name,
-      foreign_key_record.target_table;
+      foreign_key_record.target_table,
+      foreign_key_record.constraint_definition;
   END LOOP;
 END;
 $tenant_composite_fk_inventory$;
