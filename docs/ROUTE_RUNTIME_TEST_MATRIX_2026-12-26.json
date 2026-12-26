@@ -5,7 +5,7 @@
   "branch": "security/runtime-delete-privilege-hardening",
   "manifest_blob_sha": "4985db3762d463396c40fb13fb94c8124bf41ce6",
   "manifest_route_count": 91,
-  "purpose": "Conservative planning index linking each manifest row to candidate existing test suites. Candidate suite names are not proof that a route has a passing runtime test.",
+  "purpose": "Conservative planning index linking each manifest row to candidate existing test suites and selected named test cases. Candidate references are not proof of route acceptance.",
   "status": "OPEN_NOT_ACCEPTANCE",
   "test_source_blobs": {
     "tenant.integration.test.ts": "6f0c11daf3db51f8aa5302ca9d452551e5b11664",
@@ -28,7 +28,8 @@
       "foreign tenant and mismatched nested object IDs where applicable",
       "denied-write before/after snapshots for domain, audit, ledger, sync receipt and outbox effects",
       "disposable PostgreSQL execution from empty database"
-    ]
+    ],
+    "candidate_test_names": "Test names are candidate references only until the exact test assertions and successful run are reviewed."
   },
   "entries": [
     {
@@ -43,7 +44,11 @@
         "crops.test.ts"
       ],
       "evidence_status": "suite_candidate_only_not_route_accepted",
-      "required_next_step": "Add an explicit runtime test reference and verify method, role, object ownership, additional guards, and denied-write side-effect assertions."
+      "required_next_step": "Add an explicit runtime test reference and verify method, role, object ownership, additional guards, and denied-write side-effect assertions.",
+      "candidate_test_names": [
+        "crop search uses only the published PostgreSQL view and parameterized SQL",
+        "unpublished or missing crop profile returns 404"
+      ]
     },
     {
       "route_id": 2,
@@ -57,7 +62,11 @@
         "crops.test.ts"
       ],
       "evidence_status": "suite_candidate_only_not_route_accepted",
-      "required_next_step": "Add an explicit runtime test reference and verify method, role, object ownership, additional guards, and denied-write side-effect assertions."
+      "required_next_step": "Add an explicit runtime test reference and verify method, role, object ownership, additional guards, and denied-write side-effect assertions.",
+      "candidate_test_names": [
+        "crop search uses only the published PostgreSQL view and parameterized SQL",
+        "unpublished or missing crop profile returns 404"
+      ]
     },
     {
       "route_id": 3,
@@ -72,7 +81,10 @@
         "oidc.test.ts"
       ],
       "evidence_status": "suite_candidate_only_not_route_accepted",
-      "required_next_step": "Add an explicit runtime test reference and verify method, role, object ownership, additional guards, and denied-write side-effect assertions."
+      "required_next_step": "Add an explicit runtime test reference and verify method, role, object ownership, additional guards, and denied-write side-effect assertions.",
+      "candidate_test_names": [
+        "verified OIDC identity and active local identity resolution in identity.integration.test.ts"
+      ]
     },
     {
       "route_id": 4,
@@ -559,7 +571,7 @@
       "additional_guard": "also roleCan(soil_health:interpret) and roleCan(cycle:read)",
       "source_module": "decision-support-evidence.ts",
       "candidate_test_suites": [
-        "REVIEW_REQUIRED"
+        "cultivation.integration.test.ts"
       ],
       "evidence_status": "suite_candidate_only_not_route_accepted",
       "required_next_step": "Add an explicit runtime test reference and verify method, role, object ownership, additional guards, and denied-write side-effect assertions."
