@@ -104,6 +104,14 @@ test("plant health enforces role boundaries, tenant-scoped nested IDs, follow-up
     assert.equal(betaCycle.statusCode, 201, betaCycle.body);
     const betaCycleId = betaCycle.json().data.id as string;
 
+    const activatedCycle = await app.inject({
+      method: "POST",
+      url: `/api/v1/tenants/${tenantId}/planting-cycles/${cycleId}/status`,
+      headers: { authorization: `Bearer ${ownerToken}` },
+      payload: { status: "active" }
+    });
+    assert.equal(activatedCycle.statusCode, 200, activatedCycle.body);
+
     const sourceObservation = await app.inject({
       method: "POST",
       url: `/api/v1/tenants/${tenantId}/planting-cycles/${cycleId}/observations`,
