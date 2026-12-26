@@ -2075,7 +2075,9 @@ test("agricultural operations enforce role, assignment, cycle integrity and offl
             (SELECT count(*)::integer FROM harvest_stock_movements WHERE tenant_id=$1 AND source_harvest_record_id=$2) AS movements,
             (SELECT count(*)::integer FROM audit_logs WHERE tenant_id=$1 AND resource_type='harvest_stock_lot'
               AND resource_id IN (SELECT id::text FROM harvest_stock_lots WHERE tenant_id=$1 AND harvest_record_id=$2)) AS audits,
-            (SELECT count(*)::integer FROM harvest_stock_lots WHERE tenant_id=$1 AND client_mutation_id=$3) AS receipts`,
+            (SELECT count(*)::integer FROM harvest_stock_lots WHERE tenant_id=$1 AND client_mutation_id=$3) AS receipts,
+            (SELECT count(*)::integer FROM audit_logs WHERE tenant_id=$1 AND resource_type='harvest_stock_lot'
+              AND action='harvest_stock_lot.received') AS auditEvents`,
           [tenantId,harvestId,mutationId]
         );
         await client.query("COMMIT");
@@ -2107,6 +2109,68 @@ test("agricultural operations enforce role, assignment, cycle integrity and offl
       assert.equal(deniedStockReceipt.statusCode,403,`${role} must not create harvest stock receipts without harvest:write`);
       assert.deepEqual(await readStockReceiptEvidence(mutationId),beforeDeniedStockReceipt,
         `${role} denied stock receipt must not create a lot, movement, audit event or idempotency receipt`);
+    }
+
+    // Prove stock-lot receipt is atomic at both write boundaries:
+    // after the lot insert (movement failure) and after lot+movement (audit failure).
+    const stockLotRollbackDatabaseUrl=process.env.DATABASE_URL;
+    assert.ok(stockLotRollbackDatabaseUrl,"disposable integration database URL is required for stock-lot rollback injection");
+    assert.equal(process.env.NODE_ENV,"test","stock-lot rollback injection must run only in test mode");
+    const stockLotRollbackDatabaseName=new URL(stockLotRollbackDatabaseUrl).pathname.split("/").filter(Boolean).at(-1)??"";
+    assert.match(stockLotRollbackDatabaseName,/(?:^|_)(?:test|rehearsal)(?:_|$)/i,
+      "stock-lot rollback injection is restricted to a disposable test or rehearsal database");
+    for(const failure of [
+      {
+        label:"movement",
+        table:"harvest_stock_movements",
+        mutationId:"50000000-0000-4000-8000-000000000011",
+        functionName:"ci_force_harvest_stock_lot_movement_failure_fn",
+        triggerName:"ci_force_harvest_stock_lot_movement_failure"
+      },
+      {
+        label:"audit",
+        table:"audit_logs",
+        mutationId:"50000000-0000-4000-8000-000000000012",
+        functionName:"ci_force_harvest_stock_lot_audit_failure_fn",
+        triggerName:"ci_force_harvest_stock_lot_audit_failure"
+      }
+    ] as const){
+      const adminPool=new Pool({connectionString:stockLotRollbackDatabaseUrl,max:1});
+      try{
+        await adminPool.query(`
+          CREATE OR REPLACE FUNCTION tsrfarm.${failure.functionName}()
+          RETURNS trigger LANGUAGE plpgsql AS $ci$
+          BEGIN
+            ${failure.label==="movement"
+              ? `IF NEW.movement_type='receipt' AND NEW.source_harvest_record_id='${harvestId}' THEN
+                   RAISE EXCEPTION 'CI forced failure after harvest stock lot insert';
+                 END IF;`
+              : `IF NEW.action='harvest_stock_lot.received' AND NEW.resource_type='harvest_stock_lot' THEN
+                   RAISE EXCEPTION 'CI forced failure after harvest stock movement insert';
+                 END IF;`}
+            RETURN NEW;
+          END;
+          $ci$;
+        `);
+        await adminPool.query(`
+          CREATE TRIGGER ${failure.triggerName}
+          BEFORE INSERT ON tsrfarm.${failure.table}
+          FOR EACH ROW EXECUTE FUNCTION tsrfarm.${failure.functionName}()
+        `);
+        const before=await readStockReceiptEvidence(failure.mutationId);
+        const failed=await stockApp.inject({
+          method:"POST",url:stockLotUrl,headers:headers(fieldWorkerToken),
+          payload:{...stockLotPayload,clientMutationId:failure.mutationId}
+        });
+        assert.equal(failed.statusCode,500,
+          `injected ${failure.label} failure must abort stock-lot receipt; response=${failed.body}`);
+        assert.deepEqual(await readStockReceiptEvidence(failure.mutationId),before,
+          `failed ${failure.label} write must roll back lot, movement, audit and idempotency evidence together`);
+      }finally{
+        await adminPool.query(`DROP TRIGGER IF EXISTS ${failure.triggerName} ON tsrfarm.${failure.table}`).catch(()=>undefined);
+        await adminPool.query(`DROP FUNCTION IF EXISTS tsrfarm.${failure.functionName}()`).catch(()=>undefined);
+        await adminPool.end();
+      }
     }
 
     const stockLot=await stockApp.inject({
