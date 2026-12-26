@@ -596,10 +596,30 @@
       "additional_guard": "policy state/version/approval transition validation",
       "source_module": "production-costing-policies.ts",
       "candidate_test_suites": [
-        "operations.integration.test.ts"
+        "production-costing-policies.integration.test.ts"
       ],
-      "evidence_status": "suite_candidate_only_not_route_accepted",
-      "required_next_step": "Add an explicit runtime test reference and verify method, role, object ownership, additional guards, and denied-write side-effect assertions."
+      "evidence_status": "route_runtime_accepted",
+      "required_next_step": "Retain approval acceptance. Continue with any remaining costing-policy write routes and then broader route families outside costing.",
+      "candidate_test_names": [
+        "production costing policy API enforces tenant scope, owner/admin authority and immutable approval"
+      ],
+      "runtime_acceptance": {
+        "test_suite": "production-costing-policies.integration.test.ts",
+        "test_name": "production costing policy API enforces tenant scope, owner/admin authority and immutable approval",
+        "exact_head_sha": "e2ace972753a5ec0887ae31667e75222bc14076b",
+        "ci_run_id": 51958194599,
+        "ci_job": "api-postgres-integration",
+        "assertions": [
+          "POST /api/v1/tenants/:tenantId/production-costing-policies/:policyId/approve allows admin approval of a draft policy with at least one valid rule and returns HTTP 200",
+          "the tenant owner can also approve a separate draft policy after a valid rule is registered and receives HTTP 200",
+          "farm_manager, agronomist, field_worker and viewer receive HTTP 403 when attempting policy approval",
+          "a Beta owner attempting to approve an Alpha policy through the Beta tenant URL receives HTTP 404",
+          "owner approval before a policy has rules returns HTTP 409 COSTING_POLICY_RULE_REQUIRED",
+          "denied and cross-tenant approval attempts leave the primary policy in draft state",
+          "repeated approval after the policy is approved returns HTTP 409 COSTING_POLICY_NOT_DRAFT"
+        ],
+        "scope_note": "Executed against disposable PostgreSQL through app_runtime_ci. The registered policy approval POST route is exercised for admin and owner positive approvals, four role denials, cross-tenant isolation, missing-rule validation, denied-write state invariance and immutable repeated approval. Acceptance is limited to policy approval."
+      }
     },
     {
       "route_id": 20,
