@@ -932,6 +932,47 @@ test("agricultural operations enforce role, assignment, cycle integrity and offl
     assert.equal(taskCreated.statusCode,201);
     const taskId=taskCreated.json().data.id as string;
 
+    // Route-level care-task authorization matrix, isolated from the primary
+    // Fastify instance so rate limiting remains production-identical.
+    const taskRoleProbeApp=buildApp(pool);
+    try{
+      for(const [role,token] of [
+        ["admin",adminToken],["farm_manager",farmManagerToken],["agronomist",agronomistToken]
+      ] as const){
+        const replay=await taskRoleProbeApp.inject({
+          method:"POST",url:taskUrl,headers:headers(token),payload:taskPayload
+        });
+        assert.equal(replay.statusCode,200,`care-task creation must be allowed for ${role}`);
+        assert.equal(replay.json().replayed,true);
+        assert.equal(replay.json().data.id,taskId);
+      }
+      for(const [role,token,mutationId] of [
+        ["field_worker",fieldWorkerToken,"40000000-0000-4000-8000-000000000031"],
+        ["viewer",viewerToken,"40000000-0000-4000-8000-000000000032"]
+      ] as const){
+        const denied=await taskRoleProbeApp.inject({
+          method:"POST",url:taskUrl,headers:headers(token),
+          payload:{...taskPayload,clientMutationId:mutationId,title:`Denied care task by ${role}`}
+        });
+        assert.equal(denied.statusCode,403,`care-task creation must be denied for ${role}`);
+      }
+      for(const [role,token] of [
+        ["owner",ownerToken],["admin",adminToken],["farm_manager",farmManagerToken],
+        ["agronomist",agronomistToken],["field_worker",fieldWorkerToken],["viewer",viewerToken]
+      ] as const){
+        const listed=await taskRoleProbeApp.inject({method:"GET",url:taskUrl,headers:headers(token)});
+        assert.equal(listed.statusCode,200,`care-task read must be allowed for ${role}`);
+        assert.ok(listed.json().data.some((item:{id:string})=>item.id===taskId));
+      }
+      const foreignCycleTaskList=await taskRoleProbeApp.inject({
+        method:"GET",
+        url:`/api/v1/tenants/${betaTenantId}/planting-cycles/${cycleId}/care-tasks`,
+        headers:headers(betaOwnerToken)
+      });
+      assert.equal(foreignCycleTaskList.statusCode,404,
+        "a tenant cannot read care tasks through another tenant's planting cycle");
+    }finally{await taskRoleProbeApp.close();}
+
     // Field evidence upload is tenant/task scoped, private-storage only and single-use.
     const previousStorage={url:process.env.SUPABASE_URL,key:process.env.SUPABASE_SERVICE_ROLE_KEY};
     const originalFetch=globalThis.fetch;
