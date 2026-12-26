@@ -130,8 +130,27 @@
       "candidate_test_suites": [
         "operations.integration.test.ts"
       ],
-      "evidence_status": "suite_candidate_only_not_route_accepted",
-      "required_next_step": "Add an explicit runtime test reference and verify method, role, object ownership, additional guards, and denied-write side-effect assertions."
+      "evidence_status": "route_runtime_accepted",
+      "required_next_step": "Retain command-center role and conditional-data evidence. Continue with analytics overview/trends as separate acceptance units.",
+      "candidate_test_names": [
+        "agricultural operations enforce role, assignment, cycle integrity and offline idempotency"
+      ],
+      "runtime_acceptance": {
+        "test_suite": "operations.integration.test.ts",
+        "test_name": "agricultural operations enforce role, assignment, cycle integrity and offline idempotency",
+        "exact_head_sha": "eaeaae04d4ac4f5d245d920ed731d9e425566b87",
+        "ci_run_id": 51955823846,
+        "ci_job": "api-postgres-integration",
+        "assertions": [
+          "GET /api/v1/tenants/:tenantId/command-center returns HTTP 200 for owner, admin, farm_manager, agronomist, field_worker and viewer",
+          "owner receives financial aggregates and input-inventory details; financial revenue reconciles with committed stock sales",
+          "admin, farm_manager, agronomist and viewer receive financial and inventory fields because their role contract includes ledger:read",
+          "field_worker receives HTTP 200 with financials and inputInventory redacted as null while careAlerts remains available",
+          "all six roles receive care alerts under care_task:read",
+          "a Beta owner cannot read the Alpha tenant command-center URL and receives HTTP 403"
+        ],
+        "scope_note": "Executed against disposable PostgreSQL through app_runtime_ci. The registered Fastify command-center route is exercised under all six tenant roles. Assertions cover farm:read access, conditional ledger:read redaction, care_task:read visibility, owner financial reconciliation and cross-tenant membership denial. Acceptance is limited to the command-center GET route."
+      }
     },
     {
       "route_id": 5,
