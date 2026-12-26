@@ -496,10 +496,30 @@
       "additional_guard": "policy state/version/approval transition validation",
       "source_module": "production-costing-policies.ts",
       "candidate_test_suites": [
-        "operations.integration.test.ts"
+        "production-costing-policies.integration.test.ts"
       ],
-      "evidence_status": "suite_candidate_only_not_route_accepted",
-      "required_next_step": "Add an explicit runtime test reference and verify method, role, object ownership, additional guards, and denied-write side-effect assertions."
+      "evidence_status": "route_runtime_accepted",
+      "required_next_step": "Retain decision-evidence POST acceptance. Continue with policy creation, rule mutation and approval as independent write-route acceptance units.",
+      "candidate_test_names": [
+        "production costing policy API enforces tenant scope, owner/admin authority and immutable approval"
+      ],
+      "runtime_acceptance": {
+        "test_suite": "production-costing-policies.integration.test.ts",
+        "test_name": "production costing policy API enforces tenant scope, owner/admin authority and immutable approval",
+        "exact_head_sha": "96a778ea8945402ecb6a4b3217e11e44c393a162",
+        "ci_run_id": 51957229979,
+        "ci_job": "api-postgres-integration",
+        "assertions": [
+          "POST /api/v1/tenants/:tenantId/production-costing-policies/:policyId/decision-evidence accepts a tenant owner owner_decision and returns HTTP 201",
+          "admin is denied owner_decision with HTTP 403 OWNER_DECISION_REQUIRES_TENANT_OWNER",
+          "farm_manager, agronomist, field_worker and viewer receive HTTP 403 when attempting to register owner decision evidence",
+          "an accounting_review submission returns HTTP 409 ACCOUNTING_REVIEW_AUTHORITY_UNCONFIGURED and does not create evidence",
+          "a Beta owner attempting to register decision evidence for an Alpha policy through the Beta tenant URL receives HTTP 404",
+          "decision-evidence collection remains empty after all denied and cross-tenant write attempts",
+          "the owner can register an approved decision and a subsequent rejection; both persisted decisions are visible through the read route and the audit count reflects the committed policy lifecycle"
+        ],
+        "scope_note": "Executed against disposable PostgreSQL through app_runtime_ci. The registered POST decision-evidence route is tested for owner-positive creation, admin-specific owner-only denial, all other non-owner role denials, unconfigured accounting-review authority, cross-tenant policy isolation and no evidence persistence after denied attempts. This acceptance is limited to decision-evidence POST."
+      }
     },
     {
       "route_id": 17,
