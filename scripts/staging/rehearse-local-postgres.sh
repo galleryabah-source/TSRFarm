@@ -82,7 +82,7 @@ for migration in \
   psql_file "database/migrations/$migration"
 done
 
-printf '\n[4/8] Provisioning restricted runtime test identity and applying migrations 0007–0054\n'
+printf '\n[4/8] Provisioning restricted runtime test identity and applying migrations 0007–0056\n'
 psql_file "database/tests/prepare_runtime_role.sql"
 for migration in \
   0007_tenant_identity_bootstrap_and_audit_hardening.sql \
@@ -132,7 +132,7 @@ for migration in \
   0052_plot_boundary_postgis.sql \
   0053_plot_boundary_revision.sql \
   0054_plot_boundary_mutation_receipts.sql \
-  0055_revoke_runtime_hard_delete.sql \\
+  0055_revoke_runtime_hard_delete.sql \
   0056_tenant_scope_bootstrap_session_items.sql; do
   psql_file "database/migrations/$migration"
 done
