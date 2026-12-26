@@ -74,6 +74,59 @@ function findRegisteredRoute(source: ts.SourceFile, method: string, route: strin
   return matches;
 }
 
+function assertSupportedPermissionExpression(
+  expression: ts.Expression | undefined,
+  variables: Map<string, ts.Expression>,
+  routeLabel: string,
+  seen = new Set<string>()
+): void {
+  if (!expression) {
+    throw new Error(`${routeLabel}: withTenantContext permission argument is missing`);
+  }
+  if (ts.isStringLiteral(expression) || ts.isNoSubstitutionTemplateLiteral(expression)) {
+    if (!/^[a-z_]+:[a-z_]+$/.test(expression.text)) {
+      throw new Error(`${routeLabel}: unsupported permission token ${JSON.stringify(expression.text)}`);
+    }
+    return;
+  }
+  if (ts.isArrayLiteralExpression(expression)) {
+    if (expression.elements.length === 0) {
+      throw new Error(`${routeLabel}: empty permission array is not auditable`);
+    }
+    for (const element of expression.elements) {
+      if (ts.isSpreadElement(element)) {
+        throw new Error(`${routeLabel}: spread permission expressions require explicit audit support`);
+      }
+      assertSupportedPermissionExpression(element as ts.Expression, variables, routeLabel, seen);
+    }
+    return;
+  }
+  if (ts.isParenthesizedExpression(expression) ||
+      ts.isAsExpression(expression) ||
+      ts.isTypeAssertionExpression(expression) ||
+      ts.isSatisfiesExpression(expression)) {
+    assertSupportedPermissionExpression(expression.expression, variables, routeLabel, seen);
+    return;
+  }
+  if (ts.isIdentifier(expression)) {
+    const name = expression.text;
+    if (seen.has(name)) {
+      throw new Error(`${routeLabel}: cyclic permission alias ${name}`);
+    }
+    const initializer = variables.get(name);
+    if (!initializer) {
+      throw new Error(`${routeLabel}: cannot resolve permission alias ${name}`);
+    }
+    const nextSeen = new Set(seen);
+    nextSeen.add(name);
+    assertSupportedPermissionExpression(initializer, variables, routeLabel, nextSeen);
+    return;
+  }
+  throw new Error(
+    `${routeLabel}: unsupported dynamic withTenantContext permission expression (${ts.SyntaxKind[expression.kind]})`
+  );
+}
+
 function collectTenantPermissions(routeCall: ts.CallExpression): string[] {
   const permissions: string[] = [];
   const variables = new Map<string, ts.Expression>();
@@ -86,6 +139,11 @@ function collectTenantPermissions(routeCall: ts.CallExpression): string[] {
     if (!ts.isCallExpression(node) || !ts.isIdentifier(node.expression)) return;
     if (node.expression.text !== "withTenantContext") return;
     const permissionArg = node.arguments[4];
+    assertSupportedPermissionExpression(
+      permissionArg,
+      variables,
+      `${routeCall.expression.getText()} at ${node.getSourceFile().fileName}:${node.getStart()}`
+    );
     const directPermission = stringValue(permissionArg);
     if (directPermission) {
       if (/^[a-z_]+:[a-z_]+$/.test(directPermission)) permissions.push(directPermission);
