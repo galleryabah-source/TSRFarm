@@ -1029,3 +1029,28 @@ BEGIN
   END LOOP;
 END;
 $cime_runtime_isolation$;
+
+-- Schema-wide runtime hard-delete deny check.
+-- Keep this after all migrations in every runtime-security runner. This
+-- catalog-driven assertion catches future tables/views/partitions and grants
+-- that would otherwise escape a hand-maintained table allowlist.
+DO $runtime_no_hard_delete$
+DECLARE
+  relation_record record;
+BEGIN
+  FOR relation_record IN
+    SELECT c.oid, n.nspname, c.relname, c.relkind
+    FROM pg_class c
+    JOIN pg_namespace n ON n.oid = c.relnamespace
+    WHERE n.nspname = 'tsrfarm'
+      AND c.relkind IN ('r', 'p', 'v', 'm', 'f')
+    ORDER BY c.relname
+  LOOP
+    IF has_table_privilege(current_user, relation_record.oid, 'DELETE') THEN
+      RAISE EXCEPTION
+        'Runtime principal has effective DELETE on %.% (relkind %)',
+        relation_record.nspname, relation_record.relname, relation_record.relkind;
+    END IF;
+  END LOOP;
+END;
+$runtime_no_hard_delete$;
