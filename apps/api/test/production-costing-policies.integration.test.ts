@@ -240,6 +240,54 @@ test("production costing policy API enforces tenant scope, owner/admin authority
     assert.equal(rule.statusCode, 201);
     assert.equal(rule.json().data.allocationMethod, "direct_source");
 
+    const adminPolicyId=adminCreatedPolicy.json().data.id as string;
+    const adminRuleCreated=await app.inject({
+      method:"POST",
+      url:`/api/v1/tenants/${tenantId}/production-costing-policies/${adminPolicyId}/rules`,
+      headers:{authorization:`Bearer ${adminToken}`},
+      payload:{
+        costCategory:"packaging",allocationMethod:"direct_source",
+        denominatorSource:"none",ruleConfig:{evidence:"admin_costing_rule"}
+      }
+    });
+    assert.equal(adminRuleCreated.statusCode,201,
+      "admin with costing:manage must create a rule on a draft policy");
+
+    const rulesBeforeDeniedWrites=await app.inject({
+      method:"GET",url:`/api/v1/tenants/${tenantId}/production-costing-policies/${policyId}`,
+      headers:{authorization:`Bearer ${viewerToken}`}
+    });
+    assert.equal(rulesBeforeDeniedWrites.statusCode,200);
+    assert.equal(rulesBeforeDeniedWrites.json().data.rules.length,1);
+    const deniedRuleRoles=[
+      ["farm_manager",farmManagerToken],["agronomist",agronomistToken],
+      ["field_worker",fieldWorkerToken],["viewer",viewerToken]
+    ] as const;
+    for(const [role,token] of deniedRuleRoles){
+      const deniedRuleWrite=await app.inject({
+        method:"POST",
+        url:`/api/v1/tenants/${tenantId}/production-costing-policies/${policyId}/rules`,
+        headers:{authorization:`Bearer ${token}`},
+        payload:{costCategory:`denied-${role}`,allocationMethod:"direct_source"}
+      });
+      assert.equal(deniedRuleWrite.statusCode,403,
+        `${role} must not mutate costing policy rules`);
+    }
+    const betaCrossTenantRule=await app.inject({
+      method:"POST",
+      url:`/api/v1/tenants/${betaTenantId}/production-costing-policies/${policyId}/rules`,
+      headers:{authorization:`Bearer ${betaOwnerToken}`},
+      payload:{costCategory:"cross-tenant",allocationMethod:"direct_source"}
+    });
+    assert.equal(betaCrossTenantRule.statusCode,404);
+    const rulesAfterDeniedWrites=await app.inject({
+      method:"GET",url:`/api/v1/tenants/${tenantId}/production-costing-policies/${policyId}`,
+      headers:{authorization:`Bearer ${viewerToken}`}
+    });
+    assert.equal(rulesAfterDeniedWrites.statusCode,200);
+    assert.equal(rulesAfterDeniedWrites.json().data.rules.length,1,
+      "denied and cross-tenant rule writes must not persist policy rules");
+
     const duplicateRule = await app.inject({
       method: "POST",
       url: `/api/v1/tenants/${tenantId}/production-costing-policies/${policyId}/rules`,
