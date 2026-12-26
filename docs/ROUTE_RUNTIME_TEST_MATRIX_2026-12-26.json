@@ -79,11 +79,10 @@
       "additional_guard": "verified OIDC identity and active local user; membership discovery before tenant selection",
       "source_module": "identity.ts",
       "candidate_test_suites": [
-        "identity.integration.test.ts",
-        "oidc.test.ts"
+        "identity.integration.test.ts"
       ],
       "evidence_status": "suite_candidate_only_not_route_accepted",
-      "required_next_step": "Review the named identity integration assertions and exact-head database execution; verify issuer/subject binding, active user, active membership and tenant filtering. Candidate mapping is not route acceptance.",
+      "required_next_step": "Review the named identity integration assertions and exact-head database execution; verify issuer/subject binding, active user, active membership and tenant filtering. OIDC cryptographic verifier tests remain a separate security suite and are not represented as a route test here.",
       "candidate_test_names": [
         "identity discovery exposes only active memberships and active tenants"
       ]
