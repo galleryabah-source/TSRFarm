@@ -103,11 +103,12 @@ test("soil health API enforces tenant isolation, role permissions, idempotency a
     assert.deepEqual(afterDenied.rows[0], beforeDenied.rows[0],
       "viewer denial must not create a sample, result, or audit record");
 
+    const fieldWorkerSamplePayload = samplePayload("CI-SOIL-FIELD-WORKER");
     const created = await app.inject({
       method: "POST",
       url: `/api/v1/tenants/${tenantId}/plots/${plotId}/soil-samples`,
       headers: { authorization: `Bearer ${fieldWorkerToken}` },
-      payload: samplePayload("CI-SOIL-FIELD-WORKER")
+      payload: fieldWorkerSamplePayload
     });
     assert.equal(created.statusCode, 201, created.body);
     const sampleId = created.json().data.id as string;
@@ -116,11 +117,20 @@ test("soil health API enforces tenant isolation, role permissions, idempotency a
       method: "POST",
       url: `/api/v1/tenants/${tenantId}/plots/${plotId}/soil-samples`,
       headers: { authorization: `Bearer ${fieldWorkerToken}` },
-      payload: samplePayload("CI-SOIL-FIELD-WORKER", created.json().data.clientMutationId ?? "")
+      payload: fieldWorkerSamplePayload
     });
-    // The client mutation ID is not returned in the create response; replay
-    // uses the original request payload captured below in the explicit probe.
-    assert.notEqual(replay.statusCode, 201, "missing mutation ID must not be treated as a successful replay");
+    assert.equal(replay.statusCode, 200);
+    assert.equal(replay.json().replayed, true);
+    assert.equal(replay.json().data.id, sampleId);
+
+    const conflictingReplay = await app.inject({
+      method: "POST",
+      url: `/api/v1/tenants/${tenantId}/plots/${plotId}/soil-samples`,
+      headers: { authorization: `Bearer ${fieldWorkerToken}` },
+      payload: { ...fieldWorkerSamplePayload, sampleCode: "CI-SOIL-DIFFERENT-PAYLOAD" }
+    });
+    assert.equal(conflictingReplay.statusCode, 409);
+    assert.equal(conflictingReplay.json().error.code, "IDEMPOTENCY_CONFLICT");
 
     const deniedInterpret = await app.inject({
       method: "POST",
@@ -185,7 +195,7 @@ test("soil health API enforces tenant isolation, role permissions, idempotency a
       [tenantId, rollbackSampleId]
     );
 
-    assert.equal(previous.nodeEnv ?? "test", "test", "failure injection is allowed only in test mode");
+    assert.equal(process.env.NODE_ENV, "test", "failure injection is allowed only in test mode");
     const databaseName = new URL(adminUrl!).pathname.split("/").filter(Boolean).at(-1) ?? "";
     assert.match(databaseName, /(?:^|_)(?:test|rehearsal)(?:_|$)/i,
       "failure injection requires a disposable test/rehearsal database");
