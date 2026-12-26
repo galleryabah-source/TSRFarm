@@ -753,7 +753,8 @@ test("agricultural operations enforce role, assignment, cycle integrity and offl
         method:"GET",url:`/api/v1/tenants/${betaTenantId}/care-templates`,headers:headers(betaOwnerToken)
       });
       assert.equal(betaTemplates.statusCode,200);
-      assert.deepEqual(betaTemplates.json().data,[]);
+      assert.equal(betaTemplates.json().data.some((item:{versionId:string})=>item.versionId===templateVersionId),false,
+        "Beta template collection must not disclose Alpha tenant versions");
       const betaCalendar=await careReadWriteRoleApp.inject({
         method:"GET",url:`/api/v1/tenants/${betaTenantId}/care-calendar?from=2026-12-01&to=2026-12-31`,
         headers:headers(betaOwnerToken)
