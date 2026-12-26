@@ -876,11 +876,26 @@
       "candidate_test_suites": [
         "cultivation.integration.test.ts"
       ],
-      "evidence_status": "suite_candidate_only_not_route_accepted",
-      "required_next_step": "Review this route's specific assertions within the named lifecycle integration case, including role/ownership guards, cross-tenant guessed IDs and state effects. Candidate mapping alone is not acceptance.",
+      "evidence_status": "route_runtime_accepted",
+      "required_next_step": "Retain route-specific lifecycle evidence; continue with the remaining planting-cycle and observation routes as independent acceptance units.",
       "candidate_test_names": [
         "cultivation lifecycle enforces crop ownership, transitions, observations and idempotent retries"
-      ]
+      ],
+      "runtime_acceptance": {
+        "test_suite": "cultivation.integration.test.ts",
+        "test_name": "cultivation lifecycle enforces crop ownership, transitions, observations and idempotent retries",
+        "exact_head_sha": "e2ace972753a5ec0887ae31667e75222bc14076b",
+        "ci_run_id": 51958194599,
+        "ci_job": "api-postgres-integration",
+        "assertions": [
+          "POST /api/v1/tenants/:tenantId/plots/:plotId/planting-cycles returns HTTP 201 for owner, admin, farm_manager and agronomist",
+          "field_worker and viewer receive HTTP 403 for cycle creation",
+          "each denied create leaves planting-cycle row count and audit-event count unchanged",
+          "an Alpha actor using a Beta-owned plot UUID through the Alpha tenant URL receives HTTP 404",
+          "Beta owner can create a planting cycle in the Beta tenant/plot scope"
+        ],
+        "scope_note": "Executed against disposable PostgreSQL through app_runtime_ci. The registered planting-cycle POST route is exercised under all six cycle:write role outcomes, denied-write cycle/audit invariance and cross-tenant plot isolation. Acceptance is limited to cycle creation."
+      }
     },
     {
       "route_id": 29,
@@ -893,11 +908,26 @@
       "candidate_test_suites": [
         "cultivation.integration.test.ts"
       ],
-      "evidence_status": "suite_candidate_only_not_route_accepted",
-      "required_next_step": "Review this route's specific assertions within the named lifecycle integration case, including role/ownership guards, cross-tenant guessed IDs and state effects. Candidate mapping alone is not acceptance.",
+      "evidence_status": "route_runtime_accepted",
+      "required_next_step": "Retain route-specific lifecycle evidence; continue with the remaining planting-cycle and observation routes as independent acceptance units.",
       "candidate_test_names": [
         "cultivation lifecycle enforces crop ownership, transitions, observations and idempotent retries"
-      ]
+      ],
+      "runtime_acceptance": {
+        "test_suite": "cultivation.integration.test.ts",
+        "test_name": "cultivation lifecycle enforces crop ownership, transitions, observations and idempotent retries",
+        "exact_head_sha": "e2ace972753a5ec0887ae31667e75222bc14076b",
+        "ci_run_id": 51958194599,
+        "ci_job": "api-postgres-integration",
+        "assertions": [
+          "POST /api/v1/tenants/:tenantId/planting-cycles/:cycleId/stage returns HTTP 200 for owner, admin, farm_manager and agronomist",
+          "field_worker and viewer receive HTTP 403 for stage mutation",
+          "each denied stage mutation leaves the planting-cycle event count and audit count unchanged",
+          "an Alpha actor attempting to change the stage of a Beta-owned cycle through the Alpha tenant URL receives HTTP 404",
+          "the Beta cycle remains in planned state after Alpha's cross-tenant stage probe"
+        ],
+        "scope_note": "Executed against disposable PostgreSQL through app_runtime_ci. The registered planting-cycle stage POST route is exercised under all six cycle:write role outcomes, denied lifecycle/audit side-effect invariance and cross-tenant cycle isolation. Acceptance is limited to stage mutation."
+      }
     },
     {
       "route_id": 30,
@@ -910,11 +940,26 @@
       "candidate_test_suites": [
         "cultivation.integration.test.ts"
       ],
-      "evidence_status": "suite_candidate_only_not_route_accepted",
-      "required_next_step": "Review this route's specific assertions within the named lifecycle integration case, including role/ownership guards, cross-tenant guessed IDs and state effects. Candidate mapping alone is not acceptance.",
+      "evidence_status": "route_runtime_accepted",
+      "required_next_step": "Retain route-specific lifecycle evidence; continue with the remaining planting-cycle and observation routes as independent acceptance units.",
       "candidate_test_names": [
         "cultivation lifecycle enforces crop ownership, transitions, observations and idempotent retries"
-      ]
+      ],
+      "runtime_acceptance": {
+        "test_suite": "cultivation.integration.test.ts",
+        "test_name": "cultivation lifecycle enforces crop ownership, transitions, observations and idempotent retries",
+        "exact_head_sha": "e2ace972753a5ec0887ae31667e75222bc14076b",
+        "ci_run_id": 51958194599,
+        "ci_job": "api-postgres-integration",
+        "assertions": [
+          "POST /api/v1/tenants/:tenantId/planting-cycles/:cycleId/status returns HTTP 200 for owner, admin, farm_manager and agronomist on their own planned cycles",
+          "field_worker and viewer receive HTTP 403 for cycle status mutation",
+          "allowed status changes transition the cycle to active and create exactly one lifecycle event and one audit event",
+          "denied status changes leave cycle status, lifecycle event count and audit count unchanged",
+          "an Alpha actor attempting to activate a Beta-owned cycle through the Alpha tenant URL receives HTTP 404 and the Beta cycle remains planned"
+        ],
+        "scope_note": "Executed against disposable PostgreSQL through app_runtime_ci. The registered planting-cycle status POST route is exercised using a separate planned cycle per role, verifying all six role outcomes, exact event/audit effects, denied-write invariance and cross-tenant isolation. Acceptance is limited to status mutation."
+      }
     },
     {
       "route_id": 31,
