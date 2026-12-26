@@ -144,3 +144,13 @@ Do not average these figures into a production-readiness percentage. Hosting, fi
 - Exact-head checks for `cb034e3feef9fde8496c9e5eccb50d27ec4e2ad2` are green: Push API `51951072984`, Push Database `51951072943`, PR API `51951078116`, PR Database `51951078228`, and PR Local staging `51951078158`. Container image build, browser sync E2E, PostgreSQL integration, migration/RLS, PostGIS and disposable staging rehearsal all succeeded.
 - Current matrix: 8 runtime-accepted routes, 1 handler-contract route, 82 candidate-only routes. This is not complete 91-route acceptance and does not authorize merge or release.
 - Lockfile/Docker reproducibility remains OPEN. Current CI artifact `17910627461` contains the generated 45,740-byte npm lockfile (SHA-256 `453fb9e78cb3b10b52b335ca9a14c45933e73e1974277fbe93a4ac42431cd710`), but the lockfile is not committed; root `Dockerfile` still installs with `npm install --no-package-lock`.
+
+## 11. Inventory receipt authorization and atomicity — exact head e643ed389e16b8081dd67c0ae12008767c9e3761
+
+- Route ID 10, `POST /api/v1/tenants/:tenantId/farm-inputs/:itemId/receipts`, is now recorded as `route_runtime_accepted`.
+- The evidence is the named integration test `agricultural operations enforce role, assignment, cycle integrity and offline idempotency` in `operations.integration.test.ts`, executed against disposable PostgreSQL through `app_runtime_ci`.
+- The test proves owner receipt creation; denies agronomist, field_worker and viewer with 403; confirms denied attempts leave movement count, stock balance and audit count unchanged; injects an audit failure after movement insertion and verifies transaction rollback and non-persistence of the failed mutation ID; and verifies a foreign tenant cannot use a guessed inventory-item UUID to read or post receipts.
+- Exact-head PR API integration run `51951428727`, job `api-postgres-integration`, reported 49 tests, 0 failures. The named operations integration test passed. Push API run `51951421693` also passed.
+- Exact-head checks for this change are green: Push API `51951421693`, Push Database `51951421761`, PR API `51951428727`, PR Database `51951428719`, and PR Local staging `51951428720`.
+- Matrix totals: 9 runtime-accepted routes (IDs 3, 10, 20–26), 1 handler-contract route (ID 2), and 81 candidate-only routes. Overall status remains `OPEN_NOT_ACCEPTANCE`; sibling inventory create/list/movement/consumption routes are not accepted by receipt-route evidence.
+- Lockfile/Docker reproducibility remains OPEN: generated lockfile artifact is not committed, and Dockerfile still uses unlocked `npm install --no-package-lock`.
