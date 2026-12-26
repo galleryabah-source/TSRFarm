@@ -81,10 +81,7 @@
         "oidc.test.ts"
       ],
       "evidence_status": "suite_candidate_only_not_route_accepted",
-      "required_next_step": "Add an explicit runtime test reference and verify method, role, object ownership, additional guards, and denied-write side-effect assertions.",
-      "candidate_test_names": [
-        "verified OIDC identity and active local identity resolution in identity.integration.test.ts"
-      ]
+      "required_next_step": "Add an explicit runtime test reference and verify method, role, object ownership, additional guards, and denied-write side-effect assertions."
     },
     {
       "route_id": 4,
