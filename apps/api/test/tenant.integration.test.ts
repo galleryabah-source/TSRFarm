@@ -1164,7 +1164,7 @@ test("tenant farm and plot API enforces membership, role permissions and RLS wit
       method: "PATCH",
       url: `/api/v1/tenants/${alphaTenant}/farms/${farmId}/plots/${plotId}`,
       headers: { authorization: `Bearer ${alphaOwnerToken}` },
-      payload: { expectedBoundaryRevision: 0, clientMutationId: "30000000-0000-4000-8000-000000000002", boundary: { type: "MultiPolygon", coordinates: [[[[107,-6.8],[107.001,-6.8],[107.001,-6.801],[107,-6.801],[107,-6.8]]]] } }
+      payload: { expectedBoundaryRevision: 0, clientMutationId: "30000000-0000-4000-8000-000000000002", notes: "Boundary survey v1", boundary: { type: "MultiPolygon", coordinates: [[[[107,-6.8],[107.001,-6.8],[107.001,-6.801],[107,-6.801],[107,-6.8]]]] } }
     });
     assert.equal(setBoundary.statusCode, 200);
     assert.equal(setBoundary.json().data.boundary.type, "MultiPolygon");
@@ -1175,7 +1175,7 @@ test("tenant farm and plot API enforces membership, role permissions and RLS wit
       method: "PATCH",
       url: `/api/v1/tenants/${alphaTenant}/farms/${farmId}/plots/${plotId}`,
       headers: { authorization: `Bearer ${alphaOwnerToken}` },
-      payload: { boundary: { type: "MultiPolygon", coordinates: [[[[107,-6.8],[107.001,-6.8],[107.001,-6.801],[107,-6.801],[107,-6.8]]]] }, clientMutationId: "30000000-0000-4000-8000-000000000002", expectedBoundaryRevision: 0 }
+      payload: { notes: "Boundary survey v1", boundary: { type: "MultiPolygon", coordinates: [[[[107,-6.8],[107.001,-6.8],[107.001,-6.801],[107,-6.801],[107,-6.8]]]] }, clientMutationId: "30000000-0000-4000-8000-000000000002", expectedBoundaryRevision: 0 }
     });
     assert.equal(exactBoundaryReplay.statusCode, 200);
     assert.equal(exactBoundaryReplay.headers.etag, setBoundary.headers.etag);
@@ -1190,6 +1190,15 @@ test("tenant farm and plot API enforces membership, role permissions and RLS wit
     });
     assert.equal(changedPayloadReplay.statusCode, 409);
     assert.equal(changedPayloadReplay.json().error.code, "IDEMPOTENCY_KEY_REUSED");
+
+    const changedMetadataReplay = await app.inject({
+      method: "PATCH",
+      url: `/api/v1/tenants/${alphaTenant}/farms/${farmId}/plots/${plotId}`,
+      headers: { authorization: `Bearer ${alphaOwnerToken}` },
+      payload: { expectedBoundaryRevision: 0, clientMutationId: "30000000-0000-4000-8000-000000000002", notes: "Tampered survey note", boundary: { type: "MultiPolygon", coordinates: [[[[107,-6.8],[107.001,-6.8],[107.001,-6.801],[107,-6.801],[107,-6.8]]]] } }
+    });
+    assert.equal(changedMetadataReplay.statusCode, 409);
+    assert.equal(changedMetadataReplay.json().error.code, "IDEMPOTENCY_KEY_REUSED");
 
     const concurrentBoundaryPayload = {
       expectedBoundaryRevision: 1,
