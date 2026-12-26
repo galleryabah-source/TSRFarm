@@ -702,6 +702,25 @@ test("agricultural operations enforce role, assignment, cycle integrity and offl
     assert.equal(generatedTasks.statusCode,200);
     assert.ok(generatedTasks.json().data.some((item:{title:string})=>item.title==="Water after planting"));
     assert.ok(generatedTasks.json().data.some((item:{title:string})=>item.title==="Inspect rice seedlings"));
+    // Route #39 acceptance probes: the registered cycle task collection must
+    // enforce care_task:read for every tenant role and hide guessed foreign cycles.
+    for(const [role,token] of [
+      ["owner",ownerToken],["admin",adminToken],["farm_manager",farmManagerToken],
+      ["agronomist",agronomistToken],["field_worker",fieldWorkerToken],["viewer",viewerToken]
+    ] as const){
+      const roleTasks=await app.inject({
+        method:"GET",url:`/api/v1/tenants/${tenantId}/planting-cycles/${cycleId}/care-tasks`,
+        headers:headers(token)
+      });
+      assert.equal(roleTasks.statusCode,200,`care-task collection read must be allowed for ${role}`);
+      assert.ok(roleTasks.json().data.some((item:{title:string})=>item.title==="Water after planting"));
+    }
+    const guessedForeignCycle=await app.inject({
+      method:"GET",url:`/api/v1/tenants/${betaTenantId}/planting-cycles/${cycleId}/care-tasks`,
+      headers:headers(betaOwnerToken)
+    });
+    assert.equal(guessedForeignCycle.statusCode,404,
+      "a Beta owner must not read Alpha care tasks through a guessed cycle UUID");
 
     const calendarUrl=`/api/v1/tenants/${tenantId}/care-calendar?from=2026-12-01&to=2026-12-31`;
     const calendar=await app.inject({method:"GET",url:calendarUrl,headers:headers(ownerToken)});
