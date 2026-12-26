@@ -96,7 +96,7 @@ This is the per-method/path policy ledger for the current registered API invento
 | 86 | POST | `/api/v1/tenants/:tenantId/sync/batches` | `tenant_permission_plus_device` | `sync:push` | active device credential bound to tenant/membership | `sync.ts` |
 | 87 | GET | `/api/v1/tenants/:tenantId/sync/changes` | `tenant_permission_plus_device` | `sync:pull` | active device credential bound to tenant/membership | `sync.ts` |
 | 88 | POST | `/api/v1/tenants/:tenantId/sync/bootstrap` | `tenant_permission_plus_device` | `sync:pull` | active device credential; session bound to device | `bootstrap.ts` |
-| 89 | POST | `/api/v1/tenants/:tenantId/sync/bootstrap/:sessionId/complete` | `tenant_permission` | `care_task:complete` | task lifecycle; field worker must be assignee | `operations.ts` |
+| 89 | POST | `/api/v1/tenants/:tenantId/sync/bootstrap/:sessionId/complete` | `tenant_permission_plus_device` | `sync:pull` | active device credential; session must belong to the verified creating device; idempotent completion | `bootstrap.ts` |
 | 90 | POST | `/api/v1/tenants/:tenantId/sync/bootstrap/:sessionId/invalidate` | `tenant_permission_plus_role_guard` | `device:manage` | owner/admin recovery; no device credential required | `bootstrap.ts` |
 | 91 | GET | `/api/v1/tenants/:tenantId/sync/bootstrap/:sessionId/items` | `tenant_permission_plus_device` | `sync:pull` | session and verified creating device match | `bootstrap.ts` |
 
