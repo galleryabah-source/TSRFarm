@@ -2105,11 +2105,23 @@
       "candidate_test_suites": [
         "soil-health.integration.test.ts"
       ],
-      "evidence_status": "suite_candidate_only_not_route_accepted",
+      "evidence_status": "route_runtime_accepted",
       "required_next_step": "Review the named soil-health integration assertions for this route's tenant isolation, role permission, idempotency and audit atomicity. Candidate mapping alone is not acceptance.",
       "candidate_test_names": [
         "soil health API enforces tenant isolation, role permissions, idempotency and atomic audit writes"
-      ]
+      ],
+      "runtime_acceptance": {
+        "test_suite": "soil-health.integration.test.ts",
+        "test_name": "soil health API enforces tenant isolation, role permissions, idempotency and atomic audit writes",
+        "exact_head_sha": "c4028f173491bcff9d8963b707d1ff85f47294d1",
+        "ci_run_id": 51972240627,
+        "ci_job": "api-postgres-integration",
+        "assertions": [
+          "GET soil-samples collection is allowed for all six tenant roles",
+          "returned collection is scoped to the requested tenant and plot"
+        ],
+        "scope_note": "Runtime-probed all six read roles against disposable PostgreSQL through Fastify."
+      }
     },
     {
       "route_id": 75,
@@ -2122,11 +2134,25 @@
       "candidate_test_suites": [
         "soil-health.integration.test.ts"
       ],
-      "evidence_status": "suite_candidate_only_not_route_accepted",
+      "evidence_status": "route_runtime_accepted",
       "required_next_step": "Review the named soil-health integration assertions for this route's tenant isolation, role permission, idempotency and audit atomicity. Candidate mapping alone is not acceptance.",
       "candidate_test_names": [
         "soil health API enforces tenant isolation, role permissions, idempotency and atomic audit writes"
-      ]
+      ],
+      "runtime_acceptance": {
+        "test_suite": "soil-health.integration.test.ts",
+        "test_name": "soil health API enforces tenant isolation, role permissions, idempotency and atomic audit writes",
+        "exact_head_sha": "c4028f173491bcff9d8963b707d1ff85f47294d1",
+        "ci_run_id": 51972240627,
+        "ci_job": "api-postgres-integration",
+        "assertions": [
+          "POST soil-samples is allowed for owner, admin, farm_manager, agronomist and field_worker; viewer receives 403",
+          "viewer denial leaves sample, result and audit evidence unchanged",
+          "exact retry returns the existing sample; conflicting payload returns 409",
+          "injected soil_sample.created audit failure leaves no sample row"
+        ],
+        "scope_note": "Runtime-probed full write role matrix, idempotency conflict/replay and atomic sample-create audit rollback."
+      }
     },
     {
       "route_id": 76,
@@ -2139,11 +2165,23 @@
       "candidate_test_suites": [
         "soil-health.integration.test.ts"
       ],
-      "evidence_status": "suite_candidate_only_not_route_accepted",
+      "evidence_status": "route_runtime_accepted",
       "required_next_step": "Review the named soil-health integration assertions for this route's tenant isolation, role permission, idempotency and audit atomicity. Candidate mapping alone is not acceptance.",
       "candidate_test_names": [
         "soil health API enforces tenant isolation, role permissions, idempotency and atomic audit writes"
-      ]
+      ],
+      "runtime_acceptance": {
+        "test_suite": "soil-health.integration.test.ts",
+        "test_name": "soil health API enforces tenant isolation, role permissions, idempotency and atomic audit writes",
+        "exact_head_sha": "c4028f173491bcff9d8963b707d1ff85f47294d1",
+        "ci_run_id": 51972240627,
+        "ci_job": "api-postgres-integration",
+        "assertions": [
+          "GET soil-sample results is allowed for all six tenant roles",
+          "foreign tenant and plot/sample tuple cannot read another tenant's results"
+        ],
+        "scope_note": "Runtime-probed all six read roles and nested tenant/plot/sample object isolation."
+      }
     },
     {
       "route_id": 77,
@@ -2156,11 +2194,26 @@
       "candidate_test_suites": [
         "soil-health.integration.test.ts"
       ],
-      "evidence_status": "suite_candidate_only_not_route_accepted",
+      "evidence_status": "route_runtime_accepted",
       "required_next_step": "Review the named soil-health integration assertions for this route's tenant isolation, role permission, idempotency and audit atomicity. Candidate mapping alone is not acceptance.",
       "candidate_test_names": [
         "soil health API enforces tenant isolation, role permissions, idempotency and atomic audit writes"
-      ]
+      ],
+      "runtime_acceptance": {
+        "test_suite": "soil-health.integration.test.ts",
+        "test_name": "soil health API enforces tenant isolation, role permissions, idempotency and atomic audit writes",
+        "exact_head_sha": "c4028f173491bcff9d8963b707d1ff85f47294d1",
+        "ci_run_id": 51972240627,
+        "ci_job": "api-postgres-integration",
+        "assertions": [
+          "POST soil results is allowed for owner, admin and agronomist",
+          "farm_manager, field_worker and viewer receive 403 for result interpretation writes",
+          "cross-tenant plot/sample tuple is rejected with 404",
+          "invalid reference range is rejected before persistence",
+          "injected soil_sample.result_added audit failure rolls back result row and sample analyzed-status transition"
+        ],
+        "scope_note": "Runtime-probed interpretation permission matrix, nested tenant/plot/sample integrity, validation and transactional audit rollback."
+      }
     },
     {
       "route_id": 78,
@@ -2173,11 +2226,25 @@
       "candidate_test_suites": [
         "soil-health.integration.test.ts"
       ],
-      "evidence_status": "suite_candidate_only_not_route_accepted",
+      "evidence_status": "route_runtime_accepted",
       "required_next_step": "Review the named soil-health integration assertions for this route's tenant isolation, role permission, idempotency and audit atomicity. Candidate mapping alone is not acceptance.",
       "candidate_test_names": [
         "soil health API enforces tenant isolation, role permissions, idempotency and atomic audit writes"
-      ]
+      ],
+      "runtime_acceptance": {
+        "test_suite": "soil-health.integration.test.ts",
+        "test_name": "soil health API enforces tenant isolation, role permissions, idempotency and atomic audit writes",
+        "exact_head_sha": "c4028f173491bcff9d8963b707d1ff85f47294d1",
+        "ci_run_id": 51972240627,
+        "ci_job": "api-postgres-integration",
+        "assertions": [
+          "GET interpretation-context is allowed for owner, admin and agronomist",
+          "farm_manager, field_worker and viewer receive 403",
+          "foreign tenant and plot/sample tuple receives 404",
+          "response exposes approved evidence context and explicitly states the decision boundary; no diagnosis or treatment is inferred"
+        ],
+        "scope_note": "Runtime-probed privileged interpretation-context read boundary, tenant isolation and explicit non-diagnostic evidence boundary."
+      }
     },
     {
       "route_id": 79,
