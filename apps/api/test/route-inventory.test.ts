@@ -220,6 +220,16 @@ test("runtime test mapping covers every manifest route and references existing s
         assertions: string[];
         scope_note: string;
       };
+      contract_acceptance?: {
+        evidence_kind: string;
+        test_suite: string;
+        test_name: string;
+        exact_head_sha: string;
+        ci_run_id: number;
+        ci_job: string;
+        assertions: string[];
+        scope_note: string;
+      };
     }>;
   };
   const manifestRows = [...manifest.matchAll(
@@ -246,7 +256,17 @@ test("runtime test mapping covers every manifest route and references existing s
     assert.equal(entry.route, manifestRow.route, `path drift for route ID ${entry.route_id}`);
     assert.ok(entry.candidate_test_suites.length > 0,
       `route ID ${entry.route_id} has no candidate test suite`);
-    if (entry.evidence_status === "route_runtime_accepted") {
+    if (entry.evidence_status === "route_handler_contract_accepted") {
+      assert.ok(entry.contract_acceptance, `contract-accepted route ID ${entry.route_id} requires handler evidence`);
+      assert.equal(entry.contract_acceptance.evidence_kind, "http_handler_unit_with_mocked_database",
+        `route ID ${entry.route_id} must identify its mocked-database evidence scope`);
+      assert.equal(entry.contract_acceptance.test_suite, entry.candidate_test_suites[0]);
+      assert.match(entry.contract_acceptance.exact_head_sha, /^[a-f0-9]{40}$/);
+      assert.ok(Number.isInteger(entry.contract_acceptance.ci_run_id) && entry.contract_acceptance.ci_run_id > 0);
+      assert.ok(entry.contract_acceptance.assertions.length > 0);
+      assert.ok(entry.contract_acceptance.scope_note.includes("does not prove live PostgreSQL"),
+        `route ID ${entry.route_id} must state its database evidence limitation`);
+    } else if (entry.evidence_status === "route_runtime_accepted") {
       assert.ok(entry.runtime_acceptance, `accepted route ID ${entry.route_id} requires runtime evidence`);
       assert.equal(entry.runtime_acceptance.test_suite, entry.candidate_test_suites[0],
         `accepted route ID ${entry.route_id} evidence suite must match its candidate suite`);
@@ -264,7 +284,9 @@ test("runtime test mapping covers every manifest route and references existing s
       assert.equal(entry.evidence_status, "suite_candidate_only_not_route_accepted",
         `route ID ${entry.route_id} must not be accepted from suite-name mapping alone`);
       assert.equal(entry.runtime_acceptance, undefined,
-        `candidate route ID ${entry.route_id} must not carry acceptance evidence`);
+        `candidate route ID ${entry.route_id} must not carry runtime acceptance evidence`);
+      assert.equal(entry.contract_acceptance, undefined,
+        `candidate route ID ${entry.route_id} must not carry handler contract evidence`);
     }
 
     for (const suite of entry.candidate_test_suites) {
@@ -284,6 +306,14 @@ test("runtime test mapping covers every manifest route and references existing s
           suiteSource.includes(`test("${entry.runtime_acceptance.test_name}"`) ||
           suiteSource.includes(`test('${entry.runtime_acceptance.test_name}'`),
           `accepted runtime test "${entry.runtime_acceptance.test_name}" is not declared in ${suite}`
+        );
+      }
+      if (entry.contract_acceptance) {
+        assert.equal(entry.contract_acceptance.test_suite, suite);
+        assert.ok(
+          suiteSource.includes(`test("${entry.contract_acceptance.test_name}"`) ||
+          suiteSource.includes(`test('${entry.contract_acceptance.test_name}'`),
+          `accepted handler contract test "${entry.contract_acceptance.test_name}" is not declared in ${suite}`
         );
       }
     }
