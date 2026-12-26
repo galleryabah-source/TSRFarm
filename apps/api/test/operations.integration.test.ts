@@ -390,6 +390,23 @@ test("agricultural operations enforce role, assignment, cycle integrity and offl
         };
       }finally{client.release();}
     };
+
+    for(const [role,token,mutationId] of [
+      ["agronomist",agronomistToken,"60000000-0000-4000-8000-000000000013"],
+      ["field_worker",fieldWorkerToken,"60000000-0000-4000-8000-000000000014"],
+      ["viewer",viewerToken,"60000000-0000-4000-8000-000000000015"]
+    ] as const){
+      const beforeDeniedConsumption=await readConsumptionRollbackEffects();
+      const deniedConsumption=await farmInputApp.inject({
+        method:"POST",
+        url:`/api/v1/tenants/${tenantId}/planting-cycles/${cycleId}/farm-inputs/${inputId}/consumptions`,
+        headers:headers(token),
+        payload:{...consumptionPayload,clientMutationId:mutationId,quantity:1}
+      });
+      assert.equal(deniedConsumption.statusCode,403,`${role} must not consume inventory without ledger:write`);
+      assert.deepEqual(await readConsumptionRollbackEffects(),beforeDeniedConsumption,
+        `${role} denied consumption must not change inventory, ledger or audit state`);
+    }
     try {
       await consumptionAdminPool.query(`
         CREATE OR REPLACE FUNCTION tsrfarm.${consumptionFailureFunction}()
@@ -500,6 +517,25 @@ test("agricultural operations enforce role, assignment, cycle integrity and offl
       }
     });
     assert.equal(betaReceipt.statusCode,201);
+    const foreignConsumptionMutationId="60000000-0000-4000-8000-000000000016";
+    const betaStockBeforeForeignConsumption=await pool.query(
+      "SELECT count(*)::integer AS movements,COALESCE(sum(quantity_delta),0)::numeric AS balance FROM tsrfarm.farm_input_movements WHERE tenant_id=$1 AND input_item_id=$2",
+      [betaTenantId,betaInputId]
+    );
+    const alphaConsumesBetaInput=await farmInputApp.inject({
+      method:"POST",
+      url:`/api/v1/tenants/${tenantId}/planting-cycles/${cycleId}/farm-inputs/${betaInputId}/consumptions`,
+      headers:headers(ownerToken),
+      payload:{clientMutationId:foreignConsumptionMutationId,quantity:1,occurredAt:"2026-12-14T04:00:00.000Z"}
+    });
+    assert.equal(alphaConsumesBetaInput.statusCode,404,
+      "Alpha tenant must not consume a Beta-owned input item by guessing its UUID");
+    const betaStockAfterForeignConsumption=await pool.query(
+      "SELECT count(*)::integer AS movements,COALESCE(sum(quantity_delta),0)::numeric AS balance FROM tsrfarm.farm_input_movements WHERE tenant_id=$1 AND input_item_id=$2",
+      [betaTenantId,betaInputId]
+    );
+    assert.deepEqual(betaStockAfterForeignConsumption.rows[0],betaStockBeforeForeignConsumption.rows[0],
+      "cross-tenant consumption denial must not change Beta stock movements or balance");
     const alphaReadsBetaInput=await farmInputApp.inject({
       method:"GET",url:`/api/v1/tenants/${tenantId}/farm-inputs/${betaInputId}/movements`,
       headers:headers(ownerToken)
