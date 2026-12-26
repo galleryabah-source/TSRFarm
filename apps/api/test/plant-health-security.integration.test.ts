@@ -67,7 +67,7 @@ test("plant health enforces role boundaries, tenant-scoped nested IDs, follow-up
        (SELECT count(*)::int FROM tsrfarm.plant_health_cases WHERE tenant_id=$1 AND id=$2) AS cases,
        (SELECT count(*)::int FROM tsrfarm.plant_health_assessments WHERE tenant_id=$1 AND case_id=$2) AS assessments,
        (SELECT count(*)::int FROM tsrfarm.plant_health_followups WHERE tenant_id=$1 AND plant_health_case_id=$2) AS followups,
-       (SELECT count(*)::int FROM tsrfarm.audit_logs WHERE tenant_id=$1 AND resource_type='plant_health_case' AND resource_id=$2::uuid) AS audits`,
+       (SELECT count(*)::int FROM tsrfarm.audit_logs WHERE tenant_id=$1 AND resource_type='plant_health_case' AND resource_id=$2::text) AS audits`,
     [tenantId, caseId]
   );
 
@@ -196,7 +196,7 @@ test("plant health enforces role boundaries, tenant-scoped nested IDs, follow-up
            WHERE tenant_id=$1 AND client_mutation_id='85000000-0000-4000-8000-000000000017') AS cases,
          (SELECT count(*)::int FROM tsrfarm.audit_logs
            WHERE tenant_id=$1 AND action='plant_health_case.created'
-             AND resource_id IN (SELECT id FROM tsrfarm.plant_health_cases
+             AND resource_id IN (SELECT id::text FROM tsrfarm.plant_health_cases
                WHERE tenant_id=$1 AND client_mutation_id='85000000-0000-4000-8000-000000000017')) AS audits`,
       [tenantId]
     );
@@ -537,7 +537,7 @@ test("plant health enforces role boundaries, tenant-scoped nested IDs, follow-up
       `SELECT case_status,
          (SELECT count(*)::int FROM tsrfarm.audit_logs
            WHERE tenant_id=$1 AND resource_type='plant_health_case'
-             AND resource_id=$2::uuid AND action='plant_health_case.status_changed') AS audits
+             AND resource_id=$2::text AND action='plant_health_case.status_changed') AS audits
        FROM tsrfarm.plant_health_cases WHERE tenant_id=$1 AND id=$2`,
       [tenantId, caseId]
     );
@@ -553,7 +553,7 @@ test("plant health enforces role boundaries, tenant-scoped nested IDs, follow-up
       `SELECT case_status,
          (SELECT count(*)::int FROM tsrfarm.audit_logs
            WHERE tenant_id=$1 AND resource_type='plant_health_case'
-             AND resource_id=$2::uuid AND action='plant_health_case.status_changed') AS audits
+             AND resource_id=$2::text AND action='plant_health_case.status_changed') AS audits
        FROM tsrfarm.plant_health_cases WHERE tenant_id=$1 AND id=$2`,
       [tenantId, caseId]
     );
