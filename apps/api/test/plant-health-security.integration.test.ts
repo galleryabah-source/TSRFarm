@@ -60,6 +60,7 @@ test("plant health enforces role boundaries, tenant-scoped nested IDs, follow-up
   const adminPool = new Pool({ connectionString: adminUrl, max: 1, application_name: "tsrfarm-plant-health-security-admin-ci" });
   const app = buildApp(runtimePool);
   let auditTriggerInstalled = false;
+  let actionAuditTriggerInstalled = false;
 
   const countsForCase = async (caseId: string) => adminPool.query(
     `SELECT
@@ -69,6 +70,33 @@ test("plant health enforces role boundaries, tenant-scoped nested IDs, follow-up
        (SELECT count(*)::int FROM tsrfarm.audit_logs WHERE tenant_id=$1 AND resource_type='plant_health_case' AND resource_id=$2::text) AS audits`,
     [tenantId, caseId]
   );
+
+  const installActionAuditFailure = async (action: string) => {
+    const safeAction = action.replaceAll("'", "''");
+    await adminPool.query("DROP TRIGGER IF EXISTS ci_force_plant_health_action_audit_failure ON tsrfarm.audit_logs");
+    await adminPool.query(`
+      CREATE OR REPLACE FUNCTION tsrfarm.ci_force_plant_health_action_audit_failure_fn()
+      RETURNS trigger LANGUAGE plpgsql SET search_path=pg_catalog,tsrfarm AS $ci$
+      BEGIN
+        IF NEW.action = TG_ARGV[0] THEN
+          RAISE EXCEPTION 'CI forced plant health action audit failure';
+        END IF;
+        RETURN NEW;
+      END;
+      $ci$;
+    `);
+    await adminPool.query(`
+      CREATE TRIGGER ci_force_plant_health_action_audit_failure
+      BEFORE INSERT ON tsrfarm.audit_logs
+      FOR EACH ROW EXECUTE FUNCTION tsrfarm.ci_force_plant_health_action_audit_failure_fn('${safeAction}')
+    `);
+    actionAuditTriggerInstalled = true;
+  };
+  const removeActionAuditFailure = async () => {
+    await adminPool.query("DROP TRIGGER IF EXISTS ci_force_plant_health_action_audit_failure ON tsrfarm.audit_logs");
+    await adminPool.query("DROP FUNCTION IF EXISTS tsrfarm.ci_force_plant_health_action_audit_failure_fn()");
+    actionAuditTriggerInstalled = false;
+  };
 
   const followupPayload = (mutationId: string, observationMutationId: string, observedAt: string) => ({
     clientMutationId: mutationId,
@@ -153,6 +181,27 @@ test("plant health enforces role boundaries, tenant-scoped nested IDs, follow-up
     );
     assert.deepEqual(afterViewerDenied.rows[0], beforeViewerDenied.rows[0],
       "viewer denial must not create a case or audit event");
+
+    await installActionAuditFailure("plant_health_case.created");
+    const failedCaseCreate = await app.inject({
+      method: "POST", url: casesUrl,
+      headers: { authorization: `Bearer ${fieldWorkerToken}` },
+      payload: { ...casePayload, clientMutationId: "85000000-0000-4000-8000-000000000017" }
+    });
+    assert.equal(failedCaseCreate.statusCode, 500);
+    await removeActionAuditFailure();
+    const failedCaseEvidence = await adminPool.query(
+      `SELECT
+         (SELECT count(*)::int FROM tsrfarm.plant_health_cases
+           WHERE tenant_id=$1 AND client_mutation_id='85000000-0000-4000-8000-000000000017') AS cases,
+         (SELECT count(*)::int FROM tsrfarm.audit_logs
+           WHERE tenant_id=$1 AND action='plant_health_case.created'
+             AND resource_id IN (SELECT id::text FROM tsrfarm.plant_health_cases
+               WHERE tenant_id=$1 AND client_mutation_id='85000000-0000-4000-8000-000000000017')) AS audits`,
+      [tenantId]
+    );
+    assert.deepEqual(failedCaseEvidence.rows[0], { cases: 0, audits: 0 },
+      "failed case-created audit must roll back the case row");
 
     const createdCase = await app.inject({
       method: "POST", url: casesUrl,
@@ -245,6 +294,18 @@ test("plant health enforces role boundaries, tenant-scoped nested IDs, follow-up
     const afterExpertDenied = await countsForCase(caseId);
     assert.deepEqual(afterExpertDenied.rows[0], beforeExpertDenied.rows[0],
       "field worker expert-review denial must not append assessment or audit");
+
+    const beforeAssessmentAuditFailure = await countsForCase(caseId);
+    await installActionAuditFailure("plant_health_case.assessment_added");
+    const failedAssessment = await app.inject({
+      method: "POST", url: assessmentUrl,
+      headers: { authorization: `Bearer ${agronomistToken}` }, payload: expertAssessmentPayload
+    });
+    assert.equal(failedAssessment.statusCode, 500);
+    await removeActionAuditFailure();
+    const afterAssessmentAuditFailure = await countsForCase(caseId);
+    assert.deepEqual(afterAssessmentAuditFailure.rows[0], beforeAssessmentAuditFailure.rows[0],
+      "failed assessment audit must roll back the assessment and case transition");
 
     const expertAssessment = await app.inject({
       method: "POST", url: assessmentUrl,
@@ -472,6 +533,33 @@ test("plant health enforces role boundaries, tenant-scoped nested IDs, follow-up
     });
     assert.equal(foreignStatusPatch.statusCode, 404);
     assert.equal(foreignStatusPatch.json().error.code, "RESOURCE_NOT_FOUND");
+    const beforeStatusAuditFailure = await adminPool.query(
+      `SELECT case_status,
+         (SELECT count(*)::int FROM tsrfarm.audit_logs
+           WHERE tenant_id=$1 AND resource_type='plant_health_case'
+             AND resource_id=$2::text AND action='plant_health_case.status_changed') AS audits
+       FROM tsrfarm.plant_health_cases WHERE tenant_id=$1 AND id=$2`,
+      [tenantId, caseId]
+    );
+    await installActionAuditFailure("plant_health_case.status_changed");
+    const failedStatusUpdate = await app.inject({
+      method: "PATCH", url: `${casesUrl}/${caseId}/status`,
+      headers: { authorization: `Bearer ${ownerToken}` },
+      payload: { status: "monitoring" }
+    });
+    assert.equal(failedStatusUpdate.statusCode, 500);
+    await removeActionAuditFailure();
+    const afterStatusAuditFailure = await adminPool.query(
+      `SELECT case_status,
+         (SELECT count(*)::int FROM tsrfarm.audit_logs
+           WHERE tenant_id=$1 AND resource_type='plant_health_case'
+             AND resource_id=$2::text AND action='plant_health_case.status_changed') AS audits
+       FROM tsrfarm.plant_health_cases WHERE tenant_id=$1 AND id=$2`,
+      [tenantId, caseId]
+    );
+    assert.deepEqual(afterStatusAuditFailure.rows[0], beforeStatusAuditFailure.rows[0],
+      "failed status audit must roll back the case status and audit evidence");
+
     const managerResolutionDenied = await app.inject({
       method: "PATCH", url: `${casesUrl}/${caseId}/status`,
       headers: { authorization: `Bearer ${farmManagerToken}` },
@@ -529,6 +617,10 @@ test("plant health enforces role boundaries, tenant-scoped nested IDs, follow-up
     assert.equal(finalCaseState.rows[0]?.followups, 1);
 
   } finally {
+    if (actionAuditTriggerInstalled) {
+      await adminPool.query("DROP TRIGGER IF EXISTS ci_force_plant_health_action_audit_failure ON tsrfarm.audit_logs").catch(() => undefined);
+      await adminPool.query("DROP FUNCTION IF EXISTS tsrfarm.ci_force_plant_health_action_audit_failure_fn()").catch(() => undefined);
+    }
     if (auditTriggerInstalled) {
       await adminPool.query("DROP TRIGGER IF EXISTS ci_force_plant_health_followup_audit_failure ON tsrfarm.audit_logs").catch(() => undefined);
       await adminPool.query("DROP FUNCTION IF EXISTS tsrfarm.ci_force_plant_health_followup_audit_failure_fn()").catch(() => undefined);
