@@ -2894,12 +2894,47 @@ test("agricultural operations enforce role, assignment, cycle integrity and offl
     // A foreign tenant's cycle is not a valid ledger target, even with a
     // same-tenant harvest ID supplied as the source.
     const foreignLedgerMutationId="40000000-0000-4000-8000-000000000012";
+    const foreignLedgerAdminUrl=process.env.DATABASE_URL;
+    assert.ok(foreignLedgerAdminUrl,"DATABASE_URL must provide the isolated CI database-owner connection");
+    assert.equal(process.env.NODE_ENV,"test","foreign ledger isolation probe must run only in test mode");
+    const foreignLedgerDatabaseName=new URL(foreignLedgerAdminUrl).pathname.split("/").filter(Boolean).at(-1)??"";
+    assert.match(foreignLedgerDatabaseName,/(?:^|_)(?:test|rehearsal)(?:_|$)/i,
+      "foreign ledger isolation probe is restricted to a disposable test or rehearsal database");
+    const foreignLedgerAdminPool=new Pool({connectionString:foreignLedgerAdminUrl,max:1});
+    const readBetaLedgerEvidence=async()=>{
+      const result=await foreignLedgerAdminPool.query(
+        `SELECT
+           (SELECT count(*)::integer FROM tsrfarm.farm_ledger_entries
+            WHERE tenant_id=$1 AND planting_cycle_id=$2) AS ledger_count,
+           (SELECT COALESCE(sum(amount),0)::numeric::text FROM tsrfarm.farm_ledger_entries
+            WHERE tenant_id=$1 AND planting_cycle_id=$2) AS ledger_amount,
+           (SELECT count(*)::integer FROM tsrfarm.audit_logs
+            WHERE tenant_id=$1 AND resource_type='farm_ledger_entry'
+              AND action='farm_ledger_entry.created'
+              AND resource_id IN (
+                SELECT id::text FROM tsrfarm.farm_ledger_entries
+                WHERE tenant_id=$1 AND planting_cycle_id=$2
+              )) AS audit_count`,
+        [betaTenantId,betaCycleId]
+      );
+      return result.rows[0];
+    };
+    const betaLedgerEvidenceBefore=await readBetaLedgerEvidence();
     const foreignLedgerAttempt=await app.inject({
       method:"POST",url:`/api/v1/tenants/${tenantId}/planting-cycles/${betaCycleId}/ledger`,
       headers:headers(ownerToken),
       payload:{...ledgerPayload,clientMutationId:foreignLedgerMutationId}
     });
     assert.equal(foreignLedgerAttempt.statusCode,404);
+    try {
+      assert.deepEqual(
+        await readBetaLedgerEvidence(),
+        betaLedgerEvidenceBefore,
+        "an Alpha request targeting Beta's cycle must not append Beta ledger entries or audit events"
+      );
+    } finally {
+      await foreignLedgerAdminPool.end();
+    }
     const foreignLedgerCheck=await pool.connect();
     try {
       await foreignLedgerCheck.query("BEGIN");
