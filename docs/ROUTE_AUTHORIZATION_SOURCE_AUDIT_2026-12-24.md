@@ -1,7 +1,7 @@
 # TSRFARM — Route Authorization Source Audit
 
 **Branch:** `security/runtime-delete-privilege-hardening`  
-**Snapshot:** 2026-12-26 (updated after soil-health runtime probe)  
+**Snapshot:** 2026-12-26 (updated after soil-health and Plant Health runtime probes)  
 **Manifest:** `docs/ROUTE_AUTHORIZATION_MANIFEST_2026-12-24.md`  
 **Status:** Static source-parity controls and selected PostgreSQL-backed runtime probes are implemented. Full 91-route runtime acceptance remains OPEN.
 
@@ -41,7 +41,8 @@ This is source-level drift detection. It is not proof that every guard's busines
 - Membership downgrade, membership suspension and tenant suspension are tested against authorization row-lock serialization.
 - Boundary mutation tests cover idempotent replay, conflicting mutation IDs, stale revisions, denied viewer writes, and atomic rollback of geometry/revision/receipt when audit append fails.
 - `apps/api/test/devices.integration.test.ts` exercises the six tenant roles against device listing/creation and sync/bootstrap boundaries. It snapshots device, challenge, credential, sync, bootstrap and audit state before denied requests and asserts that those requests leave state unchanged. It also exercises cross-tenant device/bootstrap probes and device-management mutation denial.
-- `apps/api/test/soil-health.integration.test.ts` now exercises field-worker sample creation, viewer denial with unchanged sample/result/audit counts, exact idempotent replay and conflicting replay, field-worker denial of interpretation, cross-tenant nested sample lookup rejection, agronomist result entry, viewer result read, and atomic rollback of result/status writes when the final audit append is forced to fail.
+- `apps/api/test/soil-health.integration.test.ts` exercises field-worker sample creation, viewer denial with unchanged sample/result/audit counts, exact idempotent replay and conflicting replay, field-worker denial of interpretation, cross-tenant nested sample lookup rejection, agronomist result entry, viewer result read, and atomic rollback of result/status writes when the final audit append is forced to fail.
+- `apps/api/test/plant-health-security.integration.test.ts` exercises viewer denial without case/audit side effects, field-worker case creation, invalid source-observation rejection, field-worker expert-review denial without assessment/audit side effects, agronomist expert review, follow-up idempotent replay and key-reuse conflict, cross-tenant nested case lookup rejection, and a forced audit failure. A non-transactional sequence sentinel proves the audit trigger was reached; assertions prove the new follow-up and its inline observation are rolled back together. It also verifies field-worker resolution denial, agronomist resolution, and rejection of follow-ups after case closure.
 - The cultivation integration suite also exercises the care-task media upload-intent failure path with a disposable database trigger; this proves the intent transaction rolls back when the injected database write fails, but does not replace a complete live Storage-provider acceptance test.
 - Operations, costing, bootstrap-concurrency and tenant-membership-lock integration suites provide additional targeted runtime coverage.
 - `database/tests/tenant_rls_catalog_smoke.sql` checks ENABLE/FORCE RLS coverage for the tenant-owned inventory and future tables carrying `tenant_id`.
@@ -52,7 +53,7 @@ These are meaningful controls, but they do not yet constitute a complete negativ
 ## Remaining acceptance gaps — OPEN
 
 1. Expand role/permission runtime probes across every critical permission family and every route where role-specific behavior changes the result.
-2. Expand guessed foreign-ID and mismatched nested parent/child tests across all high-risk writes, especially media, Plant Health follow-ups and bootstrap sessions. Soil sample nested tenant rejection now has a dedicated PostgreSQL-backed runtime probe.
+2. Expand guessed foreign-ID and mismatched nested parent/child tests across all high-risk writes, especially media and bootstrap sessions. Soil sample and Plant Health nested tenant rejection now have dedicated PostgreSQL-backed runtime probes.
 3. For each denied mutation family, prove that domain rows and all applicable audit, ledger, sync receipt, outbox and media effects remain unchanged. Existing checks cover selected paths, not every mutation family.
 4. Extend pooled-connection failure coverage beyond the forced database-error case to additional rollback/timeout/cancellation paths; retain the sequential, concurrent and failed-request cleanup assertions.
 5. Complete human review of manifest semantics against product/business policy; AST parity can prove source consistency but cannot decide whether a permission is appropriate.
@@ -64,14 +65,14 @@ PR #195 targets `sync/boundary-acknowledgement-persistence`; its earlier PR even
 
 ## Exact-head CI evidence
 
-The exact PR #197 code head inspected for this snapshot is `6d6bf4281139bfe61cfe8b67d535ea2dc2fbcdb6`.
+The exact PR #197 code head inspected for this snapshot is `558d96f29b1623ecbdb055945767274ebb1174f2`.
 
-On that exact code SHA, API and Database workflows completed successfully:
+On that exact code SHA, API, Database and disposable staging workflows completed successfully:
 
 - **Database checks:** `postgres-migration-and-rls` and `postgis-capability-smoke`.
 - **API checks:** `api-build-and-test`, `api-postgres-integration` and `browser-sync-e2e`.
 - **Local staging rehearsal:** `disposable-postgres-rehearsal` was still running at the time of this document update; do not count it as passed until the workflow reports success.
 
-The API integration workflow includes the new soil-health runtime test and completed successfully on this SHA. This confirms API and database CI, not production deployment, real-provider authentication acceptance, production backup/restore evidence or full route-by-route security sign-off. Recheck the exact head after any subsequent code commit.
+The API integration workflow includes the soil-health and Plant Health security runtime tests and completed successfully on this SHA. This confirms API and database CI, not production deployment, real-provider authentication acceptance, production backup/restore evidence or full route-by-route security sign-off. Recheck the exact head after any subsequent code commit.
 
 **Decision:** route authorization source parity and selected runtime controls have materially improved, but authorization acceptance remains OPEN. PR #197 remains Draft. No merge to `main`, production migration, or production deployment is authorized by this report.
