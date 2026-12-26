@@ -1246,11 +1246,29 @@
       "candidate_test_suites": [
         "operations.integration.test.ts"
       ],
-      "evidence_status": "suite_candidate_only_not_route_accepted",
-      "required_next_step": "Review the specific method/handler assertions within the named operations integration case, especially role, assignment, cycle ownership and before/after ledger/inventory/audit state. Candidate mapping alone is not acceptance.",
+      "evidence_status": "route_runtime_accepted",
+      "required_next_step": "Retain the stock-lot sale runtime evidence. Keep stock-lot listing/read and stock-lot receipt routes independently assessed; this acceptance is limited to POST sale.",
       "candidate_test_names": [
         "agricultural operations enforce role, assignment, cycle integrity and offline idempotency"
-      ]
+      ],
+      "runtime_acceptance": {
+        "test_suite": "operations.integration.test.ts",
+        "test_name": "agricultural operations enforce role, assignment, cycle integrity and offline idempotency",
+        "exact_head_sha": "e643ed389e16b8081dd67c0ae12008767c9e3761",
+        "ci_run_id": 51951428727,
+        "ci_job": "api-postgres-integration",
+        "assertions": [
+          "POST stock-lot sales allows an owner to sell against a tenant- and cycle-owned stock lot",
+          "agronomist, field_worker and viewer receive 403; each denied attempt leaves available quantity, sale rows, stock movements, revenue ledger and audit evidence unchanged",
+          "a guessed stock-lot UUID from another tenant returns 404 and creates neither sale nor ledger row",
+          "a stock lot accessed through a different planting cycle in the same tenant returns 404 and leaves stock, sale, movement, ledger, audit and idempotency receipt unchanged",
+          "overselling returns 409 INSUFFICIENT_HARVEST_STOCK",
+          "identical mutation replay creates one sale and one set of stock/ledger/audit effects; conflicting payload reuse returns 409",
+          "concurrent sales serialize on the stock-lot row lock so only one competing sale commits",
+          "injected failures at stock-movement and final-audit boundaries roll back sale, stock balance, movement, revenue ledger, audit and idempotency receipt"
+        ],
+        "scope_note": "Executed against disposable PostgreSQL through the app_runtime_ci login. The HTTP integration case directly probes owner allow and agronomist/field_worker/viewer denial; the separate tenant-role permission contract establishes that admin and farm_manager also possess ledger:write. This route acceptance is only POST stock-lot sale and does not accept the sibling GET sales history, stock-lot list, or stock-lot receipt routes."
+      }
     },
     {
       "route_id": 67,
