@@ -15,7 +15,10 @@
     "plant-health-security.integration.test.ts": "782866cf183e2239f984d0c9361ab32fbe4f9c60",
     "soil-health.integration.test.ts": "413789be1982da508b4c1e444e66c6c2ed6fe94a",
     "route-inventory.test.ts": "b49fe4deb10909842013ead23328f731d3191e78",
-    "route-auth-source-parity.test.ts": "c33e1c7a65291cea98826e8511b051576d01d0ee"
+    "route-auth-source-parity.test.ts": "c33e1c7a65291cea98826e8511b051576d01d0ee",
+    "identity.integration.test.ts": "7581de4d37a3e957d71047e9836489fb48f29404",
+    "oidc.test.ts": "",
+    "crops.test.ts": "a7722e5ee4bccbce3d12d91302b83c3054c78161"
   },
   "coverage_rules": {
     "route_inventory": "Static registration parity only; not runtime authorization evidence.",
@@ -81,7 +84,10 @@
         "oidc.test.ts"
       ],
       "evidence_status": "suite_candidate_only_not_route_accepted",
-      "required_next_step": "Add an explicit runtime test reference and verify method, role, object ownership, additional guards, and denied-write side-effect assertions."
+      "required_next_step": "Review the named identity integration assertions and exact-head database execution; verify issuer/subject binding, active user, active membership and tenant filtering. Candidate mapping is not route acceptance.",
+      "candidate_test_names": [
+        "identity discovery exposes only active memberships and active tenants"
+      ]
     },
     {
       "route_id": 4,
