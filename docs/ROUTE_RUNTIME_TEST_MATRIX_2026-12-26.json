@@ -562,10 +562,30 @@
       "additional_guard": "policy state/version/approval transition validation",
       "source_module": "production-costing-policies.ts",
       "candidate_test_suites": [
-        "operations.integration.test.ts"
+        "production-costing-policies.integration.test.ts"
       ],
-      "evidence_status": "suite_candidate_only_not_route_accepted",
-      "required_next_step": "Add an explicit runtime test reference and verify method, role, object ownership, additional guards, and denied-write side-effect assertions."
+      "evidence_status": "route_runtime_accepted",
+      "required_next_step": "Retain rule creation acceptance. Continue with policy approval authorization, validation and immutable state transitions as a separate route.",
+      "candidate_test_names": [
+        "production costing policy API enforces tenant scope, owner/admin authority and immutable approval"
+      ],
+      "runtime_acceptance": {
+        "test_suite": "production-costing-policies.integration.test.ts",
+        "test_name": "production costing policy API enforces tenant scope, owner/admin authority and immutable approval",
+        "exact_head_sha": "9cf5312e71c1a5fd6275f505bbd75ee450c30e93",
+        "ci_run_id": 51957839005,
+        "ci_job": "api-postgres-integration",
+        "assertions": [
+          "POST /api/v1/tenants/:tenantId/production-costing-policies/:policyId/rules allows owner creation of a valid draft-policy rule with HTTP 201",
+          "admin can create a valid rule on an admin-created draft policy with HTTP 201",
+          "farm_manager, agronomist, field_worker and viewer receive HTTP 403 when attempting rule creation",
+          "a Beta owner attempting to add a rule to an Alpha policy through the Beta tenant URL receives HTTP 404",
+          "the main policy's rule count remains unchanged after all denied and cross-tenant attempts",
+          "invalid denominator omission and method/denominator mismatch are rejected with HTTP 400",
+          "a rule write against an approved policy is rejected with HTTP 409 COSTING_POLICY_IMMUTABLE"
+        ],
+        "scope_note": "Executed against disposable PostgreSQL through app_runtime_ci. The registered policy-rules POST route is exercised for owner/admin positive writes, four role denials, cross-tenant policy isolation, no rule persistence after denied writes, denominator validation and approved-policy immutability. Acceptance is limited to rule creation."
+      }
     },
     {
       "route_id": 19,
