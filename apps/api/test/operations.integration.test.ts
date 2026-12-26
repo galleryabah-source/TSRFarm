@@ -599,6 +599,31 @@ test("agricultural operations enforce role, assignment, cycle integrity and offl
     assert.equal(betaInventory.json().data.some((item:{id:string})=>item.id===betaInputId),true,
       "Beta owner must see its own inventory item");
     const foreignConsumptionMutationId="60000000-0000-4000-8000-000000000016";
+    const foreignInputAdminUrl=process.env.DATABASE_URL;
+    assert.ok(foreignInputAdminUrl,"DATABASE_URL must provide the isolated CI database-owner connection");
+    assert.equal(process.env.NODE_ENV,"test","foreign farm-input isolation probe must run only in test mode");
+    const foreignInputDatabaseName=new URL(foreignInputAdminUrl).pathname.split("/").filter(Boolean).at(-1)??"";
+    assert.match(foreignInputDatabaseName,/(?:^|_)(?:test|rehearsal)(?:_|$)/i,
+      "foreign farm-input isolation probe is restricted to a disposable test or rehearsal database");
+    const foreignInputAdminPool=new Pool({connectionString:foreignInputAdminUrl,max:1});
+    const readBetaInventoryEvidence=async()=>{
+      const result=await foreignInputAdminPool.query(
+        `SELECT
+          (SELECT count(*)::integer FROM tsrfarm.farm_input_movements
+           WHERE tenant_id=$1 AND input_item_id=$2) AS movement_count,
+          (SELECT COALESCE(sum(quantity_delta),0)::numeric::text FROM tsrfarm.farm_input_movements
+           WHERE tenant_id=$1 AND input_item_id=$2) AS stock_balance,
+          (SELECT count(*)::integer FROM tsrfarm.audit_logs
+           WHERE tenant_id=$1 AND resource_type='farm_input_movement'
+             AND resource_id IN (
+               SELECT id::text FROM tsrfarm.farm_input_movements
+               WHERE tenant_id=$1 AND input_item_id=$2
+             )) AS audit_count`,
+        [betaTenantId,betaInputId]
+      );
+      return result.rows[0];
+    };
+    const betaInventoryEvidenceBefore=await readBetaInventoryEvidence();
     const readBetaStockMovements=async()=>{
       const client=await pool.connect();
       try{
@@ -657,8 +682,16 @@ test("agricultural operations enforce role, assignment, cycle integrity and offl
         "denied Alpha receipt must not change Beta stock balance");
       assert.equal(betaAudits.rows[0].count,1,
         "denied Alpha receipt must not append a Beta audit event");
+      assert.deepEqual(
+        await readBetaInventoryEvidence(),
+        betaInventoryEvidenceBefore,
+        "denied Alpha consumption and receipt must not change Beta inventory movements, stock balance or audit evidence"
+      );
       await betaInventoryEvidence.query("COMMIT");
-    } finally { betaInventoryEvidence.release(); }
+    } finally {
+      betaInventoryEvidence.release();
+      await foreignInputAdminPool.end();
+    }
 
     const inputEconomics=await farmInputApp.inject({
       method:"GET",url:`/api/v1/tenants/${tenantId}/planting-cycles/${cycleId}/economics`,
