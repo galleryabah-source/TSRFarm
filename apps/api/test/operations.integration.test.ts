@@ -1085,6 +1085,23 @@ test("agricultural operations enforce role, assignment, cycle integrity and offl
       return originalFetch(input,init);
     };
     try {
+      const uploadIntentCountBeforeDenied=await tenantQuery(
+        "SELECT count(*)::integer AS count FROM care_task_media_upload_intents WHERE tenant_id=$1 AND care_task_id=$2",
+        [tenantId,taskId]
+      );
+      const viewerUploadIntentDenied=await app.inject({
+        method:"POST",
+        url:`/api/v1/tenants/${tenantId}/care-tasks/${taskId}/media/upload-intents`,
+        headers:headers(viewerToken),
+        payload:{contentType:"image/jpeg",sizeBytes:1024,caption:"Viewer must not create upload intent"}
+      });
+      assert.equal(viewerUploadIntentDenied.statusCode,403);
+      const uploadIntentCountAfterDenied=await tenantQuery(
+        "SELECT count(*)::integer AS count FROM care_task_media_upload_intents WHERE tenant_id=$1 AND care_task_id=$2",
+        [tenantId,taskId]
+      );
+      assert.equal(uploadIntentCountAfterDenied.rows[0].count,uploadIntentCountBeforeDenied.rows[0].count,
+        "viewer denial must not persist a care-task media upload intent");
       const uploadIntent=await app.inject({
         method:"POST",
         url:`/api/v1/tenants/${tenantId}/care-tasks/${taskId}/media/upload-intents`,
