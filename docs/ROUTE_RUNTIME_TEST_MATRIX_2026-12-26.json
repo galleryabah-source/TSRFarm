@@ -63,12 +63,27 @@
       "candidate_test_suites": [
         "crops.test.ts"
       ],
-      "evidence_status": "suite_candidate_only_not_route_accepted",
-      "required_next_step": "Add an explicit runtime test reference and verify method, role, object ownership, additional guards, and denied-write side-effect assertions.",
+      "evidence_status": "route_handler_contract_accepted",
+      "required_next_step": "Retain handler contract evidence. Before production release, keep database publication/privilege guarantees covered by migration and PostgreSQL integration tests.",
       "candidate_test_names": [
         "published crop profile lookup uses the public route and parameterized code",
         "unpublished or missing crop profile returns 404"
-      ]
+      ],
+      "contract_acceptance": {
+        "evidence_kind": "http_handler_unit_with_mocked_database",
+        "test_suite": "crops.test.ts",
+        "test_name": "published crop profile lookup uses the public route and parameterized code",
+        "exact_head_sha": "5bf1e971efe267e354109c3bfa63e3a3677342d1",
+        "ci_run_id": 51944430773,
+        "ci_job": "api-build-and-test",
+        "assertions": [
+          "GET /api/v1/crops/:code returns the published crop profile through the registered Fastify route",
+          "query reads only published_crop_encyclopedia",
+          "crop code is passed as a parameterized SQL value rather than interpolated into SQL",
+          "unpublished or missing crop profile returns 404"
+        ],
+        "scope_note": "Handler contract only. The test uses a mocked Pool and does not prove live PostgreSQL grants, RLS, or tenant authorization. This public route intentionally has no tenant-role guard."
+      }
     },
     {
       "route_id": 3,
