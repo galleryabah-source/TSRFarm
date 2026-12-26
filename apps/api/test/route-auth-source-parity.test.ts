@@ -74,13 +74,32 @@ function findRegisteredRoute(source: ts.SourceFile, method: string, route: strin
 
 function collectTenantPermissions(routeCall: ts.CallExpression): string[] {
   const permissions: string[] = [];
+  const variables = new Map<string, ts.Expression>();
+  walk(routeCall, node => {
+    if (ts.isVariableDeclaration(node) && ts.isIdentifier(node.name) && node.initializer) {
+      variables.set(node.name.text, node.initializer);
+    }
+  });
   walk(routeCall, node => {
     if (!ts.isCallExpression(node) || !ts.isIdentifier(node.expression)) return;
     if (node.expression.text !== "withTenantContext") return;
-    const permission = stringValue(node.arguments[4]);
-    if (permission) permissions.push(permission);
+    const permissionArg = node.arguments[4];
+    const directPermission = stringValue(permissionArg);
+    if (directPermission) {
+      permissions.push(directPermission);
+      return;
+    }
+    if (permissionArg && ts.isIdentifier(permissionArg)) {
+      const initializer = variables.get(permissionArg.text);
+      if (initializer) {
+        walk(initializer, child => {
+          const permission = stringValue(child as ts.Expression);
+          if (permission) permissions.push(permission);
+        });
+      }
+    }
   });
-  return permissions;
+  return [...new Set(permissions)];
 }
 
 function containsIdentifier(routeCall: ts.CallExpression, identifier: string): boolean {
