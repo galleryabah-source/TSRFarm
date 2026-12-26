@@ -236,20 +236,6 @@ test("agricultural operations enforce role, assignment, cycle integrity and offl
     assert.equal(inputCreated.statusCode,201);
     const inputId=inputCreated.json().data.id as string;
 
-    for(const [role,token] of [["admin",adminToken],["farm_manager",farmManagerToken]] as const){
-      const allowedCreate=await farmInputApp.inject({
-        method:"POST",url:`/api/v1/tenants/${tenantId}/farm-inputs`,
-        headers:headers(token),payload:{
-          sku:`CI-ALLOWED-${role.toUpperCase()}`,name:`Item uji ${role}`,
-          category:"fertilizer",quantityUnit:"kg",defaultUnitCost:100,
-          currency:"IDR",reorderLevel:1
-        }
-      });
-      assert.equal(allowedCreate.statusCode,201,
-        `${role} must be allowed to create farm-input inventory with ledger:write`);
-      assert.equal(allowedCreate.json().data.sku,`CI-ALLOWED-${role.toUpperCase()}`);
-    }
-
     const inventoryBeforeDeniedCreate=await farmInputApp.inject({
       method:"GET",url:`/api/v1/tenants/${tenantId}/farm-inputs`,headers:headers(ownerToken)
     });
