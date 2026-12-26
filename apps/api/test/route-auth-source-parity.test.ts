@@ -17,7 +17,7 @@ const apiRoot = resolve(fileURLToPath(new URL("..", import.meta.url)), "src");
 const manifestPath = resolve(fileURLToPath(new URL("../../../docs/ROUTE_AUTHORIZATION_MANIFEST_2026-12-24.md", import.meta.url)));
 
 function resolveSourceModule(moduleName: string): string {
-  const normalized = moduleName.replace(/^\/+|\/+$/g, "");
+  const normalized = moduleName.replace(/^\\/+|\\/+$/g, "").replace(/\\.ts$/, "");
   const segments = normalized.split("/");
   for (let length = segments.length; length >= 1; length -= 1) {
     const candidate = resolve(apiRoot, "routes", ...segments.slice(0, length)) + ".ts";
