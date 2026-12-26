@@ -14,7 +14,21 @@ type Props = {
 };
 
 type DraftPoint = [number, number];
-const STYLE_URL = process.env.NEXT_PUBLIC_TSRFARM_MAP_STYLE_URL || "https://tiles.openfreemap.org/styles/liberty";
+function resolveMapStyleUrl(): string | null {
+  const configured = process.env.NEXT_PUBLIC_TSRFARM_MAP_STYLE_URL?.trim();
+  if (!configured) {
+    return process.env.NODE_ENV === "production"
+      ? null
+      : "https://tiles.openfreemap.org/styles/liberty";
+  }
+  try {
+    const url = new URL(configured);
+    return url.protocol === "https:" ? url.toString() : null;
+  } catch {
+    return null;
+  }
+}
+const STYLE_URL = resolveMapStyleUrl();
 
 function collection(plots: Plot[]): GeoJSON.FeatureCollection<GeoJSON.MultiPolygon> {
   return {
@@ -83,6 +97,10 @@ export function FarmGisMap({ plots, selectedPlotId, center, onSelectPlot, onSave
   useEffect(() => {
     let disposed = false;
     let map: MapLibreMap | null = null;
+    if (!STYLE_URL) {
+      setError("Layanan peta produksi belum dikonfigurasi dengan URL style HTTPS. Atur NEXT_PUBLIC_TSRFARM_MAP_STYLE_URL sebelum mengaktifkan peta.");
+      return () => { disposed = true; };
+    }
     void import("maplibre-gl").then(({ Map, NavigationControl, ScaleControl }) => {
       if (disposed || !containerRef.current) return;
       map = new Map({
@@ -262,7 +280,7 @@ export function FarmGisMap({ plots, selectedPlotId, center, onSelectPlot, onSave
       {error && <p className="error" role="alert">{error}{conflictRevision !== null ? ` Versi server terbaru: ${conflictRevision}. Geometri lokal tetap dipertahankan pada peta untuk ditinjau; jangan kirim ulang sebelum rekonsiliasi.` : ""}</p>}
       <div ref={containerRef} className="farm-gis-map-canvas" />
       {!ready && <p className="farm-gis-map-loading">Memuat peta vektor…</p>}
-      <p className="farm-gis-integrity-note">Peta dasar © OpenFreeMap · OpenMapTiles · OpenStreetMap. Batas petak berasal dari data tenant yang tersimpan; tidak ada geometri yang diperkirakan otomatis.</p>
+      <p className="farm-gis-integrity-note">Atribusi peta mengikuti penyedia style yang dikonfigurasi. Batas petak berasal dari data tenant yang tersimpan; tidak ada geometri yang diperkirakan otomatis.</p>
     </section>
   );
 }
