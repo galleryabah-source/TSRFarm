@@ -1229,11 +1229,25 @@
       "candidate_test_suites": [
         "operations.integration.test.ts"
       ],
-      "evidence_status": "suite_candidate_only_not_route_accepted",
-      "required_next_step": "Review the specific method/handler assertions within the named operations integration case, especially role, assignment, cycle ownership and before/after ledger/inventory/audit state. Candidate mapping alone is not acceptance.",
+      "evidence_status": "route_runtime_accepted",
+      "required_next_step": "Retain the sales-history read evidence. Continue evaluating stock-lot listing and receipt routes independently.",
       "candidate_test_names": [
         "agricultural operations enforce role, assignment, cycle integrity and offline idempotency"
-      ]
+      ],
+      "runtime_acceptance": {
+        "test_suite": "operations.integration.test.ts",
+        "test_name": "agricultural operations enforce role, assignment, cycle integrity and offline idempotency",
+        "exact_head_sha": "e643ed389e16b8081dd67c0ae12008767c9e3761",
+        "ci_run_id": 51951428727,
+        "ci_job": "api-postgres-integration",
+        "assertions": [
+          "GET stock-lot sales history returns the committed sale record to a viewer with ledger:read",
+          "a guessed stock-lot UUID from another tenant returns 404 for the sales-history read",
+          "a stock lot addressed through a different planting cycle in the same tenant returns 404 for the sales-history read",
+          "the foreign-tenant and wrong-cycle read probes are paired with checks that underlying sale and stock evidence remains unchanged"
+        ],
+        "scope_note": "Executed against disposable PostgreSQL through app_runtime_ci as part of the same named operations integration test as the POST sale route. Viewer-positive access is directly exercised; the tenant-role permission contract confirms viewer has ledger:read and field_worker does not. Acceptance is limited to GET sales history; it does not accept stock-lot listing or receipt routes."
+      }
     },
     {
       "route_id": 66,
