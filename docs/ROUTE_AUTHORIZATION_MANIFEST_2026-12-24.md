@@ -86,7 +86,7 @@ This is the per-method/path policy ledger for the current registered API invento
 | 76 | GET | `/api/v1/tenants/:tenantId/plots/:plotId/soil-samples/:sampleId/results` | `tenant_permission` | `soil_health:read` | sample and parent plot tenant relationship | `soil-health.ts` |
 | 77 | POST | `/api/v1/tenants/:tenantId/plots/:plotId/soil-samples/:sampleId/results` | `tenant_permission` | `soil_health:interpret` | sample and parent plot tenant relationship | `soil-health.ts` |
 | 78 | GET | `/api/v1/tenants/:tenantId/plots/:plotId/soil-samples/:sampleId/interpretation-context` | `tenant_permission` | `soil_health:interpret` | sample and parent plot tenant relationship | `soil-health.ts` |
-| 79 | GET | `/api/v1/tenants/:tenantId/sync/devices` | `tenant_permission_plus_role_guard` | `device:manage` | owner/admin only; device tenant ownership | `devices.ts` |
+| 79 | GET | `/api/v1/tenants/:tenantId/sync/devices` | `tenant_permission` | `device:manage` | role-permission matrix limits device:manage to owner/admin; device tenant ownership | `devices.ts` |
 | 80 | POST | `/api/v1/tenants/:tenantId/sync/devices` | `tenant_permission_plus_role_guard` | `device:manage` | owner/admin only; device tenant ownership | `devices.ts` |
 | 81 | POST | `/api/v1/tenants/:tenantId/sync/devices/:deviceId/enrollment/reissue` | `tenant_permission_plus_role_guard` | `device:manage` | owner/admin only; device tenant ownership | `devices.ts` |
 | 82 | POST | `/api/v1/tenants/:tenantId/sync/devices/:deviceId/activate` | `tenant_permission_plus_role_guard` | `device:manage` | owner/admin only; device tenant ownership | `devices.ts` |
