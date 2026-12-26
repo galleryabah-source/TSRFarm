@@ -3,6 +3,7 @@ import type { BoundaryMutation } from "./boundary-conflicts.js";
 
 export interface BoundaryConflictStore {
   save(mutation: BoundaryMutation): Promise<void>;
+  resolveWithReplacement(originalOperationId: string, replacement: BoundaryMutation): Promise<void>;
   get(operationId: string): Promise<BoundaryMutation | undefined>;
   list(status?: BoundaryMutation["status"]): Promise<BoundaryMutation[]>;
 }
@@ -33,6 +34,34 @@ export class IndexedDbBoundaryConflictStore implements BoundaryConflictStore {
       tx.oncomplete=()=>resolve();
       tx.onerror=()=>reject(tx.error??new Error("Unable to persist boundary mutation"));
       tx.onabort=()=>reject(tx.error??new Error("Boundary mutation persistence aborted"));
+    });
+  }
+
+
+  async resolveWithReplacement(originalOperationId:string,replacement:BoundaryMutation):Promise<void>{
+    if(!originalOperationId.trim() || replacement.operationId===originalOperationId) {
+      throw new Error("A replacement must use a new operation ID");
+    }
+    const db=await this.openDb();
+    await new Promise<void>((resolve,reject)=>{
+      const tx=db.transaction(BOUNDARY_CONFLICT_STORE,"readwrite");
+      const store=tx.objectStore(BOUNDARY_CONFLICT_STORE);
+      const get=store.get([this.tenantId,this.deviceId,originalOperationId]);
+      get.onsuccess=()=>{
+        const original=get.result as (BoundaryMutation & {tenantId?:string;deviceId?:string})|undefined;
+        if(!original || original.tenantId!==this.tenantId || original.deviceId!==this.deviceId
+          || original.status!=="conflict_review" || original.farmId!==replacement.farmId
+          || original.plotId!==replacement.plotId) {
+          tx.abort();
+          return;
+        }
+        store.put({...original,status:"superseded",lastError:"Digantikan oleh resolusi konflik yang dibuat pengguna.",tenantId:this.tenantId,deviceId:this.deviceId});
+        store.put({...replacement,tenantId:this.tenantId,deviceId:this.deviceId});
+      };
+      get.onerror=()=>reject(get.error??new Error("Unable to read original boundary conflict"));
+      tx.oncomplete=()=>resolve();
+      tx.onerror=()=>reject(tx.error??new Error("Boundary conflict resolution failed"));
+      tx.onabort=()=>reject(tx.error??new Error("Boundary conflict resolution aborted"));
     });
   }
 
