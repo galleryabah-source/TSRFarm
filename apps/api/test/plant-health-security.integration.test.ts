@@ -238,10 +238,12 @@ test("plant health enforces role boundaries, tenant-scoped nested IDs, follow-up
       [tenantId, cycleId, caseId]
     );
     await adminPool.query(`
+      CREATE SEQUENCE tsrfarm.ci_plant_health_audit_failure_hits START WITH 1;
       CREATE OR REPLACE FUNCTION tsrfarm.ci_force_plant_health_followup_audit_failure_fn()
-      RETURNS trigger LANGUAGE plpgsql SET search_path=pg_catalog,tsrfarm AS $ci$
+      RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog,tsrfarm AS $ci$
       BEGIN
         IF NEW.action='plant_health_followup.created' THEN
+          PERFORM nextval('tsrfarm.ci_plant_health_audit_failure_hits');
           RAISE EXCEPTION 'CI forced plant health follow-up audit failure';
         END IF;
         RETURN NEW;
@@ -267,7 +269,11 @@ test("plant health enforces role boundaries, tenant-scoped nested IDs, follow-up
     assert.equal(failedFollowup.statusCode, 500);
 
     await adminPool.query("DROP TRIGGER IF EXISTS ci_force_plant_health_followup_audit_failure ON tsrfarm.audit_logs");
+    const triggerHits = await adminPool.query("SELECT last_value,is_called FROM tsrfarm.ci_plant_health_audit_failure_hits");
+    assert.equal(triggerHits.rows[0]?.is_called, true, "audit failure trigger must be reached by the attempted follow-up write");
+    assert.equal(Number(triggerHits.rows[0]?.last_value), 1);
     await adminPool.query("DROP FUNCTION IF EXISTS tsrfarm.ci_force_plant_health_followup_audit_failure_fn()");
+    await adminPool.query("DROP SEQUENCE IF EXISTS tsrfarm.ci_plant_health_audit_failure_hits");
     auditTriggerInstalled = false;
     const afterAuditFailure = await adminPool.query(
       `SELECT
@@ -327,6 +333,7 @@ test("plant health enforces role boundaries, tenant-scoped nested IDs, follow-up
     if (auditTriggerInstalled) {
       await adminPool.query("DROP TRIGGER IF EXISTS ci_force_plant_health_followup_audit_failure ON tsrfarm.audit_logs").catch(() => undefined);
       await adminPool.query("DROP FUNCTION IF EXISTS tsrfarm.ci_force_plant_health_followup_audit_failure_fn()").catch(() => undefined);
+      await adminPool.query("DROP SEQUENCE IF EXISTS tsrfarm.ci_plant_health_audit_failure_hits").catch(() => undefined);
     }
     await app.close();
     await runtimePool.end();
