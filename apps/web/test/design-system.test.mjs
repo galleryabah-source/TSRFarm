@@ -107,7 +107,7 @@ test("GIS conflict review requires an explicit geometry choice and creates a new
   assert.match(review, /serverGeometry/);
   assert.match(review, /status: "superseded"/);
   assert.match(review, /avoid incrementing boundary_revision/);
-  const store = await readFile(join(root, "..", "..", "..", "sync-client", "src", "boundary-conflict-store.ts"), "utf8");
+  const store = await readFile(join(root, "..", "..", "sync-client", "src", "boundary-conflict-store.ts"), "utf8");
   assert.match(store, /resolveWithReplacement/);
   assert.match(store, /status:"superseded"/);
   assert.match(store, /tx\.oncomplete/);
