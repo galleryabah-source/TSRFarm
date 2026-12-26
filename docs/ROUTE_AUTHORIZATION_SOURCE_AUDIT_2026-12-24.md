@@ -56,6 +56,12 @@ These are meaningful controls, but they do not yet constitute a complete negativ
 5. Complete human review of manifest semantics against product/business policy; AST parity can prove source consistency but cannot decide whether a permission is appropriate.
 6. Complete staging security acceptance using the intended production identity issuer, audience, JWKS, database runtime role and storage policy.
 
+## CI routing observation
+
+PR #195 changes API route and PostgreSQL integration-test files, but its base branch is `sync/boundary-acknowledgement-persistence`. The `pull_request.branches` filter in `.github/workflows/api-check.yml` does not include `sync/**` (or `gis/**`). The latest PR event for PR #195 therefore showed Web Application Checks but no API checks. Its feature-branch push workflow is path-filtered per commit, so a later UI-only commit does not prove that earlier API changes were exercised by the current head's API workflow.
+
+PR #197's API checks do run against its own feature-branch base and validate the current combined API tree, including the base branch content. However, the workflow filter should be corrected for integration-target branches in a dedicated CI change so future API changes targeting `sync/**` or `gis/**` cannot silently miss PR validation. Do not treat the absence of a check as a passing check.
+
 ## Exact-head CI evidence
 
 The exact PR #197 head inspected for this snapshot is `c7fbd42e29d6587982d95c765f9ff9714ff2ea1d`.
