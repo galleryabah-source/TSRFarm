@@ -101,6 +101,72 @@ test("cultivation lifecycle enforces crop ownership, transitions, observations a
     assert.equal(betaCycleResponse.statusCode, 201);
     const betaCycleId = betaCycleResponse.json().data.id as string;
 
+    const betaObservationMutationId="71000000-0000-4000-8000-000000000001";
+    const betaObservationCreated=await app.inject({
+      method:"POST",
+      url:`/api/v1/tenants/${betaTenantId}/planting-cycles/${betaCycleId}/observations`,
+      headers:{authorization:`Bearer ${betaOwnerToken}`},
+      payload:{
+        clientMutationId:betaObservationMutationId,
+        observedAt:"2026-12-02T05:00:00.000Z",
+        summary:"Beta tenant private observation"
+      }
+    });
+    assert.equal(betaObservationCreated.statusCode,201);
+
+    const readBetaObservationEvidence=async()=>{
+      const client=await pool.connect();
+      try{
+        await client.query("BEGIN");
+        await client.query("SELECT set_config('app.tenant_id',$1,true)",[betaTenantId]);
+        const result=await client.query(
+          `SELECT
+            (SELECT count(*)::int FROM observations WHERE tenant_id=$1 AND planting_cycle_id=$2) AS observations,
+            (SELECT count(*)::int FROM observation_media_assets WHERE tenant_id=$1 AND planting_cycle_id=$2) AS media`,
+          [betaTenantId,betaCycleId]
+        );
+        await client.query("COMMIT");
+        return result.rows[0];
+      }catch(error){
+        await client.query("ROLLBACK").catch(()=>undefined);
+        throw error;
+      }finally{client.release();}
+    };
+    const betaEvidenceBeforeAlphaWrites=await readBetaObservationEvidence();
+    const alphaCrossTenantObservationCreate=await app.inject({
+      method:"POST",
+      url:`/api/v1/tenants/${tenantId}/planting-cycles/${betaCycleId}/observations`,
+      headers,
+      payload:{
+        clientMutationId:"71000000-0000-4000-8000-000000000002",
+        observedAt:"2026-12-02T06:00:00.000Z",
+        summary:"Alpha must not create an observation in Beta"
+      }
+    });
+    assert.equal(alphaCrossTenantObservationCreate.statusCode,404);
+
+    const betaMediaPayload={
+      mediaId:"72000000-0000-4000-8000-000000000001",
+      contentType:"image/jpeg",sizeBytes:8192,caption:"Beta private field image"
+    };
+    const alphaCrossTenantMediaCreate=await app.inject({
+      method:"POST",
+      url:`/api/v1/tenants/${tenantId}/planting-cycles/${betaCycleId}/observations/${betaObservationMutationId}/media`,
+      headers,payload:betaMediaPayload
+    });
+    assert.equal(alphaCrossTenantMediaCreate.statusCode,404);
+    assert.deepEqual(await readBetaObservationEvidence(),betaEvidenceBeforeAlphaWrites,
+      "Alpha cross-tenant observation and media writes must not change Beta evidence");
+
+    const betaMediaCreated=await app.inject({
+      method:"POST",
+      url:`/api/v1/tenants/${betaTenantId}/planting-cycles/${betaCycleId}/observations/${betaObservationMutationId}/media`,
+      headers:{authorization:`Bearer ${betaOwnerToken}`},
+      payload:betaMediaPayload
+    });
+    assert.equal(betaMediaCreated.statusCode,201);
+    assert.deepEqual(await readBetaObservationEvidence(),{observations:1,media:1});
+
     const crossTenantPlotRead = await app.inject({
       method: "GET",
       url: `/api/v1/tenants/${tenantId}/plots/${betaPlotId}/planting-cycles`,
@@ -591,6 +657,22 @@ test("cultivation lifecycle enforces crop ownership, transitions, observations a
       sizeBytes: 245760,
       caption: "Bercak pada daun bagian bawah"
     };
+    for(let index=0;index<observationWriteCases.length;index++){
+      const roleCase=observationWriteCases[index]!;
+      const mutationId=`50000000-0000-4000-8000-${String(index+1).padStart(12,"0")}`;
+      const roleMedia=await app.inject({
+        method:"POST",
+        url:`/api/v1/tenants/${tenantId}/planting-cycles/${cycleId}/observations/${mutationId}/media`,
+        headers:{authorization:`Bearer ${roleTokens[roleCase.role]}`},
+        payload:{
+          mediaId:`73000000-0000-4000-8000-${String(index+1).padStart(12,"0")}`,
+          contentType:"image/jpeg",sizeBytes:4096,caption:`Role media fixture ${roleCase.role}`
+        }
+      });
+      assert.equal(roleMedia.statusCode,roleCase.allowed?201:403,
+        `${roleCase.role} observation media authorization mismatch`);
+    }
+
     const deniedMedia = await app.inject({
       method: "POST",
       url: `/api/v1/tenants/${tenantId}/planting-cycles/${cycleId}/observations/${payload.clientMutationId}/media`,
