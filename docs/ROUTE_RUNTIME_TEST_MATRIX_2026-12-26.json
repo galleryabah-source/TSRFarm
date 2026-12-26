@@ -434,10 +434,27 @@
       "additional_guard": "policy state/version/approval transition validation",
       "source_module": "production-costing-policies.ts",
       "candidate_test_suites": [
-        "operations.integration.test.ts"
+        "production-costing-policies.integration.test.ts"
       ],
-      "evidence_status": "suite_candidate_only_not_route_accepted",
-      "required_next_step": "Add an explicit runtime test reference and verify method, role, object ownership, additional guards, and denied-write side-effect assertions."
+      "evidence_status": "route_runtime_accepted",
+      "required_next_step": "Retain readiness GET acceptance. Continue with policy decision-evidence creation and remaining costing state transitions.",
+      "candidate_test_names": [
+        "production costing policy API enforces tenant scope, owner/admin authority and immutable approval"
+      ],
+      "runtime_acceptance": {
+        "test_suite": "production-costing-policies.integration.test.ts",
+        "test_name": "production costing policy API enforces tenant scope, owner/admin authority and immutable approval",
+        "exact_head_sha": "c8555fa4a6ff9c392dabfd41e081e187c025d4a8",
+        "ci_run_id": 51956901340,
+        "ci_job": "api-postgres-integration",
+        "assertions": [
+          "GET /api/v1/tenants/:tenantId/production-costing-policies/:policyId/readiness returns HTTP 200 for owner, admin, farm_manager, agronomist and viewer",
+          "all five permitted roles receive the same blocked readiness state and the policy's current blockers",
+          "field_worker receives HTTP 403 because the role does not hold ledger:read",
+          "a Beta owner addressing an Alpha policy readiness URL through the Beta tenant receives HTTP 404"
+        ],
+        "scope_note": "Executed against disposable PostgreSQL through app_runtime_ci. The registered costing readiness GET route is exercised for all five ledger:read roles, field-worker denial and tenant-scoped foreign-policy 404. The test also checks that readiness remains blocked until required decision/accounting evidence and costing-run integrity exist. Acceptance is limited to readiness GET."
+      }
     },
     {
       "route_id": 15,
@@ -448,10 +465,27 @@
       "additional_guard": "policy state/version/approval transition validation",
       "source_module": "production-costing-policies.ts",
       "candidate_test_suites": [
-        "operations.integration.test.ts"
+        "production-costing-policies.integration.test.ts"
       ],
-      "evidence_status": "suite_candidate_only_not_route_accepted",
-      "required_next_step": "Add an explicit runtime test reference and verify method, role, object ownership, additional guards, and denied-write side-effect assertions."
+      "evidence_status": "route_runtime_accepted",
+      "required_next_step": "Retain decision-evidence GET acceptance. Continue with decision-evidence POST authorization, immutability and audit atomicity as a separate route.",
+      "candidate_test_names": [
+        "production costing policy API enforces tenant scope, owner/admin authority and immutable approval"
+      ],
+      "runtime_acceptance": {
+        "test_suite": "production-costing-policies.integration.test.ts",
+        "test_name": "production costing policy API enforces tenant scope, owner/admin authority and immutable approval",
+        "exact_head_sha": "c8555fa4a6ff9c392dabfd41e081e187c025d4a8",
+        "ci_run_id": 51956901340,
+        "ci_job": "api-postgres-integration",
+        "assertions": [
+          "GET /api/v1/tenants/:tenantId/production-costing-policies/:policyId/decision-evidence returns HTTP 200 for owner, admin, farm_manager, agronomist and viewer",
+          "each permitted role reads the registered owner-decision evidence record and subsequent superseding decision evidence",
+          "field_worker receives HTTP 403 because the role does not hold ledger:read",
+          "a Beta owner addressing Alpha policy decision evidence through the Beta tenant receives HTTP 404"
+        ],
+        "scope_note": "Executed against disposable PostgreSQL through app_runtime_ci. The registered decision-evidence GET route is exercised for all five ledger:read roles, field-worker denial and tenant-scoped foreign-policy 404. The test verifies persisted evidence is visible after owner decision and superseding rejection. Acceptance is limited to decision-evidence GET."
+      }
     },
     {
       "route_id": 16,
