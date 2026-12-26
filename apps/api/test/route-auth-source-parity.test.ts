@@ -36,6 +36,7 @@ function parseManifest(): ManifestRoute[] {
       route: match[2]!,
       policyKind: match[3]!,
       permission: match[4]!.trim().replace(/^`|`$/g, ""),
+      additionalGuard: match[5]!.trim(),
       sourceModule: match[6]!
     });
   }
