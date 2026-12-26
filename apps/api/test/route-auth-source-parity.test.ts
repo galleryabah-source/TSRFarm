@@ -10,6 +10,7 @@ type ManifestRoute = {
   route: string;
   policyKind: string;
   permission: string;
+  additionalGuard: string;
   sourceModule: string;
 };
 
@@ -102,6 +103,26 @@ function collectTenantPermissions(routeCall: ts.CallExpression): string[] {
   return [...new Set(permissions)];
 }
 
+function collectRoleCanPermissions(routeCall: ts.CallExpression): string[] {
+  const permissions: string[] = [];
+  walk(routeCall, node => {
+    if (!ts.isCallExpression(node) || !ts.isIdentifier(node.expression) ||
+        node.expression.text !== "roleCan") return;
+    const actorRole = node.arguments[0];
+    const permission = stringValue(node.arguments[1]);
+    if (actorRole && isActorRoleExpression(actorRole) &&
+        permission && /^[a-z_]+:[a-z_]+$/.test(permission)) {
+      permissions.push(permission);
+    }
+  });
+  return [...new Set(permissions)];
+}
+
+function hasDeviceCredentialGuard(routeCall: ts.CallExpression): boolean {
+  return containsIdentifier(routeCall, "authenticateSyncDevice") &&
+    containsIdentifier(routeCall, "isAuthenticatedSyncDevice");
+}
+
 function containsIdentifier(routeCall: ts.CallExpression, identifier: string): boolean {
   let found = false;
   walk(routeCall, node => {
@@ -179,6 +200,14 @@ test("authorization manifest base policy matches the registered handler source",
 
     const registration = sourceRegistrations[0]!.registration;
     const tenantPermissions = collectTenantPermissions(registration);
+    const rolePermissions = collectRoleCanPermissions(registration);
+
+    if (route.policyKind === "tenant_permission_plus_device") {
+      assert.ok(
+        hasDeviceCredentialGuard(registration),
+        `${route.method} ${route.route}: manifest requires an authenticated device credential but the handler has no complete device-authentication guard`
+      );
+    }
 
     if (route.policyKind === "tenant_permission_plus_role_guard") {
       assert.ok(
@@ -209,14 +238,17 @@ test("authorization manifest base policy matches the registered handler source",
       continue;
     }
 
-    const expectedPermissions = [...route.permission.matchAll(/[a-z_]+:[a-z_]+/g)]
-      .map(match => match[0])
-      .sort();
-    assert.ok(expectedPermissions.length > 0, `${route.method} ${route.route}: manifest has no parseable permission`);
+    const expectedPermissions = [
+      ...route.permission.matchAll(/[a-z_]+:[a-z_]+/g),
+      ...route.additionalGuard.matchAll(/[a-z_]+:[a-z_]+/g)
+    ].map(match => match[0]);
+    const actualPermissions = [...new Set([...tenantPermissions, ...rolePermissions])].sort();
+    const uniqueExpectedPermissions = [...new Set(expectedPermissions)].sort();
+    assert.ok(uniqueExpectedPermissions.length > 0, `${route.method} ${route.route}: manifest has no parseable permission`);
     assert.deepEqual(
-      [...tenantPermissions].sort(),
-      [...new Set(expectedPermissions)].sort(),
-      `${route.method} ${route.route}: manifest permission set must exactly match withTenantContext enforcement; expected [${expectedPermissions.join(", ")}], found [${tenantPermissions.join(", ")}]`
+      actualPermissions,
+      uniqueExpectedPermissions,
+      `${route.method} ${route.route}: manifest permission set must exactly match base and roleCan enforcement; expected [${uniqueExpectedPermissions.join(", ")}], found [${actualPermissions.join(", ")}]`
     );
   }
 });
