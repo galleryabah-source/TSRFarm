@@ -2257,11 +2257,24 @@
       "candidate_test_suites": [
         "devices.integration.test.ts"
       ],
-      "evidence_status": "suite_candidate_only_not_route_accepted",
+      "evidence_status": "route_runtime_accepted",
       "required_next_step": "Review the named device/sync integration assertions for the exact route, device-bound session/credential guard, tenant ownership and persisted sync effects. Candidate mapping alone is not acceptance.",
       "candidate_test_names": [
         "shared sync device enrollment, assignment, credential rotation and revocation"
-      ]
+      ],
+      "runtime_acceptance": {
+        "test_suite": "devices.integration.test.ts",
+        "test_name": "shared sync device enrollment, assignment, credential rotation and revocation",
+        "exact_head_sha": "c4028f173491bcff9d8963b707d1ff85f47294d1",
+        "ci_run_id": 51972240627,
+        "ci_job": "api-postgres-integration",
+        "assertions": [
+          "GET /sync/devices is allowed for owner/admin and denied for farm_manager, agronomist, field_worker and viewer",
+          "denied role requests leave device and audit counts unchanged",
+          "Alpha device collection does not disclose Beta tenant devices"
+        ],
+        "scope_note": "Executed through the registered Fastify routes against disposable PostgreSQL with a restricted runtime DB connection, owner/admin fixture connection, signed OIDC identities and device-bound credentials. Evidence includes role boundary, tenant/device object ownership, persisted state, idempotency or concurrency assertions as listed."
+      }
     },
     {
       "route_id": 80,
@@ -2274,11 +2287,25 @@
       "candidate_test_suites": [
         "devices.integration.test.ts"
       ],
-      "evidence_status": "suite_candidate_only_not_route_accepted",
+      "evidence_status": "route_runtime_accepted",
       "required_next_step": "Review the named device/sync integration assertions for the exact route, device-bound session/credential guard, tenant ownership and persisted sync effects. Candidate mapping alone is not acceptance.",
       "candidate_test_names": [
         "shared sync device enrollment, assignment, credential rotation and revocation"
-      ]
+      ],
+      "runtime_acceptance": {
+        "test_suite": "devices.integration.test.ts",
+        "test_name": "shared sync device enrollment, assignment, credential rotation and revocation",
+        "exact_head_sha": "c4028f173491bcff9d8963b707d1ff85f47294d1",
+        "ci_run_id": 51972240627,
+        "ci_job": "api-postgres-integration",
+        "assertions": [
+          "POST /sync/devices is allowed for owner/admin and denied for all four non-admin tenant roles",
+          "denied creates leave device, enrollment challenge, credential and audit state unchanged",
+          "duplicate device code conflicts without duplicate device creation",
+          "cross-tenant membership assignment is rejected"
+        ],
+        "scope_note": "Executed through the registered Fastify routes against disposable PostgreSQL with a restricted runtime DB connection, owner/admin fixture connection, signed OIDC identities and device-bound credentials. Evidence includes role boundary, tenant/device object ownership, persisted state, idempotency or concurrency assertions as listed."
+      }
     },
     {
       "route_id": 81,
@@ -2291,11 +2318,26 @@
       "candidate_test_suites": [
         "devices.integration.test.ts"
       ],
-      "evidence_status": "suite_candidate_only_not_route_accepted",
+      "evidence_status": "route_runtime_accepted",
       "required_next_step": "Review the named device/sync integration assertions for the exact route, device-bound session/credential guard, tenant ownership and persisted sync effects. Candidate mapping alone is not acceptance.",
       "candidate_test_names": [
         "shared sync device enrollment, assignment, credential rotation and revocation"
-      ]
+      ],
+      "runtime_acceptance": {
+        "test_suite": "devices.integration.test.ts",
+        "test_name": "shared sync device enrollment, assignment, credential rotation and revocation",
+        "exact_head_sha": "c4028f173491bcff9d8963b707d1ff85f47294d1",
+        "ci_run_id": 51972240627,
+        "ci_job": "api-postgres-integration",
+        "assertions": [
+          "pending enrollment reissue is denied while the original code remains valid",
+          "admin can reissue after deterministic expiry",
+          "reissue invalidates the old enrollment code and records one lifecycle audit",
+          "all non-admin tenant roles are denied reissue without changing device/challenge/credential/audit state",
+          "cross-tenant device UUID cannot reissue another tenant's enrollment"
+        ],
+        "scope_note": "Executed through the registered Fastify routes against disposable PostgreSQL with a restricted runtime DB connection, owner/admin fixture connection, signed OIDC identities and device-bound credentials. Evidence includes role boundary, tenant/device object ownership, persisted state, idempotency or concurrency assertions as listed."
+      }
     },
     {
       "route_id": 82,
@@ -2308,11 +2350,26 @@
       "candidate_test_suites": [
         "devices.integration.test.ts"
       ],
-      "evidence_status": "suite_candidate_only_not_route_accepted",
+      "evidence_status": "route_runtime_accepted",
       "required_next_step": "Review the named device/sync integration assertions for the exact route, device-bound session/credential guard, tenant ownership and persisted sync effects. Candidate mapping alone is not acceptance.",
       "candidate_test_names": [
         "shared sync device enrollment, assignment, credential rotation and revocation"
-      ]
+      ],
+      "runtime_acceptance": {
+        "test_suite": "devices.integration.test.ts",
+        "test_name": "shared sync device enrollment, assignment, credential rotation and revocation",
+        "exact_head_sha": "c4028f173491bcff9d8963b707d1ff85f47294d1",
+        "ci_run_id": 51972240627,
+        "ci_job": "api-postgres-integration",
+        "assertions": [
+          "admin and owner can activate valid pending device enrollment",
+          "invalid and superseded enrollment codes are rejected",
+          "all non-admin tenant roles are denied activation without consuming challenge or creating credentials",
+          "cross-tenant device activation cannot use another tenant's enrollment code",
+          "ESP32 activation is rejected while machine-device flow is unavailable"
+        ],
+        "scope_note": "Executed through the registered Fastify routes against disposable PostgreSQL with a restricted runtime DB connection, owner/admin fixture connection, signed OIDC identities and device-bound credentials. Evidence includes role boundary, tenant/device object ownership, persisted state, idempotency or concurrency assertions as listed."
+      }
     },
     {
       "route_id": 83,
@@ -2325,11 +2382,25 @@
       "candidate_test_suites": [
         "devices.integration.test.ts"
       ],
-      "evidence_status": "suite_candidate_only_not_route_accepted",
+      "evidence_status": "route_runtime_accepted",
       "required_next_step": "Review the named device/sync integration assertions for the exact route, device-bound session/credential guard, tenant ownership and persisted sync effects. Candidate mapping alone is not acceptance.",
       "candidate_test_names": [
         "shared sync device enrollment, assignment, credential rotation and revocation"
-      ]
+      ],
+      "runtime_acceptance": {
+        "test_suite": "devices.integration.test.ts",
+        "test_name": "shared sync device enrollment, assignment, credential rotation and revocation",
+        "exact_head_sha": "c4028f173491bcff9d8963b707d1ff85f47294d1",
+        "ci_run_id": 51972240627,
+        "ci_job": "api-postgres-integration",
+        "assertions": [
+          "admin credential rotation replaces the active credential and invalidates the old credential",
+          "in-flight sync and rotation serialize on the device row lock",
+          "all non-admin tenant roles are denied rotation without changing credential state",
+          "cross-tenant device ID cannot rotate credentials"
+        ],
+        "scope_note": "Executed through the registered Fastify routes against disposable PostgreSQL with a restricted runtime DB connection, owner/admin fixture connection, signed OIDC identities and device-bound credentials. Evidence includes role boundary, tenant/device object ownership, persisted state, idempotency or concurrency assertions as listed."
+      }
     },
     {
       "route_id": 84,
@@ -2342,11 +2413,25 @@
       "candidate_test_suites": [
         "devices.integration.test.ts"
       ],
-      "evidence_status": "suite_candidate_only_not_route_accepted",
+      "evidence_status": "route_runtime_accepted",
       "required_next_step": "Review the named device/sync integration assertions for the exact route, device-bound session/credential guard, tenant ownership and persisted sync effects. Candidate mapping alone is not acceptance.",
       "candidate_test_names": [
         "shared sync device enrollment, assignment, credential rotation and revocation"
-      ]
+      ],
+      "runtime_acceptance": {
+        "test_suite": "devices.integration.test.ts",
+        "test_name": "shared sync device enrollment, assignment, credential rotation and revocation",
+        "exact_head_sha": "c4028f173491bcff9d8963b707d1ff85f47294d1",
+        "ci_run_id": 51972240627,
+        "ci_job": "api-postgres-integration",
+        "assertions": [
+          "admin can assign a device to a tenant membership and restore owner assignment",
+          "cross-tenant membership assignment is rejected",
+          "viewer and other non-admin roles are denied assignment changes",
+          "denied assignment attempts leave membership and lifecycle audit unchanged"
+        ],
+        "scope_note": "Executed through the registered Fastify routes against disposable PostgreSQL with a restricted runtime DB connection, owner/admin fixture connection, signed OIDC identities and device-bound credentials. Evidence includes role boundary, tenant/device object ownership, persisted state, idempotency or concurrency assertions as listed."
+      }
     },
     {
       "route_id": 85,
@@ -2359,11 +2444,24 @@
       "candidate_test_suites": [
         "devices.integration.test.ts"
       ],
-      "evidence_status": "suite_candidate_only_not_route_accepted",
+      "evidence_status": "route_runtime_accepted",
       "required_next_step": "Review the named device/sync integration assertions for the exact route, device-bound session/credential guard, tenant ownership and persisted sync effects. Candidate mapping alone is not acceptance.",
       "candidate_test_names": [
         "shared sync device enrollment, assignment, credential rotation and revocation"
-      ]
+      ],
+      "runtime_acceptance": {
+        "test_suite": "devices.integration.test.ts",
+        "test_name": "shared sync device enrollment, assignment, credential rotation and revocation",
+        "exact_head_sha": "c4028f173491bcff9d8963b707d1ff85f47294d1",
+        "ci_run_id": 51972240627,
+        "ci_job": "api-postgres-integration",
+        "assertions": [
+          "admin can revoke a device and subsequent sync with its credential is rejected",
+          "all non-admin tenant roles are denied revocation without changing device/credential/audit state",
+          "cross-tenant device ID cannot be revoked"
+        ],
+        "scope_note": "Executed through the registered Fastify routes against disposable PostgreSQL with a restricted runtime DB connection, owner/admin fixture connection, signed OIDC identities and device-bound credentials. Evidence includes role boundary, tenant/device object ownership, persisted state, idempotency or concurrency assertions as listed."
+      }
     },
     {
       "route_id": 86,
@@ -2376,11 +2474,27 @@
       "candidate_test_suites": [
         "devices.integration.test.ts"
       ],
-      "evidence_status": "suite_candidate_only_not_route_accepted",
+      "evidence_status": "route_runtime_accepted",
       "required_next_step": "Review the named device/sync integration assertions for the exact route, device-bound session/credential guard, tenant ownership and persisted sync effects. Candidate mapping alone is not acceptance.",
       "candidate_test_names": [
         "shared sync device enrollment, assignment, credential rotation and revocation"
-      ]
+      ],
+      "runtime_acceptance": {
+        "test_suite": "devices.integration.test.ts",
+        "test_name": "shared sync device enrollment, assignment, credential rotation and revocation",
+        "exact_head_sha": "c4028f173491bcff9d8963b707d1ff85f47294d1",
+        "ci_run_id": 51972240627,
+        "ci_job": "api-postgres-integration",
+        "assertions": [
+          "sync batch push role matrix checks owner/admin/farm_manager/agronomist/field_worker permission and viewer denial before device credential authentication",
+          "valid device credential enables real sync operation processing",
+          "device assignment mismatch and invalid credential are rejected",
+          "transient processing failure leaves no terminal idempotency receipt; exact retry succeeds once",
+          "same operation ID is scoped per verified device and exact replay is idempotent",
+          "sync against a closed cycle is rejected"
+        ],
+        "scope_note": "Executed through the registered Fastify routes against disposable PostgreSQL with a restricted runtime DB connection, owner/admin fixture connection, signed OIDC identities and device-bound credentials. Evidence includes role boundary, tenant/device object ownership, persisted state, idempotency or concurrency assertions as listed."
+      }
     },
     {
       "route_id": 87,
@@ -2393,11 +2507,25 @@
       "candidate_test_suites": [
         "devices.integration.test.ts"
       ],
-      "evidence_status": "suite_candidate_only_not_route_accepted",
+      "evidence_status": "route_runtime_accepted",
       "required_next_step": "Review the named device/sync integration assertions for the exact route, device-bound session/credential guard, tenant ownership and persisted sync effects. Candidate mapping alone is not acceptance.",
       "candidate_test_names": [
         "shared sync device enrollment, assignment, credential rotation and revocation"
-      ]
+      ],
+      "runtime_acceptance": {
+        "test_suite": "devices.integration.test.ts",
+        "test_name": "shared sync device enrollment, assignment, credential rotation and revocation",
+        "exact_head_sha": "c4028f173491bcff9d8963b707d1ff85f47294d1",
+        "ci_run_id": 51972240627,
+        "ci_job": "api-postgres-integration",
+        "assertions": [
+          "sync changes pull role matrix checks sync:pull for all six tenant roles before device credential authentication",
+          "authorized role without device credential receives 401; valid device credential receives 200",
+          "responses carry no-store cache policy",
+          "cross-tenant and wrong-device bootstrap/change access is denied"
+        ],
+        "scope_note": "Executed through the registered Fastify routes against disposable PostgreSQL with a restricted runtime DB connection, owner/admin fixture connection, signed OIDC identities and device-bound credentials. Evidence includes role boundary, tenant/device object ownership, persisted state, idempotency or concurrency assertions as listed."
+      }
     },
     {
       "route_id": 88,
@@ -2410,11 +2538,25 @@
       "candidate_test_suites": [
         "devices.integration.test.ts"
       ],
-      "evidence_status": "suite_candidate_only_not_route_accepted",
+      "evidence_status": "route_runtime_accepted",
       "required_next_step": "Review the named device/sync integration assertions for the exact route, device-bound session/credential guard, tenant ownership and persisted sync effects. Candidate mapping alone is not acceptance.",
       "candidate_test_names": [
         "shared sync device enrollment, assignment, credential rotation and revocation"
-      ]
+      ],
+      "runtime_acceptance": {
+        "test_suite": "devices.integration.test.ts",
+        "test_name": "shared sync device enrollment, assignment, credential rotation and revocation",
+        "exact_head_sha": "c4028f173491bcff9d8963b707d1ff85f47294d1",
+        "ci_run_id": 51972240627,
+        "ci_job": "api-postgres-integration",
+        "assertions": [
+          "bootstrap creation role matrix checks sync:pull for all six tenant roles before device credential authentication",
+          "valid active device credential creates bootstrap session",
+          "stored item count and payload byte accounting reconcile with persisted bootstrap items",
+          "cross-tenant session creation cannot expose another tenant's snapshot"
+        ],
+        "scope_note": "Executed through the registered Fastify routes against disposable PostgreSQL with a restricted runtime DB connection, owner/admin fixture connection, signed OIDC identities and device-bound credentials. Evidence includes role boundary, tenant/device object ownership, persisted state, idempotency or concurrency assertions as listed."
+      }
     },
     {
       "route_id": 89,
@@ -2427,11 +2569,27 @@
       "candidate_test_suites": [
         "devices.integration.test.ts"
       ],
-      "evidence_status": "suite_candidate_only_not_route_accepted",
+      "evidence_status": "route_runtime_accepted",
       "required_next_step": "Review the named device/sync integration assertions for the exact route, device-bound session/credential guard, tenant ownership and persisted sync effects. Candidate mapping alone is not acceptance.",
       "candidate_test_names": [
         "shared sync device enrollment, assignment, credential rotation and revocation"
-      ]
+      ],
+      "runtime_acceptance": {
+        "test_suite": "devices.integration.test.ts",
+        "test_name": "shared sync device enrollment, assignment, credential rotation and revocation",
+        "exact_head_sha": "c4028f173491bcff9d8963b707d1ff85f47294d1",
+        "ci_run_id": 51972240627,
+        "ci_job": "api-postgres-integration",
+        "assertions": [
+          "bootstrap completion role matrix checks sync:pull permission before device credential authentication",
+          "valid device-bound session can be completed with exact item count and cursor",
+          "count and cursor mismatches are rejected",
+          "completion and invalidation race permits exactly one terminal transition and one audit event",
+          "another device in the same tenant cannot complete the session",
+          "another tenant cannot complete the session"
+        ],
+        "scope_note": "Executed through the registered Fastify routes against disposable PostgreSQL with a restricted runtime DB connection, owner/admin fixture connection, signed OIDC identities and device-bound credentials. Evidence includes role boundary, tenant/device object ownership, persisted state, idempotency or concurrency assertions as listed."
+      }
     },
     {
       "route_id": 90,
@@ -2444,11 +2602,26 @@
       "candidate_test_suites": [
         "devices.integration.test.ts"
       ],
-      "evidence_status": "suite_candidate_only_not_route_accepted",
+      "evidence_status": "route_runtime_accepted",
       "required_next_step": "Review the named device/sync integration assertions for the exact route, device-bound session/credential guard, tenant ownership and persisted sync effects. Candidate mapping alone is not acceptance.",
       "candidate_test_names": [
         "shared sync device enrollment, assignment, credential rotation and revocation"
-      ]
+      ],
+      "runtime_acceptance": {
+        "test_suite": "devices.integration.test.ts",
+        "test_name": "shared sync device enrollment, assignment, credential rotation and revocation",
+        "exact_head_sha": "c4028f173491bcff9d8963b707d1ff85f47294d1",
+        "ci_run_id": 51972240627,
+        "ci_job": "api-postgres-integration",
+        "assertions": [
+          "bootstrap invalidation is restricted to owner/admin; other tenant roles are denied without side effects",
+          "admin/owner invalidation is idempotent and emits exactly one audit event",
+          "invalid reason payloads are rejected",
+          "invalidation serializes with active page readers and completion",
+          "cross-tenant and wrong-device session invalidation is hidden"
+        ],
+        "scope_note": "Executed through the registered Fastify routes against disposable PostgreSQL with a restricted runtime DB connection, owner/admin fixture connection, signed OIDC identities and device-bound credentials. Evidence includes role boundary, tenant/device object ownership, persisted state, idempotency or concurrency assertions as listed."
+      }
     },
     {
       "route_id": 91,
@@ -2461,11 +2634,27 @@
       "candidate_test_suites": [
         "devices.integration.test.ts"
       ],
-      "evidence_status": "suite_candidate_only_not_route_accepted",
+      "evidence_status": "route_runtime_accepted",
       "required_next_step": "Review the named device/sync integration assertions for the exact route, device-bound session/credential guard, tenant ownership and persisted sync effects. Candidate mapping alone is not acceptance.",
       "candidate_test_names": [
         "shared sync device enrollment, assignment, credential rotation and revocation"
-      ]
+      ],
+      "runtime_acceptance": {
+        "test_suite": "devices.integration.test.ts",
+        "test_name": "shared sync device enrollment, assignment, credential rotation and revocation",
+        "exact_head_sha": "c4028f173491bcff9d8963b707d1ff85f47294d1",
+        "ci_run_id": 51972240627,
+        "ci_job": "api-postgres-integration",
+        "assertions": [
+          "bootstrap item reads enforce sync:pull role and device credential boundary",
+          "valid owning device can page bootstrap items",
+          "another device in the same tenant cannot read the session",
+          "another tenant cannot read the session",
+          "completed/invalidated sessions cannot continue paging",
+          "responses carry no-store and pragma no-cache headers"
+        ],
+        "scope_note": "Executed through the registered Fastify routes against disposable PostgreSQL with a restricted runtime DB connection, owner/admin fixture connection, signed OIDC identities and device-bound credentials. Evidence includes role boundary, tenant/device object ownership, persisted state, idempotency or concurrency assertions as listed."
+      }
     }
   ]
 }
