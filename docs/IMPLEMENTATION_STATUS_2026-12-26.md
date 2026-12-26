@@ -349,3 +349,13 @@ Do not average these figures into a production-readiness percentage. Hosting, fi
 - Matrix totals are now 35 runtime-accepted routes (IDs 3–20, 21–33, 63–66), 1 handler-contract route (ID 2), and 55 candidate-only routes. Overall status remains `OPEN_NOT_ACCEPTANCE`; this is not completion of the 91-route authorization audit.
 - PR #197 remains Draft/Open/unmerged. The API lockfile is still not committed and Docker dependency installation reproducibility remains open. No production deployment or production migration was performed.
 
+## 32. Cycle field-guide, event, recovery-timeline and recovery-intelligence reads — exact code head 643dcd01c22f9cccdfb7ead894348078f2035b72
+
+- Route ID 34, `GET /api/v1/tenants/:tenantId/planting-cycles/:cycleId/field-guide`, is runtime accepted. All six tenant roles receive HTTP 200; the response includes canonical growth stages and crop metrics. A foreign Beta cycle addressed through Alpha tenant scope returns HTTP 404.
+- Route ID 35, `GET /api/v1/tenants/:tenantId/planting-cycles/:cycleId/events`, is runtime accepted. All six tenant roles receive HTTP 200; the event projection remains tenant/cycle scoped and a foreign Beta cycle returns HTTP 404.
+- Route ID 36, `GET /api/v1/tenants/:tenantId/planting-cycles/:cycleId/recovery-timeline`, is runtime accepted. All six roles receive HTTP 200; cycle identity, timeline and pagination metadata are checked, along with bounded limits/cursor validation and foreign-tenant 404.
+- Route ID 37, `GET /api/v1/tenants/:tenantId/planting-cycles/:cycleId/recovery-intelligence`, is runtime accepted. All six roles receive HTTP 200; metric trends, care evaluations, bounded limits and guardrails are checked. Numeric delta is explicitly not diagnosis and automated treatment recommendations remain disabled. Foreign-tenant cycle probes return HTTP 404.
+- Exact code head `643dcd01c22f9cccdfb7ead894348078f2035b72` passed API PR run `51959646447`: API build/unit, PostgreSQL integration (51 tests, 51 passed, 0 failed), browser sync E2E and container image build. Database PR run `51959646449` passed migration/RLS and PostGIS smoke. Local staging PR rehearsal `51959646452` passed. Matching push API `51959640413`, Database `51959640375` and Local staging `51959640374` passed.
+- Matrix totals are now 39 runtime-accepted routes (IDs 3–20, 21–37, 63–66), 1 handler-contract route (ID 2), and 51 candidate-only routes. Overall status remains `OPEN_NOT_ACCEPTANCE`; this is not completion of the 91-route authorization audit.
+- PR #197 remains Draft/Open/unmerged. The API lockfile is still not committed and Docker dependency installation reproducibility remains open. No production deployment or production migration was performed.
+
