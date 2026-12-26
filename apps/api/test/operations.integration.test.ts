@@ -1102,13 +1102,15 @@ test("agricultural operations enforce role, assignment, cycle integrity and offl
         }
       };
       const uploadIntentCountBeforeDenied=await readUploadIntentCount();
-      const viewerUploadIntentDenied=await app.inject({
+      const uploadIntentRoleProbeApp=buildApp(pool);
+      const viewerUploadIntentDenied=await uploadIntentRoleProbeApp.inject({
         method:"POST",
         url:`/api/v1/tenants/${tenantId}/care-tasks/${taskId}/media/upload-intents`,
         headers:headers(viewerToken),
         payload:{contentType:"image/jpeg",sizeBytes:1024,caption:"Viewer must not create upload intent"}
       });
       assert.equal(viewerUploadIntentDenied.statusCode,403);
+      await uploadIntentRoleProbeApp.close();
       const uploadIntentCountAfterDenied=await readUploadIntentCount();
       assert.equal(uploadIntentCountAfterDenied,uploadIntentCountBeforeDenied,
         "viewer denial must not persist a care-task media upload intent");
@@ -1154,12 +1156,14 @@ test("agricultural operations enforce role, assignment, cycle integrity and offl
       assert.equal(duplicateMediaConfirm.json().replayed,true);
       assert.equal(duplicateMediaConfirm.json().data.id,mediaId);
 
+      const mediaRoleProbeApp=buildApp(pool);
+      try{
       // The media gallery is readable by every tenant role with care_task:read.
       for(const [role,token] of [
         ["owner",ownerToken],["admin",adminToken],["farm_manager",farmManagerToken],
         ["agronomist",agronomistToken],["field_worker",fieldWorkerToken],["viewer",viewerToken]
       ] as const){
-        const gallery=await app.inject({
+        const gallery=await mediaRoleProbeApp.inject({
           method:"GET",url:`/api/v1/tenants/${tenantId}/care-tasks/${taskId}/media`,
           headers:headers(token)
         });
@@ -1172,7 +1176,7 @@ test("agricultural operations enforce role, assignment, cycle integrity and offl
         ["owner",ownerToken],["admin",adminToken],["farm_manager",farmManagerToken],
         ["agronomist",agronomistToken],["field_worker",fieldWorkerToken]
       ] as const){
-        const replay=await app.inject({
+        const replay=await mediaRoleProbeApp.inject({
           method:"POST",url:`/api/v1/tenants/${tenantId}/care-tasks/${taskId}/media/${mediaId}/confirm`,
           headers:headers(token)
         });
@@ -1180,22 +1184,23 @@ test("agricultural operations enforce role, assignment, cycle integrity and offl
         assert.equal(replay.json().replayed,true);
         assert.equal(replay.json().data.id,mediaId);
       }
-      const viewerMediaConfirmDenied=await app.inject({
+      const viewerMediaConfirmDenied=await mediaRoleProbeApp.inject({
         method:"POST",url:`/api/v1/tenants/${tenantId}/care-tasks/${taskId}/media/${mediaId}/confirm`,
         headers:headers(viewerToken)
       });
       assert.equal(viewerMediaConfirmDenied.statusCode,403);
-      const betaMediaGallery=await app.inject({
+      const betaMediaGallery=await mediaRoleProbeApp.inject({
         method:"GET",url:`/api/v1/tenants/${betaTenantId}/care-tasks/${taskId}/media`,
         headers:headers(betaOwnerToken)
       });
       assert.equal(betaMediaGallery.statusCode,404);
-      const betaMediaConfirm=await app.inject({
+      const betaMediaConfirm=await mediaRoleProbeApp.inject({
         method:"POST",
         url:`/api/v1/tenants/${betaTenantId}/care-tasks/${taskId}/media/${mediaId}/confirm`,
         headers:headers(betaOwnerToken)
       });
       assert.equal(betaMediaConfirm.statusCode,404);
+      }finally{await mediaRoleProbeApp.close();}
     } finally {
       globalThis.fetch=originalFetch;
       if(previousStorage.url===undefined) delete process.env.SUPABASE_URL;
