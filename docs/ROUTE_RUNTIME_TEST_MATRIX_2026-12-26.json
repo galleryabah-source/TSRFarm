@@ -375,8 +375,24 @@
       "candidate_test_suites": [
         "operations.integration.test.ts"
       ],
-      "evidence_status": "suite_candidate_only_not_route_accepted",
-      "required_next_step": "Add an explicit runtime test reference and verify method, role, object ownership, additional guards, and denied-write side-effect assertions."
+      "evidence_status": "route_runtime_accepted",
+      "required_next_step": "Retain collection-read acceptance. Continue with readiness and decision-evidence GET routes independently.",
+      "candidate_test_names": [
+        "production costing policy API enforces tenant scope, owner/admin authority and immutable approval"
+      ],
+      "runtime_acceptance": {
+        "test_suite": "production-costing-policies.integration.test.ts",
+        "test_name": "production costing policy API enforces tenant scope, owner/admin authority and immutable approval",
+        "exact_head_sha": "a4fb392dae109886f50d401ebaf720b104017b96",
+        "ci_run_id": 51956451360,
+        "ci_job": "api-postgres-integration",
+        "assertions": [
+          "GET /api/v1/tenants/:tenantId/production-costing-policies returns HTTP 200 and includes the tenant-owned policy for owner, admin, farm_manager, agronomist and viewer",
+          "field_worker receives HTTP 403 because the role does not hold ledger:read",
+          "the Beta tenant collection returns HTTP 200 without exposing the Alpha policy ID"
+        ],
+        "scope_note": "Executed against disposable PostgreSQL through app_runtime_ci. The registered costing-policy collection GET route is exercised for all five ledger:read roles, field-worker denial and cross-tenant collection isolation. This acceptance is limited to the collection route."
+      }
     },
     {
       "route_id": 13,
@@ -389,8 +405,25 @@
       "candidate_test_suites": [
         "operations.integration.test.ts"
       ],
-      "evidence_status": "suite_candidate_only_not_route_accepted",
-      "required_next_step": "Add an explicit runtime test reference and verify method, role, object ownership, additional guards, and denied-write side-effect assertions."
+      "evidence_status": "route_runtime_accepted",
+      "required_next_step": "Retain policy detail-read acceptance. Continue with readiness and decision-evidence GET routes independently.",
+      "candidate_test_names": [
+        "production costing policy API enforces tenant scope, owner/admin authority and immutable approval"
+      ],
+      "runtime_acceptance": {
+        "test_suite": "production-costing-policies.integration.test.ts",
+        "test_name": "production costing policy API enforces tenant scope, owner/admin authority and immutable approval",
+        "exact_head_sha": "a4fb392dae109886f50d401ebaf720b104017b96",
+        "ci_run_id": 51956451360,
+        "ci_job": "api-postgres-integration",
+        "assertions": [
+          "GET /api/v1/tenants/:tenantId/production-costing-policies/:policyId returns HTTP 200 with the tenant-owned policy and its rule for owner, admin, farm_manager, agronomist and viewer",
+          "field_worker receives HTTP 403 because the role does not hold ledger:read",
+          "a Beta owner addressing the Alpha policy ID through the Beta tenant URL receives HTTP 404",
+          "the detail response exposes the policy's approved status and configured rule without permitting mutation through this GET route"
+        ],
+        "scope_note": "Executed against disposable PostgreSQL through app_runtime_ci. The registered costing-policy detail GET route is exercised for all five ledger:read roles, field-worker denial and tenant-scoped foreign-policy 404. Existing assertions also verify the policy detail after approval and the retained rule. This acceptance is limited to the detail route."
+      }
     },
     {
       "route_id": 14,
