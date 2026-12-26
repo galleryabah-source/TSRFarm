@@ -108,6 +108,13 @@ function assertSupportedPermissionExpression(
     assertSupportedPermissionExpression(expression.expression, variables, routeLabel, seen);
     return;
   }
+  if (ts.isConditionalExpression(expression)) {
+    // Both outcomes are statically enumerated; the condition selects between
+    // known permissions but cannot introduce an unreviewed permission token.
+    assertSupportedPermissionExpression(expression.whenTrue, variables, routeLabel, seen);
+    assertSupportedPermissionExpression(expression.whenFalse, variables, routeLabel, seen);
+    return;
+  }
   if (ts.isIdentifier(expression)) {
     const name = expression.text;
     if (seen.has(name)) {
@@ -146,18 +153,43 @@ function collectTenantPermissions(routeCall: ts.CallExpression): string[] {
     );
     const directPermission = stringValue(permissionArg);
     if (directPermission) {
-      if (/^[a-z_]+:[a-z_]+$/.test(directPermission)) permissions.push(directPermission);
+      permissions.push(directPermission);
       return;
     }
-    if (permissionArg && ts.isIdentifier(permissionArg)) {
-      const initializer = variables.get(permissionArg.text);
-      if (initializer) {
-        walk(initializer, child => {
-          const permission = stringValue(child as ts.Expression);
-          if (permission && /^[a-z_]+:[a-z_]+$/.test(permission)) permissions.push(permission);
-        });
+    const collect = (expression: ts.Expression | undefined, seen = new Set<string>()): void => {
+      if (!expression) return;
+      if (ts.isStringLiteral(expression) || ts.isNoSubstitutionTemplateLiteral(expression)) {
+        permissions.push(expression.text);
+        return;
       }
-    }
+      if (ts.isArrayLiteralExpression(expression)) {
+        for (const element of expression.elements) {
+          if (!ts.isSpreadElement(element)) collect(element as ts.Expression, seen);
+        }
+        return;
+      }
+      if (ts.isConditionalExpression(expression)) {
+        collect(expression.whenTrue, seen);
+        collect(expression.whenFalse, seen);
+        return;
+      }
+      if (ts.isParenthesizedExpression(expression) ||
+          ts.isAsExpression(expression) ||
+          ts.isTypeAssertionExpression(expression) ||
+          ts.isSatisfiesExpression(expression)) {
+        collect(expression.expression, seen);
+        return;
+      }
+      if (ts.isIdentifier(expression) && !seen.has(expression.text)) {
+        const initializer = variables.get(expression.text);
+        if (initializer) {
+          const nextSeen = new Set(seen);
+          nextSeen.add(expression.text);
+          collect(initializer, nextSeen);
+        }
+      }
+    };
+    collect(permissionArg);
   });
   return [...new Set(permissions)];
 }
