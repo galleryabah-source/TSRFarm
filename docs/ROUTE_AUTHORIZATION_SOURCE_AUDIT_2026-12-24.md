@@ -1,7 +1,7 @@
 # TSRFARM — Route Authorization Source Audit
 
 **Branch:** `security/runtime-delete-privilege-hardening`  
-**Snapshot:** 2026-12-26 (updated after soil-health and Plant Health runtime probes)  
+**Snapshot:** 2026-12-26 (updated after Plant Health probes and portable API image gate)  
 **Manifest:** `docs/ROUTE_AUTHORIZATION_MANIFEST_2026-12-24.md`  
 **Status:** Static source-parity controls and selected PostgreSQL-backed runtime probes are implemented. Full 91-route runtime acceptance remains OPEN.
 
@@ -65,14 +65,15 @@ PR #195 targets `sync/boundary-acknowledgement-persistence`; its earlier PR even
 
 ## Exact-head CI evidence
 
-The exact PR #197 code head inspected for this snapshot is `558d96f29b1623ecbdb055945767274ebb1174f2`.
+The exact PR #197 code head inspected for this snapshot is `3af16c32b3da03b29c500d15b55399d0a28b2df8`.
 
 On that exact code SHA, API, Database and disposable staging workflows completed successfully:
 
 - **Database checks:** `postgres-migration-and-rls` and `postgis-capability-smoke`.
-- **API checks:** `api-build-and-test`, `api-postgres-integration` and `browser-sync-e2e`.
-- **Local staging rehearsal:** `disposable-postgres-rehearsal` was still running at the time of this document update; do not count it as passed until the workflow reports success.
+- **API checks:** `api-build-and-test`, `api-postgres-integration`, `browser-sync-e2e` and `container-image-build`.
+- **Container image build:** the production image built from the repository root, started with no external credentials, ran as a non-root user, and passed the process health probe.
+- **Local staging rehearsal:** `disposable-postgres-rehearsal`.
 
-The API integration workflow includes the soil-health and Plant Health security runtime tests and completed successfully on this SHA. This confirms API and database CI, not production deployment, real-provider authentication acceptance, production backup/restore evidence or full route-by-route security sign-off. Recheck the exact head after any subsequent code commit.
+The API integration workflow includes the soil-health and Plant Health security runtime tests and completed successfully on this SHA. The new container-image job verifies image construction and process startup only; it does not prove live Supabase connectivity, real-provider authentication, Storage access or production deployment. This evidence is not a substitute for full route-by-route security sign-off. Recheck the exact head after any subsequent code commit.
 
 **Decision:** route authorization source parity and selected runtime controls have materially improved, but authorization acceptance remains OPEN. PR #197 remains Draft. No merge to `main`, production migration, or production deployment is authorized by this report.
