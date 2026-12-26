@@ -16,17 +16,20 @@ No production deployment is evidenced by this status. No merge to `main` is auth
 |---|---:|---|---|---|---|
 | MapLibre + PostGIS GIS | [#195](https://github.com/galleryabah-source/TSRFarm/pull/195) | `b0821642ec7a66ae733392122a293f41a52e086e` | Open, Draft, not merged | Web checks, PostGIS capability smoke, PostgreSQL migration/RLS all successful | Browser visual UAT; select and validate production basemap/style provider, attribution, availability and service terms; set HTTPS `NEXT_PUBLIC_TSRFARM_MAP_STYLE_URL` in the intended environment |
 | Offline boundary synchronization | [#196](https://github.com/galleryabah-source/TSRFarm/pull/196) | `221cdbb5e9744fdab041f2f83185267e7961623c` | Open, Draft, not merged | API build/test, PostgreSQL integration, browser sync E2E, disposable PostgreSQL rehearsal, database and PostGIS checks successful | Field-device/browser UAT under real intermittent connectivity; verify recovery and conflict-resolution usability |
-| Route authorization and Plant Health security | [#197](https://github.com/galleryabah-source/TSRFarm/pull/197) | `06e1161f38b00ca9f16f7b3dee527efc684c6dd8` | Open, Draft, not merged | API build/test, PostgreSQL integration, browser sync E2E, container image build, disposable PostgreSQL rehearsal, PostgreSQL migration/RLS and PostGIS checks successful | Expand adversarial runtime coverage across all critical route families and roles; nested foreign IDs and pooled tenant-context probes; human review of permission semantics |
+| Route authorization and Plant Health security | [#197](https://github.com/galleryabah-source/TSRFarm/pull/197) | `af13a57f90849db488b519f029b315583a84728a` | Open, Draft, not merged | Push and PR events green: API build/test, PostgreSQL integration, browser sync E2E, container image build, disposable PostgreSQL rehearsal, PostgreSQL migration/RLS and PostGIS checks | Reproducible dependency lock still open; expand adversarial runtime coverage across all critical route families and roles; nested foreign IDs and pooled tenant-context probes; human review of permission semantics |
 
 CI statements above apply only to the exact commit SHAs shown. A later commit requires fresh checks.
+
+| CI branch-filter hardening | [#198](https://github.com/galleryabah-source/TSRFarm/pull/198) | `2d1908e03f3325dbbef745a61eb79e06a69334ee` | Open, Draft, not merged | Database push/PR checks and API PR checks successful; API push integration still completing at last inspection | Must be accepted into the `sync/**` target branch before PR #195 can inherit its corrected API PR-event filter; no merge performed |
 
 ## 3. Security work completed in PR #197
 
 - Static route authorization inventory is aligned with registered handlers and the source-parity test checks the canonical permission contract.
 - Parser handles statically enumerable permission branches and fails closed on unsupported dynamic expressions.
-- Runtime hard-delete privileges are revoked from the application role by migration and exercised by database checks.
+- Runtime hard-delete privileges are revoked from the application role by migration; a catalog-driven assertion now checks effective DELETE denial across all current application relations (`r/p/v/m/f`) under the actual runtime login. The assertion runs in Database CI and the disposable local staging rehearsal.
+- API workflow PR filters now include GIS/sync target branches and Docker/staging path changes on PR #197; PR #198 carries the corresponding fix for the sync integration base used by PR #195.
 - Plant Health integration coverage now exercises viewer denial without writes, field-worker creation, agronomist expert review, cross-tenant nested resource rejection, idempotent follow-up replay/conflict, closed-case restrictions, and rollback when audit insertion is deliberately failed.
-- Latest exact-head CI is green for the checks listed above.
+- Exact-head CI for code commit `af13a57f90849db488b519f029b315583a84728a` is green on both push and pull_request events: API checks, Database checks, and Local staging rehearsal.
 
 Static source parity and CI are necessary but not sufficient proof that every business authorization decision is correct. Continue runtime tests for all six tenant roles against critical permission families. Denied operations must leave domain rows, audit records, ledger entries, sync receipts and outbox state unchanged.
 
