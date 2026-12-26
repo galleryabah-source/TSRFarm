@@ -211,3 +211,12 @@ Do not average these figures into a production-readiness percentage. Hosting, fi
 - Exact code head `2022f251eee16d4bd233e8af073454d5e1703e1f` passed push API `51953694573`, push Database `51953694542`, push Local staging `51953694585`, PR API `51953699723`, PR Database `51953699753` and PR Local staging `51953699714`. The API PostgreSQL integration job reported 51 tests, 51 passed, 0 failed; the named operations test passed.
 - Matrix totals are now 15 runtime-accepted routes (IDs 3, 9–11, 20–26, 63–66), 1 handler-contract route (ID 2), and 75 candidate-only routes. Overall status remains `OPEN_NOT_ACCEPTANCE`.
 - This evidence is limited to movement-history GET. Farm-input collection and creation remain separate acceptance units. PR #197 remains Draft/Open/unmerged; committed API lockfile and Docker `npm ci` reproducibility remain open.
+
+## 18. Farm-input inventory collection authorization and tenant isolation — exact code head 09ee875b2ef32627fb01ac6429ada31608d920b0
+
+- Route ID 7, `GET /api/v1/tenants/:tenantId/farm-inputs`, is now recorded as `route_runtime_accepted`.
+- The operations PostgreSQL integration test exercises the collection route under all six reviewed roles: owner, admin, farm_manager, agronomist and viewer receive 200; field_worker receives 403 because it lacks `ledger:read`.
+- Tenant collection isolation is checked in both directions: Alpha's inventory response does not disclose the Beta-owned item, while Beta owner can see that item through the Beta tenant collection.
+- Exact code head `09ee875b2ef32627fb01ac6429ada31608d920b0` passed push API `51953989042`, push Database `51953988901`, push Local staging `51953988908`, PR API `51953995293`, PR Database `51953995281` and PR Local staging `51953995288`. The API PostgreSQL integration job reported 51 tests, 51 passed, 0 failed; the named operations test passed.
+- Matrix totals are now 16 runtime-accepted routes (IDs 3, 7, 9–11, 20–26, 63–66), 1 handler-contract route (ID 2), and 74 candidate-only routes. Overall status remains `OPEN_NOT_ACCEPTANCE`.
+- This evidence is limited to farm-input collection GET. Farm-input creation remains a separate acceptance unit. PR #197 remains Draft/Open/unmerged; committed API lockfile and Docker `npm ci` reproducibility remain open.
