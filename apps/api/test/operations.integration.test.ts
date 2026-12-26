@@ -1126,6 +1126,49 @@ test("agricultural operations enforce role, assignment, cycle integrity and offl
         "an exact retry of a confirmed care-task evidence upload returns the canonical asset");
       assert.equal(duplicateMediaConfirm.json().replayed,true);
       assert.equal(duplicateMediaConfirm.json().data.id,mediaId);
+
+      // The media gallery is readable by every tenant role with care_task:read.
+      for(const [role,token] of [
+        ["owner",ownerToken],["admin",adminToken],["farm_manager",farmManagerToken],
+        ["agronomist",agronomistToken],["field_worker",fieldWorkerToken],["viewer",viewerToken]
+      ] as const){
+        const gallery=await app.inject({
+          method:"GET",url:`/api/v1/tenants/${tenantId}/care-tasks/${taskId}/media`,
+          headers:headers(token)
+        });
+        assert.equal(gallery.statusCode,200,`care-task media read must be allowed for ${role}`);
+        assert.ok(gallery.json().data.some((item:{id:string})=>item.id===mediaId));
+      }
+      // Confirmation replay remains authorized for all operational writers;
+      // viewer is denied before the consumed upload intent can be inspected.
+      for(const [role,token] of [
+        ["owner",ownerToken],["admin",adminToken],["farm_manager",farmManagerToken],
+        ["agronomist",agronomistToken],["field_worker",fieldWorkerToken]
+      ] as const){
+        const replay=await app.inject({
+          method:"POST",url:`/api/v1/tenants/${tenantId}/care-tasks/${taskId}/media/${mediaId}/confirm`,
+          headers:headers(token)
+        });
+        assert.equal(replay.statusCode,200,`media confirmation replay must be allowed for ${role}`);
+        assert.equal(replay.json().replayed,true);
+        assert.equal(replay.json().data.id,mediaId);
+      }
+      const viewerMediaConfirmDenied=await app.inject({
+        method:"POST",url:`/api/v1/tenants/${tenantId}/care-tasks/${taskId}/media/${mediaId}/confirm`,
+        headers:headers(viewerToken)
+      });
+      assert.equal(viewerMediaConfirmDenied.statusCode,403);
+      const betaMediaGallery=await app.inject({
+        method:"GET",url:`/api/v1/tenants/${betaTenantId}/care-tasks/${taskId}/media`,
+        headers:headers(betaOwnerToken)
+      });
+      assert.equal(betaMediaGallery.statusCode,404);
+      const betaMediaConfirm=await app.inject({
+        method:"POST",
+        url:`/api/v1/tenants/${betaTenantId}/care-tasks/${taskId}/media/${mediaId}/confirm`,
+        headers:headers(betaOwnerToken)
+      });
+      assert.equal(betaMediaConfirm.statusCode,404);
     } finally {
       globalThis.fetch=originalFetch;
       if(previousStorage.url===undefined) delete process.env.SUPABASE_URL;
