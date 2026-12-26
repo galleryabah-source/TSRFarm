@@ -247,7 +247,7 @@ test("agricultural operations enforce role, assignment, cycle integrity and offl
       });
       assert.equal(allowedCreate.statusCode,201,
         `${role} must be allowed to create farm-input inventory with ledger:write`);
-      assert.equal(allowedCreate.json().data.tenantId,tenantId);
+      assert.equal(allowedCreate.json().data.sku,`CI-ALLOWED-${role.toUpperCase()}`);
     }
 
     const inventoryBeforeDeniedCreate=await farmInputApp.inject({
