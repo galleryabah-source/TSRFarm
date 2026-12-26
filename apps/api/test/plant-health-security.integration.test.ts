@@ -204,6 +204,19 @@ test("plant health enforces role boundaries, tenant-scoped nested IDs, follow-up
     assert.equal(foreignSourceObservation.json().error.code, "INVALID_SOURCE_OBSERVATION");
 
     const assessmentUrl = `${casesUrl}/${caseId}/assessments`;
+
+    const foreignAssessmentPost = await app.inject({
+      method: "POST",
+      url: `/api/v1/tenants/${betaTenantId}/planting-cycles/${betaCycleId}/plant-health-cases/${caseId}/assessments`,
+      headers: { authorization: `Bearer ${betaOwnerToken}` },
+      payload: {
+        assessmentKind: "differential", diagnosisMethod: "manual",
+        candidateCauses: [{ category: "unknown", label: "Cross-tenant assessment probe" }],
+        evidenceSummary: "Must not attach to another tenant's case."
+      }
+    });
+    assert.equal(foreignAssessmentPost.statusCode, 404);
+    assert.equal(foreignAssessmentPost.json().error.code, "RESOURCE_NOT_FOUND");
     const expertAssessmentPayload = {
       assessmentKind: "confirmed" as const,
       diagnosisMethod: "expert_review" as const,
@@ -290,6 +303,19 @@ test("plant health enforces role boundaries, tenant-scoped nested IDs, follow-up
     assert.equal(viewerManualAssessment.statusCode, 403);
 
     const followupsUrl = `${casesUrl}/${caseId}/followups`;
+
+    const foreignFollowupPost = await app.inject({
+      method: "POST",
+      url: `/api/v1/tenants/${betaTenantId}/planting-cycles/${betaCycleId}/plant-health-cases/${caseId}/followups`,
+      headers: { authorization: `Bearer ${betaOwnerToken}` },
+      payload: followupPayload(
+        "85000000-0000-4000-8000-000000000015",
+        "85000000-0000-4000-8000-000000000016",
+        "2026-12-26T04:30:00.000Z"
+      )
+    });
+    assert.equal(foreignFollowupPost.statusCode, 404);
+    assert.equal(foreignFollowupPost.json().error.code, "RESOURCE_NOT_FOUND");
     const acceptedFollowupPayload = followupPayload(
       "85000000-0000-4000-8000-000000000005",
       "85000000-0000-4000-8000-000000000006",
@@ -437,6 +463,15 @@ test("plant health enforces role boundaries, tenant-scoped nested IDs, follow-up
       assert.equal(resolution.statusCode, 200, `case resolution must be allowed for ${role}`);
       assert.equal(resolution.json().data.status, "resolved");
     }
+
+    const foreignStatusPatch = await app.inject({
+      method: "PATCH",
+      url: `/api/v1/tenants/${betaTenantId}/planting-cycles/${betaCycleId}/plant-health-cases/${caseId}/status`,
+      headers: { authorization: `Bearer ${betaOwnerToken}` },
+      payload: { status: "resolved", resolutionSummary: "Cross-tenant resolution must fail" }
+    });
+    assert.equal(foreignStatusPatch.statusCode, 404);
+    assert.equal(foreignStatusPatch.json().error.code, "RESOURCE_NOT_FOUND");
     const managerResolutionDenied = await app.inject({
       method: "PATCH", url: `${casesUrl}/${caseId}/status`,
       headers: { authorization: `Bearer ${farmManagerToken}` },
