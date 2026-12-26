@@ -48,8 +48,18 @@ jobs:
         with:
           node-version: 22
 
-      - name: Install dependencies
-        run: npm install --no-package-lock --ignore-scripts
+      - name: Resolve and validate API dependency lock
+        run: |
+          npm install --package-lock-only --ignore-scripts --no-audit --no-fund
+          npm ci --ignore-scripts --no-audit --no-fund
+
+      - name: Upload resolved API lockfile for review
+        uses: actions/upload-artifact@v4
+        with:
+          name: tsrfarm-api-package-lock
+          path: apps/api/package-lock.json
+          if-no-files-found: error
+          retention-days: 7
 
       - name: TypeScript build
         run: npm run build
