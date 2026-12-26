@@ -1098,6 +1098,48 @@ test("cultivation lifecycle enforces crop ownership, transitions, observations a
     assert.equal(outcomeEvaluation.statusCode,201);
     assert.equal(outcomeEvaluation.json().data.outcome,"favorable");
     assert.equal(outcomeEvaluation.json().data.metricComparisons.length,1);
+
+    // Outcome evaluation requires care_task:assess. Owner, admin and
+    // agronomist may submit; farm_manager, field_worker and viewer may not.
+    for (const role of ["owner", "admin"] as const) {
+      const replay = await outcomeEvaluationApp.inject({
+        method: "POST", url: outcomeEvaluationUrl,
+        headers: { authorization: `Bearer ${roleTokens[role]}` }, payload: evaluationPayload
+      });
+      assert.equal(replay.statusCode, 200, `${role} must be allowed to read/replay outcome assessment`);
+      assert.equal(replay.json().replayed, true);
+      assert.equal(replay.json().data.id, outcomeEvaluation.json().data.id);
+    }
+    for (const role of ["farm_manager", "field_worker", "viewer"] as const) {
+      const denied = await outcomeEvaluationApp.inject({
+        method: "POST", url: outcomeEvaluationUrl,
+        headers: { authorization: `Bearer ${roleTokens[role]}` },
+        payload: { ...evaluationPayload, clientMutationId: `83000000-0000-4000-8000-${role === "farm_manager" ? "000000000003" : role === "field_worker" ? "000000000004" : "000000000005"}` }
+      });
+      assert.equal(denied.statusCode, 403, `${role} must not create outcome evaluations`);
+    }
+    for (const role of ["owner", "admin", "farm_manager", "agronomist", "field_worker", "viewer"] as const) {
+      const history = await outcomeEvaluationApp.inject({
+        method: "GET", url: outcomeEvaluationUrl,
+        headers: { authorization: `Bearer ${roleTokens[role]}` }
+      });
+      assert.equal(history.statusCode, 200, `${role} must have care_task:read outcome history access`);
+      assert.equal(history.json().data.length, 1);
+      assert.equal(history.json().data[0].id, outcomeEvaluation.json().data.id);
+    }
+    const foreignOutcomeRead = await outcomeEvaluationApp.inject({
+      method: "GET",
+      url: `/api/v1/tenants/${betaTenantId}/planting-cycles/${betaCycleId}/care-tasks/${outcomeTaskId}/outcome-evaluations`,
+      headers: { authorization: `Bearer ${betaOwnerToken}` }
+    });
+    assert.equal(foreignOutcomeRead.statusCode, 404);
+    const foreignOutcomeWrite = await outcomeEvaluationApp.inject({
+      method: "POST",
+      url: `/api/v1/tenants/${betaTenantId}/planting-cycles/${betaCycleId}/care-tasks/${outcomeTaskId}/outcome-evaluations`,
+      headers: { authorization: `Bearer ${betaOwnerToken}` },
+      payload: { ...evaluationPayload, clientMutationId: "83000000-0000-4000-8000-000000000006" }
+    });
+    assert.equal(foreignOutcomeWrite.statusCode, 404);
     assert.equal(outcomeEvaluation.json().data.metricComparisons[0].change,"increased");
     assert.equal(Number(outcomeEvaluation.json().data.metricComparisons[0].delta),2.5);
     const evaluationReplay=await outcomeEvaluationApp.inject({method:"POST",url:outcomeEvaluationUrl,
