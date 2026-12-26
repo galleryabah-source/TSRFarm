@@ -48,10 +48,14 @@ jobs:
         with:
           node-version: 22
 
-      - name: Resolve and validate API dependency lock
+      - name: Install API dependencies reproducibly
         run: |
-          npm install --package-lock-only --ignore-scripts --no-audit --no-fund
-          npm ci --ignore-scripts --no-audit --no-fund
+          if [ -f package-lock.json ]; then
+            npm ci --ignore-scripts --no-audit --no-fund
+          else
+            npm install --package-lock-only --ignore-scripts --no-audit --no-fund
+            npm ci --ignore-scripts --no-audit --no-fund
+          fi
 
       - name: Upload resolved API lockfile for review
         uses: actions/upload-artifact@v4
