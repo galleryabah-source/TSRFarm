@@ -646,7 +646,10 @@
         "operations.integration.test.ts"
       ],
       "evidence_status": "suite_candidate_only_not_route_accepted",
-      "required_next_step": "Add an explicit runtime test reference and verify method, role, object ownership, additional guards, and denied-write side-effect assertions."
+      "required_next_step": "Review the specific method/handler assertions within the named operations integration case, especially role, assignment, cycle ownership and before/after ledger/inventory/audit state. Candidate mapping alone is not acceptance.",
+      "candidate_test_names": [
+        "agricultural operations enforce role, assignment, cycle integrity and offline idempotency"
+      ]
     },
     {
       "route_id": 40,
@@ -660,7 +663,10 @@
         "operations.integration.test.ts"
       ],
       "evidence_status": "suite_candidate_only_not_route_accepted",
-      "required_next_step": "Add an explicit runtime test reference and verify method, role, object ownership, additional guards, and denied-write side-effect assertions."
+      "required_next_step": "Review the specific method/handler assertions within the named operations integration case, especially role, assignment, cycle ownership and before/after ledger/inventory/audit state. Candidate mapping alone is not acceptance.",
+      "candidate_test_names": [
+        "agricultural operations enforce role, assignment, cycle integrity and offline idempotency"
+      ]
     },
     {
       "route_id": 41,
@@ -674,7 +680,10 @@
         "operations.integration.test.ts"
       ],
       "evidence_status": "suite_candidate_only_not_route_accepted",
-      "required_next_step": "Add an explicit runtime test reference and verify method, role, object ownership, additional guards, and denied-write side-effect assertions."
+      "required_next_step": "Review the specific method/handler assertions within the named operations integration case, especially role, assignment, cycle ownership and before/after ledger/inventory/audit state. Candidate mapping alone is not acceptance.",
+      "candidate_test_names": [
+        "agricultural operations enforce role, assignment, cycle integrity and offline idempotency"
+      ]
     },
     {
       "route_id": 42,
@@ -688,7 +697,10 @@
         "operations.integration.test.ts"
       ],
       "evidence_status": "suite_candidate_only_not_route_accepted",
-      "required_next_step": "Add an explicit runtime test reference and verify method, role, object ownership, additional guards, and denied-write side-effect assertions."
+      "required_next_step": "Review the specific method/handler assertions within the named operations integration case, especially role, assignment, cycle ownership and before/after ledger/inventory/audit state. Candidate mapping alone is not acceptance.",
+      "candidate_test_names": [
+        "agricultural operations enforce role, assignment, cycle integrity and offline idempotency"
+      ]
     },
     {
       "route_id": 43,
@@ -702,7 +714,10 @@
         "operations.integration.test.ts"
       ],
       "evidence_status": "suite_candidate_only_not_route_accepted",
-      "required_next_step": "Add an explicit runtime test reference and verify method, role, object ownership, additional guards, and denied-write side-effect assertions."
+      "required_next_step": "Review the specific method/handler assertions within the named operations integration case, especially role, assignment, cycle ownership and before/after ledger/inventory/audit state. Candidate mapping alone is not acceptance.",
+      "candidate_test_names": [
+        "agricultural operations enforce role, assignment, cycle integrity and offline idempotency"
+      ]
     },
     {
       "route_id": 44,
@@ -716,7 +731,10 @@
         "operations.integration.test.ts"
       ],
       "evidence_status": "suite_candidate_only_not_route_accepted",
-      "required_next_step": "Add an explicit runtime test reference and verify method, role, object ownership, additional guards, and denied-write side-effect assertions."
+      "required_next_step": "Review the specific method/handler assertions within the named operations integration case, especially role, assignment, cycle ownership and before/after ledger/inventory/audit state. Candidate mapping alone is not acceptance.",
+      "candidate_test_names": [
+        "agricultural operations enforce role, assignment, cycle integrity and offline idempotency"
+      ]
     },
     {
       "route_id": 45,
@@ -730,7 +748,10 @@
         "operations.integration.test.ts"
       ],
       "evidence_status": "suite_candidate_only_not_route_accepted",
-      "required_next_step": "Add an explicit runtime test reference and verify method, role, object ownership, additional guards, and denied-write side-effect assertions."
+      "required_next_step": "Review the specific method/handler assertions within the named operations integration case, especially role, assignment, cycle ownership and before/after ledger/inventory/audit state. Candidate mapping alone is not acceptance.",
+      "candidate_test_names": [
+        "agricultural operations enforce role, assignment, cycle integrity and offline idempotency"
+      ]
     },
     {
       "route_id": 46,
@@ -744,7 +765,10 @@
         "operations.integration.test.ts"
       ],
       "evidence_status": "suite_candidate_only_not_route_accepted",
-      "required_next_step": "Add an explicit runtime test reference and verify method, role, object ownership, additional guards, and denied-write side-effect assertions."
+      "required_next_step": "Review the specific method/handler assertions within the named operations integration case, especially role, assignment, cycle ownership and before/after ledger/inventory/audit state. Candidate mapping alone is not acceptance.",
+      "candidate_test_names": [
+        "agricultural operations enforce role, assignment, cycle integrity and offline idempotency"
+      ]
     },
     {
       "route_id": 47,
@@ -758,7 +782,10 @@
         "operations.integration.test.ts"
       ],
       "evidence_status": "suite_candidate_only_not_route_accepted",
-      "required_next_step": "Add an explicit runtime test reference and verify method, role, object ownership, additional guards, and denied-write side-effect assertions."
+      "required_next_step": "Review the specific method/handler assertions within the named operations integration case, especially role, assignment, cycle ownership and before/after ledger/inventory/audit state. Candidate mapping alone is not acceptance.",
+      "candidate_test_names": [
+        "agricultural operations enforce role, assignment, cycle integrity and offline idempotency"
+      ]
     },
     {
       "route_id": 48,
@@ -772,7 +799,10 @@
         "operations.integration.test.ts"
       ],
       "evidence_status": "suite_candidate_only_not_route_accepted",
-      "required_next_step": "Add an explicit runtime test reference and verify method, role, object ownership, additional guards, and denied-write side-effect assertions."
+      "required_next_step": "Review the specific method/handler assertions within the named operations integration case, especially role, assignment, cycle ownership and before/after ledger/inventory/audit state. Candidate mapping alone is not acceptance.",
+      "candidate_test_names": [
+        "agricultural operations enforce role, assignment, cycle integrity and offline idempotency"
+      ]
     },
     {
       "route_id": 49,
@@ -786,7 +816,10 @@
         "operations.integration.test.ts"
       ],
       "evidence_status": "suite_candidate_only_not_route_accepted",
-      "required_next_step": "Add an explicit runtime test reference and verify method, role, object ownership, additional guards, and denied-write side-effect assertions."
+      "required_next_step": "Review the specific method/handler assertions within the named operations integration case, especially role, assignment, cycle ownership and before/after ledger/inventory/audit state. Candidate mapping alone is not acceptance.",
+      "candidate_test_names": [
+        "agricultural operations enforce role, assignment, cycle integrity and offline idempotency"
+      ]
     },
     {
       "route_id": 50,
@@ -800,7 +833,10 @@
         "operations.integration.test.ts"
       ],
       "evidence_status": "suite_candidate_only_not_route_accepted",
-      "required_next_step": "Add an explicit runtime test reference and verify method, role, object ownership, additional guards, and denied-write side-effect assertions."
+      "required_next_step": "Review the specific method/handler assertions within the named operations integration case, especially role, assignment, cycle ownership and before/after ledger/inventory/audit state. Candidate mapping alone is not acceptance.",
+      "candidate_test_names": [
+        "agricultural operations enforce role, assignment, cycle integrity and offline idempotency"
+      ]
     },
     {
       "route_id": 51,
@@ -814,7 +850,10 @@
         "operations.integration.test.ts"
       ],
       "evidence_status": "suite_candidate_only_not_route_accepted",
-      "required_next_step": "Add an explicit runtime test reference and verify method, role, object ownership, additional guards, and denied-write side-effect assertions."
+      "required_next_step": "Review the specific method/handler assertions within the named operations integration case, especially role, assignment, cycle ownership and before/after ledger/inventory/audit state. Candidate mapping alone is not acceptance.",
+      "candidate_test_names": [
+        "agricultural operations enforce role, assignment, cycle integrity and offline idempotency"
+      ]
     },
     {
       "route_id": 52,
@@ -828,7 +867,10 @@
         "operations.integration.test.ts"
       ],
       "evidence_status": "suite_candidate_only_not_route_accepted",
-      "required_next_step": "Add an explicit runtime test reference and verify method, role, object ownership, additional guards, and denied-write side-effect assertions."
+      "required_next_step": "Review the specific method/handler assertions within the named operations integration case, especially role, assignment, cycle ownership and before/after ledger/inventory/audit state. Candidate mapping alone is not acceptance.",
+      "candidate_test_names": [
+        "agricultural operations enforce role, assignment, cycle integrity and offline idempotency"
+      ]
     },
     {
       "route_id": 53,
@@ -842,7 +884,10 @@
         "operations.integration.test.ts"
       ],
       "evidence_status": "suite_candidate_only_not_route_accepted",
-      "required_next_step": "Add an explicit runtime test reference and verify method, role, object ownership, additional guards, and denied-write side-effect assertions."
+      "required_next_step": "Review the specific method/handler assertions within the named operations integration case, especially role, assignment, cycle ownership and before/after ledger/inventory/audit state. Candidate mapping alone is not acceptance.",
+      "candidate_test_names": [
+        "agricultural operations enforce role, assignment, cycle integrity and offline idempotency"
+      ]
     },
     {
       "route_id": 54,
@@ -856,7 +901,10 @@
         "operations.integration.test.ts"
       ],
       "evidence_status": "suite_candidate_only_not_route_accepted",
-      "required_next_step": "Add an explicit runtime test reference and verify method, role, object ownership, additional guards, and denied-write side-effect assertions."
+      "required_next_step": "Review the specific method/handler assertions within the named operations integration case, especially role, assignment, cycle ownership and before/after ledger/inventory/audit state. Candidate mapping alone is not acceptance.",
+      "candidate_test_names": [
+        "agricultural operations enforce role, assignment, cycle integrity and offline idempotency"
+      ]
     },
     {
       "route_id": 55,
@@ -870,7 +918,10 @@
         "operations.integration.test.ts"
       ],
       "evidence_status": "suite_candidate_only_not_route_accepted",
-      "required_next_step": "Add an explicit runtime test reference and verify method, role, object ownership, additional guards, and denied-write side-effect assertions."
+      "required_next_step": "Review the specific method/handler assertions within the named operations integration case, especially role, assignment, cycle ownership and before/after ledger/inventory/audit state. Candidate mapping alone is not acceptance.",
+      "candidate_test_names": [
+        "agricultural operations enforce role, assignment, cycle integrity and offline idempotency"
+      ]
     },
     {
       "route_id": 56,
@@ -884,7 +935,10 @@
         "operations.integration.test.ts"
       ],
       "evidence_status": "suite_candidate_only_not_route_accepted",
-      "required_next_step": "Add an explicit runtime test reference and verify method, role, object ownership, additional guards, and denied-write side-effect assertions."
+      "required_next_step": "Review the specific method/handler assertions within the named operations integration case, especially role, assignment, cycle ownership and before/after ledger/inventory/audit state. Candidate mapping alone is not acceptance.",
+      "candidate_test_names": [
+        "agricultural operations enforce role, assignment, cycle integrity and offline idempotency"
+      ]
     },
     {
       "route_id": 57,
@@ -898,7 +952,10 @@
         "operations.integration.test.ts"
       ],
       "evidence_status": "suite_candidate_only_not_route_accepted",
-      "required_next_step": "Add an explicit runtime test reference and verify method, role, object ownership, additional guards, and denied-write side-effect assertions."
+      "required_next_step": "Review the specific method/handler assertions within the named operations integration case, especially role, assignment, cycle ownership and before/after ledger/inventory/audit state. Candidate mapping alone is not acceptance.",
+      "candidate_test_names": [
+        "agricultural operations enforce role, assignment, cycle integrity and offline idempotency"
+      ]
     },
     {
       "route_id": 58,
@@ -912,7 +969,10 @@
         "operations.integration.test.ts"
       ],
       "evidence_status": "suite_candidate_only_not_route_accepted",
-      "required_next_step": "Add an explicit runtime test reference and verify method, role, object ownership, additional guards, and denied-write side-effect assertions."
+      "required_next_step": "Review the specific method/handler assertions within the named operations integration case, especially role, assignment, cycle ownership and before/after ledger/inventory/audit state. Candidate mapping alone is not acceptance.",
+      "candidate_test_names": [
+        "agricultural operations enforce role, assignment, cycle integrity and offline idempotency"
+      ]
     },
     {
       "route_id": 59,
@@ -926,7 +986,10 @@
         "operations.integration.test.ts"
       ],
       "evidence_status": "suite_candidate_only_not_route_accepted",
-      "required_next_step": "Add an explicit runtime test reference and verify method, role, object ownership, additional guards, and denied-write side-effect assertions."
+      "required_next_step": "Review the specific method/handler assertions within the named operations integration case, especially role, assignment, cycle ownership and before/after ledger/inventory/audit state. Candidate mapping alone is not acceptance.",
+      "candidate_test_names": [
+        "agricultural operations enforce role, assignment, cycle integrity and offline idempotency"
+      ]
     },
     {
       "route_id": 60,
@@ -940,7 +1003,10 @@
         "operations.integration.test.ts"
       ],
       "evidence_status": "suite_candidate_only_not_route_accepted",
-      "required_next_step": "Add an explicit runtime test reference and verify method, role, object ownership, additional guards, and denied-write side-effect assertions."
+      "required_next_step": "Review the specific method/handler assertions within the named operations integration case, especially role, assignment, cycle ownership and before/after ledger/inventory/audit state. Candidate mapping alone is not acceptance.",
+      "candidate_test_names": [
+        "agricultural operations enforce role, assignment, cycle integrity and offline idempotency"
+      ]
     },
     {
       "route_id": 61,
@@ -954,7 +1020,10 @@
         "operations.integration.test.ts"
       ],
       "evidence_status": "suite_candidate_only_not_route_accepted",
-      "required_next_step": "Add an explicit runtime test reference and verify method, role, object ownership, additional guards, and denied-write side-effect assertions."
+      "required_next_step": "Review the specific method/handler assertions within the named operations integration case, especially role, assignment, cycle ownership and before/after ledger/inventory/audit state. Candidate mapping alone is not acceptance.",
+      "candidate_test_names": [
+        "agricultural operations enforce role, assignment, cycle integrity and offline idempotency"
+      ]
     },
     {
       "route_id": 62,
@@ -968,7 +1037,10 @@
         "operations.integration.test.ts"
       ],
       "evidence_status": "suite_candidate_only_not_route_accepted",
-      "required_next_step": "Add an explicit runtime test reference and verify method, role, object ownership, additional guards, and denied-write side-effect assertions."
+      "required_next_step": "Review the specific method/handler assertions within the named operations integration case, especially role, assignment, cycle ownership and before/after ledger/inventory/audit state. Candidate mapping alone is not acceptance.",
+      "candidate_test_names": [
+        "agricultural operations enforce role, assignment, cycle integrity and offline idempotency"
+      ]
     },
     {
       "route_id": 63,
@@ -982,7 +1054,10 @@
         "operations.integration.test.ts"
       ],
       "evidence_status": "suite_candidate_only_not_route_accepted",
-      "required_next_step": "Add an explicit runtime test reference and verify method, role, object ownership, additional guards, and denied-write side-effect assertions."
+      "required_next_step": "Review the specific method/handler assertions within the named operations integration case, especially role, assignment, cycle ownership and before/after ledger/inventory/audit state. Candidate mapping alone is not acceptance.",
+      "candidate_test_names": [
+        "agricultural operations enforce role, assignment, cycle integrity and offline idempotency"
+      ]
     },
     {
       "route_id": 64,
@@ -996,7 +1071,10 @@
         "operations.integration.test.ts"
       ],
       "evidence_status": "suite_candidate_only_not_route_accepted",
-      "required_next_step": "Add an explicit runtime test reference and verify method, role, object ownership, additional guards, and denied-write side-effect assertions."
+      "required_next_step": "Review the specific method/handler assertions within the named operations integration case, especially role, assignment, cycle ownership and before/after ledger/inventory/audit state. Candidate mapping alone is not acceptance.",
+      "candidate_test_names": [
+        "agricultural operations enforce role, assignment, cycle integrity and offline idempotency"
+      ]
     },
     {
       "route_id": 65,
@@ -1010,7 +1088,10 @@
         "operations.integration.test.ts"
       ],
       "evidence_status": "suite_candidate_only_not_route_accepted",
-      "required_next_step": "Add an explicit runtime test reference and verify method, role, object ownership, additional guards, and denied-write side-effect assertions."
+      "required_next_step": "Review the specific method/handler assertions within the named operations integration case, especially role, assignment, cycle ownership and before/after ledger/inventory/audit state. Candidate mapping alone is not acceptance.",
+      "candidate_test_names": [
+        "agricultural operations enforce role, assignment, cycle integrity and offline idempotency"
+      ]
     },
     {
       "route_id": 66,
@@ -1024,7 +1105,10 @@
         "operations.integration.test.ts"
       ],
       "evidence_status": "suite_candidate_only_not_route_accepted",
-      "required_next_step": "Add an explicit runtime test reference and verify method, role, object ownership, additional guards, and denied-write side-effect assertions."
+      "required_next_step": "Review the specific method/handler assertions within the named operations integration case, especially role, assignment, cycle ownership and before/after ledger/inventory/audit state. Candidate mapping alone is not acceptance.",
+      "candidate_test_names": [
+        "agricultural operations enforce role, assignment, cycle integrity and offline idempotency"
+      ]
     },
     {
       "route_id": 67,
@@ -1035,11 +1119,13 @@
       "additional_guard": "source observation must match tenant/cycle",
       "source_module": "plant-health.ts",
       "candidate_test_suites": [
-        "plant-health-security.integration.test.ts",
-        "cultivation.integration.test.ts"
+        "plant-health-security.integration.test.ts"
       ],
       "evidence_status": "suite_candidate_only_not_route_accepted",
-      "required_next_step": "Add an explicit runtime test reference and verify method, role, object ownership, additional guards, and denied-write side-effect assertions."
+      "required_next_step": "Review the named security integration assertions for this route's role boundary, tenant-scoped nested IDs, idempotency and atomic audit behavior. Candidate mapping alone is not acceptance.",
+      "candidate_test_names": [
+        "plant health enforces role boundaries, tenant-scoped nested IDs, follow-up idempotency and atomic audit writes"
+      ]
     },
     {
       "route_id": 68,
@@ -1050,11 +1136,13 @@
       "additional_guard": "source observation must match tenant/cycle",
       "source_module": "plant-health.ts",
       "candidate_test_suites": [
-        "plant-health-security.integration.test.ts",
-        "cultivation.integration.test.ts"
+        "plant-health-security.integration.test.ts"
       ],
       "evidence_status": "suite_candidate_only_not_route_accepted",
-      "required_next_step": "Add an explicit runtime test reference and verify method, role, object ownership, additional guards, and denied-write side-effect assertions."
+      "required_next_step": "Review the named security integration assertions for this route's role boundary, tenant-scoped nested IDs, idempotency and atomic audit behavior. Candidate mapping alone is not acceptance.",
+      "candidate_test_names": [
+        "plant health enforces role boundaries, tenant-scoped nested IDs, follow-up idempotency and atomic audit writes"
+      ]
     },
     {
       "route_id": 69,
@@ -1065,11 +1153,13 @@
       "additional_guard": "read-only assessment history; diagnosis/role restrictions apply to POST",
       "source_module": "plant-health.ts",
       "candidate_test_suites": [
-        "plant-health-security.integration.test.ts",
-        "cultivation.integration.test.ts"
+        "plant-health-security.integration.test.ts"
       ],
       "evidence_status": "suite_candidate_only_not_route_accepted",
-      "required_next_step": "Add an explicit runtime test reference and verify method, role, object ownership, additional guards, and denied-write side-effect assertions."
+      "required_next_step": "Review the named security integration assertions for this route's role boundary, tenant-scoped nested IDs, idempotency and atomic audit behavior. Candidate mapping alone is not acceptance.",
+      "candidate_test_names": [
+        "plant health enforces role boundaries, tenant-scoped nested IDs, follow-up idempotency and atomic audit writes"
+      ]
     },
     {
       "route_id": 70,
@@ -1080,11 +1170,13 @@
       "additional_guard": "expert_review selects plant_health:assess; diagnosis and role restrictions",
       "source_module": "plant-health.ts",
       "candidate_test_suites": [
-        "plant-health-security.integration.test.ts",
-        "cultivation.integration.test.ts"
+        "plant-health-security.integration.test.ts"
       ],
       "evidence_status": "suite_candidate_only_not_route_accepted",
-      "required_next_step": "Add an explicit runtime test reference and verify method, role, object ownership, additional guards, and denied-write side-effect assertions."
+      "required_next_step": "Review the named security integration assertions for this route's role boundary, tenant-scoped nested IDs, idempotency and atomic audit behavior. Candidate mapping alone is not acceptance.",
+      "candidate_test_names": [
+        "plant health enforces role boundaries, tenant-scoped nested IDs, follow-up idempotency and atomic audit writes"
+      ]
     },
     {
       "route_id": 71,
@@ -1095,11 +1187,13 @@
       "additional_guard": "resolution owner/admin/agronomist; valid transition and summary",
       "source_module": "plant-health.ts",
       "candidate_test_suites": [
-        "plant-health-security.integration.test.ts",
-        "cultivation.integration.test.ts"
+        "plant-health-security.integration.test.ts"
       ],
       "evidence_status": "suite_candidate_only_not_route_accepted",
-      "required_next_step": "Add an explicit runtime test reference and verify method, role, object ownership, additional guards, and denied-write side-effect assertions."
+      "required_next_step": "Review the named security integration assertions for this route's role boundary, tenant-scoped nested IDs, idempotency and atomic audit behavior. Candidate mapping alone is not acceptance.",
+      "candidate_test_names": [
+        "plant health enforces role boundaries, tenant-scoped nested IDs, follow-up idempotency and atomic audit writes"
+      ]
     },
     {
       "route_id": 72,
@@ -1110,11 +1204,13 @@
       "additional_guard": "open case; canonical observation; same-case treatment; append-only/idempotent",
       "source_module": "plant-health.ts",
       "candidate_test_suites": [
-        "plant-health-security.integration.test.ts",
-        "cultivation.integration.test.ts"
+        "plant-health-security.integration.test.ts"
       ],
       "evidence_status": "suite_candidate_only_not_route_accepted",
-      "required_next_step": "Add an explicit runtime test reference and verify method, role, object ownership, additional guards, and denied-write side-effect assertions."
+      "required_next_step": "Review the named security integration assertions for this route's role boundary, tenant-scoped nested IDs, idempotency and atomic audit behavior. Candidate mapping alone is not acceptance.",
+      "candidate_test_names": [
+        "plant health enforces role boundaries, tenant-scoped nested IDs, follow-up idempotency and atomic audit writes"
+      ]
     },
     {
       "route_id": 73,
@@ -1125,11 +1221,13 @@
       "additional_guard": "open case; canonical observation; same-case treatment; append-only/idempotent",
       "source_module": "plant-health.ts",
       "candidate_test_suites": [
-        "plant-health-security.integration.test.ts",
-        "cultivation.integration.test.ts"
+        "plant-health-security.integration.test.ts"
       ],
       "evidence_status": "suite_candidate_only_not_route_accepted",
-      "required_next_step": "Add an explicit runtime test reference and verify method, role, object ownership, additional guards, and denied-write side-effect assertions."
+      "required_next_step": "Review the named security integration assertions for this route's role boundary, tenant-scoped nested IDs, idempotency and atomic audit behavior. Candidate mapping alone is not acceptance.",
+      "candidate_test_names": [
+        "plant health enforces role boundaries, tenant-scoped nested IDs, follow-up idempotency and atomic audit writes"
+      ]
     },
     {
       "route_id": 74,
@@ -1140,11 +1238,13 @@
       "additional_guard": "sample and parent plot tenant relationship",
       "source_module": "soil-health.ts",
       "candidate_test_suites": [
-        "soil-health.integration.test.ts",
-        "cultivation.integration.test.ts"
+        "soil-health.integration.test.ts"
       ],
       "evidence_status": "suite_candidate_only_not_route_accepted",
-      "required_next_step": "Add an explicit runtime test reference and verify method, role, object ownership, additional guards, and denied-write side-effect assertions."
+      "required_next_step": "Review the named soil-health integration assertions for this route's tenant isolation, role permission, idempotency and audit atomicity. Candidate mapping alone is not acceptance.",
+      "candidate_test_names": [
+        "soil health API enforces tenant isolation, role permissions, idempotency and atomic audit writes"
+      ]
     },
     {
       "route_id": 75,
@@ -1155,11 +1255,13 @@
       "additional_guard": "sample and parent plot tenant relationship",
       "source_module": "soil-health.ts",
       "candidate_test_suites": [
-        "soil-health.integration.test.ts",
-        "cultivation.integration.test.ts"
+        "soil-health.integration.test.ts"
       ],
       "evidence_status": "suite_candidate_only_not_route_accepted",
-      "required_next_step": "Add an explicit runtime test reference and verify method, role, object ownership, additional guards, and denied-write side-effect assertions."
+      "required_next_step": "Review the named soil-health integration assertions for this route's tenant isolation, role permission, idempotency and audit atomicity. Candidate mapping alone is not acceptance.",
+      "candidate_test_names": [
+        "soil health API enforces tenant isolation, role permissions, idempotency and atomic audit writes"
+      ]
     },
     {
       "route_id": 76,
@@ -1170,11 +1272,13 @@
       "additional_guard": "sample and parent plot tenant relationship",
       "source_module": "soil-health.ts",
       "candidate_test_suites": [
-        "soil-health.integration.test.ts",
-        "cultivation.integration.test.ts"
+        "soil-health.integration.test.ts"
       ],
       "evidence_status": "suite_candidate_only_not_route_accepted",
-      "required_next_step": "Add an explicit runtime test reference and verify method, role, object ownership, additional guards, and denied-write side-effect assertions."
+      "required_next_step": "Review the named soil-health integration assertions for this route's tenant isolation, role permission, idempotency and audit atomicity. Candidate mapping alone is not acceptance.",
+      "candidate_test_names": [
+        "soil health API enforces tenant isolation, role permissions, idempotency and atomic audit writes"
+      ]
     },
     {
       "route_id": 77,
@@ -1185,11 +1289,13 @@
       "additional_guard": "sample and parent plot tenant relationship",
       "source_module": "soil-health.ts",
       "candidate_test_suites": [
-        "soil-health.integration.test.ts",
-        "cultivation.integration.test.ts"
+        "soil-health.integration.test.ts"
       ],
       "evidence_status": "suite_candidate_only_not_route_accepted",
-      "required_next_step": "Add an explicit runtime test reference and verify method, role, object ownership, additional guards, and denied-write side-effect assertions."
+      "required_next_step": "Review the named soil-health integration assertions for this route's tenant isolation, role permission, idempotency and audit atomicity. Candidate mapping alone is not acceptance.",
+      "candidate_test_names": [
+        "soil health API enforces tenant isolation, role permissions, idempotency and atomic audit writes"
+      ]
     },
     {
       "route_id": 78,
@@ -1200,11 +1306,13 @@
       "additional_guard": "sample and parent plot tenant relationship",
       "source_module": "soil-health.ts",
       "candidate_test_suites": [
-        "soil-health.integration.test.ts",
-        "cultivation.integration.test.ts"
+        "soil-health.integration.test.ts"
       ],
       "evidence_status": "suite_candidate_only_not_route_accepted",
-      "required_next_step": "Add an explicit runtime test reference and verify method, role, object ownership, additional guards, and denied-write side-effect assertions."
+      "required_next_step": "Review the named soil-health integration assertions for this route's tenant isolation, role permission, idempotency and audit atomicity. Candidate mapping alone is not acceptance.",
+      "candidate_test_names": [
+        "soil health API enforces tenant isolation, role permissions, idempotency and atomic audit writes"
+      ]
     },
     {
       "route_id": 79,
@@ -1218,7 +1326,10 @@
         "devices.integration.test.ts"
       ],
       "evidence_status": "suite_candidate_only_not_route_accepted",
-      "required_next_step": "Add an explicit runtime test reference and verify method, role, object ownership, additional guards, and denied-write side-effect assertions."
+      "required_next_step": "Review the named device/sync integration assertions for the exact route, device-bound session/credential guard, tenant ownership and persisted sync effects. Candidate mapping alone is not acceptance.",
+      "candidate_test_names": [
+        "shared sync device enrollment, assignment, credential rotation and revocation"
+      ]
     },
     {
       "route_id": 80,
@@ -1232,7 +1343,10 @@
         "devices.integration.test.ts"
       ],
       "evidence_status": "suite_candidate_only_not_route_accepted",
-      "required_next_step": "Add an explicit runtime test reference and verify method, role, object ownership, additional guards, and denied-write side-effect assertions."
+      "required_next_step": "Review the named device/sync integration assertions for the exact route, device-bound session/credential guard, tenant ownership and persisted sync effects. Candidate mapping alone is not acceptance.",
+      "candidate_test_names": [
+        "shared sync device enrollment, assignment, credential rotation and revocation"
+      ]
     },
     {
       "route_id": 81,
@@ -1246,7 +1360,10 @@
         "devices.integration.test.ts"
       ],
       "evidence_status": "suite_candidate_only_not_route_accepted",
-      "required_next_step": "Add an explicit runtime test reference and verify method, role, object ownership, additional guards, and denied-write side-effect assertions."
+      "required_next_step": "Review the named device/sync integration assertions for the exact route, device-bound session/credential guard, tenant ownership and persisted sync effects. Candidate mapping alone is not acceptance.",
+      "candidate_test_names": [
+        "shared sync device enrollment, assignment, credential rotation and revocation"
+      ]
     },
     {
       "route_id": 82,
@@ -1260,7 +1377,10 @@
         "devices.integration.test.ts"
       ],
       "evidence_status": "suite_candidate_only_not_route_accepted",
-      "required_next_step": "Add an explicit runtime test reference and verify method, role, object ownership, additional guards, and denied-write side-effect assertions."
+      "required_next_step": "Review the named device/sync integration assertions for the exact route, device-bound session/credential guard, tenant ownership and persisted sync effects. Candidate mapping alone is not acceptance.",
+      "candidate_test_names": [
+        "shared sync device enrollment, assignment, credential rotation and revocation"
+      ]
     },
     {
       "route_id": 83,
@@ -1274,7 +1394,10 @@
         "devices.integration.test.ts"
       ],
       "evidence_status": "suite_candidate_only_not_route_accepted",
-      "required_next_step": "Add an explicit runtime test reference and verify method, role, object ownership, additional guards, and denied-write side-effect assertions."
+      "required_next_step": "Review the named device/sync integration assertions for the exact route, device-bound session/credential guard, tenant ownership and persisted sync effects. Candidate mapping alone is not acceptance.",
+      "candidate_test_names": [
+        "shared sync device enrollment, assignment, credential rotation and revocation"
+      ]
     },
     {
       "route_id": 84,
@@ -1288,7 +1411,10 @@
         "devices.integration.test.ts"
       ],
       "evidence_status": "suite_candidate_only_not_route_accepted",
-      "required_next_step": "Add an explicit runtime test reference and verify method, role, object ownership, additional guards, and denied-write side-effect assertions."
+      "required_next_step": "Review the named device/sync integration assertions for the exact route, device-bound session/credential guard, tenant ownership and persisted sync effects. Candidate mapping alone is not acceptance.",
+      "candidate_test_names": [
+        "shared sync device enrollment, assignment, credential rotation and revocation"
+      ]
     },
     {
       "route_id": 85,
@@ -1302,7 +1428,10 @@
         "devices.integration.test.ts"
       ],
       "evidence_status": "suite_candidate_only_not_route_accepted",
-      "required_next_step": "Add an explicit runtime test reference and verify method, role, object ownership, additional guards, and denied-write side-effect assertions."
+      "required_next_step": "Review the named device/sync integration assertions for the exact route, device-bound session/credential guard, tenant ownership and persisted sync effects. Candidate mapping alone is not acceptance.",
+      "candidate_test_names": [
+        "shared sync device enrollment, assignment, credential rotation and revocation"
+      ]
     },
     {
       "route_id": 86,
@@ -1316,7 +1445,10 @@
         "devices.integration.test.ts"
       ],
       "evidence_status": "suite_candidate_only_not_route_accepted",
-      "required_next_step": "Add an explicit runtime test reference and verify method, role, object ownership, additional guards, and denied-write side-effect assertions."
+      "required_next_step": "Review the named device/sync integration assertions for the exact route, device-bound session/credential guard, tenant ownership and persisted sync effects. Candidate mapping alone is not acceptance.",
+      "candidate_test_names": [
+        "shared sync device enrollment, assignment, credential rotation and revocation"
+      ]
     },
     {
       "route_id": 87,
@@ -1330,7 +1462,10 @@
         "devices.integration.test.ts"
       ],
       "evidence_status": "suite_candidate_only_not_route_accepted",
-      "required_next_step": "Add an explicit runtime test reference and verify method, role, object ownership, additional guards, and denied-write side-effect assertions."
+      "required_next_step": "Review the named device/sync integration assertions for the exact route, device-bound session/credential guard, tenant ownership and persisted sync effects. Candidate mapping alone is not acceptance.",
+      "candidate_test_names": [
+        "shared sync device enrollment, assignment, credential rotation and revocation"
+      ]
     },
     {
       "route_id": 88,
@@ -1344,7 +1479,10 @@
         "devices.integration.test.ts"
       ],
       "evidence_status": "suite_candidate_only_not_route_accepted",
-      "required_next_step": "Add an explicit runtime test reference and verify method, role, object ownership, additional guards, and denied-write side-effect assertions."
+      "required_next_step": "Review the named device/sync integration assertions for the exact route, device-bound session/credential guard, tenant ownership and persisted sync effects. Candidate mapping alone is not acceptance.",
+      "candidate_test_names": [
+        "shared sync device enrollment, assignment, credential rotation and revocation"
+      ]
     },
     {
       "route_id": 89,
@@ -1358,7 +1496,10 @@
         "devices.integration.test.ts"
       ],
       "evidence_status": "suite_candidate_only_not_route_accepted",
-      "required_next_step": "Add an explicit runtime test reference and verify method, role, object ownership, additional guards, and denied-write side-effect assertions."
+      "required_next_step": "Review the named device/sync integration assertions for the exact route, device-bound session/credential guard, tenant ownership and persisted sync effects. Candidate mapping alone is not acceptance.",
+      "candidate_test_names": [
+        "shared sync device enrollment, assignment, credential rotation and revocation"
+      ]
     },
     {
       "route_id": 90,
@@ -1372,7 +1513,10 @@
         "devices.integration.test.ts"
       ],
       "evidence_status": "suite_candidate_only_not_route_accepted",
-      "required_next_step": "Add an explicit runtime test reference and verify method, role, object ownership, additional guards, and denied-write side-effect assertions."
+      "required_next_step": "Review the named device/sync integration assertions for the exact route, device-bound session/credential guard, tenant ownership and persisted sync effects. Candidate mapping alone is not acceptance.",
+      "candidate_test_names": [
+        "shared sync device enrollment, assignment, credential rotation and revocation"
+      ]
     },
     {
       "route_id": 91,
@@ -1386,7 +1530,10 @@
         "devices.integration.test.ts"
       ],
       "evidence_status": "suite_candidate_only_not_route_accepted",
-      "required_next_step": "Add an explicit runtime test reference and verify method, role, object ownership, additional guards, and denied-write side-effect assertions."
+      "required_next_step": "Review the named device/sync integration assertions for the exact route, device-bound session/credential guard, tenant ownership and persisted sync effects. Candidate mapping alone is not acceptance.",
+      "candidate_test_names": [
+        "shared sync device enrollment, assignment, credential rotation and revocation"
+      ]
     }
   ]
 }
