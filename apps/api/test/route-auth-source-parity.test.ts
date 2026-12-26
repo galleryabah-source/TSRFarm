@@ -110,6 +110,47 @@ function containsIdentifier(routeCall: ts.CallExpression, identifier: string): b
   return found;
 }
 
+function isActorRoleExpression(node: ts.Node): boolean {
+  return ts.isPropertyAccessExpression(node) &&
+    ts.isIdentifier(node.expression) &&
+    node.expression.text === "actor" &&
+    node.name.text === "role";
+}
+
+function hasExplicitRoleGuard(routeCall: ts.CallExpression): boolean {
+  let found = false;
+  walk(routeCall, node => {
+    if (found) return;
+    if (ts.isCallExpression(node)) {
+      if (ts.isIdentifier(node.expression) &&
+          ["roleCan", "adminOnly"].includes(node.expression.text)) {
+        found = true;
+        return;
+      }
+      if (ts.isPropertyAccessExpression(node.expression) &&
+          node.expression.name.text === "includes" &&
+          node.arguments.some(isActorRoleExpression)) {
+        const receiver = node.expression.expression;
+        if (ts.isArrayLiteralExpression(receiver) &&
+            receiver.elements.length > 0 &&
+            receiver.elements.every(element => stringValue(element as ts.Expression) !== null)) {
+          found = true;
+          return;
+        }
+      }
+    }
+    if (ts.isBinaryExpression(node)) {
+      const leftIsRole = isActorRoleExpression(node.left);
+      const rightIsRole = isActorRoleExpression(node.right);
+      if ((leftIsRole && stringValue(node.right as ts.Expression) !== null) ||
+          (rightIsRole && stringValue(node.left as ts.Expression) !== null)) {
+        found = true;
+      }
+    }
+  });
+  return found;
+}
+
 test("authorization manifest base policy matches the registered handler source", () => {
   const routes = parseManifest();
   assert.equal(routes.length, 91, "manifest must contain exactly 91 method/path policy rows");
@@ -138,6 +179,13 @@ test("authorization manifest base policy matches the registered handler source",
 
     const registration = sourceRegistrations[0]!.registration;
     const tenantPermissions = collectTenantPermissions(registration);
+
+    if (route.policyKind === "tenant_permission_plus_role_guard") {
+      assert.ok(
+        hasExplicitRoleGuard(registration),
+        `${route.method} ${route.route}: manifest declares an additional role guard but no executable role guard was found in the handler`
+      );
+    }
 
     if (route.policyKind === "public") {
       assert.deepEqual(
