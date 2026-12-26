@@ -1640,8 +1640,8 @@
       "runtime_acceptance": {
         "test_suite": "operations.integration.test.ts",
         "test_name": "agricultural operations enforce role, assignment, cycle integrity and offline idempotency",
-        "exact_head_sha": "8a278c107d97c723ee2366c866e68d5f8e96ef4d",
-        "ci_run_id": 51952981322,
+        "exact_head_sha": "cde9db116ec682f16a6610f5c45c3844d23cf7ae",
+        "ci_run_id": 51967260783,
         "ci_job": "api-postgres-integration",
         "assertions": [
           "POST harvest stock-lot receipt allows an assigned field-worker role with harvest:write to create a stock lot from its cycle-owned harvest",
@@ -1649,9 +1649,12 @@
           "a harvest UUID from another tenant, submitted under a valid foreign tenant and cycle, returns 404 and creates no stock lot, movement, audit or idempotency receipt",
           "a harvest from another planting cycle in the same tenant returns 404 and creates no stock lot, movement, audit or idempotency receipt",
           "an exact retry replays the existing receipt without creating a second stock lot",
-          "a second distinct receipt mutation for an already-stocked harvest returns 409 HARVEST_ALREADY_STOCKED"
+          "a second distinct receipt mutation for an already-stocked harvest returns 409 HARVEST_ALREADY_STOCKED",
+          "an injected harvest_stock_movements receipt failure after stock-lot insertion returns HTTP 500 and rolls back the lot, movement, audit and idempotency evidence",
+          "an injected harvest_stock_lot.received audit failure after lot and movement insertion returns HTTP 500 and rolls back all effects",
+          "rollback assertions compare tenant-scoped stock lots, stock movements, direct audit-event counts and idempotency receipt rows before and after each injected failure"
         ],
-        "scope_note": "Executed against disposable PostgreSQL through app_runtime_ci. Positive field-worker creation, denied role attempts, foreign tenant and wrong-cycle object checks, replay and duplicate prevention are asserted by the registered Fastify route. This evidence accepts only the harvest-to-stock POST route."
+        "scope_note": "Executed against disposable PostgreSQL through app_runtime_ci. The registered Fastify POST route is exercised for authorized field-worker creation, role denials, foreign-tenant and wrong-cycle object checks, replay, duplicate prevention, and injected failures at both movement and audit transaction boundaries. This evidence accepts only the harvest-to-stock POST route."
       }
     },
     {
