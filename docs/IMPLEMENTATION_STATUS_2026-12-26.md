@@ -154,3 +154,14 @@ Do not average these figures into a production-readiness percentage. Hosting, fi
 - Exact-head checks for this change are green: Push API `51951421693`, Push Database `51951421761`, PR API `51951428727`, PR Database `51951428719`, and PR Local staging `51951428720`.
 - Matrix totals: 9 runtime-accepted routes (IDs 3, 10, 20–26), 1 handler-contract route (ID 2), and 81 candidate-only routes. Overall status remains `OPEN_NOT_ACCEPTANCE`; sibling inventory create/list/movement/consumption routes are not accepted by receipt-route evidence.
 - Lockfile/Docker reproducibility remains OPEN: generated lockfile artifact is not committed, and Dockerfile still uses unlocked `npm install --no-package-lock`.
+
+## 12. Harvest stock-lot sale authorization and atomicity — exact code head e643ed389e16b8081dd67c0ae12008767c9e3761
+
+- Route ID 66, `POST /api/v1/tenants/:tenantId/planting-cycles/:cycleId/stock-lots/:lotId/sales`, is now recorded as `route_runtime_accepted` in the route runtime matrix.
+- Evidence is the named PostgreSQL integration test `agricultural operations enforce role, assignment, cycle integrity and offline idempotency` in `operations.integration.test.ts`, executed against disposable PostgreSQL through `app_runtime_ci`.
+- The HTTP test directly verifies owner allow and 403 denial for agronomist, field_worker and viewer. The separate reviewed tenant-role permission contract confirms owner, admin and farm_manager possess `ledger:write`; agronomist, field_worker and viewer do not.
+- Object authorization probes verify that a guessed stock-lot UUID from another tenant and a stock lot addressed through a different planting cycle both return 404 without persisting a sale/idempotency receipt or changing stock, movement, ledger or audit evidence.
+- Business invariants cover oversell rejection, identical replay, conflicting mutation-key rejection, concurrent row-lock serialization, and rollback after injected stock-movement and final-audit failures. The rollback assertions verify sale, stock balance, movement, revenue ledger, audit and idempotency evidence remain atomic.
+- Exact-code-head checks are green: push API `51951421693`, push Database `51951421761`, PR API `51951428727`, PR Database `51951428719`, and Local staging rehearsal `51951428720`. The API PostgreSQL integration job in PR run `51951428727` passed 49 tests, 0 failures.
+- Matrix totals are now 10 runtime-accepted routes (IDs 3, 10, 20–26, 66), 1 handler-contract route (ID 2), and 80 candidate-only routes. Overall status remains `OPEN_NOT_ACCEPTANCE`; GET sales history, stock-lot listing and stock-lot receipt remain separate unaccepted routes.
+- This is evidence for the code head above, not proof that the latest documentation-only PR head has been rerun. PR #197 remains Draft/Open/unmerged. The committed API lockfile and Docker `npm ci` reproducibility gate also remain open.
