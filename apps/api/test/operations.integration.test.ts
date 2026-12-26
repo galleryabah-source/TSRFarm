@@ -1783,12 +1783,45 @@ test("agricultural operations enforce role, assignment, cycle integrity and offl
 
     // Foreign-tenant cycle identifiers must be rejected before treatment writes.
     const foreignTreatmentMutationId="40000000-0000-4000-8000-000000000010";
+    const foreignTreatmentAdminUrl=process.env.DATABASE_URL;
+    assert.ok(foreignTreatmentAdminUrl,"DATABASE_URL must provide the isolated CI database-owner connection");
+    assert.equal(process.env.NODE_ENV,"test","foreign treatment isolation probe must run only in test mode");
+    const foreignTreatmentDatabaseName=new URL(foreignTreatmentAdminUrl).pathname.split("/").filter(Boolean).at(-1)??"";
+    assert.match(foreignTreatmentDatabaseName,/(?:^|_)(?:test|rehearsal)(?:_|$)/i,
+      "foreign treatment isolation probe is restricted to a disposable test or rehearsal database");
+    const foreignTreatmentAdminPool=new Pool({connectionString:foreignTreatmentAdminUrl,max:1});
+    const readBetaTreatmentEvidence=async()=>{
+      const result=await foreignTreatmentAdminPool.query(
+        `SELECT
+           (SELECT count(*)::integer FROM tsrfarm.treatment_records
+            WHERE tenant_id=$1 AND planting_cycle_id=$2) AS treatment_count,
+           (SELECT count(*)::integer FROM tsrfarm.audit_logs
+            WHERE tenant_id=$1 AND resource_type='treatment_record'
+              AND action='treatment_record.created'
+              AND resource_id IN (
+                SELECT id::text FROM tsrfarm.treatment_records
+                WHERE tenant_id=$1 AND planting_cycle_id=$2
+              )) AS audit_count`,
+        [betaTenantId,betaCycleId]
+      );
+      return result.rows[0];
+    };
+    const betaTreatmentEvidenceBefore=await readBetaTreatmentEvidence();
     const foreignTreatmentAttempt=await healthApp.inject({
       method:"POST",url:`/api/v1/tenants/${tenantId}/planting-cycles/${betaCycleId}/treatments`,
       headers:headers(agronomistToken),
       payload:{...treatmentPayload,clientMutationId:foreignTreatmentMutationId}
     });
     assert.equal(foreignTreatmentAttempt.statusCode,404);
+    try {
+      assert.deepEqual(
+        await readBetaTreatmentEvidence(),
+        betaTreatmentEvidenceBefore,
+        "an Alpha request targeting Beta's cycle must not append Beta treatment records or audit events"
+      );
+    } finally {
+      await foreignTreatmentAdminPool.end();
+    }
     const foreignTreatmentCheck=await pool.connect();
     try {
       await foreignTreatmentCheck.query("BEGIN");
