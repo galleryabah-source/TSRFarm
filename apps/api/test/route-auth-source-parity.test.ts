@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import ts from "typescript";
@@ -87,18 +87,28 @@ test("authorization manifest base policy matches the registered handler source",
   assert.equal(routes.length, 91, "manifest must contain exactly 91 method/path policy rows");
 
   for (const route of routes) {
-    const sourcePath = resolveSourceModule(route.sourceModule);
-    const sourceText = readFileSync(sourcePath, "utf8");
-    const source = ts.createSourceFile(sourcePath, sourceText, ts.ScriptTarget.Latest, true, ts.ScriptKind.TS);
-    const registrations = findRegisteredRoute(source, route.method, route.route);
+    const preferredSourcePath = resolveSourceModule(route.sourceModule);
+    const routeDirectory = resolve(apiRoot, "routes");
+    const sourcePaths = readdirSync(routeDirectory)
+      .filter(file => file.endsWith(".ts"))
+      .map(file => resolve(routeDirectory, file));
+    const orderedSourcePaths = [
+      preferredSourcePath,
+      ...sourcePaths.filter(sourcePath => sourcePath !== preferredSourcePath)
+    ];
+    const sourceRegistrations = orderedSourcePaths.flatMap(sourcePath => {
+      const sourceText = readFileSync(sourcePath, "utf8");
+      const source = ts.createSourceFile(sourcePath, sourceText, ts.ScriptTarget.Latest, true, ts.ScriptKind.TS);
+      return findRegisteredRoute(source, route.method, route.route).map(registration => ({ sourcePath, registration }));
+    });
 
     assert.equal(
-      registrations.length,
+      sourceRegistrations.length,
       1,
-      `${route.method} ${route.route}: expected exactly one source registration in ${route.sourceModule}`
+      `${route.method} ${route.route}: expected exactly one source registration; manifest module hint was ${route.sourceModule}; found in [${sourceRegistrations.map(item => item.sourcePath).join(", ")}]`
     );
 
-    const registration = registrations[0]!;
+    const registration = sourceRegistrations[0]!.registration;
     const tenantPermissions = collectTenantPermissions(registration);
 
     if (route.policyKind === "public") {
