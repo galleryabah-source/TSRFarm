@@ -332,3 +332,12 @@ Do not average these figures into a production-readiness percentage. Hosting, fi
 - Matrix totals are now 32 runtime-accepted routes (IDs 3–20, 21–30, 63–66), 1 handler-contract route (ID 2), and 58 candidate-only routes. Overall status remains `OPEN_NOT_ACCEPTANCE`; this is not completion of the 91-route authorization audit.
 - PR #197 remains Draft/Open/unmerged. The API lockfile is still not committed and Docker dependency installation reproducibility remains open. No production deployment or production migration was performed.
 
+## 30. Planting-cycle observation history read authorization — exact code head e2ace972753a5ec0887ae31667e75222bc14076b
+
+- Route ID 31, `GET /api/v1/tenants/:tenantId/planting-cycles/:cycleId/observations`, is now recorded as `route_runtime_accepted`.
+- The cultivation PostgreSQL integration test exercises the registered observation-history GET route under all six tenant roles: owner, admin, farm_manager, agronomist, field_worker and viewer. Each receives HTTP 200.
+- An Alpha actor probing observations for a Beta-owned cycle through the Alpha tenant URL receives HTTP 404. The test also verifies the Beta cycle remains in its own tenant scope after the probe.
+- Exact code head `e2ace972753a5ec0887ae31667e75222bc14076b` passed API PR run `51958194599`; the named cultivation test passed and the API PostgreSQL job reported 51 tests, 51 passed, 0 failed. Database PR run `51958194582` passed migration/RLS and PostGIS smoke. Local staging PR rehearsal `51958194593` passed. Matching push API `51958189136`, Database `51958189133` and Local staging `51958189173` passed.
+- Matrix totals are now 33 runtime-accepted routes (IDs 3–20, 21–31, 63–66), 1 handler-contract route (ID 2), and 57 candidate-only routes. Overall status remains `OPEN_NOT_ACCEPTANCE`; this is not completion of the 91-route authorization audit.
+- PR #197 remains Draft/Open/unmerged. The API lockfile is still not committed and Docker dependency installation reproducibility remains open. No production deployment or production migration was performed.
+
