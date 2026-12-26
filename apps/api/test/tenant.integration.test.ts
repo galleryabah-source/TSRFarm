@@ -959,6 +959,92 @@ test("tenant farm and plot API enforces membership, role permissions and RLS wit
     });
     assert.equal(betaObservation.statusCode, 201);
     const betaObservationId = betaObservation.json().data.id as string;
+
+    // A guessed foreign care-task ID must not expose or mutate Beta's task
+    // lifecycle through Alpha's tenant context.
+    const betaCareTask = await app.inject({
+      method: "POST",
+      url: `/api/v1/tenants/${betaTenant}/planting-cycles/${betaCycleId}/care-tasks`,
+      headers: { authorization: `Bearer ${betaOwnerToken}` },
+      payload: {
+        clientMutationId: "60000000-0000-4000-8000-000000000003",
+        taskType: "scouting",
+        title: "Beta-only private care task",
+        priority: "normal"
+      }
+    });
+    assert.equal(betaCareTask.statusCode, 201);
+    const betaCareTaskId = betaCareTask.json().data.id as string;
+    const betaCareTaskEvidenceBefore = await adminPool.query(
+      `SELECT
+         t.status,
+         t.assigned_membership_id,
+         (SELECT count(*)::int FROM tsrfarm.care_task_activities a
+          WHERE a.tenant_id=$1 AND a.care_task_id=t.id) AS activities,
+         (SELECT count(*)::int FROM tsrfarm.audit_logs l
+          WHERE l.tenant_id=$1 AND l.resource_type='care_task'
+            AND l.resource_id=t.id::text) AS audits
+       FROM tsrfarm.care_tasks t
+       WHERE t.tenant_id=$1 AND t.id=$2`,
+      [betaTenant, betaCareTaskId]
+    );
+    assert.equal(betaCareTaskEvidenceBefore.rows.length, 1);
+    const foreignCareTaskProbes = [
+      ["care-task activities", await app.inject({
+        method: "GET",
+        url: `/api/v1/tenants/${alphaTenant}/care-tasks/${betaCareTaskId}/activities`,
+        headers: { authorization: `Bearer ${alphaOwnerToken}` }
+      })],
+      ["care-task assignment", await app.inject({
+        method: "PATCH",
+        url: `/api/v1/tenants/${alphaTenant}/care-tasks/${betaCareTaskId}/assignment`,
+        headers: { authorization: `Bearer ${alphaOwnerToken}` },
+        payload: { assignedMembershipId: null }
+      })],
+      ["care-task start", await app.inject({
+        method: "POST",
+        url: `/api/v1/tenants/${alphaTenant}/care-tasks/${betaCareTaskId}/start`,
+        headers: { authorization: `Bearer ${alphaOwnerToken}` },
+        payload: {}
+      })],
+      ["care-task completion", await app.inject({
+        method: "POST",
+        url: `/api/v1/tenants/${alphaTenant}/care-tasks/${betaCareTaskId}/complete`,
+        headers: { authorization: `Bearer ${alphaOwnerToken}` },
+        payload: { completionChecklist: ["instruction_followed", "result_verified"] }
+      })],
+      ["care-task cancellation", await app.inject({
+        method: "POST",
+        url: `/api/v1/tenants/${alphaTenant}/care-tasks/${betaCareTaskId}/cancel`,
+        headers: { authorization: `Bearer ${alphaOwnerToken}` },
+        payload: { reason: "Cross tenant probe must be rejected" }
+      })]
+    ] as const;
+    for (const [label, response] of foreignCareTaskProbes) {
+      assert.equal(response.statusCode, 404, `${label} must hide Beta-owned task from Alpha`);
+      assert.equal(response.json().error.code, "RESOURCE_NOT_FOUND");
+      assert.equal(response.headers["cache-control"], "no-store");
+      assert.equal(response.headers.pragma, "no-cache");
+    }
+    const betaCareTaskEvidenceAfter = await adminPool.query(
+      `SELECT
+         t.status,
+         t.assigned_membership_id,
+         (SELECT count(*)::int FROM tsrfarm.care_task_activities a
+          WHERE a.tenant_id=$1 AND a.care_task_id=t.id) AS activities,
+         (SELECT count(*)::int FROM tsrfarm.audit_logs l
+          WHERE l.tenant_id=$1 AND l.resource_type='care_task'
+            AND l.resource_id=t.id::text) AS audits
+       FROM tsrfarm.care_tasks t
+       WHERE t.tenant_id=$1 AND t.id=$2`,
+      [betaTenant, betaCareTaskId]
+    );
+    assert.deepEqual(
+      betaCareTaskEvidenceAfter.rows[0],
+      betaCareTaskEvidenceBefore.rows[0],
+      "cross-tenant care-task probes must not change task state or append activity/audit records"
+    );
+
     const betaLifecycleEvidenceBefore = await adminPool.query(
       `SELECT
          (SELECT count(*)::int FROM tsrfarm.planting_cycle_events
