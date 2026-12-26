@@ -1192,11 +1192,26 @@
       "candidate_test_suites": [
         "cultivation.integration.test.ts"
       ],
-      "evidence_status": "suite_candidate_only_not_route_accepted",
-      "required_next_step": "Review this route's specific assertions within the named lifecycle integration case, including role/ownership guards, cross-tenant guessed IDs and state effects. Candidate mapping alone is not acceptance.",
+      "evidence_status": "route_runtime_accepted",
+      "required_next_step": "Retain decision-support evidence acceptance. Continue with care-task and soil-health nested-resource routes independently.",
       "candidate_test_names": [
         "cultivation lifecycle enforces crop ownership, transitions, observations and idempotent retries"
-      ]
+      ],
+      "runtime_acceptance": {
+        "test_suite": "cultivation.integration.test.ts",
+        "test_name": "cultivation lifecycle enforces crop ownership, transitions, observations and idempotent retries",
+        "exact_head_sha": "643dcd01c22f9cccdfb7ead894348078f2035b72",
+        "ci_run_id": 51959646447,
+        "ci_job": "api-postgres-integration",
+        "assertions": [
+          "GET /api/v1/tenants/:tenantId/planting-cycles/:cycleId/decision-support-evidence returns HTTP 200 for owner, admin and agronomist",
+          "farm_manager, field_worker and viewer receive HTTP 403 because the route additionally requires soil_health:interpret",
+          "allowed responses are scoped to the requested cycle and include its plant-health cases and analyzed soil samples",
+          "decision-support output requires human review, leaves recommendationStatus not_generated and exposes diagnosis/no-automatic-care-task guardrails",
+          "an Alpha actor probing decision-support evidence for a Beta-owned cycle through the Alpha tenant URL receives HTTP 404"
+        ],
+        "scope_note": "Executed against disposable PostgreSQL through app_runtime_ci. The registered decision-support evidence GET route is exercised under all six roles, including the additional soil_health:interpret gate, response evidence consistency, human-review/no-automatic-task guardrails and foreign-tenant cycle 404. Acceptance is limited to decision-support evidence GET."
+      }
     },
     {
       "route_id": 39,
