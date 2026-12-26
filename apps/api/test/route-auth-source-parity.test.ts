@@ -161,11 +161,14 @@ test("authorization manifest base policy matches the registered handler source",
       continue;
     }
 
-    const expectedBasePermission = /^([a-z_]+:[a-z_]+)/.exec(route.permission)?.[1];
-    assert.ok(expectedBasePermission, `${route.method} ${route.route}: manifest has no parseable base permission`);
-    assert.ok(
-      tenantPermissions.includes(expectedBasePermission),
-      `${route.method} ${route.route}: manifest base permission ${expectedBasePermission} is not enforced by withTenantContext; found [${tenantPermissions.join(", ")}]`
+    const expectedPermissions = [...route.permission.matchAll(/[a-z_]+:[a-z_]+/g)]
+      .map(match => match[0])
+      .sort();
+    assert.ok(expectedPermissions.length > 0, `${route.method} ${route.route}: manifest has no parseable permission`);
+    assert.deepEqual(
+      [...tenantPermissions].sort(),
+      [...new Set(expectedPermissions)].sort(),
+      `${route.method} ${route.route}: manifest permission set must exactly match withTenantContext enforcement; expected [${expectedPermissions.join(", ")}], found [${tenantPermissions.join(", ")}]`
     );
   }
 });
