@@ -236,6 +236,45 @@ test("agricultural operations enforce role, assignment, cycle integrity and offl
     assert.equal(inputCreated.statusCode,201);
     const inputId=inputCreated.json().data.id as string;
 
+    const inventoryBeforeDeniedCreate=await farmInputApp.inject({
+      method:"GET",url:`/api/v1/tenants/${tenantId}/farm-inputs`,headers:headers(ownerToken)
+    });
+    assert.equal(inventoryBeforeDeniedCreate.statusCode,200);
+    const deniedCreateRoles=[
+      ["agronomist",agronomistToken],["field_worker",fieldWorkerToken],["viewer",viewerToken]
+    ] as const;
+    for(const [role,token] of deniedCreateRoles){
+      const deniedCreate=await farmInputApp.inject({
+        method:"POST",url:`/api/v1/tenants/${tenantId}/farm-inputs`,
+        headers:headers(token),payload:{
+          sku:`CI-DENIED-${role.toUpperCase()}`,name:"Item yang harus ditolak",
+          category:"fertilizer",quantityUnit:"kg",defaultUnitCost:100,
+          currency:"IDR",reorderLevel:1
+        }
+      });
+      assert.equal(deniedCreate.statusCode,403,
+        `${role} must not create farm-input inventory without ledger:write`);
+    }
+    const inventoryAfterDeniedCreate=await farmInputApp.inject({
+      method:"GET",url:`/api/v1/tenants/${tenantId}/farm-inputs`,headers:headers(ownerToken)
+    });
+    assert.deepEqual(
+      inventoryAfterDeniedCreate.json().data.map((item:{id:string})=>item.id),
+      inventoryBeforeDeniedCreate.json().data.map((item:{id:string})=>item.id),
+      "denied farm-input creation attempts must not persist inventory items"
+    );
+
+    const alphaCreatesInBetaTenant=await farmInputApp.inject({
+      method:"POST",url:`/api/v1/tenants/${betaTenantId}/farm-inputs`,
+      headers:headers(ownerToken),payload:{
+        sku:"CI-ALPHA-IN-BETA",name:"Cross-tenant item must be rejected",
+        category:"fertilizer",quantityUnit:"kg",defaultUnitCost:100,
+        currency:"IDR",reorderLevel:1
+      }
+    });
+    assert.equal(alphaCreatesInBetaTenant.statusCode,403,
+      "an Alpha owner cannot create inventory inside the Beta tenant scope");
+
     // ledger:write is limited to owner, admin and farm_manager. Verify the
     // remaining tenant roles are denied before any stock movement or audit
     // record is written.
