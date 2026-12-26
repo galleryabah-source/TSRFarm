@@ -294,3 +294,13 @@ Do not average these figures into a production-readiness percentage. Hosting, fi
 - Matrix totals are now 26 runtime-accepted routes (IDs 3–17, 20–26, 63–66), 1 handler-contract route (ID 2), and 64 candidate-only routes. Overall status remains `OPEN_NOT_ACCEPTANCE`; this is not completion of the 91-route authorization audit.
 - PR #197 remains Draft/Open/unmerged. The API lockfile is still not committed and Docker dependency installation reproducibility remains open. No production deployment or production migration was performed.
 
+## 26. Production-costing rule creation authorization and integrity — exact code head 9cf5312e71c1a5fd6275f505bbd75ee450c30e93
+
+- Route ID 18, `POST /api/v1/tenants/:tenantId/production-costing-policies/:policyId/rules`, is now recorded as `route_runtime_accepted`.
+- The dedicated PostgreSQL integration test verifies owner rule creation on the primary draft policy (HTTP 201) and admin rule creation on an admin-created draft policy (HTTP 201).
+- Farm_manager, agronomist, field_worker and viewer receive HTTP 403. A Beta owner attempting to add a rule to an Alpha policy through the Beta tenant URL receives HTTP 404.
+- The main policy rule count is checked before and after denied/cross-tenant writes and remains unchanged. Invalid denominator omission and method/denominator mismatch return HTTP 400. A rule write after policy approval returns HTTP 409 `COSTING_POLICY_IMMUTABLE`.
+- Exact code head `9cf5312e71c1a5fd6275f505bbd75ee450c30e93` passed API PR run `51957839005`: API build/unit, PostgreSQL integration (51 tests, 51 passed, 0 failed), browser sync E2E and container image build. Database PR run `51957838976` passed migration/RLS and PostGIS smoke. Local staging PR rehearsal `51957839011` passed. Matching push checks: API `51957834897`, Database `51957834858`, Local staging `51957834886` passed.
+- Matrix totals are now 27 runtime-accepted routes (IDs 3–18, 20–26, 63–66), 1 handler-contract route (ID 2), and 63 candidate-only routes. Overall status remains `OPEN_NOT_ACCEPTANCE`; this is not completion of the 91-route authorization audit.
+- PR #197 remains Draft/Open/unmerged. The API lockfile is still not committed and Docker dependency installation reproducibility remains open. No production deployment or production migration was performed.
+
