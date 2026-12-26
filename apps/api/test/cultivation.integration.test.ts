@@ -100,6 +100,13 @@ test("cultivation lifecycle enforces crop ownership, transitions, observations a
     });
     assert.equal(betaCycleResponse.statusCode, 201);
     const betaCycleId = betaCycleResponse.json().data.id as string;
+    const betaCycleActivated=await app.inject({
+      method:"POST",
+      url:`/api/v1/tenants/${betaTenantId}/planting-cycles/${betaCycleId}/status`,
+      headers:{authorization:`Bearer ${betaOwnerToken}`},
+      payload:{status:"active"}
+    });
+    assert.equal(betaCycleActivated.statusCode,200);
 
     const betaObservationMutationId="71000000-0000-4000-8000-000000000001";
     const betaObservationCreated=await app.inject({
@@ -221,7 +228,7 @@ test("cultivation lifecycle enforces crop ownership, transitions, observations a
     });
     assert.equal(betaCycleAfterProbes.statusCode, 200);
     assert.ok(betaCycleAfterProbes.json().data.some((cycle: { id: string; status: string }) =>
-      cycle.id === betaCycleId && cycle.status === "planned"
+      cycle.id === betaCycleId && cycle.status === "active"
     ));
 
     const cycleList = await app.inject({
