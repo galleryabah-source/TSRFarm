@@ -163,8 +163,26 @@
       "candidate_test_suites": [
         "operations.integration.test.ts"
       ],
-      "evidence_status": "suite_candidate_only_not_route_accepted",
-      "required_next_step": "Add an explicit runtime test reference and verify method, role, object ownership, additional guards, and denied-write side-effect assertions."
+      "evidence_status": "route_runtime_accepted",
+      "required_next_step": "Retain analytics overview route acceptance. Keep analytics trends independently assessed.",
+      "candidate_test_names": [
+        "agricultural operations enforce role, assignment, cycle integrity and offline idempotency"
+      ],
+      "runtime_acceptance": {
+        "test_suite": "operations.integration.test.ts",
+        "test_name": "agricultural operations enforce role, assignment, cycle integrity and offline idempotency",
+        "exact_head_sha": "c6480aaef9caf6874dca4fdc9e35c8547e2e96f2",
+        "ci_run_id": 51956123626,
+        "ci_job": "api-postgres-integration",
+        "assertions": [
+          "GET /api/v1/tenants/:tenantId/analytics/overview returns HTTP 200 for owner, admin, farm_manager, agronomist and viewer",
+          "the overview response is scoped to the requested tenant and includes economicsByCurrency under ledger:read",
+          "field_worker receives HTTP 403 because the role does not hold analytics:read",
+          "a Beta owner attempting to read Alpha analytics receives HTTP 403",
+          "a period exceeding the 366-day maximum returns HTTP 400 INVALID_ANALYTICS_PERIOD"
+        ],
+        "scope_note": "Executed against disposable PostgreSQL through app_runtime_ci. The registered analytics overview route is exercised under all five permitted roles, field-worker denial, cross-tenant membership denial and invalid-period validation. Acceptance is limited to analytics overview."
+      }
     },
     {
       "route_id": 6,
@@ -177,8 +195,25 @@
       "candidate_test_suites": [
         "operations.integration.test.ts"
       ],
-      "evidence_status": "suite_candidate_only_not_route_accepted",
-      "required_next_step": "Add an explicit runtime test reference and verify method, role, object ownership, additional guards, and denied-write side-effect assertions."
+      "evidence_status": "route_runtime_accepted",
+      "required_next_step": "Retain analytics trends route acceptance. Continue with production-costing policy read routes and their policy-state/version guards.",
+      "candidate_test_names": [
+        "agricultural operations enforce role, assignment, cycle integrity and offline idempotency"
+      ],
+      "runtime_acceptance": {
+        "test_suite": "operations.integration.test.ts",
+        "test_name": "agricultural operations enforce role, assignment, cycle integrity and offline idempotency",
+        "exact_head_sha": "c6480aaef9caf6874dca4fdc9e35c8547e2e96f2",
+        "ci_run_id": 51956123626,
+        "ci_job": "api-postgres-integration",
+        "assertions": [
+          "GET /api/v1/tenants/:tenantId/analytics/trends returns HTTP 200 for owner, admin, farm_manager, agronomist and viewer",
+          "the trends response returns an array, the requested bucket and metric version 1.0.0",
+          "field_worker receives HTTP 403 because the role does not hold analytics:read",
+          "a Beta owner attempting to read Alpha analytics trends receives HTTP 403"
+        ],
+        "scope_note": "Executed against disposable PostgreSQL through app_runtime_ci. The registered analytics trends route is exercised under all five permitted roles, field-worker denial and cross-tenant membership denial. Acceptance is limited to analytics trends and does not imply overview route coverage."
+      }
     },
     {
       "route_id": 7,
