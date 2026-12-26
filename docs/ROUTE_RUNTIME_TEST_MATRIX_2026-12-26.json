@@ -172,8 +172,22 @@
       "candidate_test_suites": [
         "operations.integration.test.ts"
       ],
-      "evidence_status": "suite_candidate_only_not_route_accepted",
-      "required_next_step": "Add an explicit runtime test reference and verify method, role, object ownership, additional guards, and denied-write side-effect assertions."
+      "evidence_status": "route_runtime_accepted",
+      "required_next_step": "Retain farm-input collection read evidence. Continue with the farm-input creation route and other inventory mutations as separate acceptance units.",
+      "runtime_acceptance": {
+        "test_suite": "operations.integration.test.ts",
+        "test_name": "agricultural operations enforce role, assignment, cycle integrity and offline idempotency",
+        "exact_head_sha": "09ee875b2ef32627fb01ac6429ada31608d920b0",
+        "ci_run_id": 51953995293,
+        "ci_job": "api-postgres-integration",
+        "assertions": [
+          "GET farm-input inventory collection is allowed for owner, admin, farm_manager, agronomist and viewer, all of whom hold ledger:read",
+          "field_worker receives 403 because the role does not hold ledger:read",
+          "Alpha inventory listing does not disclose a Beta-owned input item",
+          "Beta owner can list and see the Beta-owned input item in the Beta tenant collection"
+        ],
+        "scope_note": "Executed against disposable PostgreSQL through app_runtime_ci. The registered collection route is exercised under all six reviewed roles and both tenant-specific list contexts. This acceptance is limited to GET farm-input collection."
+      }
     },
     {
       "route_id": 8,
