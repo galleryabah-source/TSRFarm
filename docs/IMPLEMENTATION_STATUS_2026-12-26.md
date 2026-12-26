@@ -20,7 +20,7 @@ No production deployment is evidenced by this status. No merge to `main` is auth
 
 CI statements above apply only to the exact commit SHAs shown. A later commit requires fresh checks.
 
-| CI branch-filter hardening | [#198](https://github.com/galleryabah-source/TSRFarm/pull/198) | `2d1908e03f3325dbbef745a61eb79e06a69334ee` | Open, Draft, not merged | Database push/PR checks and API PR checks successful; API push integration still completing at last inspection | Must be accepted into the `sync/**` target branch before PR #195 can inherit its corrected API PR-event filter; no merge performed |
+| CI branch-filter hardening | [#198](https://github.com/galleryabah-source/TSRFarm/pull/198) | `2d1908e03f3325dbbef745a61eb79e06a69334ee` | Open, Draft, not merged | API and Database checks successful on both push and pull_request events (exact head `2d1908e03f3325dbbef745f029b315583a84728a`) | Must be accepted into the `sync/**` target branch before PR #195 can inherit its corrected API PR-event filter; no merge performed |
 
 ## 3. Security work completed in PR #197
 
