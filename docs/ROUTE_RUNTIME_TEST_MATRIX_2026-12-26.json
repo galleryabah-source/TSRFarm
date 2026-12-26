@@ -1069,11 +1069,24 @@
       "candidate_test_suites": [
         "cultivation.integration.test.ts"
       ],
-      "evidence_status": "suite_candidate_only_not_route_accepted",
-      "required_next_step": "Review this route's specific assertions within the named lifecycle integration case, including role/ownership guards, cross-tenant guessed IDs and state effects. Candidate mapping alone is not acceptance.",
+      "evidence_status": "route_runtime_accepted",
+      "required_next_step": "Retain cycle-scoped read projection acceptance. Continue with decision-support evidence and care-task routes as independent acceptance units.",
       "candidate_test_names": [
         "cultivation lifecycle enforces crop ownership, transitions, observations and idempotent retries"
-      ]
+      ],
+      "runtime_acceptance": {
+        "test_suite": "cultivation.integration.test.ts",
+        "test_name": "cultivation lifecycle enforces crop ownership, transitions, observations and idempotent retries",
+        "exact_head_sha": "643dcd01c22f9cccdfb7ead894348078f2035b72",
+        "ci_run_id": 51959646447,
+        "ci_job": "api-postgres-integration",
+        "assertions": [
+          "GET /api/v1/tenants/:tenantId/planting-cycles/:cycleId/field-guide returns HTTP 200 for all six tenant roles",
+          "the field-guide response includes canonical growth stages and crop metrics for the tenant-owned cycle",
+          "an Alpha actor probing a Beta-owned cycle's field guide through the Alpha tenant URL receives HTTP 404"
+        ],
+        "scope_note": "Executed against disposable PostgreSQL through app_runtime_ci. The registered field-guide GET route is exercised under all six cycle:read roles, canonical crop guide response checks and foreign-tenant cycle 404. Acceptance is limited to field-guide projection."
+      }
     },
     {
       "route_id": 35,
@@ -1086,11 +1099,24 @@
       "candidate_test_suites": [
         "cultivation.integration.test.ts"
       ],
-      "evidence_status": "suite_candidate_only_not_route_accepted",
-      "required_next_step": "Review this route's specific assertions within the named lifecycle integration case, including role/ownership guards, cross-tenant guessed IDs and state effects. Candidate mapping alone is not acceptance.",
+      "evidence_status": "route_runtime_accepted",
+      "required_next_step": "Retain cycle-scoped read projection acceptance. Continue with decision-support evidence and care-task routes as independent acceptance units.",
       "candidate_test_names": [
         "cultivation lifecycle enforces crop ownership, transitions, observations and idempotent retries"
-      ]
+      ],
+      "runtime_acceptance": {
+        "test_suite": "cultivation.integration.test.ts",
+        "test_name": "cultivation lifecycle enforces crop ownership, transitions, observations and idempotent retries",
+        "exact_head_sha": "643dcd01c22f9cccdfb7ead894348078f2035b72",
+        "ci_run_id": 51959646447,
+        "ci_job": "api-postgres-integration",
+        "assertions": [
+          "GET /api/v1/tenants/:tenantId/planting-cycles/:cycleId/events returns HTTP 200 for all six tenant roles",
+          "the event response is scoped to the requested tenant and cycle",
+          "an Alpha actor probing a Beta-owned cycle's event stream through the Alpha tenant URL receives HTTP 404"
+        ],
+        "scope_note": "Executed against disposable PostgreSQL through app_runtime_ci. The registered cycle-events GET route is exercised under all six cycle:read roles and foreign-tenant cycle 404. Acceptance is limited to event history projection."
+      }
     },
     {
       "route_id": 36,
@@ -1103,11 +1129,25 @@
       "candidate_test_suites": [
         "cultivation.integration.test.ts"
       ],
-      "evidence_status": "suite_candidate_only_not_route_accepted",
-      "required_next_step": "Review this route's specific assertions within the named lifecycle integration case, including role/ownership guards, cross-tenant guessed IDs and state effects. Candidate mapping alone is not acceptance.",
+      "evidence_status": "route_runtime_accepted",
+      "required_next_step": "Retain cycle-scoped read projection acceptance. Continue with decision-support evidence and care-task routes as independent acceptance units.",
       "candidate_test_names": [
         "cultivation lifecycle enforces crop ownership, transitions, observations and idempotent retries"
-      ]
+      ],
+      "runtime_acceptance": {
+        "test_suite": "cultivation.integration.test.ts",
+        "test_name": "cultivation lifecycle enforces crop ownership, transitions, observations and idempotent retries",
+        "exact_head_sha": "643dcd01c22f9cccdfb7ead894348078f2035b72",
+        "ci_run_id": 51959646447,
+        "ci_job": "api-postgres-integration",
+        "assertions": [
+          "GET /api/v1/tenants/:tenantId/planting-cycles/:cycleId/recovery-timeline returns HTTP 200 for all six tenant roles",
+          "recovery timeline response identifies the requested cycle and returns timeline plus pagination metadata",
+          "the route honors the requested page limit and rejects excessive limits or malformed cursor inputs",
+          "an Alpha actor probing a Beta-owned cycle's recovery timeline through the Alpha tenant URL receives HTTP 404"
+        ],
+        "scope_note": "Executed against disposable PostgreSQL through app_runtime_ci. The registered recovery-timeline GET route is exercised under all six cycle:read roles, response/pagination checks, bounded limits/cursor validation and foreign-tenant cycle 404. Acceptance is limited to recovery timeline."
+      }
     },
     {
       "route_id": 37,
@@ -1120,11 +1160,26 @@
       "candidate_test_suites": [
         "cultivation.integration.test.ts"
       ],
-      "evidence_status": "suite_candidate_only_not_route_accepted",
-      "required_next_step": "Review this route's specific assertions within the named lifecycle integration case, including role/ownership guards, cross-tenant guessed IDs and state effects. Candidate mapping alone is not acceptance.",
+      "evidence_status": "route_runtime_accepted",
+      "required_next_step": "Retain cycle-scoped read projection acceptance. Continue with decision-support evidence and care-task routes as independent acceptance units.",
       "candidate_test_names": [
         "cultivation lifecycle enforces crop ownership, transitions, observations and idempotent retries"
-      ]
+      ],
+      "runtime_acceptance": {
+        "test_suite": "cultivation.integration.test.ts",
+        "test_name": "cultivation lifecycle enforces crop ownership, transitions, observations and idempotent retries",
+        "exact_head_sha": "643dcd01c22f9cccdfb7ead894348078f2035b72",
+        "ci_run_id": 51959646447,
+        "ci_job": "api-postgres-integration",
+        "assertions": [
+          "GET /api/v1/tenants/:tenantId/planting-cycles/:cycleId/recovery-intelligence returns HTTP 200 for all six tenant roles",
+          "recovery intelligence response identifies the requested cycle and returns metric trends and care evaluations",
+          "guardrails assert numeric delta is not diagnosis and automated treatment recommendations remain disabled",
+          "the route honors bounded page limits and rejects excessive limits",
+          "an Alpha actor probing a Beta-owned cycle's recovery intelligence through the Alpha tenant URL receives HTTP 404"
+        ],
+        "scope_note": "Executed against disposable PostgreSQL through app_runtime_ci. The registered recovery-intelligence GET route is exercised under all six cycle:read roles, metric/care evaluation response checks, non-diagnostic guardrails, bounded limits and foreign-tenant cycle 404. Acceptance is limited to recovery intelligence."
+      }
     },
     {
       "route_id": 38,
