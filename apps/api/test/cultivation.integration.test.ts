@@ -92,6 +92,7 @@ test("cultivation lifecycle enforces crop ownership, transitions, observations a
     const betaTenantId = "20000000-0000-4000-8000-000000000002";
     const betaPlotId = "20000000-0000-4000-8000-000000000033";
     const cropId = (await pool.query("SELECT id FROM crops WHERE code='rice'")).rows[0].id as string;
+    let betaCycleId="";
     const tenantIsolationApp=buildApp(pool);
     try{
     const betaCycleResponse = await tenantIsolationApp.inject({
@@ -101,7 +102,7 @@ test("cultivation lifecycle enforces crop ownership, transitions, observations a
       payload: { cropId, name: "CI Beta Private Cycle", plantedOn: "2026-12-02" }
     });
     assert.equal(betaCycleResponse.statusCode, 201);
-    const betaCycleId = betaCycleResponse.json().data.id as string;
+    betaCycleId = betaCycleResponse.json().data.id as string;
     const betaCycleActivated=await tenantIsolationApp.inject({
       method:"POST",
       url:`/api/v1/tenants/${betaTenantId}/planting-cycles/${betaCycleId}/status`,
