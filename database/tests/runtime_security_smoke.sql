@@ -942,7 +942,7 @@ BEGIN
     FROM pg_class c
     JOIN pg_namespace n ON n.oid = c.relnamespace
     WHERE n.nspname = 'tsrfarm'
-      AND c.relkind IN ('r', 'p')
+      AND c.relkind IN ('r', 'p', 'v', 'f')
   LOOP
     IF has_table_privilege('app_runtime_ci', relation_record.oid, 'DELETE') THEN
       RAISE EXCEPTION 'Runtime login has forbidden DELETE privilege on tsrfarm.%', relation_record.relname;
