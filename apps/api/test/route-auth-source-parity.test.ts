@@ -14,7 +14,7 @@ type ManifestRoute = {
 };
 
 const apiRoot = resolve(fileURLToPath(new URL("..", import.meta.url)), "src");
-const manifestPath = resolve(fileURLToPath(new URL("../../../../docs/ROUTE_AUTHORIZATION_MANIFEST_2026-12-24.md", import.meta.url)));
+const manifestPath = resolve(fileURLToPath(new URL("../../../docs/ROUTE_AUTHORIZATION_MANIFEST_2026-12-24.md", import.meta.url)));
 
 function parseManifest(): ManifestRoute[] {
   const markdown = readFileSync(manifestPath, "utf8");
