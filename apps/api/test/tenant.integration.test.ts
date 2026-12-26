@@ -959,6 +959,17 @@ test("tenant farm and plot API enforces membership, role permissions and RLS wit
     });
     assert.equal(betaObservation.statusCode, 201);
     const betaObservationId = betaObservation.json().data.id as string;
+    const betaLifecycleEvidenceBefore = await adminPool.query(
+      `SELECT
+         (SELECT count(*)::int FROM tsrfarm.planting_cycle_events
+          WHERE tenant_id=$1 AND planting_cycle_id=$2) AS cycle_events,
+         (SELECT count(*)::int FROM tsrfarm.audit_logs
+          WHERE tenant_id=$1 AND resource_type='planting_cycle' AND resource_id=$2::text) AS cycle_audits,
+         (SELECT count(*)::int FROM tsrfarm.audit_logs
+          WHERE tenant_id=$1 AND resource_type='observation' AND resource_id=$3::text) AS observation_audits`,
+      [betaTenant, betaCycleId, betaObservationId]
+    );
+    assert.equal(betaLifecycleEvidenceBefore.rows.length, 1);
 
     for (const [label, response] of [
       ["cycle observations", await app.inject({
@@ -1042,6 +1053,22 @@ test("tenant farm and plot API enforces membership, role permissions and RLS wit
           [betaTenant, betaCycleId]
         );
         assert.equal(cycleState.rows[0]?.status, "active");
+
+        const lifecycleEvidenceAfter = await evidence.query(
+          `SELECT
+             (SELECT count(*)::int FROM planting_cycle_events
+              WHERE tenant_id=$1 AND planting_cycle_id=$2) AS cycle_events,
+             (SELECT count(*)::int FROM audit_logs
+              WHERE tenant_id=$1 AND resource_type='planting_cycle' AND resource_id=$2::text) AS cycle_audits,
+             (SELECT count(*)::int FROM audit_logs
+              WHERE tenant_id=$1 AND resource_type='observation' AND resource_id=$3::text) AS observation_audits`,
+          [betaTenant, betaCycleId, betaObservationId]
+        );
+        assert.deepEqual(
+          lifecycleEvidenceAfter.rows[0],
+          betaLifecycleEvidenceBefore.rows[0],
+          "cross-tenant cycle status/observation writes must not append lifecycle events or audit records"
+        );
 
         const observationState = await evidence.query(
           "SELECT count(*)::int AS count FROM observations WHERE tenant_id=$1 AND planting_cycle_id=$2",
