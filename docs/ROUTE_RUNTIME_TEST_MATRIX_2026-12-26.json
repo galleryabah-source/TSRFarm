@@ -1195,11 +1195,27 @@
       "candidate_test_suites": [
         "operations.integration.test.ts"
       ],
-      "evidence_status": "suite_candidate_only_not_route_accepted",
-      "required_next_step": "Review the specific method/handler assertions within the named operations integration case, especially role, assignment, cycle ownership and before/after ledger/inventory/audit state. Candidate mapping alone is not acceptance.",
+      "evidence_status": "route_runtime_accepted",
+      "required_next_step": "Retain harvest-to-stock receipt evidence. Continue with remaining inventory movement and consumption routes as independent acceptance units.",
       "candidate_test_names": [
         "agricultural operations enforce role, assignment, cycle integrity and offline idempotency"
-      ]
+      ],
+      "runtime_acceptance": {
+        "test_suite": "operations.integration.test.ts",
+        "test_name": "agricultural operations enforce role, assignment, cycle integrity and offline idempotency",
+        "exact_head_sha": "8a278c107d97c723ee2366c866e68d5f8e96ef4d",
+        "ci_run_id": 51952981322,
+        "ci_job": "api-postgres-integration",
+        "assertions": [
+          "POST harvest stock-lot receipt allows an assigned field-worker role with harvest:write to create a stock lot from its cycle-owned harvest",
+          "agronomist and viewer receive 403 and denied attempts leave stock lot, movement, audit and idempotency receipt counts unchanged",
+          "a harvest UUID from another tenant, submitted under a valid foreign tenant and cycle, returns 404 and creates no stock lot, movement, audit or idempotency receipt",
+          "a harvest from another planting cycle in the same tenant returns 404 and creates no stock lot, movement, audit or idempotency receipt",
+          "an exact retry replays the existing receipt without creating a second stock lot",
+          "a second distinct receipt mutation for an already-stocked harvest returns 409 HARVEST_ALREADY_STOCKED"
+        ],
+        "scope_note": "Executed against disposable PostgreSQL through app_runtime_ci. Positive field-worker creation, denied role attempts, foreign tenant and wrong-cycle object checks, replay and duplicate prevention are asserted by the registered Fastify route. This evidence accepts only the harvest-to-stock POST route."
+      }
     },
     {
       "route_id": 64,
