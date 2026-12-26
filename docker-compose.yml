@@ -1,0 +1,114 @@
+name: tsrfarm
+
+services:
+  db:
+    image: postgis/postgis:16-3.4
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: tsrfarm
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: ${POSTGRES_ADMIN_PASSWORD:?Set POSTGRES_ADMIN_PASSWORD in .env}
+    ports:
+      - "127.0.0.1:55432:5432"
+    volumes:
+      - tsrfarm-postgres:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d tsrfarm"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+    networks: [private]
+
+  api:
+    build:
+      context: .
+      dockerfile: apps/api/Dockerfile
+    restart: unless-stopped
+    environment:
+      NODE_ENV: production
+      HOST: 0.0.0.0
+      PORT: 8080
+      DATABASE_URL: postgresql://tsrfarm_api:${TSRFARM_RUNTIME_DB_PASSWORD:?Set TSRFARM_RUNTIME_DB_PASSWORD in .env}@db:5432/tsrfarm
+      DATABASE_SSL: "false"
+      AUTH_ISSUER: ${AUTH_ISSUER:?Set AUTH_ISSUER in .env}
+      AUTH_AUDIENCE: ${AUTH_AUDIENCE:-authenticated}
+      AUTH_JWKS_URL: ${AUTH_JWKS_URL:?Set AUTH_JWKS_URL in .env}
+      SUPABASE_URL: ${SUPABASE_URL:?Set SUPABASE_URL in .env}
+      SUPABASE_SERVICE_ROLE_KEY: ${SUPABASE_SERVICE_ROLE_KEY:?Set SUPABASE_SERVICE_ROLE_KEY in .env}
+    depends_on:
+      db:
+        condition: service_healthy
+    expose: ["8080"]
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:8080/healthz').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 15s
+    networks: [private]
+
+  web:
+    build:
+      context: .
+      dockerfile: apps/web/Dockerfile
+    restart: unless-stopped
+    environment:
+      NODE_ENV: production
+      PORT: 3000
+      TSRFARM_API_URL: http://api:8080
+      NEXT_PUBLIC_SUPABASE_URL: ${NEXT_PUBLIC_SUPABASE_URL:?Set NEXT_PUBLIC_SUPABASE_URL in .env}
+      NEXT_PUBLIC_SUPABASE_ANON_KEY: ${NEXT_PUBLIC_SUPABASE_ANON_KEY:?Set NEXT_PUBLIC_SUPABASE_ANON_KEY in .env}
+      NEXT_PUBLIC_TSRFARM_MAP_STYLE_URL: ${NEXT_PUBLIC_TSRFARM_MAP_STYLE_URL:-https://tiles.openfreemap.org/styles/liberty}
+    depends_on:
+      api:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:3000:3000"
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 20s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+    networks: [private]
+
+  migrate:
+    image: postgis/postgis:16-3.4
+    profiles: ["tools"]
+    working_dir: /workspace
+    environment:
+      PGHOST: db
+      PGPORT: 5432
+      PGUSER: postgres
+      PGPASSWORD: ${POSTGRES_ADMIN_PASSWORD:?Set POSTGRES_ADMIN_PASSWORD in .env}
+      PGDATABASE: tsrfarm
+      TSRFARM_RUNTIME_DB_PASSWORD: ${TSRFARM_RUNTIME_DB_PASSWORD:?Set TSRFARM_RUNTIME_DB_PASSWORD in .env}
+    volumes:
+      - ./database:/workspace/database:ro
+      - ./scripts/docker:/workspace/scripts/docker:ro
+    depends_on:
+      db:
+        condition: service_healthy
+    entrypoint: ["bash", "/workspace/scripts/docker/migrate-fresh.sh"]
+    networks: [private]
+
+  cloudflared:
+    image: cloudflare/cloudflared:latest
+    profiles: ["tunnel"]
+    restart: unless-stopped
+    environment:
+      TUNNEL_TOKEN: ${CLOUDFLARE_TUNNEL_TOKEN:?Set CLOUDFLARE_TUNNEL_TOKEN in .env}
+    command: ["tunnel", "--no-autoupdate", "run", "--token", "$$TUNNEL_TOKEN"]
+    depends_on:
+      web:
+        condition: service_healthy
+    networks: [private]
+
+volumes:
+  tsrfarm-postgres:
+    name: tsrfarm-postgres
+
+networks:
+  private:
+    name: tsrfarm-private
+    driver: bridge
