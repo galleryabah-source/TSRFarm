@@ -2678,8 +2678,8 @@ test("agricultural operations enforce role, assignment, cycle integrity and offl
     ] as const;
     const commandCenterRoleApps=commandCenterRoleCases.map(()=>buildApp(pool));
     try{
-      const roleResponses=await Promise.all(commandCenterRoleApps.map(probe=>
-        probe.inject({method:"GET",url:commandCenterUrl,headers:headers(ownerToken)})
+      const roleResponses=await Promise.all(commandCenterRoleApps.map((probe,i)=>
+        probe.inject({method:"GET",url:commandCenterUrl,headers:headers(commandCenterRoleCases[i][1])})
       ));
       for(let i=0;i<roleResponses.length;i++){
         const [role,_token,canReadLedger]=commandCenterRoleCases[i];
