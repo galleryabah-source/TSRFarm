@@ -1212,11 +1212,24 @@
       "candidate_test_suites": [
         "operations.integration.test.ts"
       ],
-      "evidence_status": "suite_candidate_only_not_route_accepted",
-      "required_next_step": "Review the specific method/handler assertions within the named operations integration case, especially role, assignment, cycle ownership and before/after ledger/inventory/audit state. Candidate mapping alone is not acceptance.",
+      "evidence_status": "route_runtime_accepted",
+      "required_next_step": "Retain stock-lot listing evidence. Keep harvest-to-stock receipt route and other stock-lot operations independently assessed.",
       "candidate_test_names": [
         "agricultural operations enforce role, assignment, cycle integrity and offline idempotency"
-      ]
+      ],
+      "runtime_acceptance": {
+        "test_suite": "operations.integration.test.ts",
+        "test_name": "agricultural operations enforce role, assignment, cycle integrity and offline idempotency",
+        "exact_head_sha": "e84ccba6e8663a3e485d93ba47da44303b50cdac",
+        "ci_run_id": 51952699104,
+        "ci_job": "api-postgres-integration",
+        "assertions": [
+          "GET /api/v1/tenants/:tenantId/planting-cycles/:cycleId/stock-lots returns the stock lot for all six reviewed tenant roles: owner, admin, farm_manager, agronomist, field_worker and viewer",
+          "a valid foreign tenant and its own planting cycle return an empty stock-lot collection rather than disclose the original tenant's lot",
+          "a different planting cycle in the same tenant returns an empty collection rather than disclose a lot belonging to another cycle"
+        ],
+        "scope_note": "Executed against disposable PostgreSQL through app_runtime_ci. The test exercises the registered collection route, all six role outcomes, cross-tenant collection isolation and same-tenant parent-cycle scoping. This acceptance is limited to GET stock-lots."
+      }
     },
     {
       "route_id": 65,
