@@ -530,10 +530,28 @@
       "additional_guard": "policy state/version/approval transition validation",
       "source_module": "production-costing-policies.ts",
       "candidate_test_suites": [
-        "operations.integration.test.ts"
+        "production-costing-policies.integration.test.ts"
       ],
-      "evidence_status": "suite_candidate_only_not_route_accepted",
-      "required_next_step": "Add an explicit runtime test reference and verify method, role, object ownership, additional guards, and denied-write side-effect assertions."
+      "evidence_status": "route_runtime_accepted",
+      "required_next_step": "Retain policy creation acceptance. Continue with costing rule creation, policy approval and remaining policy write guards independently.",
+      "candidate_test_names": [
+        "production costing policy API enforces tenant scope, owner/admin authority and immutable approval"
+      ],
+      "runtime_acceptance": {
+        "test_suite": "production-costing-policies.integration.test.ts",
+        "test_name": "production costing policy API enforces tenant scope, owner/admin authority and immutable approval",
+        "exact_head_sha": "2ba40c9c1374d416409642122e2796d87683ed62",
+        "ci_run_id": 51957551814,
+        "ci_job": "api-postgres-integration",
+        "assertions": [
+          "POST /api/v1/tenants/:tenantId/production-costing-policies accepts owner and admin creation with HTTP 201",
+          "farm_manager, agronomist, field_worker and viewer receive HTTP 403 for policy creation",
+          "a Beta owner attempting policy creation under the Alpha tenant URL receives HTTP 403",
+          "the tenant policy collection IDs are identical before and after all denied creation attempts, proving no policy rows are persisted by denied requests",
+          "the policy lifecycle audit evidence remains scoped to the created policy"
+        ],
+        "scope_note": "Executed against disposable PostgreSQL through app_runtime_ci. The registered policy collection POST route is exercised for owner/admin positive creation, four denied roles, cross-tenant membership denial and before/after collection identity invariance. Acceptance is limited to policy creation."
+      }
     },
     {
       "route_id": 18,
