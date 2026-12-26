@@ -73,8 +73,8 @@
         "evidence_kind": "http_handler_unit_with_mocked_database",
         "test_suite": "crops.test.ts",
         "test_name": "published crop profile lookup uses the public route and parameterized code",
-        "exact_head_sha": "5bf1e971efe267e354109c3bfa63e3a3677342d1",
-        "ci_run_id": 51944430773,
+        "exact_head_sha": "35b2656c79e06cda2f20158fdd291f21ae9bc695",
+        "ci_run_id": 51950885053,
         "ci_job": "api-build-and-test",
         "assertions": [
           "GET /api/v1/crops/:code returns the published crop profile through the registered Fastify route",
@@ -104,8 +104,8 @@
       "runtime_acceptance": {
         "test_suite": "identity.integration.test.ts",
         "test_name": "identity discovery exposes only active memberships and active tenants",
-        "exact_head_sha": "e9f8fc62f6db497ddccb4020770d890c8ed046e1",
-        "ci_run_id": 51943060152,
+        "exact_head_sha": "35b2656c79e06cda2f20158fdd291f21ae9bc695",
+        "ci_run_id": 51950885053,
         "ci_job": "api-postgres-integration",
         "assertions": [
           "GET /api/v1/identity/me returns only the issuer+subject-bound local principal",
@@ -354,11 +354,25 @@
       "candidate_test_suites": [
         "tenant.integration.test.ts"
       ],
-      "evidence_status": "suite_candidate_only_not_route_accepted",
-      "required_next_step": "Review this route's specific assertions within the named integration case, including six-role outcome, tenant/object ownership, and before/after state. Candidate mapping alone is not acceptance.",
+      "evidence_status": "route_runtime_accepted",
+      "required_next_step": "Retain this route-specific integration evidence; re-run the named suite when tenant role, farm/plot ownership, RLS or audit behavior changes.",
       "candidate_test_names": [
         "tenant farm and plot API enforces membership, role permissions and RLS with pooled connections"
-      ]
+      ],
+      "runtime_acceptance": {
+        "test_suite": "tenant.integration.test.ts",
+        "test_name": "tenant farm and plot API enforces membership, role permissions and RLS with pooled connections",
+        "exact_head_sha": "35b2656c79e06cda2f20158fdd291f21ae9bc695",
+        "ci_run_id": 51950885053,
+        "ci_job": "api-postgres-integration",
+        "assertions": [
+          "GET /api/v1/tenants/:tenantId/farms returns only the authorized tenant's farm data",
+          "all six tenant roles can read farms when they have farm:read",
+          "foreign tenant membership and tenant identifiers do not disclose another tenant's farms",
+          "response includes no-store and no-cache headers"
+        ],
+        "scope_note": "Executed against the disposable PostgreSQL integration database using the app_runtime_ci login and a pooled connection. Exact route-specific role outcomes and side-effect checks are covered by the named integration test; foreign tenant/parent object identifiers are also exercised in this test. This is test-environment acceptance, not production deployment approval."
+      }
     },
     {
       "route_id": 21,
@@ -371,11 +385,25 @@
       "candidate_test_suites": [
         "tenant.integration.test.ts"
       ],
-      "evidence_status": "suite_candidate_only_not_route_accepted",
-      "required_next_step": "Review this route's specific assertions within the named integration case, including six-role outcome, tenant/object ownership, and before/after state. Candidate mapping alone is not acceptance.",
+      "evidence_status": "route_runtime_accepted",
+      "required_next_step": "Retain this route-specific integration evidence; re-run the named suite when tenant role, farm/plot ownership, RLS or audit behavior changes.",
       "candidate_test_names": [
         "tenant farm and plot API enforces membership, role permissions and RLS with pooled connections"
-      ]
+      ],
+      "runtime_acceptance": {
+        "test_suite": "tenant.integration.test.ts",
+        "test_name": "tenant farm and plot API enforces membership, role permissions and RLS with pooled connections",
+        "exact_head_sha": "35b2656c79e06cda2f20158fdd291f21ae9bc695",
+        "ci_run_id": 51950885053,
+        "ci_job": "api-postgres-integration",
+        "assertions": [
+          "POST /api/v1/tenants/:tenantId/farms allows owner, admin and farm_manager",
+          "POST farm creation denies agronomist, field_worker and viewer with 403",
+          "denied farm creation leaves farm count and audit count unchanged",
+          "successful farm creation persists exactly one farm and one audit event"
+        ],
+        "scope_note": "Executed against the disposable PostgreSQL integration database using the app_runtime_ci login and a pooled connection. Exact route-specific role outcomes and side-effect checks are covered by the named integration test; foreign tenant/parent object identifiers are also exercised in this test. This is test-environment acceptance, not production deployment approval."
+      }
     },
     {
       "route_id": 22,
@@ -388,11 +416,25 @@
       "candidate_test_suites": [
         "tenant.integration.test.ts"
       ],
-      "evidence_status": "suite_candidate_only_not_route_accepted",
-      "required_next_step": "Review this route's specific assertions within the named integration case, including six-role outcome, tenant/object ownership, and before/after state. Candidate mapping alone is not acceptance.",
+      "evidence_status": "route_runtime_accepted",
+      "required_next_step": "Retain this route-specific integration evidence; re-run the named suite when tenant role, farm/plot ownership, RLS or audit behavior changes.",
       "candidate_test_names": [
         "tenant farm and plot API enforces membership, role permissions and RLS with pooled connections"
-      ]
+      ],
+      "runtime_acceptance": {
+        "test_suite": "tenant.integration.test.ts",
+        "test_name": "tenant farm and plot API enforces membership, role permissions and RLS with pooled connections",
+        "exact_head_sha": "35b2656c79e06cda2f20158fdd291f21ae9bc695",
+        "ci_run_id": 51950885053,
+        "ci_job": "api-postgres-integration",
+        "assertions": [
+          "PATCH /api/v1/tenants/:tenantId/farms/:farmId allows roles with farm:write and denies others",
+          "denied farm PATCH preserves farm row and audit state",
+          "foreign tenant farm IDs are not writable through the caller tenant path",
+          "tenant runtime login cannot directly UPDATE protected tenant identity columns"
+        ],
+        "scope_note": "Executed against the disposable PostgreSQL integration database using the app_runtime_ci login and a pooled connection. Exact route-specific role outcomes and side-effect checks are covered by the named integration test; foreign tenant/parent object identifiers are also exercised in this test. This is test-environment acceptance, not production deployment approval."
+      }
     },
     {
       "route_id": 23,
@@ -405,11 +447,24 @@
       "candidate_test_suites": [
         "tenant.integration.test.ts"
       ],
-      "evidence_status": "suite_candidate_only_not_route_accepted",
-      "required_next_step": "Review this route's specific assertions within the named integration case, including six-role outcome, tenant/object ownership, and before/after state. Candidate mapping alone is not acceptance.",
+      "evidence_status": "route_runtime_accepted",
+      "required_next_step": "Retain this route-specific integration evidence; re-run the named suite when tenant role, farm/plot ownership, RLS or audit behavior changes.",
       "candidate_test_names": [
         "tenant farm and plot API enforces membership, role permissions and RLS with pooled connections"
-      ]
+      ],
+      "runtime_acceptance": {
+        "test_suite": "tenant.integration.test.ts",
+        "test_name": "tenant farm and plot API enforces membership, role permissions and RLS with pooled connections",
+        "exact_head_sha": "35b2656c79e06cda2f20158fdd291f21ae9bc695",
+        "ci_run_id": 51950885053,
+        "ci_job": "api-postgres-integration",
+        "assertions": [
+          "GET /api/v1/tenants/:tenantId/farms/:farmId/plots returns plots for the tenant-owned parent farm",
+          "all six tenant roles retain plot:read",
+          "foreign parent farm IDs do not disclose plot collections"
+        ],
+        "scope_note": "Executed against the disposable PostgreSQL integration database using the app_runtime_ci login and a pooled connection. Exact route-specific role outcomes and side-effect checks are covered by the named integration test; foreign tenant/parent object identifiers are also exercised in this test. This is test-environment acceptance, not production deployment approval."
+      }
     },
     {
       "route_id": 24,
@@ -422,11 +477,24 @@
       "candidate_test_suites": [
         "tenant.integration.test.ts"
       ],
-      "evidence_status": "suite_candidate_only_not_route_accepted",
-      "required_next_step": "Review this route's specific assertions within the named integration case, including six-role outcome, tenant/object ownership, and before/after state. Candidate mapping alone is not acceptance.",
+      "evidence_status": "route_runtime_accepted",
+      "required_next_step": "Retain this route-specific integration evidence; re-run the named suite when tenant role, farm/plot ownership, RLS or audit behavior changes.",
       "candidate_test_names": [
         "tenant farm and plot API enforces membership, role permissions and RLS with pooled connections"
-      ]
+      ],
+      "runtime_acceptance": {
+        "test_suite": "tenant.integration.test.ts",
+        "test_name": "tenant farm and plot API enforces membership, role permissions and RLS with pooled connections",
+        "exact_head_sha": "35b2656c79e06cda2f20158fdd291f21ae9bc695",
+        "ci_run_id": 51950885053,
+        "ci_job": "api-postgres-integration",
+        "assertions": [
+          "POST /api/v1/tenants/:tenantId/farms/:farmId/plots applies the six-role plot:write matrix",
+          "denied plot creation leaves plot count and audit state unchanged",
+          "parent farm and plot tenant relationship is enforced"
+        ],
+        "scope_note": "Executed against the disposable PostgreSQL integration database using the app_runtime_ci login and a pooled connection. Exact route-specific role outcomes and side-effect checks are covered by the named integration test; foreign tenant/parent object identifiers are also exercised in this test. This is test-environment acceptance, not production deployment approval."
+      }
     },
     {
       "route_id": 25,
@@ -439,11 +507,24 @@
       "candidate_test_suites": [
         "tenant.integration.test.ts"
       ],
-      "evidence_status": "suite_candidate_only_not_route_accepted",
-      "required_next_step": "Review this route's specific assertions within the named integration case, including six-role outcome, tenant/object ownership, and before/after state. Candidate mapping alone is not acceptance.",
+      "evidence_status": "route_runtime_accepted",
+      "required_next_step": "Retain this route-specific integration evidence; re-run the named suite when tenant role, farm/plot ownership, RLS or audit behavior changes.",
       "candidate_test_names": [
         "tenant farm and plot API enforces membership, role permissions and RLS with pooled connections"
-      ]
+      ],
+      "runtime_acceptance": {
+        "test_suite": "tenant.integration.test.ts",
+        "test_name": "tenant farm and plot API enforces membership, role permissions and RLS with pooled connections",
+        "exact_head_sha": "35b2656c79e06cda2f20158fdd291f21ae9bc695",
+        "ci_run_id": 51950885053,
+        "ci_job": "api-postgres-integration",
+        "assertions": [
+          "PATCH /api/v1/tenants/:tenantId/farms/:farmId/plots/:plotId applies the six-role plot:write matrix",
+          "denied plot PATCH preserves plot row and audit state",
+          "mismatched or foreign parent/plot identifiers are rejected"
+        ],
+        "scope_note": "Executed against the disposable PostgreSQL integration database using the app_runtime_ci login and a pooled connection. Exact route-specific role outcomes and side-effect checks are covered by the named integration test; foreign tenant/parent object identifiers are also exercised in this test. This is test-environment acceptance, not production deployment approval."
+      }
     },
     {
       "route_id": 26,
@@ -456,11 +537,24 @@
       "candidate_test_suites": [
         "tenant.integration.test.ts"
       ],
-      "evidence_status": "suite_candidate_only_not_route_accepted",
-      "required_next_step": "Review this route's specific assertions within the named integration case, including six-role outcome, tenant/object ownership, and before/after state. Candidate mapping alone is not acceptance.",
+      "evidence_status": "route_runtime_accepted",
+      "required_next_step": "Retain this route-specific integration evidence; re-run the named suite when tenant role, farm/plot ownership, RLS or audit behavior changes.",
       "candidate_test_names": [
         "tenant farm and plot API enforces membership, role permissions and RLS with pooled connections"
-      ]
+      ],
+      "runtime_acceptance": {
+        "test_suite": "tenant.integration.test.ts",
+        "test_name": "tenant farm and plot API enforces membership, role permissions and RLS with pooled connections",
+        "exact_head_sha": "35b2656c79e06cda2f20158fdd291f21ae9bc695",
+        "ci_run_id": 51950885053,
+        "ci_job": "api-postgres-integration",
+        "assertions": [
+          "POST /api/v1/tenants/:tenantId/farms/:farmId/plots/:plotId/archive applies the narrower plot:archive role matrix",
+          "denied archive preserves active plot status and archive audit count",
+          "authorized archive transitions plot status to archived"
+        ],
+        "scope_note": "Executed against the disposable PostgreSQL integration database using the app_runtime_ci login and a pooled connection. Exact route-specific role outcomes and side-effect checks are covered by the named integration test; foreign tenant/parent object identifiers are also exercised in this test. This is test-environment acceptance, not production deployment approval."
+      }
     },
     {
       "route_id": 27,
