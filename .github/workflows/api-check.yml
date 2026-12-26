@@ -15,7 +15,11 @@ on:
     paths:
       - "apps/api/**"
       - "apps/sync-client/**"
+      - "Dockerfile"
+      - ".dockerignore"
       - "database/**"
+      - "scripts/db/**"
+      - "scripts/staging/**"
       - ".github/workflows/api-check.yml"
 
 concurrency:
