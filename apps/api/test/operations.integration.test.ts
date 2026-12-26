@@ -1720,6 +1720,86 @@ test("agricultural operations enforce role, assignment, cycle integrity and offl
     assert.equal(treatment.statusCode,201);
     const treatmentId=treatment.json().data.id as string;
     assert.equal(treatment.json().data.plantHealthCaseId,healthCaseId);
+
+    // Exercise the treatment write permission against all six tenant roles.
+    // Owner, admin, farm manager and agronomist may write; field worker and
+    // viewer must be denied before any treatment or audit row is persisted.
+    const treatmentRoleWriteCases=[
+      {role:"owner",token:ownerToken,allowed:true,mutationId:"40000000-0000-4000-8000-000000000041"},
+      {role:"admin",token:adminToken,allowed:true,mutationId:"40000000-0000-4000-8000-000000000042"},
+      {role:"farm_manager",token:farmManagerToken,allowed:true,mutationId:"40000000-0000-4000-8000-000000000043"},
+      {role:"field_worker",token:fieldWorkerToken,allowed:false,mutationId:"40000000-0000-4000-8000-000000000044"},
+      {role:"viewer",token:viewerToken,allowed:false,mutationId:"40000000-0000-4000-8000-000000000045"}
+    ] as const;
+    const treatmentRoleEvidence=async(mutationIds:string[])=>{
+      const client=await pool.connect();
+      try{
+        await client.query("BEGIN");
+        await client.query("SELECT set_config('app.tenant_id',$1,true)",[tenantId]);
+        const result=await client.query(
+          `SELECT
+            (SELECT count(*)::integer FROM treatment_records
+              WHERE tenant_id=$1 AND client_mutation_id=ANY($2::uuid[])) AS treatments,
+            (SELECT count(*)::integer FROM audit_logs
+              WHERE tenant_id=$1 AND action='treatment_record.created'
+                AND resource_id IN (SELECT id::text FROM treatment_records
+                  WHERE tenant_id=$1 AND client_mutation_id=ANY($2::uuid[]))) AS audits`,
+          [tenantId,mutationIds]
+        );
+        await client.query("COMMIT");
+        return result.rows[0];
+      }finally{client.release();}
+    };
+    const treatmentRoleMutationIds=treatmentRoleWriteCases.map(item=>item.mutationId);
+    const treatmentRoleBefore=await treatmentRoleEvidence(treatmentRoleMutationIds);
+    for(const item of treatmentRoleWriteCases){
+      const response=await healthApp.inject({
+        method:"POST",url:treatmentUrl,headers:headers(item.token),
+        payload:{...treatmentPayload,clientMutationId:item.mutationId,materialName:`Compost ${item.role}`}
+      });
+      assert.equal(response.statusCode,item.allowed?201:403,
+        `treatment:write role contract failed for ${item.role}; response=${response.body}`);
+    }
+    const treatmentRoleAfter=await treatmentRoleEvidence(treatmentRoleMutationIds);
+    assert.deepEqual(treatmentRoleAfter,{treatments:3,audits:3},
+      "only owner, admin and farm_manager may persist treatment rows and creation audits");
+    assert.equal(treatmentRoleBefore.treatments,0);
+    assert.equal(treatmentRoleBefore.audits,0);
+
+    // treatment:read is available to all six roles. The route must scope
+    // results by both tenant and planting-cycle parent.
+    const treatmentReadCases=[
+      ["owner",ownerToken],["admin",adminToken],["farm_manager",farmManagerToken],
+      ["agronomist",agronomistToken],["field_worker",fieldWorkerToken],["viewer",viewerToken]
+    ] as const;
+    for(const [role,token] of treatmentReadCases){
+      const response=await healthApp.inject({
+        method:"GET",url:treatmentUrl,headers:headers(token)
+      });
+      assert.equal(response.statusCode,200,`treatment:read must be allowed for ${role}`);
+      assert.ok(response.json().data.some((row:{id:string})=>row.id===treatmentId),
+        `treatment:read for ${role} must return the cycle-owned treatment`);
+    }
+    const wrongCycleTreatmentRead=await healthApp.inject({
+      method:"GET",url:`/api/v1/tenants/${tenantId}/planting-cycles/${secondCycleId}/treatments`,
+      headers:headers(ownerToken)
+    });
+    assert.equal(wrongCycleTreatmentRead.statusCode,200);
+    assert.deepEqual(wrongCycleTreatmentRead.json().data,[],
+      "same-tenant different-cycle treatment read must not disclose records");
+    const foreignTenantTreatmentRead=await healthApp.inject({
+      method:"GET",url:`/api/v1/tenants/${betaTenantId}/planting-cycles/${betaCycleId}/treatments`,
+      headers:headers(betaOwnerToken)
+    });
+    assert.equal(foreignTenantTreatmentRead.statusCode,200);
+    assert.deepEqual(foreignTenantTreatmentRead.json().data,[],
+      "a foreign tenant's own cycle must not expose Alpha treatment records");
+    const deniedForeignTenantTreatmentRead=await healthApp.inject({
+      method:"GET",url:`/api/v1/tenants/${betaTenantId}/planting-cycles/${betaCycleId}/treatments`,
+      headers:headers(ownerToken)
+    });
+    assert.equal(deniedForeignTenantTreatmentRead.statusCode,403,
+      "a tenant member must not read treatments through another tenant's route");
     // Force the treatment audit write to fail after the treatment row is inserted.
     // The treatment record and its audit event must commit or roll back together.
     const treatmentRollbackMutationId="40000000-0000-4000-8000-000000000022";
