@@ -1,17 +1,9 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { roleCan, type TenantPermission } from "../src/auth/tenant-context.js";
+import { roleCan, TENANT_PERMISSIONS } from "../src/auth/tenant-context.js";
 
 test("tenant role matrix grants exactly the declared least-privilege permissions", () => {
-  const permissions: TenantPermission[] = [
-    "farm:read", "farm:write", "plot:read", "plot:write", "plot:archive",
-    "cycle:read", "cycle:write", "observation:read", "observation:write",
-    "care_task:read", "care_task:write", "care_task:complete", "care_task:assess",
-    "treatment:read", "treatment:write", "harvest:read", "harvest:write",
-    "ledger:read", "ledger:write", "costing:manage", "sync:push", "sync:pull", "device:manage",
-    "plant_health:read", "plant_health:write", "plant_health:assess",
-    "soil_health:read", "soil_health:write", "soil_health:interpret", "analytics:read"
-  ];
+  const permissions = TENANT_PERMISSIONS;
 
   const expected: Record<string, ReadonlySet<TenantPermission>> = {
     owner: new Set(permissions),
