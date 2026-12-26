@@ -156,7 +156,7 @@ test("soil health API enforces tenant isolation, role permissions, idempotency a
       payload: resultPayload
     });
     assert.equal(addedResult.statusCode, 201, addedResult.body);
-    assert.equal(addedResult.json().data.parameterCode, "ph_water");
+    assert.equal(addedResult.json().data.parameter_code, "ph_water");
 
     const readResults = await app.inject({
       method: "GET",
