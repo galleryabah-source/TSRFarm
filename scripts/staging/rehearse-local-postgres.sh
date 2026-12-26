@@ -131,7 +131,8 @@ for migration in \
   0051_plant_health_effectiveness_followups.sql \
   0052_plot_boundary_postgis.sql \
   0053_plot_boundary_revision.sql \
-  0054_plot_boundary_mutation_receipts.sql; do
+  0054_plot_boundary_mutation_receipts.sql \
+  0055_revoke_runtime_hard_delete.sql; do
   psql_file "database/migrations/$migration"
 done
 
