@@ -538,8 +538,8 @@ test("plant health enforces role boundaries, tenant-scoped nested IDs, follow-up
          (SELECT count(*)::int FROM tsrfarm.audit_logs
            WHERE tenant_id=$1 AND resource_type='plant_health_case'
              AND resource_id=$2::text AND action='plant_health_case.status_changed') AS audits
-       FROM tsrfarm.plant_health_cases WHERE tenant_id=$1 AND id=$2`,
-      [tenantId, caseId]
+       FROM tsrfarm.plant_health_cases WHERE tenant_id=$1 AND id=$3`,
+      [tenantId, caseId, caseId]
     );
     await installActionAuditFailure("plant_health_case.status_changed");
     const failedStatusUpdate = await app.inject({
@@ -554,8 +554,8 @@ test("plant health enforces role boundaries, tenant-scoped nested IDs, follow-up
          (SELECT count(*)::int FROM tsrfarm.audit_logs
            WHERE tenant_id=$1 AND resource_type='plant_health_case'
              AND resource_id=$2::text AND action='plant_health_case.status_changed') AS audits
-       FROM tsrfarm.plant_health_cases WHERE tenant_id=$1 AND id=$2`,
-      [tenantId, caseId]
+       FROM tsrfarm.plant_health_cases WHERE tenant_id=$1 AND id=$3`,
+      [tenantId, caseId, caseId]
     );
     assert.deepEqual(afterStatusAuditFailure.rows[0], beforeStatusAuditFailure.rows[0],
       "failed status audit must roll back the case status and audit evidence");
@@ -609,8 +609,8 @@ test("plant health enforces role boundaries, tenant-scoped nested IDs, follow-up
     const finalCaseState = await adminPool.query(
       `SELECT case_status,resolved_by_membership_id IS NOT NULL AS has_resolver,
          (SELECT count(*)::int FROM tsrfarm.plant_health_followups WHERE tenant_id=$1 AND plant_health_case_id=$2) AS followups
-       FROM tsrfarm.plant_health_cases WHERE tenant_id=$1 AND id=$2`,
-      [tenantId, caseId]
+       FROM tsrfarm.plant_health_cases WHERE tenant_id=$1 AND id=$3`,
+      [tenantId, caseId, caseId]
     );
     assert.equal(finalCaseState.rows[0]?.case_status, "resolved");
     assert.equal(finalCaseState.rows[0]?.has_resolver, true);
