@@ -8,6 +8,7 @@ export type BoundaryConflictState =
   | "inflight"
   | "accepted"
   | "conflict_review"
+  | "superseded"
   | "rejected";
 
 export type BoundaryMutation = {
