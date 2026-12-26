@@ -54,11 +54,20 @@ function stringValue(node: ts.Expression | undefined): string | null {
 
 function findRegisteredRoute(source: ts.SourceFile, method: string, route: string): ts.CallExpression[] {
   const matches: ts.CallExpression[] = [];
+  const stringConstants = new Map<string, string>();
+  walk(source, node => {
+    if (!ts.isVariableDeclaration(node) || !ts.isIdentifier(node.name)) return;
+    const value = stringValue(node.initializer);
+    if (value !== null) stringConstants.set(node.name.text, value);
+  });
   walk(source, node => {
     if (!ts.isCallExpression(node) || !ts.isPropertyAccessExpression(node.expression)) return;
     const registeredMethod = node.expression.name.text.toUpperCase();
     if (registeredMethod !== method) return;
-    if (stringValue(node.arguments[0]) === route) matches.push(node);
+    const pathExpression = node.arguments[0];
+    const registeredPath = stringValue(pathExpression) ??
+      (pathExpression && ts.isIdentifier(pathExpression) ? stringConstants.get(pathExpression.text) : undefined);
+    if (registeredPath === route) matches.push(node);
   });
   return matches;
 }
