@@ -16,6 +16,101 @@ test.beforeEach(async ({ request }) => {
   await request.post("/__test__/reset");
 });
 
+
+test("resolves a boundary conflict atomically in tenant/device IndexedDB scope", async ({ page }) => {
+  await page.goto("/");
+  const result = await page.evaluate(async () => {
+    const { IndexedDbBoundaryConflictStore } = await import("/dist/boundary-conflict-store.js");
+    const store = new IndexedDbBoundaryConflictStore("tenant-a", "device-a");
+    const geometry = { type: "MultiPolygon", coordinates: [[[[107,-6],[107.001,-6],[107.001,-6.001],[107,-6.001],[107,-6]]]] };
+    const original = {
+      operationId: "boundary-original-1",
+      type: "plot.boundary.update",
+      farmId: "farm-a",
+      plotId: "plot-a",
+      expectedBoundaryRevision: 4,
+      boundary: geometry,
+      baseGeometry: geometry,
+      status: "conflict_review",
+      attempts: 1,
+      nextAttemptAt: 0,
+      createdAt: 1,
+      serverRevision: 5,
+      serverGeometry: geometry
+    };
+    const replacement = {
+      ...original,
+      operationId: "boundary-resolution-1",
+      expectedBoundaryRevision: 5,
+      baseGeometry: geometry,
+      status: "pending",
+      attempts: 0,
+      nextAttemptAt: 2,
+      createdAt: 2
+    };
+    await store.save(original);
+    await store.resolveWithReplacement(original.operationId, replacement);
+    const rows = await store.list();
+    const otherTenant = await new IndexedDbBoundaryConflictStore("tenant-b", "device-a").list();
+    return {
+      original: rows.find(row => row.operationId === original.operationId)?.status,
+      replacement: rows.find(row => row.operationId === replacement.operationId)?.status,
+      operationIds: rows.map(row => row.operationId).sort(),
+      otherTenantCount: otherTenant.length
+    };
+  });
+  expect(result.original).toBe("superseded");
+  expect(result.replacement).toBe("pending");
+  expect(result.operationIds).toEqual(["boundary-original-1", "boundary-resolution-1"]);
+  expect(result.otherTenantCount).toBe(0);
+});
+
+
+test("rejects a stale or mismatched boundary replacement without superseding the conflict", async ({ page }) => {
+  await page.goto("/");
+  const result = await page.evaluate(async () => {
+    const { IndexedDbBoundaryConflictStore } = await import("/dist/boundary-conflict-store.js");
+    const store = new IndexedDbBoundaryConflictStore("tenant-a", "device-a");
+    const geometry = { type: "MultiPolygon", coordinates: [[[[107,-6],[107.001,-6],[107.001,-6.001],[107,-6.001],[107,-6]]]] };
+    const original = {
+      operationId: "boundary-original-stale",
+      type: "plot.boundary.update",
+      farmId: "farm-a",
+      plotId: "plot-a",
+      expectedBoundaryRevision: 4,
+      boundary: geometry,
+      baseGeometry: geometry,
+      status: "conflict_review",
+      attempts: 1,
+      nextAttemptAt: 0,
+      createdAt: 1,
+      serverRevision: 5,
+      serverGeometry: geometry
+    };
+    await store.save(original);
+    let rejected = false;
+    try {
+      await store.resolveWithReplacement(original.operationId, {
+        ...original,
+        operationId: "boundary-resolution-stale",
+        expectedBoundaryRevision: 4,
+        status: "pending"
+      });
+    } catch {
+      rejected = true;
+    }
+    const rows = await store.list();
+    return {
+      rejected,
+      original: rows.find(row => row.operationId === original.operationId)?.status,
+      replacementExists: rows.some(row => row.operationId === "boundary-resolution-stale")
+    };
+  });
+  expect(result.rejected).toBe(true);
+  expect(result.original).toBe("conflict_review");
+  expect(result.replacementExists).toBe(false);
+});
+
 test("renders an accessible panel and completes bootstrap then change-feed pull in Chromium", async ({ page }) => {
   await page.goto("/");
   await expect(page.getByRole("heading", { name: "Sinkronisasi data" })).toBeVisible();

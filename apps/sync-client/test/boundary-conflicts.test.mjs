@@ -6,6 +6,7 @@ const square=(x)=>({type:"MultiPolygon",coordinates:[[[[x,0],[x+1,0],[x+1,1],[x,
 const original={
   operationId:"10000000-0000-4000-8000-000000000001",
   type:"plot.boundary.update",
+  farmId:"30000000-0000-4000-8000-000000000001",
   plotId:"20000000-0000-4000-8000-000000000001",
   expectedBoundaryRevision:4,
   boundary:square(2),

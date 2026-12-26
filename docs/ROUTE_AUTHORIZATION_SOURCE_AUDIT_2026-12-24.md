@@ -23,7 +23,7 @@ The following permission families were found in the registered route modules:
 | Care outcome evaluation | `care_task:read`, `care_task:assess` | Assessment is role-restricted in handler |
 | Care calendar and templates | `care_task:read`, `care_task:write` | Tenant-owned template/version boundaries |
 | Recovery timeline / intelligence | `cycle:read` | Read-only projections; evidence constraints remain separate |
-| Decision-support evidence | `cycle:read` plus `soil_health:interpret` | Both checks are evaluated in handler |
+| Decision-support evidence | `plant_health:read` plus `soil_health:interpret` plus `cycle:read` | Base permission is enforced by `withTenantContext`; both additional role checks are evaluated in handler |
 | Farm-input inventory | `ledger:read`, `ledger:write` | Item/cycle ownership and atomic ledger movement |
 | Production costing policies | `ledger:read`, `costing:manage` | Decision evidence and approval are separate mutations |
 | Command center | `farm:read` | Sensitive finance/care sections additionally use `ledger:read` / `care_task:read` |
@@ -39,7 +39,7 @@ The following permission families were found in the registered route modules:
 
 - `devices.ts` applies an owner/admin-only guard to device administration in addition to `device:manage`.
 - Sync push/pull and bootstrap snapshot/session operations call `authenticateSyncDevice`; a valid tenant membership alone is insufficient.
-- Decision-support evidence requires both `soil_health:interpret` and `cycle:read`.
+- Decision-support evidence first requires `plant_health:read` through `withTenantContext`, then requires both `soil_health:interpret` and `cycle:read` through explicit role checks.
 - Analytics requires `analytics:read`; financial aggregates are omitted unless `ledger:read` is also granted.
 - Command Center conditionally returns sensitive finance/inventory and care sections based on their corresponding read permissions.
 - Plant Health assessment and case resolution include role-specific checks beyond the base `plant_health:write` gate.

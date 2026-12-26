@@ -65,6 +65,7 @@ function dependencies(overrides = {}) {
       getCursor: async () => "0",
       applyPage: async () => {}
     },
+    boundaryConflictStore: { save: async () => {}, get: async () => undefined, list: async () => [] },
     ...overrides
   };
 }
@@ -161,6 +162,7 @@ test("persists a boundary conflict acknowledgement without losing local geometry
   const operation = {
     operationId: "10000000-0000-4000-8000-000000000001",
     type: "plot.boundary.update",
+    farmId: "30000000-0000-4000-8000-000000000001",
     plotId: "20000000-0000-4000-8000-000000000001",
     expectedBoundaryRevision: 4,
     boundary: square(2),

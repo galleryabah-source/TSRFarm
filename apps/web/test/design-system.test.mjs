@@ -83,3 +83,32 @@ test("GIS workspace uses MapLibre and tenant-authoritative PostGIS boundaries", 
   assert.match(styles, /\.farm-gis-draw-actions/);
   assert.match(styles, /maplibregl-ctrl-attrib/);
 });
+
+
+test("GIS workspace exposes device-local offline boundary queue health", async () => {
+  const farmManagement = await readFile(join(root, "..", "src", "components", "farm-management.tsx"), "utf8");
+  assert.match(farmManagement, /IndexedDbBoundaryConflictStore/);
+  assert.match(farmManagement, /refreshBoundaryQueueSummary/);
+  assert.match(farmManagement, /conflict_review/);
+  assert.match(farmManagement, /Batas lahan offline:/);
+  assert.match(farmManagement, /perlu ditinjau/);
+  assert.match(farmManagement, /ditolak/);
+});
+
+
+test("GIS conflict review requires an explicit geometry choice and creates a new operation", async () => {
+  const review = await readFile(join(root, "..", "src", "components", "boundary-conflict-review.tsx"), "utf8");
+  assert.match(review, /Peninjauan konflik batas lahan/);
+  assert.match(review, /Gunakan usulan lokal/);
+  assert.match(review, /Gunakan geometri server/);
+  assert.match(review, /createBoundaryResolution/);
+  assert.match(review, /globalThis\.crypto\.randomUUID\(\)/);
+  assert.match(review, /Operasi konflik asli tetap disimpan/);
+  assert.match(review, /serverGeometry/);
+  assert.match(review, /status: "superseded"/);
+  assert.match(review, /avoid incrementing boundary_revision/);
+  const store = await readFile(join(root, "..", "..", "sync-client", "src", "boundary-conflict-store.ts"), "utf8");
+  assert.match(store, /resolveWithReplacement/);
+  assert.match(store, /status:"superseded"/);
+  assert.match(store, /tx\.oncomplete/);
+});

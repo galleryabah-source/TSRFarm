@@ -4,6 +4,7 @@ import { FormEvent, useCallback, useEffect, useMemo, useState } from "react";
 import { createSupabaseBrowserClient } from "@/lib/supabase/client";
 import { IndexedDbDeviceIdentityStore } from "../../../sync-client/src/browser-controller";
 import { IndexedDbOutbox } from "../../../sync-client/src/outbox";
+import { IndexedDbBoundaryConflictStore } from "../../../sync-client/src/boundary-conflict-store";
 import { FarmOperations } from "./farm-operations";
 import { PlantHealthPanel } from "./plant-health-panel";
 import { CropEncyclopedia } from "./crop-encyclopedia";
@@ -11,6 +12,7 @@ import { DeviceManagement } from "./device-management";
 import { CareCalendar } from "./care-calendar";
 import { GrowthMonitoringTimeline } from "./growth-monitoring-timeline";
 import { FarmGisMap } from "./farm-gis-map";
+import { BoundaryConflictReview } from "./boundary-conflict-review";
 
 type Farm = { id:string; name:string; regency?:string|null; latitude?:number|string|null; longitude?:number|string|null; areaValue?:number|null; areaUnit?:string|null };
 type PlotBoundary = { type:"MultiPolygon"; coordinates:number[][][][] };
@@ -113,6 +115,7 @@ export function FarmManagement({ tenantId, role }: { tenantId:string; role:strin
   const [error,setError]=useState("");
   const [notice,setNotice]=useState("");
   const [pendingCount,setPendingCount]=useState<number|null>(null);
+  const [boundaryQueueSummary,setBoundaryQueueSummary]=useState<{pending:number;conflicts:number;rejected:number}|null>(null);
   const [commandCenter,setCommandCenter]=useState<CommandCenterData|null>(null);
   const [cyclePerformance,setCyclePerformance]=useState<CyclePerformance|null>(null);
   const [cyclePerformanceLoading,setCyclePerformanceLoading]=useState(false);
@@ -144,6 +147,17 @@ export function FarmManagement({ tenantId, role }: { tenantId:string; role:strin
     const outbox=new IndexedDbOutbox(deviceId,tenantId);
     const pending=await outbox.pending(Date.now(),50);
     setPendingCount(pending.length);
+  },[tenantId]);
+
+  const refreshBoundaryQueueSummary=useCallback(async()=>{
+    const deviceId=await new IndexedDbDeviceIdentityStore().getOrCreate();
+    const queue=new IndexedDbBoundaryConflictStore(tenantId,deviceId);
+    const rows=await queue.list();
+    setBoundaryQueueSummary({
+      pending:rows.filter(row=>row.status==="pending"||row.status==="inflight").length,
+      conflicts:rows.filter(row=>row.status==="conflict_review").length,
+      rejected:rows.filter(row=>row.status==="rejected").length
+    });
   },[tenantId]);
 
   const loadCommandCenter=useCallback(async()=>{
@@ -238,7 +252,7 @@ export function FarmManagement({ tenantId, role }: { tenantId:string; role:strin
   },[cycleId,request,tenantId]);
   useEffect(()=>{let live=true;loadCompletedCareTasks().catch(()=>{if(live)setCompletedCareTasks([]);});return()=>{live=false;};},[loadCompletedCareTasks]);
   useEffect(()=>{let live=true;if(!cycleId){setRecoveryIntelligence(null);setRecoveryLoading(false);return()=>{live=false;};}setRecoveryLoading(true);request<ApiEnvelope<RecoveryIntelligenceData>>(`/api/v1/tenants/${tenantId}/planting-cycles/${cycleId}/recovery-intelligence?limit=50`).then(result=>{if(live)setRecoveryIntelligence(result.data);}).catch(e=>{if(live){setRecoveryIntelligence(null);setError(e instanceof Error?e.message:"Gagal memuat Recovery Intelligence.");}}).finally(()=>{if(live)setRecoveryLoading(false);});return()=>{live=false;};},[cycleId,request,tenantId]);
-  useEffect(()=>{let live=true;const refresh=()=>refreshPendingCount().catch(()=>{if(live)setPendingCount(null);});refresh();window.addEventListener("focus",refresh);window.addEventListener("tsrfarm:sync-complete",refresh);return()=>{live=false;window.removeEventListener("focus",refresh);window.removeEventListener("tsrfarm:sync-complete",refresh);};},[refreshPendingCount]);
+  useEffect(()=>{let live=true;const refresh=()=>{refreshPendingCount().catch(()=>{if(live)setPendingCount(null);});refreshBoundaryQueueSummary().catch(()=>{if(live)setBoundaryQueueSummary(null);});};refresh();window.addEventListener("focus",refresh);window.addEventListener("tsrfarm:sync-complete",refresh);return()=>{live=false;window.removeEventListener("focus",refresh);window.removeEventListener("tsrfarm:sync-complete",refresh);};},[refreshPendingCount,refreshBoundaryQueueSummary]);
   useEffect(()=>{const refresh=()=>loadRecoveryIntelligence().catch(e=>setError(e instanceof Error?e.message:"Gagal memperbarui Recovery Intelligence."));window.addEventListener("focus",refresh);window.addEventListener("tsrfarm:sync-complete",refresh);return()=>{window.removeEventListener("focus",refresh);window.removeEventListener("tsrfarm:sync-complete",refresh);};},[loadRecoveryIntelligence]);
   useEffect(()=>{let live=true;loadDecisionEvidence().catch(e=>{if(live){setDecisionEvidence(null);setError(e instanceof Error?e.message:"Gagal memuat bukti Decision Support.");}});const refresh=()=>loadDecisionEvidence().catch(e=>{if(live)setError(e instanceof Error?e.message:"Gagal memperbarui bukti Decision Support.");});window.addEventListener("focus",refresh);window.addEventListener("tsrfarm:sync-complete",refresh);return()=>{live=false;window.removeEventListener("focus",refresh);window.removeEventListener("tsrfarm:sync-complete",refresh);};},[loadDecisionEvidence]);
 
@@ -251,18 +265,35 @@ export function FarmManagement({ tenantId, role }: { tenantId:string; role:strin
   },[farms,farmId]);
   const savePlotBoundary=useCallback(async(selectedPlotId:string,boundary:PlotBoundary,expectedRevision:number)=>{
     if(!farmId)throw new Error("Pilih kebun sebelum menyimpan batas lahan.");
+    const selectedPlot=plots.find(plot=>plot.id===selectedPlotId);
+    const clientMutationId=uid();
     try{
       await request<ApiEnvelope<Plot>>(`/api/v1/tenants/${tenantId}/farms/${farmId}/plots/${selectedPlotId}`,{
         method:"PATCH",
-        body:JSON.stringify({boundary,expectedBoundaryRevision:expectedRevision,clientMutationId:uid()})
+        body:JSON.stringify({boundary,expectedBoundaryRevision:expectedRevision,clientMutationId})
       });
     }catch(error){
       const failure=error as Error & {code?:string};
-      if(failure.code==="PLOT_BOUNDARY_VERSION_CONFLICT")await loadPlots();
-      throw error;
+      if(failure.code==="PLOT_BOUNDARY_VERSION_CONFLICT"){await loadPlots();throw error;}
+      const isOffline=typeof navigator!=="undefined"&&!navigator.onLine;
+      const isNetworkFailure=failure.name==="TypeError";
+      if(!isOffline&&!isNetworkFailure)throw error;
+      const deviceId=await new IndexedDbDeviceIdentityStore().getOrCreate();
+      const queue=new IndexedDbBoundaryConflictStore(tenantId,deviceId);
+      const now=Date.now();
+      await queue.save({
+        operationId:clientMutationId,type:"plot.boundary.update",farmId,plotId:selectedPlotId,
+        expectedBoundaryRevision:expectedRevision,boundary,
+        baseGeometry:selectedPlot?.boundary??{type:"MultiPolygon",coordinates:[]},
+        status:"pending",attempts:0,nextAttemptAt:now,createdAt:now
+      });
+      await refreshBoundaryQueueSummary().catch(()=>setBoundaryQueueSummary(null));
+      setPlots(current=>current.map(plot=>plot.id===selectedPlotId?{...plot,boundary}:plot));
+      setNotice("Batas lahan disimpan lokal dan menunggu sinkronisasi. Perubahan belum menjadi data server.");
+      return;
     }
     await loadPlots();
-  },[farmId,loadPlots,request,tenantId]);
+  },[farmId,loadPlots,plots,request,tenantId]);
 
   const selectedCycle=cycles.find(c=>c.id===cycleId)??null;
 
@@ -279,7 +310,8 @@ export function FarmManagement({ tenantId, role }: { tenantId:string; role:strin
   }
 
   return <section id="command-overview" className="farm-management" aria-labelledby="farm-heading">
-    <div className="farm-heading"><div><p className="eyebrow">PHASE 6.1.11 · OPERASIONAL</p><h2 id="farm-heading">Manajemen kebun</h2><p className="muted">Data operasional dimuat dari API tenant yang telah diverifikasi.</p>{pendingCount!==null&&<p className="muted">{pendingCount} observasi menunggu sinkronisasi pada perangkat ini.</p>}</div>
+    <div className="farm-heading"><div><p className="eyebrow">PHASE 6.1.11 · OPERASIONAL</p><h2 id="farm-heading">Manajemen kebun</h2><p className="muted">Data operasional dimuat dari API tenant yang telah diverifikasi.</p>{pendingCount!==null&&<p className="muted">{pendingCount} observasi menunggu sinkronisasi pada perangkat ini.</p>}
+        {boundaryQueueSummary&&<p className="muted" role="status">Batas lahan offline: {boundaryQueueSummary.pending} menunggu sinkronisasi · {boundaryQueueSummary.conflicts} perlu ditinjau · {boundaryQueueSummary.rejected} ditolak.</p>}</div>
       <button className="button-quiet" type="button" onClick={()=>{setLoading(true);Promise.all([loadFarms(),loadPlots(),loadCycles(),loadObservations(),refreshPendingCount(),loadCommandCenter(),loadRecoveryIntelligence(),loadDecisionEvidence()]).catch(e=>setError(e instanceof Error?e.message:"Gagal memuat ulang.")).finally(()=>setLoading(false));}}>Muat ulang</button>
     </div>
     {error&&<p className="error" role="alert">{error}</p>}{notice&&<p className="success-note" role="status">{notice}</p>}
@@ -410,6 +442,7 @@ export function FarmManagement({ tenantId, role }: { tenantId:string; role:strin
           onSelectPlot={setPlotId}
           onSaveBoundary={savePlotBoundary}
         />
+        <BoundaryConflictReview tenantId={tenantId} farmId={farmId} onResolved={() => { void refreshBoundaryQueueSummary(); }} />
       </section>
       <div className="farm-metrics">
         <article><span>Farm</span><strong>{farms.length}</strong></article>
