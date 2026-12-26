@@ -105,6 +105,50 @@ test("production costing policy API enforces tenant scope, owner/admin authority
     assert.equal(betaCollection.json().data.some((policy:{id:string})=>policy.id===policyId),false,
       "Beta costing-policy collection must not disclose Alpha policy IDs");
 
+    const adminCreatedPolicy=await app.inject({
+      method:"POST",url:collectionUrl,
+      headers:{authorization:`Bearer ${adminToken}`},
+      payload:{
+        policyCode:"CI-COSTING-ADMIN-POLICY",version:1,
+        name:"Admin-created costing policy",currency:"IDR",effectiveFrom:"2026-01-01"
+      }
+    });
+    assert.equal(adminCreatedPolicy.statusCode,201,
+      "admin with costing:manage must create a policy");
+    assert.equal(adminCreatedPolicy.json().data.status,"draft");
+
+    const policyIdsBeforeDeniedCreate=(await app.inject({
+      method:"GET",url:collectionUrl,headers:{authorization:`Bearer ${ownerToken}`}
+    })).json().data.map((policy:{id:string})=>policy.id).sort();
+    const deniedCreateRoles=[
+      ["farm_manager",farmManagerToken],["agronomist",agronomistToken],
+      ["field_worker",fieldWorkerToken],["viewer",viewerToken]
+    ] as const;
+    for(const [role,token] of deniedCreateRoles){
+      const deniedPolicyCreate=await app.inject({
+        method:"POST",url:collectionUrl,headers:{authorization:`Bearer ${token}`},
+        payload:{
+          policyCode:`CI-COSTING-DENIED-${role.toUpperCase()}`,version:1,
+          name:"Unauthorized costing policy",currency:"IDR",effectiveFrom:"2026-01-01"
+        }
+      });
+      assert.equal(deniedPolicyCreate.statusCode,403,
+        `${role} must not create a costing policy`);
+    }
+    const betaCreateInAlpha=await app.inject({
+      method:"POST",url:collectionUrl,headers:{authorization:`Bearer ${betaOwnerToken}`},
+      payload:{
+        policyCode:"CI-BETA-IN-ALPHA",version:1,name:"Cross-tenant costing policy",
+        currency:"IDR",effectiveFrom:"2026-01-01"
+      }
+    });
+    assert.equal(betaCreateInAlpha.statusCode,403);
+    const policyIdsAfterDeniedCreate=(await app.inject({
+      method:"GET",url:collectionUrl,headers:{authorization:`Bearer ${ownerToken}`}
+    })).json().data.map((policy:{id:string})=>policy.id).sort();
+    assert.deepEqual(policyIdsAfterDeniedCreate,policyIdsBeforeDeniedCreate,
+      "denied costing-policy creation must not persist policy rows");
+
     const initialReadiness = await app.inject({
       method: "GET",
       url: `/api/v1/tenants/${tenantId}/production-costing-policies/${policyId}/readiness`,
