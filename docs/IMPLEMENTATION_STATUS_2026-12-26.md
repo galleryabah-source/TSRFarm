@@ -173,3 +173,12 @@ Do not average these figures into a production-readiness percentage. Hosting, fi
 - The tenant-role permission contract separately confirms viewer has `ledger:read` and field_worker does not. The route evidence is limited to the sales-history read; it does not accept stock-lot listing or stock-lot receipt routes.
 - Exact code head `e643ed389e16b8081dd67c0ae12008767c9e3761` passed API PostgreSQL integration in PR run `51951428727` (49 passed, 0 failed), with push API `51951421693`, push Database `51951421761`, PR Database `51951428719` and Local staging rehearsal `51951428720` also successful.
 - Matrix totals are now 11 runtime-accepted routes (IDs 3, 10, 20–26, 65–66), 1 handler-contract route (ID 2), and 79 candidate-only routes. Overall status remains `OPEN_NOT_ACCEPTANCE`.
+
+## 14. Stock-lot collection authorization and tenant isolation — exact code head e84ccba6e8663a3e485d93ba47da44303b50cdac
+
+- Route ID 64, `GET /api/v1/tenants/:tenantId/planting-cycles/:cycleId/stock-lots`, is now recorded as `route_runtime_accepted`.
+- The operations PostgreSQL integration test was expanded to exercise the registered collection endpoint under all six reviewed roles: owner, admin, farm_manager, agronomist, field_worker and viewer. All six are expected to hold `harvest:read`.
+- The collection endpoint is also tested with a valid foreign tenant/cycle and with a different cycle in the same tenant. Both return an empty collection and do not disclose the stock lot belonging to the original tenant/cycle.
+- Exact code head `e84ccba6e8663a3e485d93ba47da44303b50cdac` passed push API `51952693607`, push Database `51952693557`, push Local staging `51952693554`, PR API `51952699104`, PR Database `51952699216` and PR Local staging `51952699083`. The API PostgreSQL integration job passed; the named operations test completed successfully. Container image build, browser sync E2E, database migration/RLS, PostGIS smoke and disposable staging rehearsal also passed.
+- Matrix totals are now 12 runtime-accepted routes (IDs 3, 10, 20–26, 64–66), 1 handler-contract route (ID 2), and 78 candidate-only routes. Overall status remains `OPEN_NOT_ACCEPTANCE`.
+- This evidence is specific to the stock-lot collection GET route. Harvest-to-stock receipt route ID 63 remains independently unaccepted. PR #197 remains Draft/Open/unmerged; lockfile/Docker dependency reproducibility remains open.
