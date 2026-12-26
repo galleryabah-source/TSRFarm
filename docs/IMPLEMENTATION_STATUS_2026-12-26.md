@@ -182,3 +182,13 @@ Do not average these figures into a production-readiness percentage. Hosting, fi
 - Exact code head `e84ccba6e8663a3e485d93ba47da44303b50cdac` passed push API `51952693607`, push Database `51952693557`, push Local staging `51952693554`, PR API `51952699104`, PR Database `51952699216` and PR Local staging `51952699083`. The API PostgreSQL integration job passed; the named operations test completed successfully. Container image build, browser sync E2E, database migration/RLS, PostGIS smoke and disposable staging rehearsal also passed.
 - Matrix totals are now 12 runtime-accepted routes (IDs 3, 10, 20–26, 64–66), 1 handler-contract route (ID 2), and 78 candidate-only routes. Overall status remains `OPEN_NOT_ACCEPTANCE`.
 - This evidence is specific to the stock-lot collection GET route. Harvest-to-stock receipt route ID 63 remains independently unaccepted. PR #197 remains Draft/Open/unmerged; lockfile/Docker dependency reproducibility remains open.
+
+## 15. Harvest-to-stock receipt authorization and tenant boundary — exact code head 8a278c107d97c723ee2366c866e68d5f8e96ef4d
+
+- Route ID 63, `POST /api/v1/tenants/:tenantId/planting-cycles/:cycleId/harvests/:harvestId/stock-lot`, is now recorded as `route_runtime_accepted`.
+- The operations PostgreSQL integration test was extended to verify field-worker creation, 403 denial for agronomist and viewer, and before/after invariance of stock-lot, movement, audit and idempotency evidence for denied requests.
+- A valid foreign tenant/cycle cannot receive a harvest UUID owned by another tenant (404); a harvest from a different planting cycle in the same tenant also returns 404. Neither attempt creates a stock lot, movement, audit event or idempotency receipt.
+- The test also verifies exact retry replay and rejects a second distinct receipt for an already-stocked harvest with `409 HARVEST_ALREADY_STOCKED`.
+- Exact code head `8a278c107d97c723ee2366c866e68d5f8e96ef4d` passed API PR run `51952981322` including PostgreSQL integration, API build/unit, browser sync E2E and container image build; Database PR run `51952981294` passed migration/RLS and PostGIS; Local staging PR rehearsal `51952981288` passed. The named operations integration test passed in the API PostgreSQL job.
+- Matrix totals are now 13 runtime-accepted routes (IDs 3, 10, 20–26, 63–66), 1 handler-contract route (ID 2), and 77 candidate-only routes. Overall status remains `OPEN_NOT_ACCEPTANCE`.
+- This evidence is specific to harvest-to-stock receipt. Farm-input movements/consumption and other inventory routes remain separate acceptance units. PR #197 remains Draft/Open/unmerged; committed API lockfile and Docker `npm ci` reproducibility remain open.
