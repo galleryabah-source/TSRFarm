@@ -323,7 +323,10 @@
         "tenant.integration.test.ts"
       ],
       "evidence_status": "suite_candidate_only_not_route_accepted",
-      "required_next_step": "Add an explicit runtime test reference and verify method, role, object ownership, additional guards, and denied-write side-effect assertions."
+      "required_next_step": "Review this route's specific assertions within the named integration case, including six-role outcome, tenant/object ownership, and before/after state. Candidate mapping alone is not acceptance.",
+      "candidate_test_names": [
+        "tenant farm and plot API enforces membership, role permissions and RLS with pooled connections"
+      ]
     },
     {
       "route_id": 21,
@@ -337,7 +340,10 @@
         "tenant.integration.test.ts"
       ],
       "evidence_status": "suite_candidate_only_not_route_accepted",
-      "required_next_step": "Add an explicit runtime test reference and verify method, role, object ownership, additional guards, and denied-write side-effect assertions."
+      "required_next_step": "Review this route's specific assertions within the named integration case, including six-role outcome, tenant/object ownership, and before/after state. Candidate mapping alone is not acceptance.",
+      "candidate_test_names": [
+        "tenant farm and plot API enforces membership, role permissions and RLS with pooled connections"
+      ]
     },
     {
       "route_id": 22,
@@ -351,7 +357,10 @@
         "tenant.integration.test.ts"
       ],
       "evidence_status": "suite_candidate_only_not_route_accepted",
-      "required_next_step": "Add an explicit runtime test reference and verify method, role, object ownership, additional guards, and denied-write side-effect assertions."
+      "required_next_step": "Review this route's specific assertions within the named integration case, including six-role outcome, tenant/object ownership, and before/after state. Candidate mapping alone is not acceptance.",
+      "candidate_test_names": [
+        "tenant farm and plot API enforces membership, role permissions and RLS with pooled connections"
+      ]
     },
     {
       "route_id": 23,
@@ -365,7 +374,10 @@
         "tenant.integration.test.ts"
       ],
       "evidence_status": "suite_candidate_only_not_route_accepted",
-      "required_next_step": "Add an explicit runtime test reference and verify method, role, object ownership, additional guards, and denied-write side-effect assertions."
+      "required_next_step": "Review this route's specific assertions within the named integration case, including six-role outcome, tenant/object ownership, and before/after state. Candidate mapping alone is not acceptance.",
+      "candidate_test_names": [
+        "tenant farm and plot API enforces membership, role permissions and RLS with pooled connections"
+      ]
     },
     {
       "route_id": 24,
@@ -379,7 +391,10 @@
         "tenant.integration.test.ts"
       ],
       "evidence_status": "suite_candidate_only_not_route_accepted",
-      "required_next_step": "Add an explicit runtime test reference and verify method, role, object ownership, additional guards, and denied-write side-effect assertions."
+      "required_next_step": "Review this route's specific assertions within the named integration case, including six-role outcome, tenant/object ownership, and before/after state. Candidate mapping alone is not acceptance.",
+      "candidate_test_names": [
+        "tenant farm and plot API enforces membership, role permissions and RLS with pooled connections"
+      ]
     },
     {
       "route_id": 25,
@@ -393,7 +408,10 @@
         "tenant.integration.test.ts"
       ],
       "evidence_status": "suite_candidate_only_not_route_accepted",
-      "required_next_step": "Add an explicit runtime test reference and verify method, role, object ownership, additional guards, and denied-write side-effect assertions."
+      "required_next_step": "Review this route's specific assertions within the named integration case, including six-role outcome, tenant/object ownership, and before/after state. Candidate mapping alone is not acceptance.",
+      "candidate_test_names": [
+        "tenant farm and plot API enforces membership, role permissions and RLS with pooled connections"
+      ]
     },
     {
       "route_id": 26,
@@ -407,7 +425,10 @@
         "tenant.integration.test.ts"
       ],
       "evidence_status": "suite_candidate_only_not_route_accepted",
-      "required_next_step": "Add an explicit runtime test reference and verify method, role, object ownership, additional guards, and denied-write side-effect assertions."
+      "required_next_step": "Review this route's specific assertions within the named integration case, including six-role outcome, tenant/object ownership, and before/after state. Candidate mapping alone is not acceptance.",
+      "candidate_test_names": [
+        "tenant farm and plot API enforces membership, role permissions and RLS with pooled connections"
+      ]
     },
     {
       "route_id": 27,
@@ -421,7 +442,10 @@
         "cultivation.integration.test.ts"
       ],
       "evidence_status": "suite_candidate_only_not_route_accepted",
-      "required_next_step": "Add an explicit runtime test reference and verify method, role, object ownership, additional guards, and denied-write side-effect assertions."
+      "required_next_step": "Review this route's specific assertions within the named lifecycle integration case, including role/ownership guards, cross-tenant guessed IDs and state effects. Candidate mapping alone is not acceptance.",
+      "candidate_test_names": [
+        "cultivation lifecycle enforces crop ownership, transitions, observations and idempotent retries"
+      ]
     },
     {
       "route_id": 28,
@@ -435,7 +459,10 @@
         "cultivation.integration.test.ts"
       ],
       "evidence_status": "suite_candidate_only_not_route_accepted",
-      "required_next_step": "Add an explicit runtime test reference and verify method, role, object ownership, additional guards, and denied-write side-effect assertions."
+      "required_next_step": "Review this route's specific assertions within the named lifecycle integration case, including role/ownership guards, cross-tenant guessed IDs and state effects. Candidate mapping alone is not acceptance.",
+      "candidate_test_names": [
+        "cultivation lifecycle enforces crop ownership, transitions, observations and idempotent retries"
+      ]
     },
     {
       "route_id": 29,
@@ -449,7 +476,10 @@
         "cultivation.integration.test.ts"
       ],
       "evidence_status": "suite_candidate_only_not_route_accepted",
-      "required_next_step": "Add an explicit runtime test reference and verify method, role, object ownership, additional guards, and denied-write side-effect assertions."
+      "required_next_step": "Review this route's specific assertions within the named lifecycle integration case, including role/ownership guards, cross-tenant guessed IDs and state effects. Candidate mapping alone is not acceptance.",
+      "candidate_test_names": [
+        "cultivation lifecycle enforces crop ownership, transitions, observations and idempotent retries"
+      ]
     },
     {
       "route_id": 30,
@@ -463,7 +493,10 @@
         "cultivation.integration.test.ts"
       ],
       "evidence_status": "suite_candidate_only_not_route_accepted",
-      "required_next_step": "Add an explicit runtime test reference and verify method, role, object ownership, additional guards, and denied-write side-effect assertions."
+      "required_next_step": "Review this route's specific assertions within the named lifecycle integration case, including role/ownership guards, cross-tenant guessed IDs and state effects. Candidate mapping alone is not acceptance.",
+      "candidate_test_names": [
+        "cultivation lifecycle enforces crop ownership, transitions, observations and idempotent retries"
+      ]
     },
     {
       "route_id": 31,
@@ -477,7 +510,10 @@
         "cultivation.integration.test.ts"
       ],
       "evidence_status": "suite_candidate_only_not_route_accepted",
-      "required_next_step": "Add an explicit runtime test reference and verify method, role, object ownership, additional guards, and denied-write side-effect assertions."
+      "required_next_step": "Review this route's specific assertions within the named lifecycle integration case, including role/ownership guards, cross-tenant guessed IDs and state effects. Candidate mapping alone is not acceptance.",
+      "candidate_test_names": [
+        "cultivation lifecycle enforces crop ownership, transitions, observations and idempotent retries"
+      ]
     },
     {
       "route_id": 32,
@@ -491,7 +527,10 @@
         "cultivation.integration.test.ts"
       ],
       "evidence_status": "suite_candidate_only_not_route_accepted",
-      "required_next_step": "Add an explicit runtime test reference and verify method, role, object ownership, additional guards, and denied-write side-effect assertions."
+      "required_next_step": "Review this route's specific assertions within the named lifecycle integration case, including role/ownership guards, cross-tenant guessed IDs and state effects. Candidate mapping alone is not acceptance.",
+      "candidate_test_names": [
+        "cultivation lifecycle enforces crop ownership, transitions, observations and idempotent retries"
+      ]
     },
     {
       "route_id": 33,
@@ -505,7 +544,10 @@
         "cultivation.integration.test.ts"
       ],
       "evidence_status": "suite_candidate_only_not_route_accepted",
-      "required_next_step": "Add an explicit runtime test reference and verify method, role, object ownership, additional guards, and denied-write side-effect assertions."
+      "required_next_step": "Review this route's specific assertions within the named lifecycle integration case, including role/ownership guards, cross-tenant guessed IDs and state effects. Candidate mapping alone is not acceptance.",
+      "candidate_test_names": [
+        "cultivation lifecycle enforces crop ownership, transitions, observations and idempotent retries"
+      ]
     },
     {
       "route_id": 34,
@@ -519,7 +561,10 @@
         "cultivation.integration.test.ts"
       ],
       "evidence_status": "suite_candidate_only_not_route_accepted",
-      "required_next_step": "Add an explicit runtime test reference and verify method, role, object ownership, additional guards, and denied-write side-effect assertions."
+      "required_next_step": "Review this route's specific assertions within the named lifecycle integration case, including role/ownership guards, cross-tenant guessed IDs and state effects. Candidate mapping alone is not acceptance.",
+      "candidate_test_names": [
+        "cultivation lifecycle enforces crop ownership, transitions, observations and idempotent retries"
+      ]
     },
     {
       "route_id": 35,
@@ -533,7 +578,10 @@
         "cultivation.integration.test.ts"
       ],
       "evidence_status": "suite_candidate_only_not_route_accepted",
-      "required_next_step": "Add an explicit runtime test reference and verify method, role, object ownership, additional guards, and denied-write side-effect assertions."
+      "required_next_step": "Review this route's specific assertions within the named lifecycle integration case, including role/ownership guards, cross-tenant guessed IDs and state effects. Candidate mapping alone is not acceptance.",
+      "candidate_test_names": [
+        "cultivation lifecycle enforces crop ownership, transitions, observations and idempotent retries"
+      ]
     },
     {
       "route_id": 36,
@@ -547,7 +595,10 @@
         "cultivation.integration.test.ts"
       ],
       "evidence_status": "suite_candidate_only_not_route_accepted",
-      "required_next_step": "Add an explicit runtime test reference and verify method, role, object ownership, additional guards, and denied-write side-effect assertions."
+      "required_next_step": "Review this route's specific assertions within the named lifecycle integration case, including role/ownership guards, cross-tenant guessed IDs and state effects. Candidate mapping alone is not acceptance.",
+      "candidate_test_names": [
+        "cultivation lifecycle enforces crop ownership, transitions, observations and idempotent retries"
+      ]
     },
     {
       "route_id": 37,
@@ -561,7 +612,10 @@
         "cultivation.integration.test.ts"
       ],
       "evidence_status": "suite_candidate_only_not_route_accepted",
-      "required_next_step": "Add an explicit runtime test reference and verify method, role, object ownership, additional guards, and denied-write side-effect assertions."
+      "required_next_step": "Review this route's specific assertions within the named lifecycle integration case, including role/ownership guards, cross-tenant guessed IDs and state effects. Candidate mapping alone is not acceptance.",
+      "candidate_test_names": [
+        "cultivation lifecycle enforces crop ownership, transitions, observations and idempotent retries"
+      ]
     },
     {
       "route_id": 38,
@@ -575,7 +629,10 @@
         "cultivation.integration.test.ts"
       ],
       "evidence_status": "suite_candidate_only_not_route_accepted",
-      "required_next_step": "Add an explicit runtime test reference and verify method, role, object ownership, additional guards, and denied-write side-effect assertions."
+      "required_next_step": "Review this route's specific assertions within the named lifecycle integration case, including role/ownership guards, cross-tenant guessed IDs and state effects. Candidate mapping alone is not acceptance.",
+      "candidate_test_names": [
+        "cultivation lifecycle enforces crop ownership, transitions, observations and idempotent retries"
+      ]
     },
     {
       "route_id": 39,
