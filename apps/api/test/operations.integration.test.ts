@@ -2076,6 +2076,93 @@ test("agricultural operations enforce role, assignment, cycle integrity and offl
     const harvest=await app.inject({method:"POST",url:harvestUrl,headers:headers(fieldWorkerToken),payload:harvestPayload});
     assert.equal(harvest.statusCode,201);
     const harvestId=harvest.json().data.id as string;
+    const harvestRoleWriteCases=[
+      {role:"owner",token:ownerToken,allowed:true,mutationId:"40000000-0000-4000-8000-000000000051"},
+      {role:"admin",token:adminToken,allowed:true,mutationId:"40000000-0000-4000-8000-000000000052"},
+      {role:"farm_manager",token:farmManagerToken,allowed:true,mutationId:"40000000-0000-4000-8000-000000000053"},
+      {role:"agronomist",token:agronomistToken,allowed:false,mutationId:"40000000-0000-4000-8000-000000000054"},
+      {role:"viewer",token:viewerToken,allowed:false,mutationId:"40000000-0000-4000-8000-000000000055"}
+    ] as const;
+    const harvestRoleEvidence=async(mutationIds:string[])=>{
+      const client=await pool.connect();
+      try{
+        await client.query("BEGIN");
+        await client.query("SELECT set_config('app.tenant_id',$1,true)",[tenantId]);
+        const result=await client.query(
+          `SELECT
+            (SELECT count(*)::integer FROM harvest_records
+              WHERE tenant_id=$1 AND client_mutation_id=ANY($2::uuid[])) AS harvests,
+            (SELECT count(*)::integer FROM audit_logs
+              WHERE tenant_id=$1 AND action='harvest_record.created'
+                AND resource_id IN (SELECT id::text FROM harvest_records
+                  WHERE tenant_id=$1 AND client_mutation_id=ANY($2::uuid[]))) AS audits`,
+          [tenantId,mutationIds]
+        );
+        await client.query("COMMIT");
+        return result.rows[0];
+      }finally{client.release();}
+    };
+    const harvestRoleMutationIds=harvestRoleWriteCases.map(item=>item.mutationId);
+    const harvestRoleBefore=await harvestRoleEvidence(harvestRoleMutationIds);
+    for(const item of harvestRoleWriteCases){
+      const response=await app.inject({
+        method:"POST",url:harvestUrl,headers:headers(item.token),
+        payload:{...harvestPayload,clientMutationId:item.mutationId,
+          quantityGross:8,quantityNet:7,rejectedQuantity:1,grade:"B"}
+      });
+      assert.equal(response.statusCode,item.allowed?201:403,
+        `harvest:write role contract failed for ${item.role}; response=${response.body}`);
+    }
+    assert.deepEqual(await harvestRoleEvidence(harvestRoleMutationIds),{harvests:3,audits:3},
+      "only owner, admin and farm_manager may create harvest records beyond field_worker");
+    assert.equal(harvestRoleBefore.harvests,0);
+    assert.equal(harvestRoleBefore.audits,0);
+
+    // Create a same-tenant harvest in another cycle so collection reads prove
+    // parent-cycle isolation against a real record, not only an empty fixture.
+    const secondCycleHarvestMutationId="40000000-0000-4000-8000-000000000056";
+    const secondCycleHarvest=await app.inject({
+      method:"POST",
+      url:`/api/v1/tenants/${tenantId}/planting-cycles/${secondCycleId}/harvests`,
+      headers:headers(ownerToken),
+      payload:{...harvestPayload,clientMutationId:secondCycleHarvestMutationId,
+        quantityGross:5,quantityNet:5,rejectedQuantity:0}
+    });
+    assert.equal(secondCycleHarvest.statusCode,201);
+    const secondCycleHarvestId=secondCycleHarvest.json().data.id as string;
+
+    // harvest:read is available to all six roles; each response must remain
+    // scoped to the requested tenant and planting-cycle parent.
+    const harvestReadCases=[
+      ["owner",ownerToken],["admin",adminToken],["farm_manager",farmManagerToken],
+      ["agronomist",agronomistToken],["field_worker",fieldWorkerToken],["viewer",viewerToken]
+    ] as const;
+    for(const [role,token] of harvestReadCases){
+      const response=await app.inject({method:"GET",url:harvestUrl,headers:headers(token)});
+      assert.equal(response.statusCode,200,`harvest:read must be allowed for ${role}`);
+      assert.ok(response.json().data.some((row:{id:string})=>row.id===harvestId),
+        `harvest:read for ${role} must return the requested cycle's harvest`);
+      assert.ok(!response.json().data.some((row:{id:string})=>row.id===secondCycleHarvestId),
+        `harvest:read for ${role} must not disclose a harvest from another cycle`);
+    }
+    const secondCycleHarvestRead=await app.inject({
+      method:"GET",url:`/api/v1/tenants/${tenantId}/planting-cycles/${secondCycleId}/harvests`,
+      headers:headers(ownerToken)
+    });
+    assert.equal(secondCycleHarvestRead.statusCode,200);
+    assert.deepEqual(secondCycleHarvestRead.json().data.map((row:{id:string})=>row.id),[secondCycleHarvestId]);
+    const foreignTenantHarvestRead=await app.inject({
+      method:"GET",url:`/api/v1/tenants/${betaTenantId}/planting-cycles/${betaCycleId}/harvests`,
+      headers:headers(betaOwnerToken)
+    });
+    assert.equal(foreignTenantHarvestRead.statusCode,200);
+    assert.deepEqual(foreignTenantHarvestRead.json().data,[]);
+    const deniedForeignTenantHarvestRead=await app.inject({
+      method:"GET",url:`/api/v1/tenants/${betaTenantId}/planting-cycles/${betaCycleId}/harvests`,
+      headers:headers(ownerToken)
+    });
+    assert.equal(deniedForeignTenantHarvestRead.statusCode,403);
+
     const harvestReplay=await app.inject({method:"POST",url:harvestUrl,headers:headers(fieldWorkerToken),payload:harvestPayload});
     assert.equal(harvestReplay.statusCode,200);
 
