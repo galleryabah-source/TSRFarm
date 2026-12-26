@@ -2,7 +2,17 @@ import type { FastifyReply, FastifyRequest } from "fastify";
 import type { Pool, PoolClient } from "pg";
 import { isOidcConfigured, verifyAccessToken } from "../auth/oidc.js";
 
-export type TenantPermission = "farm:read" | "farm:write" | "plot:read" | "plot:write" | "plot:archive" | "cycle:read" | "cycle:write" | "observation:read" | "observation:write" | "care_task:read" | "care_task:write" | "care_task:complete" | "care_task:assess" | "treatment:read" | "treatment:write" | "harvest:read" | "harvest:write" | "ledger:read" | "ledger:write" | "costing:manage" | "sync:push" | "sync:pull" | "device:manage" | "plant_health:read" | "plant_health:write" | "plant_health:assess" | "soil_health:read" | "soil_health:write" | "soil_health:interpret" | "analytics:read";
+export const TENANT_PERMISSIONS = [
+  "farm:read", "farm:write", "plot:read", "plot:write", "plot:archive",
+  "cycle:read", "cycle:write", "observation:read", "observation:write",
+  "care_task:read", "care_task:write", "care_task:complete", "care_task:assess",
+  "treatment:read", "treatment:write", "harvest:read", "harvest:write",
+  "ledger:read", "ledger:write", "costing:manage",
+  "sync:push", "sync:pull", "device:manage",
+  "plant_health:read", "plant_health:write", "plant_health:assess",
+  "soil_health:read", "soil_health:write", "soil_health:interpret", "analytics:read"
+] as const;
+export type TenantPermission = typeof TENANT_PERMISSIONS[number];
 export type TenantActor = { userId: string; membershipId: string; tenantId: string; role: string };
 export type TenantResult = { statusCode?: number; body: unknown };
 
