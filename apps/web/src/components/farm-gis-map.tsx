@@ -279,7 +279,7 @@ export function FarmGisMap({ plots, selectedPlotId, center, onSelectPlot, onSave
       {drawing && <p className="farm-gis-draw-hint">Klik peta untuk menambahkan titik sudut secara berurutan. Minimal 3 titik; klik Simpan batas untuk menutup polygon. Geometri akan divalidasi server sebelum disimpan.</p>}
       {error && <p className="error" role="alert">{error}{conflictRevision !== null ? ` Versi server terbaru: ${conflictRevision}. Geometri lokal tetap dipertahankan pada peta untuk ditinjau; jangan kirim ulang sebelum rekonsiliasi.` : ""}</p>}
       <div ref={containerRef} className="farm-gis-map-canvas" />
-      {!ready && <p className="farm-gis-map-loading">Memuat peta vektor…</p>}
+      {!ready && !error && <p className="farm-gis-map-loading">Memuat peta vektor…</p>}
       <p className="farm-gis-integrity-note">Atribusi peta mengikuti penyedia style yang dikonfigurasi. Batas petak berasal dari data tenant yang tersimpan; tidak ada geometri yang diperkirakan otomatis.</p>
     </section>
   );
