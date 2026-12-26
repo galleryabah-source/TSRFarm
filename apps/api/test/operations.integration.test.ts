@@ -348,6 +348,20 @@ test("agricultural operations enforce role, assignment, cycle integrity and offl
     assert.equal(Number(listedInput.quantityOnHand),20);
     assert.equal(listedInput.lowStock,false);
 
+    const farmInputListRoleMatrix=[
+      ["owner",ownerToken,200],["admin",adminToken,200],["farm_manager",farmManagerToken,200],
+      ["agronomist",agronomistToken,200],["field_worker",fieldWorkerToken,403],["viewer",viewerToken,200]
+    ] as const;
+    for(const [role,token,expectedStatus] of farmInputListRoleMatrix){
+      const response=await farmInputApp.inject({
+        method:"GET",url:`/api/v1/tenants/${tenantId}/farm-inputs`,headers:headers(token)
+      });
+      assert.equal(response.statusCode,expectedStatus,
+        `${role} farm-input inventory listing must match ledger:read policy`);
+      if(expectedStatus===200) assert.ok(response.json().data.some((item:{id:string})=>item.id===inputId));
+      else assert.equal(response.json().error.code,"PERMISSION_DENIED");
+    }
+
     const consumptionPayload={
       clientMutationId:"60000000-0000-4000-8000-000000000003",
       quantity:4,occurredAt:"2026-12-12T03:00:00.000Z",notes:"Pemupukan uji integrasi"
@@ -533,6 +547,18 @@ test("agricultural operations enforce role, assignment, cycle integrity and offl
       }
     });
     assert.equal(betaReceipt.statusCode,201);
+    const alphaInventoryAfterBetaCreation=await farmInputApp.inject({
+      method:"GET",url:`/api/v1/tenants/${tenantId}/farm-inputs`,headers:headers(ownerToken)
+    });
+    assert.equal(alphaInventoryAfterBetaCreation.statusCode,200);
+    assert.equal(alphaInventoryAfterBetaCreation.json().data.some((item:{id:string})=>item.id===betaInputId),false,
+      "Alpha inventory listing must not disclose a Beta-owned input item");
+    const betaInventory=await farmInputApp.inject({
+      method:"GET",url:`/api/v1/tenants/${betaTenantId}/farm-inputs`,headers:headers(betaOwnerToken)
+    });
+    assert.equal(betaInventory.statusCode,200);
+    assert.equal(betaInventory.json().data.some((item:{id:string})=>item.id===betaInputId),true,
+      "Beta owner must see its own inventory item");
     const foreignConsumptionMutationId="60000000-0000-4000-8000-000000000016";
     const readBetaStockMovements=async()=>{
       const client=await pool.connect();
