@@ -1939,6 +1939,52 @@ test("agricultural operations enforce role, assignment, cycle integrity and offl
       "a harvest record must not be received as stock under another cycle in the same tenant");
     assert.deepEqual(await readWrongCycleReceiptEvidence(),wrongCycleStockReceiptBefore,
       "wrong-cycle harvest receipt must not create a lot, movement, audit event or idempotency receipt");
+
+    const readStockReceiptEvidence=async(mutationId:string)=>{
+      const client=await pool.connect();
+      try{
+        await client.query("BEGIN");
+        await client.query("SELECT set_config('app.tenant_id',$1,true)",[tenantId]);
+        const result=await client.query(
+          `SELECT
+            (SELECT count(*)::integer FROM harvest_stock_lots WHERE tenant_id=$1 AND harvest_record_id=$2) AS lots,
+            (SELECT count(*)::integer FROM harvest_stock_movements WHERE tenant_id=$1 AND source_harvest_record_id=$2) AS movements,
+            (SELECT count(*)::integer FROM audit_logs WHERE tenant_id=$1 AND resource_type='harvest_stock_lot'
+              AND resource_id IN (SELECT id::text FROM harvest_stock_lots WHERE tenant_id=$1 AND harvest_record_id=$2)) AS audits,
+            (SELECT count(*)::integer FROM harvest_stock_lots WHERE tenant_id=$1 AND client_mutation_id=$3) AS receipts`,
+          [tenantId,harvestId,mutationId]
+        );
+        await client.query("COMMIT");
+        return result.rows[0];
+      }finally{client.release();}
+    };
+    const foreignTenantStockReceiptMutationId="50000000-0000-4000-8000-000000000008";
+    const beforeForeignTenantStockReceipt=await readStockReceiptEvidence(foreignTenantStockReceiptMutationId);
+    const foreignTenantStockReceipt=await stockApp.inject({
+      method:"POST",
+      url:`/api/v1/tenants/${betaTenantId}/planting-cycles/${betaCycleId}/harvests/${harvestId}/stock-lot`,
+      headers:headers(betaOwnerToken),
+      payload:{...stockLotPayload,clientMutationId:foreignTenantStockReceiptMutationId}
+    });
+    assert.equal(foreignTenantStockReceipt.statusCode,404,
+      "a harvest UUID owned by another tenant must not be receivable into a foreign tenant's stock");
+    assert.deepEqual(await readStockReceiptEvidence(foreignTenantStockReceiptMutationId),beforeForeignTenantStockReceipt,
+      "foreign-tenant stock receipt must not create a lot, movement, audit event or idempotency receipt");
+
+    for(const [role,token,mutationId] of [
+      ["agronomist",agronomistToken,"50000000-0000-4000-8000-000000000009"],
+      ["viewer",viewerToken,"50000000-0000-4000-8000-000000000010"]
+    ] as const){
+      const beforeDeniedStockReceipt=await readStockReceiptEvidence(mutationId);
+      const deniedStockReceipt=await stockApp.inject({
+        method:"POST",url:stockLotUrl,headers:headers(token),
+        payload:{...stockLotPayload,clientMutationId:mutationId}
+      });
+      assert.equal(deniedStockReceipt.statusCode,403,`${role} must not create harvest stock receipts without harvest:write`);
+      assert.deepEqual(await readStockReceiptEvidence(mutationId),beforeDeniedStockReceipt,
+        `${role} denied stock receipt must not create a lot, movement, audit event or idempotency receipt`);
+    }
+
     const stockLot=await stockApp.inject({
       method:"POST",url:stockLotUrl,headers:headers(fieldWorkerToken),payload:stockLotPayload
     });
