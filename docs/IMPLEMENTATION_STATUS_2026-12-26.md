@@ -359,3 +359,13 @@ Do not average these figures into a production-readiness percentage. Hosting, fi
 - Matrix totals are now 39 runtime-accepted routes (IDs 3–20, 21–37, 63–66), 1 handler-contract route (ID 2), and 51 candidate-only routes. Overall status remains `OPEN_NOT_ACCEPTANCE`; this is not completion of the 91-route authorization audit.
 - PR #197 remains Draft/Open/unmerged. The API lockfile is still not committed and Docker dependency installation reproducibility remains open. No production deployment or production migration was performed.
 
+## 33. Decision-support evidence read authorization and agronomic guardrails — exact code head 643dcd01c22f9cccdfb7ead894348078f2035b72
+
+- Route ID 38, `GET /api/v1/tenants/:tenantId/planting-cycles/:cycleId/decision-support-evidence`, is now recorded as `route_runtime_accepted`.
+- The cultivation PostgreSQL integration test exercises the registered route under all six roles. Owner, admin and agronomist receive HTTP 200; farm_manager, field_worker and viewer receive HTTP 403 because the route additionally requires `soil_health:interpret` alongside plant-health and cycle read authority.
+- Allowed responses are checked against the requested cycle and include its plant-health cases and analyzed soil samples. Decision support explicitly requires human review, leaves recommendation status `not_generated`, and preserves guardrails that diagnosis is not inferred and care tasks are not created automatically.
+- An Alpha actor probing decision-support evidence for a Beta-owned cycle through the Alpha tenant URL receives HTTP 404.
+- Exact code head `643dcd01c22f9cccdfb7ead894348078f2035b72` passed API PR run `51959646447`: API build/unit, PostgreSQL integration (51 tests, 51 passed, 0 failed), browser sync E2E and container image build. Database PR run `51959646449` passed migration/RLS and PostGIS smoke. Local staging PR rehearsal `51959646452` passed. Matching push API `51959640413`, Database `51959640375` and Local staging `51959640374` passed.
+- Matrix totals are now 40 runtime-accepted routes (IDs 3–20, 21–38, 63–66), 1 handler-contract route (ID 2), and 50 candidate-only routes. Overall status remains `OPEN_NOT_ACCEPTANCE`; this is not completion of the 91-route authorization audit.
+- PR #197 remains Draft/Open/unmerged. The API lockfile is still not committed and Docker dependency installation reproducibility remains open. No production deployment or production migration was performed.
+
