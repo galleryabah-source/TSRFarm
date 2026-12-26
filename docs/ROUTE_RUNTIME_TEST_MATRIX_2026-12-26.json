@@ -44,8 +44,8 @@
       "additional_guard": "published encyclopedia view only",
       "source_module": "crops.ts",
       "candidate_test_suites": [
-        "crops.test.ts",
-        "crops.postgres.integration.test.ts"
+        "crops.postgres.integration.test.ts",
+        "crops.test.ts"
       ],
       "evidence_status": "route_runtime_accepted",
       "required_next_step": "Retain live PostgreSQL publication-filtering evidence; reassess if the public encyclopedia view, grants, or publication lifecycle changes.",
