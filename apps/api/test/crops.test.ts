@@ -81,3 +81,23 @@ test("unpublished or missing crop profile returns 404", async () => {
   assert.equal(response.statusCode, 404);
   await app.close();
 });
+
+
+test("published crop profile lookup uses the public route and parameterized code", async () => {
+  const profile = {
+    crop_id: "id-rice",
+    code: "rice",
+    name: "Padi",
+    accepted_scientific_name: "Oryza sativa L.",
+    sources: [{ title: "Reviewed source", url: "https://example.test/source" }]
+  };
+  const { pool, calls } = fakePool([profile]);
+  const app = buildApp(pool);
+  const response = await app.inject({ method: "GET", url: "/api/v1/crops/rice" });
+  assert.equal(response.statusCode, 200);
+  assert.deepEqual(response.json().data, profile);
+  assert.match(calls[0].text, /FROM published_crop_encyclopedia/);
+  assert.match(calls[0].text, /WHERE code = \$1/);
+  assert.deepEqual(calls[0].values, ["rice"]);
+  await app.close();
+});

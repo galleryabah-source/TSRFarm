@@ -931,6 +931,39 @@ $function_security$;
 \echo 'Restricted runtime login security checks passed.'
 
 
+-- The API runtime uses lifecycle transitions and append-only evidence.
+-- No application table may grant it direct DELETE, including identity tables.
+DO $runtime_no_hard_delete$
+DECLARE
+  relation_record record;
+BEGIN
+  FOR relation_record IN
+    SELECT c.oid, c.relname
+    FROM pg_class c
+    JOIN pg_namespace n ON n.oid = c.relnamespace
+    WHERE n.nspname = 'tsrfarm'
+      AND c.relkind IN ('r', 'p', 'v', 'f')
+  LOOP
+    IF has_table_privilege('app_runtime_ci', relation_record.oid, 'DELETE') THEN
+      RAISE EXCEPTION 'Runtime login has forbidden DELETE privilege on tsrfarm.%', relation_record.relname;
+    END IF;
+  END LOOP;
+
+  BEGIN
+    EXECUTE 'DELETE FROM tsrfarm.tenants WHERE false';
+    RAISE EXCEPTION 'Runtime login unexpectedly has DELETE on tenants';
+  EXCEPTION WHEN insufficient_privilege THEN NULL;
+  END;
+
+  BEGIN
+    EXECUTE 'DELETE FROM tsrfarm.tenant_memberships WHERE false';
+    RAISE EXCEPTION 'Runtime login unexpectedly has DELETE on tenant_memberships';
+  EXCEPTION WHEN insufficient_privilege THEN NULL;
+  END;
+END;
+$runtime_no_hard_delete$;
+
+
 -- Tenant lifecycle writes are intentionally outside the application runtime.
 -- app_identity_lock has only UPDATE(id), which PostgreSQL requires for the
 -- FOR SHARE lock; it cannot mutate tenant status or other tenant attributes.
@@ -996,3 +1029,28 @@ BEGIN
   END LOOP;
 END;
 $cime_runtime_isolation$;
+
+-- Schema-wide runtime hard-delete deny check.
+-- Keep this after all migrations in every runtime-security runner. This
+-- catalog-driven assertion catches future tables/views/partitions and grants
+-- that would otherwise escape a hand-maintained table allowlist.
+DO $runtime_no_hard_delete$
+DECLARE
+  relation_record record;
+BEGIN
+  FOR relation_record IN
+    SELECT c.oid, n.nspname, c.relname, c.relkind
+    FROM pg_class c
+    JOIN pg_namespace n ON n.oid = c.relnamespace
+    WHERE n.nspname = 'tsrfarm'
+      AND c.relkind IN ('r', 'p', 'v', 'm', 'f')
+    ORDER BY c.relname
+  LOOP
+    IF has_table_privilege(current_user, relation_record.oid, 'DELETE') THEN
+      RAISE EXCEPTION
+        'Runtime principal has effective DELETE on %.% (relkind %)',
+        relation_record.nspname, relation_record.relname, relation_record.relkind;
+    END IF;
+  END LOOP;
+END;
+$runtime_no_hard_delete$;

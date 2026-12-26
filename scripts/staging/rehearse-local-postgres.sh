@@ -131,7 +131,8 @@ for migration in \
   0051_plant_health_effectiveness_followups.sql \
   0052_plot_boundary_postgis.sql \
   0053_plot_boundary_revision.sql \
-  0054_plot_boundary_mutation_receipts.sql; do
+  0054_plot_boundary_mutation_receipts.sql \
+  0055_revoke_runtime_hard_delete.sql; do
   psql_file "database/migrations/$migration"
 done
 
@@ -192,7 +193,7 @@ printf '\n[6b/8] Asserting schema isolation and least-privilege grants\n'
 psql_file "database/tests/staging_schema_isolation_smoke.sql"
 
 printf '\n[7/8] Installing API dependencies and running API tests against the disposable database\n'
-npm --prefix "$API_DIR" install --no-package-lock --ignore-scripts
+npm --prefix "$API_DIR" ci --ignore-scripts --no-audit --no-fund
 (
   cd "$API_DIR"
   DATABASE_URL="postgresql://postgres:$POSTGRES_PASSWORD@127.0.0.1:$HOST_PORT/$DB_NAME" \

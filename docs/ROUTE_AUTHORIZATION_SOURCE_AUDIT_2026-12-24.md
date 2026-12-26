@@ -1,67 +1,79 @@
 # TSRFARM — Route Authorization Source Audit
 
-**Branch:** `security/tsrfarm-route-auth-source-audit`  
-**Base:** `security/tsrfarm-role-permission-matrix-coverage`  
-**Snapshot:** 2026-12-24  
-**Status:** Source inspection in progress; this report is not an authorization sign-off.
+**Branch:** `security/runtime-delete-privilege-hardening`  
+**Snapshot:** 2026-12-26 (updated after Plant Health probes and portable API image gate)  
+**Manifest:** `docs/ROUTE_AUTHORIZATION_MANIFEST_2026-12-24.md`  
+**Status:** Static source-parity controls and selected PostgreSQL-backed runtime probes are implemented. Full 91-route runtime acceptance remains OPEN.
 
-## Purpose
+## Scope and evidence
 
-The executable route inventory in `apps/api/test/route-inventory.test.ts` asserts 91 explicitly registered API method/path patterns. That assertion is a route-registration drift guard only. It does not derive or verify each route's authorization policy. This audit records authorization contracts observed in route handlers and distinguishes explicit permission checks from secondary role/device checks.
+The route inventory contains 91 unique HTTP method/path patterns. The authorization manifest records the policy kind, base permission, additional guard and source module for each route.
 
-## Source-verified permission families
+`apps/api/test/route-auth-source-parity.test.ts` checks:
 
-The following permission families were found in the registered route modules:
+1. Every manifest row resolves to exactly one registered handler source declaration.
+2. Public and OIDC identity routes do not accidentally use tenant context; identity discovery verifies the access token.
+3. The permission set in the manifest exactly matches permissions passed to `withTenantContext` plus secondary `roleCan(actor.role, permission)` checks found in the handler.
+4. Routes classified as `tenant_permission_plus_role_guard` contain a detectable executable role-guard pattern (`roleCan`, `adminOnly`, explicit `actor.role` comparison or a literal role allow-list).
+5. Routes classified as `tenant_permission_plus_device` contain both `authenticateSyncDevice` and `isAuthenticatedSyncDevice` in the registered handler.
+6. The independent route inventory and Fastify registration set remain exactly aligned at 91 routes.
+7. Permission expressions must be statically auditable; unresolved aliases, cycles, spread arrays, invalid tokens and unsupported dynamic expressions fail closed. Statically enumerated conditional branches are both inspected.
 
-| Route module / domain | Permission contract observed in source | Additional guard / note |
-|---|---|---|
-| Public crop catalog | Public published-catalog reads | No tenant context |
-| Identity | OIDC identity verification | Membership discovery occurs before tenant selection |
-| Farms and plots | `farm:read`, `farm:write`, `plot:read`, `plot:write`, `plot:archive` | Parent farm / plot relation must be checked |
-| Cultivation | `cycle:read`, `cycle:write`, `observation:read`, `observation:write` | Cycle, plot and crop relation checks |
-| Care operations | `care_task:read`, `care_task:write`, `care_task:complete` | Assignment and lifecycle guards |
-| Care outcome evaluation | `care_task:read`, `care_task:assess` | Assessment is role-restricted in handler |
-| Care calendar and templates | `care_task:read`, `care_task:write` | Tenant-owned template/version boundaries |
-| Recovery timeline / intelligence | `cycle:read` | Read-only projections; evidence constraints remain separate |
-| Decision-support evidence | `cycle:read` plus `soil_health:interpret` | Both checks are evaluated in handler |
-| Farm-input inventory | `ledger:read`, `ledger:write` | Item/cycle ownership and atomic ledger movement |
-| Production costing policies | `ledger:read`, `costing:manage` | Decision evidence and approval are separate mutations |
-| Command center | `farm:read` | Sensitive finance/care sections additionally use `ledger:read` / `care_task:read` |
-| Care-task media | Tenant-context guarded routes | Exact per-handler permission and asset ownership still require row-by-row extraction |
-| Plant health | `plant_health:read`, `plant_health:write` | Assessment and resolution have additional role checks |
-| Analytics | `analytics:read` | Financial aggregate additionally checks `ledger:read` |
-| Soil health | `soil_health:read`, `soil_health:write`, `soil_health:interpret` | Interpretation is distinct from ordinary sample read/write |
-| Device administration | `device:manage` | Owner/admin-only guard is explicit |
-| Sync batch / changes | `sync:push`, `sync:pull` | Device credential authentication is an additional gate |
-| Bootstrap | `sync:pull`, `device:manage` | Bootstrap invalidation is administrative recovery and does not require device credential |
+This is source-level drift detection. It is not proof that every guard's business semantics are correct, nor a substitute for PostgreSQL-backed adversarial tests.
 
-## Explicitly observed secondary authorization controls
+## Corrected authorization interpretations
 
-- `devices.ts` applies an owner/admin-only guard to device administration in addition to `device:manage`.
-- Sync push/pull and bootstrap snapshot/session operations call `authenticateSyncDevice`; a valid tenant membership alone is insufficient.
-- Decision-support evidence requires both `soil_health:interpret` and `cycle:read`.
-- Analytics requires `analytics:read`; financial aggregates are omitted unless `ledger:read` is also granted.
-- Command Center conditionally returns sensitive finance/inventory and care sections based on their corresponding read permissions.
-- Plant Health assessment and case resolution include role-specific checks beyond the base `plant_health:write` gate.
-- Public crop routes and identity discovery are intentionally not tenant-context routes.
+- **Care outcome evaluation:** GET uses `care_task:read`; POST uses `care_task:assess`. The latter is restricted by the tenant role-permission matrix; the route handler does not contain a separate owner/admin/agronomist allow-list.
+- **Decision-support evidence:** base `plant_health:read`, plus `roleCan` checks for `soil_health:interpret` and `cycle:read`.
+- **Command Center:** base `farm:read`; sensitive finance/inventory and care sections are conditionally included using `ledger:read` and `care_task:read`.
+- **Analytics overview:** base `analytics:read`; financial aggregates additionally require `ledger:read`.
+- **Analytics trends:** operational observation, treatment and harvest-event trends only; no ledger aggregate and no secondary `ledger:read` check.
+- **Cycle performance:** base `cycle:read`; finance/stock aggregates are conditionally included using `ledger:read`.
+- **Device inventory GET:** `device:manage` is restricted to owner/admin by the role-permission matrix. This handler does not add a separate explicit role guard.
+- **Device administration mutations:** use `device:manage` plus an explicit owner/admin guard.
+- **Sync and device-bound bootstrap:** tenant permission is not sufficient; an authenticated device credential is also required. Bootstrap invalidation is an owner/admin recovery action and intentionally does not require a device credential.
 
-## Acceptance gap — do not mark complete
+## Runtime evidence already present
 
-The source review has not yet produced a canonical 91-row manifest with one record per HTTP method/path, exact permission expression, additional guard, and adversarial test reference. In particular:
+- `apps/api/test/tenant.integration.test.ts` exercises the six tenant roles across farm and plot read/write/archive operations. Denied mutations are checked for unchanged domain and audit state.
+- The same tenant integration suite checks guessed foreign tenant IDs, mismatched same-tenant parent/child IDs, and zero side effects for selected denied cross-tenant farm/plot mutations.
+- Pooled connection isolation is tested for successful and failed requests: a one-connection API pool serves different subjects/tenants sequentially, the released connection is checked for cleared transaction-local tenant and identity settings, a forced database-error request is followed by the same cleanup assertion, and 24 overlapping requests across two tenants are checked for tenant-correct results.
+- Membership downgrade, membership suspension and tenant suspension are tested against authorization row-lock serialization.
+- Boundary mutation tests cover idempotent replay, conflicting mutation IDs, stale revisions, denied viewer writes, and atomic rollback of geometry/revision/receipt when audit append fails.
+- `apps/api/test/devices.integration.test.ts` exercises the six tenant roles against device listing/creation and sync/bootstrap boundaries. It snapshots device, challenge, credential, sync, bootstrap and audit state before denied requests and asserts that those requests leave state unchanged. It also exercises cross-tenant device/bootstrap probes and device-management mutation denial.
+- `apps/api/test/soil-health.integration.test.ts` exercises field-worker sample creation, viewer denial with unchanged sample/result/audit counts, exact idempotent replay and conflicting replay, field-worker denial of interpretation, cross-tenant nested sample lookup rejection, agronomist result entry, viewer result read, and atomic rollback of result/status writes when the final audit append is forced to fail.
+- `apps/api/test/plant-health-security.integration.test.ts` exercises viewer denial without case/audit side effects, field-worker case creation, invalid source-observation rejection, field-worker expert-review denial without assessment/audit side effects, agronomist expert review, follow-up idempotent replay and key-reuse conflict, cross-tenant nested case lookup rejection, and a forced audit failure. A non-transactional sequence sentinel proves the audit trigger was reached; assertions prove the new follow-up and its inline observation are rolled back together. It also verifies field-worker resolution denial, agronomist resolution, and rejection of follow-ups after case closure.
+- The cultivation integration suite also exercises the care-task media upload-intent failure path with a disposable database trigger; this proves the intent transaction rolls back when the injected database write fails, but does not replace a complete live Storage-provider acceptance test.
+- Operations, costing, bootstrap-concurrency and tenant-membership-lock integration suites provide additional targeted runtime coverage.
+- `database/tests/tenant_rls_catalog_smoke.sql` checks ENABLE/FORCE RLS coverage for the tenant-owned inventory and future tables carrying `tenant_id`.
+- `database/tests/runtime_security_smoke.sql` runs as the actual restricted `app_runtime_ci` login and verifies role attributes, schema access, search path, forbidden DDL/public access, hard-delete restrictions and fail-closed RLS behavior.
 
-1. The route registration inventory must be joined to each concrete handler declaration, not inferred from route names.
-2. Multi-permission handlers and conditional field-level authorization must be represented explicitly.
-3. Device credential requirements must be distinguished from tenant membership and role permission.
-4. Every mutation needs a negative test proving no domain row, audit success event, ledger entry, sync receipt, or outbox side effect survives rejection where those effects apply.
-5. Cross-tenant nested parent/child identifiers must be tested for each high-risk write family.
-6. The test must detect drift between actual handler policy and the reviewed manifest; a duplicate hard-coded list that merely repeats expected values is insufficient.
+These are meaningful controls, but they do not yet constitute a complete negative-test matrix for all 91 routes and every side-effecting subsystem.
 
-## Recommended implementation sequence
+## Remaining acceptance gaps — OPEN
 
-1. Complete row-level extraction for all 91 method/path patterns and attach source file/handler evidence.
-2. Introduce a typed authorization manifest with explicit policy kinds: `public`, `oidc_identity`, `tenant_permission`, `tenant_multi_permission`, and `tenant_permission_plus_device`.
-3. Add source/registration parity validation that fails closed for unknown or unclassified routes.
-4. Expand PostgreSQL-backed adversarial tests for soil sample/result, farm-input movement/consumption, costing approval/evidence, media upload confirmation, Plant Health follow-up, and sync/bootstrap session ownership.
-5. Keep this work on the isolated branch and draft PR until exact-head CI and review acceptance are green.
+1. Expand role/permission runtime probes across every critical permission family and every route where role-specific behavior changes the result.
+2. Expand guessed foreign-ID and mismatched nested parent/child tests across all high-risk writes, especially media and bootstrap sessions. Soil sample and Plant Health nested tenant rejection now have dedicated PostgreSQL-backed runtime probes.
+3. For each denied mutation family, prove that domain rows and all applicable audit, ledger, sync receipt, outbox and media effects remain unchanged. Existing checks cover selected paths, not every mutation family.
+4. Extend pooled-connection failure coverage beyond the forced database-error case to additional rollback/timeout/cancellation paths; retain the sequential, concurrent and failed-request cleanup assertions.
+5. Complete human review of manifest semantics against product/business policy; AST parity can prove source consistency but cannot decide whether a permission is appropriate.
+6. Complete staging security acceptance using the intended production identity issuer, audience, JWKS, database runtime role and storage policy.
 
-**Decision:** authorization coverage remains OPEN. No production readiness claim is made by this report.
+## CI routing observation
+
+PR #195 targets `sync/boundary-acknowledgement-persistence`; its earlier PR event did not run API or Database checks because the workflow branch filters omitted `sync/**`. PR #198 now adds `sync/**` to push and pull-request filters for API and Database workflows, and adds `gis/**` to the API pull-request filter. The push and pull-request API/Database workflows for PR #198's current head completed successfully. PR #198 remains Draft, so PR #195 will not inherit the corrected target-branch workflow filter until that configuration change is approved and merged into its base branch. Do not treat an absent check as a passing check.
+
+## Exact-head CI evidence
+
+The exact PR #197 code head inspected for this snapshot is `3af16c32b3da03b29c500d15b55399d0a28b2df8`.
+
+On that exact code SHA, API, Database and disposable staging workflows completed successfully:
+
+- **Database checks:** `postgres-migration-and-rls` and `postgis-capability-smoke`.
+- **API checks:** `api-build-and-test`, `api-postgres-integration`, `browser-sync-e2e` and `container-image-build`.
+- **Container image build:** the production image built from the repository root, started with no external credentials, ran as a non-root user, and passed the process health probe.
+- **Local staging rehearsal:** `disposable-postgres-rehearsal`.
+
+The API integration workflow includes the soil-health and Plant Health security runtime tests and completed successfully on this SHA. The new container-image job verifies image construction and process startup only; it does not prove live Supabase connectivity, real-provider authentication, Storage access or production deployment. This evidence is not a substitute for full route-by-route security sign-off. Recheck the exact head after any subsequent code commit.
+
+**Decision:** route authorization source parity and selected runtime controls have materially improved, but authorization acceptance remains OPEN. PR #197 remains Draft. No merge to `main`, production migration, or production deployment is authorized by this report.

@@ -236,6 +236,45 @@ test("agricultural operations enforce role, assignment, cycle integrity and offl
     assert.equal(inputCreated.statusCode,201);
     const inputId=inputCreated.json().data.id as string;
 
+    const inventoryBeforeDeniedCreate=await farmInputApp.inject({
+      method:"GET",url:`/api/v1/tenants/${tenantId}/farm-inputs`,headers:headers(ownerToken)
+    });
+    assert.equal(inventoryBeforeDeniedCreate.statusCode,200);
+    const deniedCreateRoles=[
+      ["agronomist",agronomistToken],["field_worker",fieldWorkerToken],["viewer",viewerToken]
+    ] as const;
+    for(const [role,token] of deniedCreateRoles){
+      const deniedCreate=await farmInputApp.inject({
+        method:"POST",url:`/api/v1/tenants/${tenantId}/farm-inputs`,
+        headers:headers(token),payload:{
+          sku:`CI-DENIED-${role.toUpperCase()}`,name:"Item yang harus ditolak",
+          category:"fertilizer",quantityUnit:"kg",defaultUnitCost:100,
+          currency:"IDR",reorderLevel:1
+        }
+      });
+      assert.equal(deniedCreate.statusCode,403,
+        `${role} must not create farm-input inventory without ledger:write`);
+    }
+    const inventoryAfterDeniedCreate=await farmInputApp.inject({
+      method:"GET",url:`/api/v1/tenants/${tenantId}/farm-inputs`,headers:headers(ownerToken)
+    });
+    assert.deepEqual(
+      inventoryAfterDeniedCreate.json().data.map((item:{id:string})=>item.id),
+      inventoryBeforeDeniedCreate.json().data.map((item:{id:string})=>item.id),
+      "denied farm-input creation attempts must not persist inventory items"
+    );
+
+    const alphaCreatesInBetaTenant=await farmInputApp.inject({
+      method:"POST",url:`/api/v1/tenants/${betaTenantId}/farm-inputs`,
+      headers:headers(ownerToken),payload:{
+        sku:"CI-ALPHA-IN-BETA",name:"Cross-tenant item must be rejected",
+        category:"fertilizer",quantityUnit:"kg",defaultUnitCost:100,
+        currency:"IDR",reorderLevel:1
+      }
+    });
+    assert.equal(alphaCreatesInBetaTenant.statusCode,403,
+      "an Alpha owner cannot create inventory inside the Beta tenant scope");
+
     // ledger:write is limited to owner, admin and farm_manager. Verify the
     // remaining tenant roles are denied before any stock movement or audit
     // record is written.
@@ -348,6 +387,20 @@ test("agricultural operations enforce role, assignment, cycle integrity and offl
     assert.equal(Number(listedInput.quantityOnHand),20);
     assert.equal(listedInput.lowStock,false);
 
+    const farmInputListRoleMatrix=[
+      ["owner",ownerToken,200],["admin",adminToken,200],["farm_manager",farmManagerToken,200],
+      ["agronomist",agronomistToken,200],["field_worker",fieldWorkerToken,403],["viewer",viewerToken,200]
+    ] as const;
+    for(const [role,token,expectedStatus] of farmInputListRoleMatrix){
+      const response=await farmInputApp.inject({
+        method:"GET",url:`/api/v1/tenants/${tenantId}/farm-inputs`,headers:headers(token)
+      });
+      assert.equal(response.statusCode,expectedStatus,
+        `${role} farm-input inventory listing must match ledger:read policy`);
+      if(expectedStatus===200) assert.ok(response.json().data.some((item:{id:string})=>item.id===inputId));
+      else assert.equal(response.json().error.code,"PERMISSION_DENIED");
+    }
+
     const consumptionPayload={
       clientMutationId:"60000000-0000-4000-8000-000000000003",
       quantity:4,occurredAt:"2026-12-12T03:00:00.000Z",notes:"Pemupukan uji integrasi"
@@ -390,6 +443,23 @@ test("agricultural operations enforce role, assignment, cycle integrity and offl
         };
       }finally{client.release();}
     };
+
+    for(const [role,token,mutationId] of [
+      ["agronomist",agronomistToken,"60000000-0000-4000-8000-000000000013"],
+      ["field_worker",fieldWorkerToken,"60000000-0000-4000-8000-000000000014"],
+      ["viewer",viewerToken,"60000000-0000-4000-8000-000000000015"]
+    ] as const){
+      const beforeDeniedConsumption=await readConsumptionRollbackEffects();
+      const deniedConsumption=await farmInputApp.inject({
+        method:"POST",
+        url:`/api/v1/tenants/${tenantId}/planting-cycles/${cycleId}/farm-inputs/${inputId}/consumptions`,
+        headers:headers(token),
+        payload:{...consumptionPayload,clientMutationId:mutationId,quantity:1}
+      });
+      assert.equal(deniedConsumption.statusCode,403,`${role} must not consume inventory without ledger:write`);
+      assert.deepEqual(await readConsumptionRollbackEffects(),beforeDeniedConsumption,
+        `${role} denied consumption must not change inventory, ledger or audit state`);
+    }
     try {
       await consumptionAdminPool.query(`
         CREATE OR REPLACE FUNCTION tsrfarm.${consumptionFailureFunction}()
@@ -475,6 +545,22 @@ test("agricultural operations enforce role, assignment, cycle integrity and offl
     assert.deepEqual(inputMovements.json().data.slice(1).map((movement:{movementType:string;unitCost:string})=>[
       movement.movementType,Number(movement.unitCost)
     ]),[["receipt",200],["receipt",100]]);
+
+    const farmInputMovementReadRoleMatrix=[
+      ["owner",ownerToken,200],["admin",adminToken,200],["farm_manager",farmManagerToken,200],
+      ["agronomist",agronomistToken,200],["field_worker",fieldWorkerToken,403],["viewer",viewerToken,200]
+    ] as const;
+    for(const [role,token,expectedStatus] of farmInputMovementReadRoleMatrix){
+      const response=await farmInputApp.inject({
+        method:"GET",
+        url:`/api/v1/tenants/${tenantId}/farm-inputs/${inputId}/movements`,
+        headers:headers(token)
+      });
+      assert.equal(response.statusCode,expectedStatus,
+        `${role} farm-input movement-history access must match ledger:read policy`);
+      if(expectedStatus===200) assert.equal(response.json().data.length,3);
+      else assert.equal(response.json().error.code,"PERMISSION_DENIED");
+    }
     const crossTenantMovementRead=await farmInputApp.inject({
       method:"GET",url:`/api/v1/tenants/${betaTenantId}/farm-inputs/${inputId}/movements`,
       headers:headers(betaOwnerToken)
@@ -500,6 +586,44 @@ test("agricultural operations enforce role, assignment, cycle integrity and offl
       }
     });
     assert.equal(betaReceipt.statusCode,201);
+    const alphaInventoryAfterBetaCreation=await farmInputApp.inject({
+      method:"GET",url:`/api/v1/tenants/${tenantId}/farm-inputs`,headers:headers(ownerToken)
+    });
+    assert.equal(alphaInventoryAfterBetaCreation.statusCode,200);
+    assert.equal(alphaInventoryAfterBetaCreation.json().data.some((item:{id:string})=>item.id===betaInputId),false,
+      "Alpha inventory listing must not disclose a Beta-owned input item");
+    const betaInventory=await farmInputApp.inject({
+      method:"GET",url:`/api/v1/tenants/${betaTenantId}/farm-inputs`,headers:headers(betaOwnerToken)
+    });
+    assert.equal(betaInventory.statusCode,200);
+    assert.equal(betaInventory.json().data.some((item:{id:string})=>item.id===betaInputId),true,
+      "Beta owner must see its own inventory item");
+    const foreignConsumptionMutationId="60000000-0000-4000-8000-000000000016";
+    const readBetaStockMovements=async()=>{
+      const client=await pool.connect();
+      try{
+        await client.query("BEGIN");
+        await client.query("SELECT set_config('app.tenant_id',$1,true)",[betaTenantId]);
+        const result=await client.query(
+          "SELECT count(*)::integer AS movements,COALESCE(sum(quantity_delta),0)::numeric AS balance FROM farm_input_movements WHERE tenant_id=$1 AND input_item_id=$2",
+          [betaTenantId,betaInputId]
+        );
+        await client.query("COMMIT");
+        return result.rows[0];
+      }finally{client.release();}
+    };
+    const betaStockBeforeForeignConsumption=await readBetaStockMovements();
+    const alphaConsumesBetaInput=await farmInputApp.inject({
+      method:"POST",
+      url:`/api/v1/tenants/${tenantId}/planting-cycles/${cycleId}/farm-inputs/${betaInputId}/consumptions`,
+      headers:headers(ownerToken),
+      payload:{clientMutationId:foreignConsumptionMutationId,quantity:1,occurredAt:"2026-12-14T04:00:00.000Z"}
+    });
+    assert.equal(alphaConsumesBetaInput.statusCode,404,
+      "Alpha tenant must not consume a Beta-owned input item by guessing its UUID");
+    const betaStockAfterForeignConsumption=await readBetaStockMovements();
+    assert.deepEqual(betaStockAfterForeignConsumption,betaStockBeforeForeignConsumption,
+      "cross-tenant consumption denial must not change Beta stock movements or balance");
     const alphaReadsBetaInput=await farmInputApp.inject({
       method:"GET",url:`/api/v1/tenants/${tenantId}/farm-inputs/${betaInputId}/movements`,
       headers:headers(ownerToken)
@@ -606,6 +730,86 @@ test("agricultural operations enforce role, assignment, cycle integrity and offl
       headers:headers(ownerToken)
     });
     assert.equal(excessiveCalendarRange.statusCode,400,"calendar range is bounded to 90 days");
+
+    const careReadWriteRoleApp=buildApp(pool);
+    try{
+      // Care templates and the calendar share the care_task:read permission.
+      for(const [role,token] of [
+        ["owner",ownerToken],["admin",adminToken],["farm_manager",farmManagerToken],
+        ["agronomist",agronomistToken],["field_worker",fieldWorkerToken],["viewer",viewerToken]
+      ] as const){
+        const templates=await careReadWriteRoleApp.inject({
+          method:"GET",url:`/api/v1/tenants/${tenantId}/care-templates`,headers:headers(token)
+        });
+        assert.equal(templates.statusCode,200,`care template read must be allowed for ${role}`);
+        assert.ok(templates.json().data.some((item:{versionId:string})=>item.versionId===templateVersionId));
+        const calendarRead=await careReadWriteRoleApp.inject({
+          method:"GET",url:calendarUrl,headers:headers(token)
+        });
+        assert.equal(calendarRead.statusCode,200,`care calendar read must be allowed for ${role}`);
+        assert.ok(calendarRead.json().data.some((item:{plantingCycleId:string})=>item.plantingCycleId===cycleId));
+      }
+      const betaTemplates=await careReadWriteRoleApp.inject({
+        method:"GET",url:`/api/v1/tenants/${betaTenantId}/care-templates`,headers:headers(betaOwnerToken)
+      });
+      assert.equal(betaTemplates.statusCode,200);
+      assert.equal(betaTemplates.json().data.some((item:{versionId:string})=>item.versionId===templateVersionId),false,
+        "Beta template collection must not disclose Alpha tenant versions");
+      const betaCalendar=await careReadWriteRoleApp.inject({
+        method:"GET",url:`/api/v1/tenants/${betaTenantId}/care-calendar?from=2026-12-01&to=2026-12-31`,
+        headers:headers(betaOwnerToken)
+      });
+      assert.equal(betaCalendar.statusCode,200);
+      assert.ok(betaCalendar.json().data.every((item:{plantingCycleId:string})=>item.plantingCycleId!==cycleId));
+
+      // care_task:write allows owner/admin/farm_manager/agronomist only.
+      for(const [role,token] of [
+        ["admin",adminToken],["farm_manager",farmManagerToken],["agronomist",agronomistToken]
+      ] as const){
+        const createdForRole=await careReadWriteRoleApp.inject({
+          method:"POST",url:`/api/v1/tenants/${tenantId}/care-templates`,headers:headers(token),
+          payload:{
+            cropId,name:`CI Role Template ${role}`,description:"Role authorization probe",
+            items:[{sequenceNo:1,offsetDays:0,taskType:"scouting",title:`Role probe ${role}`,priority:"normal"}]
+          }
+        });
+        assert.equal(createdForRole.statusCode,201,`care template write must be allowed for ${role}`);
+      }
+      for(const [role,token] of [["field_worker",fieldWorkerToken],["viewer",viewerToken]] as const){
+        const denied=await careReadWriteRoleApp.inject({
+          method:"POST",url:`/api/v1/tenants/${tenantId}/care-templates`,headers:headers(token),
+          payload:{
+            cropId,name:`Denied Role Template ${role}`,description:"Denied role probe",
+            items:[{sequenceNo:1,offsetDays:0,taskType:"scouting",title:"Must not persist",priority:"normal"}]
+          }
+        });
+        assert.equal(denied.statusCode,403,`care template write must be denied for ${role}`);
+      }
+
+      // Applying an already-applied version is a safe no-op for every
+      // authorized writer; unauthorized roles are rejected before execution.
+      for(const [role,token] of [
+        ["admin",adminToken],["farm_manager",farmManagerToken],["agronomist",agronomistToken]
+      ] as const){
+        const applied=await careReadWriteRoleApp.inject({
+          method:"POST",url:applyTemplateUrl,headers:headers(token),payload:{templateVersionId}
+        });
+        assert.equal(applied.statusCode,200,`template application must be allowed for ${role}`);
+        assert.equal(applied.json().data.createdCount,0);
+      }
+      for(const [role,token] of [["field_worker",fieldWorkerToken],["viewer",viewerToken]] as const){
+        const denied=await careReadWriteRoleApp.inject({
+          method:"POST",url:applyTemplateUrl,headers:headers(token),payload:{templateVersionId}
+        });
+        assert.equal(denied.statusCode,403,`template application must be denied for ${role}`);
+      }
+      const foreignApply=await careReadWriteRoleApp.inject({
+        method:"POST",
+        url:`/api/v1/tenants/${betaTenantId}/planting-cycles/${cycleId}/care-tasks/apply-template`,
+        headers:headers(betaOwnerToken),payload:{templateVersionId}
+      });
+      assert.equal(foreignApply.statusCode,404);
+    }finally{await careReadWriteRoleApp.close();}
 
     // Publishing a revision must preserve the original published version and
     // keep already-generated tasks linked to the exact source version.
@@ -808,6 +1012,47 @@ test("agricultural operations enforce role, assignment, cycle integrity and offl
     assert.equal(taskCreated.statusCode,201);
     const taskId=taskCreated.json().data.id as string;
 
+    // Route-level care-task authorization matrix, isolated from the primary
+    // Fastify instance so rate limiting remains production-identical.
+    const taskRoleProbeApp=buildApp(pool);
+    try{
+      for(const [role,token] of [
+        ["admin",adminToken],["farm_manager",farmManagerToken],["agronomist",agronomistToken]
+      ] as const){
+        const replay=await taskRoleProbeApp.inject({
+          method:"POST",url:taskUrl,headers:headers(token),payload:taskPayload
+        });
+        assert.equal(replay.statusCode,200,`care-task creation must be allowed for ${role}`);
+        assert.equal(replay.json().replayed,true);
+        assert.equal(replay.json().data.id,taskId);
+      }
+      for(const [role,token,mutationId] of [
+        ["field_worker",fieldWorkerToken,"40000000-0000-4000-8000-000000000031"],
+        ["viewer",viewerToken,"40000000-0000-4000-8000-000000000032"]
+      ] as const){
+        const denied=await taskRoleProbeApp.inject({
+          method:"POST",url:taskUrl,headers:headers(token),
+          payload:{...taskPayload,clientMutationId:mutationId,title:`Denied care task by ${role}`}
+        });
+        assert.equal(denied.statusCode,403,`care-task creation must be denied for ${role}`);
+      }
+      for(const [role,token] of [
+        ["owner",ownerToken],["admin",adminToken],["farm_manager",farmManagerToken],
+        ["agronomist",agronomistToken],["field_worker",fieldWorkerToken],["viewer",viewerToken]
+      ] as const){
+        const listed=await taskRoleProbeApp.inject({method:"GET",url:taskUrl,headers:headers(token)});
+        assert.equal(listed.statusCode,200,`care-task read must be allowed for ${role}`);
+        assert.ok(listed.json().data.some((item:{id:string})=>item.id===taskId));
+      }
+      const foreignCycleTaskList=await taskRoleProbeApp.inject({
+        method:"GET",
+        url:`/api/v1/tenants/${betaTenantId}/planting-cycles/${cycleId}/care-tasks`,
+        headers:headers(betaOwnerToken)
+      });
+      assert.equal(foreignCycleTaskList.statusCode,404,
+        "a tenant cannot read care tasks through another tenant's planting cycle");
+    }finally{await taskRoleProbeApp.close();}
+
     // Field evidence upload is tenant/task scoped, private-storage only and single-use.
     const previousStorage={url:process.env.SUPABASE_URL,key:process.env.SUPABASE_SERVICE_ROLE_KEY};
     const originalFetch=globalThis.fetch;
@@ -840,6 +1085,35 @@ test("agricultural operations enforce role, assignment, cycle integrity and offl
       return originalFetch(input,init);
     };
     try {
+      const readUploadIntentCount=async()=>{
+        const client=await pool.connect();
+        try{
+          await client.query("BEGIN");
+          await client.query("SELECT set_config('app.tenant_id',$1,true)",[tenantId]);
+          const result=await client.query(
+            "SELECT count(*)::integer AS count FROM care_task_media_upload_intents WHERE tenant_id=$1 AND care_task_id=$2",
+            [tenantId,taskId]
+          );
+          await client.query("COMMIT");
+          return result.rows[0].count as number;
+        }finally{
+          await client.query("ROLLBACK").catch(()=>undefined);
+          client.release();
+        }
+      };
+      const uploadIntentCountBeforeDenied=await readUploadIntentCount();
+      const uploadIntentRoleProbeApp=buildApp(pool);
+      const viewerUploadIntentDenied=await uploadIntentRoleProbeApp.inject({
+        method:"POST",
+        url:`/api/v1/tenants/${tenantId}/care-tasks/${taskId}/media/upload-intents`,
+        headers:headers(viewerToken),
+        payload:{contentType:"image/jpeg",sizeBytes:1024,caption:"Viewer must not create upload intent"}
+      });
+      assert.equal(viewerUploadIntentDenied.statusCode,403);
+      await uploadIntentRoleProbeApp.close();
+      const uploadIntentCountAfterDenied=await readUploadIntentCount();
+      assert.equal(uploadIntentCountAfterDenied,uploadIntentCountBeforeDenied,
+        "viewer denial must not persist a care-task media upload intent");
       const uploadIntent=await app.inject({
         method:"POST",
         url:`/api/v1/tenants/${tenantId}/care-tasks/${taskId}/media/upload-intents`,
@@ -881,6 +1155,52 @@ test("agricultural operations enforce role, assignment, cycle integrity and offl
         "an exact retry of a confirmed care-task evidence upload returns the canonical asset");
       assert.equal(duplicateMediaConfirm.json().replayed,true);
       assert.equal(duplicateMediaConfirm.json().data.id,mediaId);
+
+      const mediaRoleProbeApp=buildApp(pool);
+      try{
+      // The media gallery is readable by every tenant role with care_task:read.
+      for(const [role,token] of [
+        ["owner",ownerToken],["admin",adminToken],["farm_manager",farmManagerToken],
+        ["agronomist",agronomistToken],["field_worker",fieldWorkerToken],["viewer",viewerToken]
+      ] as const){
+        const gallery=await mediaRoleProbeApp.inject({
+          method:"GET",url:`/api/v1/tenants/${tenantId}/care-tasks/${taskId}/media`,
+          headers:headers(token)
+        });
+        assert.equal(gallery.statusCode,200,`care-task media read must be allowed for ${role}`);
+        assert.ok(gallery.json().data.some((item:{id:string})=>item.id===mediaId));
+      }
+      // Confirmation replay remains authorized for all operational writers;
+      // viewer is denied before the consumed upload intent can be inspected.
+      for(const [role,token] of [
+        ["owner",ownerToken],["admin",adminToken],["farm_manager",farmManagerToken],
+        ["agronomist",agronomistToken],["field_worker",fieldWorkerToken]
+      ] as const){
+        const replay=await mediaRoleProbeApp.inject({
+          method:"POST",url:`/api/v1/tenants/${tenantId}/care-tasks/${taskId}/media/${mediaId}/confirm`,
+          headers:headers(token)
+        });
+        assert.equal(replay.statusCode,200,`media confirmation replay must be allowed for ${role}`);
+        assert.equal(replay.json().replayed,true);
+        assert.equal(replay.json().data.id,mediaId);
+      }
+      const viewerMediaConfirmDenied=await mediaRoleProbeApp.inject({
+        method:"POST",url:`/api/v1/tenants/${tenantId}/care-tasks/${taskId}/media/${mediaId}/confirm`,
+        headers:headers(viewerToken)
+      });
+      assert.equal(viewerMediaConfirmDenied.statusCode,403);
+      const betaMediaGallery=await mediaRoleProbeApp.inject({
+        method:"GET",url:`/api/v1/tenants/${betaTenantId}/care-tasks/${taskId}/media`,
+        headers:headers(betaOwnerToken)
+      });
+      assert.equal(betaMediaGallery.statusCode,404);
+      const betaMediaConfirm=await mediaRoleProbeApp.inject({
+        method:"POST",
+        url:`/api/v1/tenants/${betaTenantId}/care-tasks/${taskId}/media/${mediaId}/confirm`,
+        headers:headers(betaOwnerToken)
+      });
+      assert.equal(betaMediaConfirm.statusCode,404);
+      }finally{await mediaRoleProbeApp.close();}
     } finally {
       globalThis.fetch=originalFetch;
       if(previousStorage.url===undefined) delete process.env.SUPABASE_URL;
@@ -1032,6 +1352,90 @@ test("agricultural operations enforce role, assignment, cycle integrity and offl
       await completionRollbackAdminPool.end();
       await completionRollbackApp.close();
     }
+
+
+    // Complete role coverage for assignment, start and completion routes.
+    const careLifecycleRoleApp=buildApp(pool);
+    try{
+      const assignmentRoleTask=await careLifecycleRoleApp.inject({
+        method:"POST",url:taskUrl,headers:headers(ownerToken),
+        payload:{clientMutationId:"40000000-0000-4000-8000-000000000041",
+          taskType:"scouting",title:"Care task assignment role matrix",priority:"normal"}
+      });
+      assert.equal(assignmentRoleTask.statusCode,201);
+      const assignmentRoleTaskId=assignmentRoleTask.json().data.id as string;
+      for(const [role,token] of [["field_worker",fieldWorkerToken],["viewer",viewerToken]] as const){
+        const denied=await careLifecycleRoleApp.inject({
+          method:"PATCH",url:`/api/v1/tenants/${tenantId}/care-tasks/${assignmentRoleTaskId}/assignment`,
+          headers:headers(token),payload:{assignedMembershipId:"10000000-0000-4000-8000-000000000116"}
+        });
+        assert.equal(denied.statusCode,403,`care-task assignment must be denied for ${role}`);
+      }
+      for(const [role,token,assignedMembershipId] of [
+        ["admin",adminToken,"10000000-0000-4000-8000-000000000116"],
+        ["farm_manager",farmManagerToken,"10000000-0000-4000-8000-000000000115"],
+        ["agronomist",agronomistToken,"10000000-0000-4000-8000-000000000111"]
+      ] as const){
+        const assigned=await careLifecycleRoleApp.inject({
+          method:"PATCH",url:`/api/v1/tenants/${tenantId}/care-tasks/${assignmentRoleTaskId}/assignment`,
+          headers:headers(token),payload:{assignedMembershipId}
+        });
+        assert.equal(assigned.statusCode,200,`care-task assignment must be allowed for ${role}`);
+        assert.equal(assigned.json().data.assignedMembershipId,assignedMembershipId);
+      }
+      const clearedAssignment=await careLifecycleRoleApp.inject({
+        method:"PATCH",url:`/api/v1/tenants/${tenantId}/care-tasks/${assignmentRoleTaskId}/assignment`,
+        headers:headers(ownerToken),payload:{assignedMembershipId:null}
+      });
+      assert.equal(clearedAssignment.statusCode,200);
+      assert.equal(clearedAssignment.json().data.status,"open");
+
+      const lifecycleRoles=[
+        ["owner",ownerToken],["admin",adminToken],["farm_manager",farmManagerToken],["agronomist",agronomistToken]
+      ] as const;
+      for(let index=0;index<lifecycleRoles.length;index++){
+        const [role,token]=lifecycleRoles[index]!;
+        const roleTask=await careLifecycleRoleApp.inject({
+          method:"POST",url:taskUrl,headers:headers(ownerToken),
+          payload:{clientMutationId:`40000000-0000-4000-8000-${String(42+index).padStart(12,"0")}`,
+            taskType:"scouting",title:`Care task lifecycle role ${role}`,priority:"normal",
+            assignedMembershipId:"10000000-0000-4000-8000-000000000116"}
+        });
+        assert.equal(roleTask.statusCode,201);
+        const roleTaskId=roleTask.json().data.id as string;
+        const start=await careLifecycleRoleApp.inject({
+          method:"POST",url:`/api/v1/tenants/${tenantId}/care-tasks/${roleTaskId}/start`,
+          headers:headers(token),payload:{}
+        });
+        assert.equal(start.statusCode,200,`care-task start must be allowed for ${role}`);
+        const complete=await careLifecycleRoleApp.inject({
+          method:"POST",url:`/api/v1/tenants/${tenantId}/care-tasks/${roleTaskId}/complete`,
+          headers:headers(token),
+          payload:{completionSummary:`Completed by ${role}`,
+            completionChecklist:["instruction_followed","crop_or_land_inspected","result_verified"]}
+        });
+        assert.equal(complete.statusCode,200,`care-task completion must be allowed for ${role}`);
+        assert.equal(complete.json().data.status,"completed");
+      }
+      const viewerTask=await careLifecycleRoleApp.inject({
+        method:"POST",url:taskUrl,headers:headers(ownerToken),
+        payload:{clientMutationId:"40000000-0000-4000-8000-000000000046",
+          taskType:"scouting",title:"Viewer completion denial",priority:"normal",
+          assignedMembershipId:"10000000-0000-4000-8000-000000000116"}
+      });
+      assert.equal(viewerTask.statusCode,201);
+      const viewerTaskId=viewerTask.json().data.id as string;
+      const viewerCompletionDenied=await careLifecycleRoleApp.inject({
+        method:"POST",url:`/api/v1/tenants/${tenantId}/care-tasks/${viewerTaskId}/complete`,
+        headers:headers(viewerToken),
+        payload:{completionChecklist:["instruction_followed"]}
+      });
+      assert.equal(viewerCompletionDenied.statusCode,403);
+      const unchangedViewerTask=await careLifecycleRoleApp.inject({
+        method:"GET",url:taskUrl,headers:headers(ownerToken)
+      });
+      assert.equal(unchangedViewerTask.json().data.find((item:{id:string})=>item.id===viewerTaskId).status,"assigned");
+    }finally{await careLifecycleRoleApp.close();}
 
     const completedTaskActivities=await app.inject({
       method:"GET",url:`/api/v1/tenants/${tenantId}/care-tasks/${taskId}/activities`,
@@ -1596,6 +2000,86 @@ test("agricultural operations enforce role, assignment, cycle integrity and offl
     assert.equal(treatment.statusCode,201);
     const treatmentId=treatment.json().data.id as string;
     assert.equal(treatment.json().data.plantHealthCaseId,healthCaseId);
+
+    // Exercise the treatment write permission against all six tenant roles.
+    // Owner, admin, farm manager and agronomist may write; field worker and
+    // viewer must be denied before any treatment or audit row is persisted.
+    const treatmentRoleWriteCases=[
+      {role:"owner",token:ownerToken,allowed:true,mutationId:"40000000-0000-4000-8000-000000000041"},
+      {role:"admin",token:adminToken,allowed:true,mutationId:"40000000-0000-4000-8000-000000000042"},
+      {role:"farm_manager",token:farmManagerToken,allowed:true,mutationId:"40000000-0000-4000-8000-000000000043"},
+      {role:"field_worker",token:fieldWorkerToken,allowed:false,mutationId:"40000000-0000-4000-8000-000000000044"},
+      {role:"viewer",token:viewerToken,allowed:false,mutationId:"40000000-0000-4000-8000-000000000045"}
+    ] as const;
+    const treatmentRoleEvidence=async(mutationIds:string[])=>{
+      const client=await pool.connect();
+      try{
+        await client.query("BEGIN");
+        await client.query("SELECT set_config('app.tenant_id',$1,true)",[tenantId]);
+        const result=await client.query(
+          `SELECT
+            (SELECT count(*)::integer FROM treatment_records
+              WHERE tenant_id=$1 AND client_mutation_id=ANY($2::uuid[])) AS treatments,
+            (SELECT count(*)::integer FROM audit_logs
+              WHERE tenant_id=$1 AND action='treatment_record.created'
+                AND resource_id IN (SELECT id::text FROM treatment_records
+                  WHERE tenant_id=$1 AND client_mutation_id=ANY($2::uuid[]))) AS audits`,
+          [tenantId,mutationIds]
+        );
+        await client.query("COMMIT");
+        return result.rows[0];
+      }finally{client.release();}
+    };
+    const treatmentRoleMutationIds=treatmentRoleWriteCases.map(item=>item.mutationId);
+    const treatmentRoleBefore=await treatmentRoleEvidence(treatmentRoleMutationIds);
+    for(const item of treatmentRoleWriteCases){
+      const response=await healthApp.inject({
+        method:"POST",url:treatmentUrl,headers:headers(item.token),
+        payload:{...treatmentPayload,clientMutationId:item.mutationId,materialName:`Compost ${item.role}`}
+      });
+      assert.equal(response.statusCode,item.allowed?201:403,
+        `treatment:write role contract failed for ${item.role}; response=${response.body}`);
+    }
+    const treatmentRoleAfter=await treatmentRoleEvidence(treatmentRoleMutationIds);
+    assert.deepEqual(treatmentRoleAfter,{treatments:3,audits:3},
+      "only owner, admin and farm_manager may persist treatment rows and creation audits");
+    assert.equal(treatmentRoleBefore.treatments,0);
+    assert.equal(treatmentRoleBefore.audits,0);
+
+    // treatment:read is available to all six roles. The route must scope
+    // results by both tenant and planting-cycle parent.
+    const treatmentReadCases=[
+      ["owner",ownerToken],["admin",adminToken],["farm_manager",farmManagerToken],
+      ["agronomist",agronomistToken],["field_worker",fieldWorkerToken],["viewer",viewerToken]
+    ] as const;
+    for(const [role,token] of treatmentReadCases){
+      const response=await healthApp.inject({
+        method:"GET",url:treatmentUrl,headers:headers(token)
+      });
+      assert.equal(response.statusCode,200,`treatment:read must be allowed for ${role}`);
+      assert.ok(response.json().data.some((row:{id:string})=>row.id===treatmentId),
+        `treatment:read for ${role} must return the cycle-owned treatment`);
+    }
+    const wrongCycleTreatmentRead=await healthApp.inject({
+      method:"GET",url:`/api/v1/tenants/${tenantId}/planting-cycles/${secondCycleId}/treatments`,
+      headers:headers(ownerToken)
+    });
+    assert.equal(wrongCycleTreatmentRead.statusCode,200);
+    assert.deepEqual(wrongCycleTreatmentRead.json().data,[],
+      "same-tenant different-cycle treatment read must not disclose records");
+    const foreignTenantTreatmentRead=await healthApp.inject({
+      method:"GET",url:`/api/v1/tenants/${betaTenantId}/planting-cycles/${betaCycleId}/treatments`,
+      headers:headers(betaOwnerToken)
+    });
+    assert.equal(foreignTenantTreatmentRead.statusCode,200);
+    assert.deepEqual(foreignTenantTreatmentRead.json().data,[],
+      "a foreign tenant's own cycle must not expose Alpha treatment records");
+    const deniedForeignTenantTreatmentRead=await healthApp.inject({
+      method:"GET",url:`/api/v1/tenants/${betaTenantId}/planting-cycles/${betaCycleId}/treatments`,
+      headers:headers(ownerToken)
+    });
+    assert.equal(deniedForeignTenantTreatmentRead.statusCode,403,
+      "a tenant member must not read treatments through another tenant's route");
     // Force the treatment audit write to fail after the treatment row is inserted.
     // The treatment record and its audit event must commit or roll back together.
     const treatmentRollbackMutationId="40000000-0000-4000-8000-000000000022";
@@ -1872,6 +2356,99 @@ test("agricultural operations enforce role, assignment, cycle integrity and offl
     const harvest=await app.inject({method:"POST",url:harvestUrl,headers:headers(fieldWorkerToken),payload:harvestPayload});
     assert.equal(harvest.statusCode,201);
     const harvestId=harvest.json().data.id as string;
+    const harvestRoleProbeApp=buildApp(pool);
+    try{
+      const harvestRoleWriteCases=[
+        {role:"owner",token:ownerToken,allowed:true,mutationId:"40000000-0000-4000-8000-000000000051"},
+        {role:"admin",token:adminToken,allowed:true,mutationId:"40000000-0000-4000-8000-000000000052"},
+        {role:"farm_manager",token:farmManagerToken,allowed:true,mutationId:"40000000-0000-4000-8000-000000000053"},
+        {role:"agronomist",token:agronomistToken,allowed:false,mutationId:"40000000-0000-4000-8000-000000000054"},
+        {role:"viewer",token:viewerToken,allowed:false,mutationId:"40000000-0000-4000-8000-000000000055"}
+      ] as const;
+      const harvestRoleEvidence=async(mutationIds:string[])=>{
+        const client=await pool.connect();
+        try{
+          await client.query("BEGIN");
+          await client.query("SELECT set_config('app.tenant_id',$1,true)",[tenantId]);
+          const result=await client.query(
+            `SELECT
+              (SELECT count(*)::integer FROM harvest_records
+                WHERE tenant_id=$1 AND client_mutation_id=ANY($2::uuid[])) AS harvests,
+              (SELECT count(*)::integer FROM audit_logs
+                WHERE tenant_id=$1 AND action='harvest_record.created'
+                  AND resource_id IN (SELECT id::text FROM harvest_records
+                    WHERE tenant_id=$1 AND client_mutation_id=ANY($2::uuid[]))) AS audits`,
+            [tenantId,mutationIds]
+          );
+          await client.query("COMMIT");
+          return result.rows[0];
+        }finally{client.release();}
+      };
+      const harvestRoleMutationIds=harvestRoleWriteCases.map(item=>item.mutationId);
+      const harvestRoleBefore=await harvestRoleEvidence(harvestRoleMutationIds);
+      for(const item of harvestRoleWriteCases){
+        const response=await harvestRoleProbeApp.inject({
+          method:"POST",url:`/api/v1/tenants/${tenantId}/planting-cycles/${secondCycleId}/harvests`,headers:headers(item.token),
+          payload:{...harvestPayload,clientMutationId:item.mutationId,
+            quantityGross:8,quantityNet:7,rejectedQuantity:1,grade:"B"}
+        });
+        assert.equal(response.statusCode,item.allowed?201:403,
+          `harvest:write role contract failed for ${item.role}; response=${response.body}`);
+      }
+      assert.deepEqual(await harvestRoleEvidence(harvestRoleMutationIds),{harvests:3,audits:3},
+        "only owner, admin and farm_manager may create harvest records beyond field_worker");
+      assert.equal(harvestRoleBefore.harvests,0);
+      assert.equal(harvestRoleBefore.audits,0);
+  
+      // Create a same-tenant harvest in another cycle so collection reads prove
+      // parent-cycle isolation against a real record, not only an empty fixture.
+      const secondCycleHarvestMutationId="40000000-0000-4000-8000-000000000056";
+      const secondCycleHarvest=await harvestRoleProbeApp.inject({
+        method:"POST",
+        url:`/api/v1/tenants/${tenantId}/planting-cycles/${secondCycleId}/harvests`,
+        headers:headers(ownerToken),
+        payload:{...harvestPayload,clientMutationId:secondCycleHarvestMutationId,
+          quantityGross:5,quantityNet:5,rejectedQuantity:0}
+      });
+      assert.equal(secondCycleHarvest.statusCode,201);
+      const secondCycleHarvestId=secondCycleHarvest.json().data.id as string;
+  
+      // harvest:read is available to all six roles; each response must remain
+      // scoped to the requested tenant and planting-cycle parent.
+      const harvestReadCases=[
+        ["owner",ownerToken],["admin",adminToken],["farm_manager",farmManagerToken],
+        ["agronomist",agronomistToken],["field_worker",fieldWorkerToken],["viewer",viewerToken]
+      ] as const;
+      for(const [role,token] of harvestReadCases){
+        const response=await harvestRoleProbeApp.inject({method:"GET",url:harvestUrl,headers:headers(token)});
+        assert.equal(response.statusCode,200,`harvest:read must be allowed for ${role}`);
+        assert.ok(response.json().data.some((row:{id:string})=>row.id===harvestId),
+          `harvest:read for ${role} must return the requested cycle's harvest`);
+        assert.ok(!response.json().data.some((row:{id:string})=>row.id===secondCycleHarvestId),
+          `harvest:read for ${role} must not disclose a harvest from another cycle`);
+      }
+      const secondCycleHarvestRead=await harvestRoleProbeApp.inject({
+        method:"GET",url:`/api/v1/tenants/${tenantId}/planting-cycles/${secondCycleId}/harvests`,
+        headers:headers(ownerToken)
+      });
+      assert.equal(secondCycleHarvestRead.statusCode,200);
+      assert.equal(secondCycleHarvestRead.json().data.length,4,
+      "second-cycle harvest collection must include its three permitted role-probe writes and the owner-created record");
+    assert.ok(secondCycleHarvestRead.json().data.some((row:{id:string})=>row.id===secondCycleHarvestId));
+      const foreignTenantHarvestRead=await harvestRoleProbeApp.inject({
+        method:"GET",url:`/api/v1/tenants/${betaTenantId}/planting-cycles/${betaCycleId}/harvests`,
+        headers:headers(betaOwnerToken)
+      });
+      assert.equal(foreignTenantHarvestRead.statusCode,200);
+      assert.deepEqual(foreignTenantHarvestRead.json().data,[]);
+      const deniedForeignTenantHarvestRead=await harvestRoleProbeApp.inject({
+        method:"GET",url:`/api/v1/tenants/${betaTenantId}/planting-cycles/${betaCycleId}/harvests`,
+        headers:headers(ownerToken)
+      });
+      assert.equal(deniedForeignTenantHarvestRead.statusCode,403);
+  
+  
+    }finally{await harvestRoleProbeApp.close();}
     const harvestReplay=await app.inject({method:"POST",url:harvestUrl,headers:headers(fieldWorkerToken),payload:harvestPayload});
     assert.equal(harvestReplay.statusCode,200);
 
@@ -1939,6 +2516,116 @@ test("agricultural operations enforce role, assignment, cycle integrity and offl
       "a harvest record must not be received as stock under another cycle in the same tenant");
     assert.deepEqual(await readWrongCycleReceiptEvidence(),wrongCycleStockReceiptBefore,
       "wrong-cycle harvest receipt must not create a lot, movement, audit event or idempotency receipt");
+
+    const readStockReceiptEvidence=async(mutationId:string)=>{
+      const client=await pool.connect();
+      try{
+        await client.query("BEGIN");
+        await client.query("SELECT set_config('app.tenant_id',$1,true)",[tenantId]);
+        const result=await client.query(
+          `SELECT
+            (SELECT count(*)::integer FROM harvest_stock_lots WHERE tenant_id=$1 AND harvest_record_id=$2) AS lots,
+            (SELECT count(*)::integer FROM harvest_stock_movements WHERE tenant_id=$1 AND source_harvest_record_id=$2) AS movements,
+            (SELECT count(*)::integer FROM audit_logs WHERE tenant_id=$1 AND resource_type='harvest_stock_lot'
+              AND resource_id IN (SELECT id::text FROM harvest_stock_lots WHERE tenant_id=$1 AND harvest_record_id=$2)) AS audits,
+            (SELECT count(*)::integer FROM harvest_stock_lots WHERE tenant_id=$1 AND client_mutation_id=$3) AS receipts,
+            (SELECT count(*)::integer FROM audit_logs WHERE tenant_id=$1 AND resource_type='harvest_stock_lot'
+              AND action='harvest_stock_lot.received') AS auditEvents`,
+          [tenantId,harvestId,mutationId]
+        );
+        await client.query("COMMIT");
+        return result.rows[0];
+      }finally{client.release();}
+    };
+    const foreignTenantStockReceiptMutationId="50000000-0000-4000-8000-000000000008";
+    const beforeForeignTenantStockReceipt=await readStockReceiptEvidence(foreignTenantStockReceiptMutationId);
+    const foreignTenantStockReceipt=await stockApp.inject({
+      method:"POST",
+      url:`/api/v1/tenants/${betaTenantId}/planting-cycles/${betaCycleId}/harvests/${harvestId}/stock-lot`,
+      headers:headers(betaOwnerToken),
+      payload:{...stockLotPayload,clientMutationId:foreignTenantStockReceiptMutationId}
+    });
+    assert.equal(foreignTenantStockReceipt.statusCode,404,
+      "a harvest UUID owned by another tenant must not be receivable into a foreign tenant's stock");
+    assert.deepEqual(await readStockReceiptEvidence(foreignTenantStockReceiptMutationId),beforeForeignTenantStockReceipt,
+      "foreign-tenant stock receipt must not create a lot, movement, audit event or idempotency receipt");
+
+    for(const [role,token,mutationId] of [
+      ["agronomist",agronomistToken,"50000000-0000-4000-8000-000000000009"],
+      ["viewer",viewerToken,"50000000-0000-4000-8000-000000000010"]
+    ] as const){
+      const beforeDeniedStockReceipt=await readStockReceiptEvidence(mutationId);
+      const deniedStockReceipt=await stockApp.inject({
+        method:"POST",url:stockLotUrl,headers:headers(token),
+        payload:{...stockLotPayload,clientMutationId:mutationId}
+      });
+      assert.equal(deniedStockReceipt.statusCode,403,`${role} must not create harvest stock receipts without harvest:write`);
+      assert.deepEqual(await readStockReceiptEvidence(mutationId),beforeDeniedStockReceipt,
+        `${role} denied stock receipt must not create a lot, movement, audit event or idempotency receipt`);
+    }
+
+    // Prove stock-lot receipt is atomic at both write boundaries:
+    // after the lot insert (movement failure) and after lot+movement (audit failure).
+    const stockLotRollbackDatabaseUrl=process.env.DATABASE_URL;
+    assert.ok(stockLotRollbackDatabaseUrl,"disposable integration database URL is required for stock-lot rollback injection");
+    assert.equal(process.env.NODE_ENV,"test","stock-lot rollback injection must run only in test mode");
+    const stockLotRollbackDatabaseName=new URL(stockLotRollbackDatabaseUrl).pathname.split("/").filter(Boolean).at(-1)??"";
+    assert.match(stockLotRollbackDatabaseName,/(?:^|_)(?:test|rehearsal)(?:_|$)/i,
+      "stock-lot rollback injection is restricted to a disposable test or rehearsal database");
+    for(const failure of [
+      {
+        label:"movement",
+        table:"harvest_stock_movements",
+        mutationId:"50000000-0000-4000-8000-000000000011",
+        functionName:"ci_force_harvest_stock_lot_movement_failure_fn",
+        triggerName:"ci_force_harvest_stock_lot_movement_failure"
+      },
+      {
+        label:"audit",
+        table:"audit_logs",
+        mutationId:"50000000-0000-4000-8000-000000000012",
+        functionName:"ci_force_harvest_stock_lot_audit_failure_fn",
+        triggerName:"ci_force_harvest_stock_lot_audit_failure"
+      }
+    ] as const){
+      const adminPool=new Pool({connectionString:stockLotRollbackDatabaseUrl,max:1});
+      try{
+        await adminPool.query(`
+          CREATE OR REPLACE FUNCTION tsrfarm.${failure.functionName}()
+          RETURNS trigger LANGUAGE plpgsql AS $ci$
+          BEGIN
+            ${failure.label==="movement"
+              ? `IF NEW.movement_type='receipt' AND NEW.source_harvest_record_id='${harvestId}' THEN
+                   RAISE EXCEPTION 'CI forced failure after harvest stock lot insert';
+                 END IF;`
+              : `IF NEW.action='harvest_stock_lot.received' AND NEW.resource_type='harvest_stock_lot' THEN
+                   RAISE EXCEPTION 'CI forced failure after harvest stock movement insert';
+                 END IF;`}
+            RETURN NEW;
+          END;
+          $ci$;
+        `);
+        await adminPool.query(`
+          CREATE TRIGGER ${failure.triggerName}
+          BEFORE INSERT ON tsrfarm.${failure.table}
+          FOR EACH ROW EXECUTE FUNCTION tsrfarm.${failure.functionName}()
+        `);
+        const before=await readStockReceiptEvidence(failure.mutationId);
+        const failed=await stockApp.inject({
+          method:"POST",url:stockLotUrl,headers:headers(fieldWorkerToken),
+          payload:{...stockLotPayload,clientMutationId:failure.mutationId}
+        });
+        assert.equal(failed.statusCode,500,
+          `injected ${failure.label} failure must abort stock-lot receipt; response=${failed.body}`);
+        assert.deepEqual(await readStockReceiptEvidence(failure.mutationId),before,
+          `failed ${failure.label} write must roll back lot, movement, audit and idempotency evidence together`);
+      }finally{
+        await adminPool.query(`DROP TRIGGER IF EXISTS ${failure.triggerName} ON tsrfarm.${failure.table}`).catch(()=>undefined);
+        await adminPool.query(`DROP FUNCTION IF EXISTS tsrfarm.${failure.functionName}()`).catch(()=>undefined);
+        await adminPool.end();
+      }
+    }
+
     const stockLot=await stockApp.inject({
       method:"POST",url:stockLotUrl,headers:headers(fieldWorkerToken),payload:stockLotPayload
     });
@@ -1963,6 +2650,38 @@ test("agricultural operations enforce role, assignment, cycle integrity and offl
     assert.equal(stockLotsBeforeSale.statusCode,200);
     assert.equal(stockLotsBeforeSale.json().data.length,1);
     assert.equal(Number(stockLotsBeforeSale.json().data[0].quantityAvailable),10);
+
+    // The stock-lot listing is a harvest:read surface. Verify the complete
+    // reviewed tenant-role contract and that parent-cycle/tenant scoping is
+    // applied to the collection endpoint, not only to individual sale routes.
+    const stockLotReadRoleMatrix=[
+      ["owner",ownerToken],["admin",adminToken],["farm_manager",farmManagerToken],
+      ["agronomist",agronomistToken],["field_worker",fieldWorkerToken],["viewer",viewerToken]
+    ] as const;
+    for(const [role,token] of stockLotReadRoleMatrix){
+      const response=await stockApp.inject({
+        method:"GET",url:stockLotsUrl,headers:headers(token)
+      });
+      assert.equal(response.statusCode,200, `${role} stock-lot listing must match harvest:read policy`);
+      assert.equal(response.json().data.length,1);
+      assert.equal(response.json().data[0].id,stockLotId);
+    }
+    const foreignTenantStockLots=await stockApp.inject({
+      method:"GET",
+      url:`/api/v1/tenants/${betaTenantId}/planting-cycles/${betaCycleId}/stock-lots`,
+      headers:headers(betaOwnerToken)
+    });
+    assert.equal(foreignTenantStockLots.statusCode,200);
+    assert.deepEqual(foreignTenantStockLots.json().data,[],
+      "a valid foreign tenant and cycle must not disclose another tenant's stock lot");
+    const wrongCycleStockLots=await stockApp.inject({
+      method:"GET",
+      url:`/api/v1/tenants/${tenantId}/planting-cycles/${secondCycleId}/stock-lots`,
+      headers:headers(viewerToken)
+    });
+    assert.equal(wrongCycleStockLots.statusCode,200);
+    assert.deepEqual(wrongCycleStockLots.json().data,[],
+      "stock-lot collection must not include lots owned by another cycle in the same tenant");
 
     const salesUrl=`/api/v1/tenants/${tenantId}/planting-cycles/${cycleId}/stock-lots/${stockLotId}/sales`;
     const salePayload={
@@ -2257,6 +2976,99 @@ test("agricultural operations enforce role, assignment, cycle integrity and offl
     const ledger=await app.inject({method:"POST",url:ledgerUrl,headers:headers(ownerToken),payload:ledgerPayload});
     assert.equal(ledger.statusCode,201);
 
+    const ledgerRoleProbeApp=buildApp(pool);
+    try{
+      // The primary owner write already created the canonical ledger row.
+      // Admin and farm_manager must pass the write permission gate; replaying
+      // the exact idempotency request proves access without changing totals.
+      const ledgerRoleWriteCases=[
+        {role:"admin",token:adminToken,allowed:true,mutationId:ledgerPayload.clientMutationId},
+        {role:"farm_manager",token:farmManagerToken,allowed:true,mutationId:ledgerPayload.clientMutationId},
+        {role:"agronomist",token:agronomistToken,allowed:false,mutationId:"40000000-0000-4000-8000-000000000063"},
+        {role:"field_worker",token:fieldWorkerToken,allowed:false,mutationId:"40000000-0000-4000-8000-000000000064"},
+        {role:"viewer",token:viewerToken,allowed:false,mutationId:"40000000-0000-4000-8000-000000000065"}
+      ] as const;
+      const deniedLedgerMutationIds=ledgerRoleWriteCases.filter(item=>!item.allowed).map(item=>item.mutationId);
+      const ledgerRoleEvidence=async()=>{
+        const client=await pool.connect();
+        try{
+          await client.query("BEGIN");
+          await client.query("SELECT set_config('app.tenant_id',$1,true)",[tenantId]);
+          const result=await client.query(
+            `SELECT
+              (SELECT count(*)::integer FROM farm_ledger_entries
+                WHERE tenant_id=$1 AND client_mutation_id=ANY($2::uuid[])) AS entries,
+              (SELECT count(*)::integer FROM audit_logs
+                WHERE tenant_id=$1 AND action='farm_ledger_entry.created'
+                  AND resource_id IN (SELECT id::text FROM farm_ledger_entries
+                    WHERE tenant_id=$1 AND client_mutation_id=ANY($2::uuid[]))) AS audits`,
+            [tenantId,deniedLedgerMutationIds]
+          );
+          await client.query("COMMIT");
+          return result.rows[0];
+        }finally{client.release();}
+      };
+      const ledgerRoleBefore=await ledgerRoleEvidence();
+      for(const item of ledgerRoleWriteCases){
+        const response=await ledgerRoleProbeApp.inject({
+          method:"POST",url:ledgerUrl,headers:headers(item.token),
+          payload:item.allowed?ledgerPayload:{...ledgerPayload,clientMutationId:item.mutationId}
+        });
+        if(item.allowed){
+          assert.equal(response.statusCode,200,
+            `ledger:write must be allowed for ${item.role}; response=${response.body}`);
+          assert.equal(response.json().replayed,true,
+            `authorized ${item.role} exact retry must replay the committed ledger row`);
+          assert.equal(response.json().data.id,ledger.json().data.id);
+        }else{
+          assert.equal(response.statusCode,403,
+            `ledger:write must be denied for ${item.role}; response=${response.body}`);
+        }
+      }
+      assert.deepEqual(await ledgerRoleEvidence(),{entries:0,audits:0},
+        "denied ledger roles must not persist entries or successful audit events");
+      assert.deepEqual(ledgerRoleBefore,{entries:0,audits:0});
+
+      // ledger:read belongs to every role except field_worker.
+      const ledgerReadCases=[
+        ["owner",ownerToken],["admin",adminToken],["farm_manager",farmManagerToken],
+        ["agronomist",agronomistToken],["viewer",viewerToken]
+      ] as const;
+      for(const [role,token] of ledgerReadCases){
+        const response=await ledgerRoleProbeApp.inject({
+          method:"GET",url:ledgerUrl,headers:headers(token)
+        });
+        assert.equal(response.statusCode,200,`ledger:read must be allowed for ${role}`);
+        assert.ok(response.json().data.some((row:{id:string})=>row.id===ledger.json().data.id),
+          `ledger:read for ${role} must return the cycle-owned ledger entry`);
+      }
+      const deniedFieldWorkerLedgerRead=await ledgerRoleProbeApp.inject({
+        method:"GET",url:ledgerUrl,headers:headers(fieldWorkerToken)
+      });
+      assert.equal(deniedFieldWorkerLedgerRead.statusCode,403,
+        "field_worker must not read ledger entries");
+      const secondaryCycleLedgerRead=await ledgerRoleProbeApp.inject({
+        method:"GET",
+        url:`/api/v1/tenants/${tenantId}/planting-cycles/${secondCycleId}/ledger`,
+        headers:headers(ownerToken)
+      });
+      assert.equal(secondaryCycleLedgerRead.statusCode,200);
+      assert.deepEqual(secondaryCycleLedgerRead.json().data,[],
+        "secondary cycle ledger must not disclose entries from the primary cycle");
+      const foreignTenantLedgerRead=await ledgerRoleProbeApp.inject({
+        method:"GET",url:`/api/v1/tenants/${betaTenantId}/planting-cycles/${betaCycleId}/ledger`,
+        headers:headers(betaOwnerToken)
+      });
+      assert.equal(foreignTenantLedgerRead.statusCode,200);
+      assert.deepEqual(foreignTenantLedgerRead.json().data,[]);
+      const deniedForeignTenantLedgerRead=await ledgerRoleProbeApp.inject({
+        method:"GET",url:`/api/v1/tenants/${betaTenantId}/planting-cycles/${betaCycleId}/ledger`,
+        headers:headers(ownerToken)
+      });
+      assert.equal(deniedForeignTenantLedgerRead.statusCode,403);
+    }finally{await ledgerRoleProbeApp.close();}
+
+
     // A harvest record from another cycle in the same tenant is not a valid
     // source for this cycle's ledger entry; reject before insert/audit.
     const wrongCycleLedgerMutationId="40000000-0000-4000-8000-00000000000f";
@@ -2436,6 +3248,103 @@ test("agricultural operations enforce role, assignment, cycle integrity and offl
     assert.equal(fieldWorkerPerformance.json().data.harvestReconciliation,null,
       "stock reconciliation remains behind the inventory/finance permission boundary");
 
+
+    const cycleReadProbeApp=buildApp(pool);
+    try{
+      const economicsUrl=`/api/v1/tenants/${tenantId}/planting-cycles/${cycleId}/economics`;
+      // Economics requires ledger:read; every role except field_worker has it.
+      const economicsReadCases=[
+        ["owner",ownerToken],["admin",adminToken],["farm_manager",farmManagerToken],
+        ["agronomist",agronomistToken],["viewer",viewerToken]
+      ] as const;
+      for(const [role,token] of economicsReadCases){
+        const response=await cycleReadProbeApp.inject({
+          method:"GET",url:economicsUrl,headers:headers(token)
+        });
+        assert.equal(response.statusCode,200,`economics read must be allowed for ${role}`);
+        const idr=response.json().data.find((item:{currency:string})=>item.currency==="IDR");
+        assert.ok(idr,`economics for ${role} must return the tenant's IDR aggregate`);
+        assert.equal(Number(idr.totalRevenue),307500);
+      }
+      const fieldWorkerEconomics=await cycleReadProbeApp.inject({
+        method:"GET",url:economicsUrl,headers:headers(fieldWorkerToken)
+      });
+      assert.equal(fieldWorkerEconomics.statusCode,403,
+        "field_worker must not read financial economics");
+      const secondaryEconomics=await cycleReadProbeApp.inject({
+        method:"GET",
+        url:`/api/v1/tenants/${tenantId}/planting-cycles/${secondCycleId}/economics`,
+        headers:headers(ownerToken)
+      });
+      assert.equal(secondaryEconomics.statusCode,200);
+      assert.deepEqual(secondaryEconomics.json().data,[],
+        "economics must not disclose ledger aggregates from another planting cycle");
+      const betaEconomics=await cycleReadProbeApp.inject({
+        method:"GET",
+        url:`/api/v1/tenants/${betaTenantId}/planting-cycles/${betaCycleId}/economics`,
+        headers:headers(betaOwnerToken)
+      });
+      assert.equal(betaEconomics.statusCode,200);
+      assert.deepEqual(betaEconomics.json().data,[]);
+      const deniedForeignEconomics=await cycleReadProbeApp.inject({
+        method:"GET",
+        url:`/api/v1/tenants/${betaTenantId}/planting-cycles/${betaCycleId}/economics`,
+        headers:headers(ownerToken)
+      });
+      assert.equal(deniedForeignEconomics.statusCode,403);
+
+      const performanceUrl=`/api/v1/tenants/${tenantId}/planting-cycles/${cycleId}/performance`;
+      // cycle:read is granted to all six roles. Finance and inventory fields
+      // remain separately gated by ledger:read.
+      const performanceReadCases=[
+        ["owner",ownerToken,true],["admin",adminToken,true],["farm_manager",farmManagerToken,true],
+        ["agronomist",agronomistToken,true],["field_worker",fieldWorkerToken,false],
+        ["viewer",viewerToken,true]
+      ] as const;
+      for(const [role,token,hasFinance] of performanceReadCases){
+        const response=await cycleReadProbeApp.inject({
+          method:"GET",url:performanceUrl,headers:headers(token)
+        });
+        assert.equal(response.statusCode,200,`performance read must be allowed for ${role}`);
+        assert.equal(response.json().data.plantingCycleId,cycleId);
+        assert.equal(response.json().data.access.finance,hasFinance);
+        assert.equal(response.json().data.access.inventory,hasFinance);
+        if(hasFinance){
+          assert.ok(Array.isArray(response.json().data.economics),
+            `financial economics must be available to ${role}`);
+        }else{
+          assert.equal(response.json().data.economics,null,
+            "field worker cycle access must not expose financial aggregates");
+          assert.equal(response.json().data.profitabilityByCurrency,null);
+          assert.equal(response.json().data.stockByUnit,null);
+        }
+      }
+      const secondaryPerformance=await cycleReadProbeApp.inject({
+        method:"GET",
+        url:`/api/v1/tenants/${tenantId}/planting-cycles/${secondCycleId}/performance`,
+        headers:headers(ownerToken)
+      });
+      assert.equal(secondaryPerformance.statusCode,200);
+      assert.equal(secondaryPerformance.json().data.plantingCycleId,secondCycleId);
+      assert.equal(secondaryPerformance.json().data.harvestByUnit.reduce(
+        (sum:number,row:{gross:number|string})=>sum+Number(row.gross),0),29,
+        "secondary cycle performance must aggregate only its own four harvest records");
+      const betaPerformance=await cycleReadProbeApp.inject({
+        method:"GET",
+        url:`/api/v1/tenants/${betaTenantId}/planting-cycles/${betaCycleId}/performance`,
+        headers:headers(betaOwnerToken)
+      });
+      assert.equal(betaPerformance.statusCode,200);
+      assert.equal(betaPerformance.json().data.plantingCycleId,betaCycleId);
+      assert.deepEqual(betaPerformance.json().data.harvestByUnit,[]);
+      const deniedForeignPerformance=await cycleReadProbeApp.inject({
+        method:"GET",
+        url:`/api/v1/tenants/${betaTenantId}/planting-cycles/${betaCycleId}/performance`,
+        headers:headers(ownerToken)
+      });
+      assert.equal(deniedForeignPerformance.statusCode,403);
+    }finally{await cycleReadProbeApp.close();}
+
     const commandCenterUrl=`/api/v1/tenants/${tenantId}/command-center`;
     const commandCenter=await app.inject({
       method:"GET",url:commandCenterUrl,headers:headers(ownerToken)
@@ -2466,6 +3375,105 @@ test("agricultural operations enforce role, assignment, cycle integrity and offl
     assert.equal(fieldCommandCenter.json().data.inputInventory,null);
     assert.equal(fieldCommandCenter.json().data.access.finance,false);
     assert.ok(fieldCommandCenter.json().data.careAlerts);
+    assert.equal(fieldCommandCenter.json().data.access.care,true);
+
+    // Exercise the same registered command-center route under the remaining
+    // tenant roles using isolated app instances to avoid shared rate-limit state.
+    const commandCenterRoleCases=[
+      ["admin",adminToken,true],["farm_manager",farmManagerToken,true],
+      ["agronomist",agronomistToken,true],["viewer",viewerToken,true]
+    ] as const;
+    const commandCenterRoleApps=commandCenterRoleCases.map(()=>buildApp(pool));
+    try{
+      const roleResponses=await Promise.all(commandCenterRoleApps.map((probe,i)=>
+        probe.inject({method:"GET",url:commandCenterUrl,headers:headers(commandCenterRoleCases[i][1])})
+      ));
+      for(let i=0;i<roleResponses.length;i++){
+        const [role,_token,canReadLedger]=commandCenterRoleCases[i];
+        const response=roleResponses[i];
+        assert.equal(response.statusCode,200,`${role} must read the tenant command center`);
+        assert.equal(response.json().data.access.finance,canReadLedger);
+        assert.equal(response.json().data.financials===null,!canReadLedger);
+        assert.equal(response.json().data.inputInventory===null,!canReadLedger);
+        assert.ok(response.json().data.careAlerts,
+          `${role} has care_task:read and must receive care alerts`);
+      }
+    }finally{
+      await Promise.all(commandCenterRoleApps.map(probe=>probe.close()));
+    }
+
+    const crossTenantCommandCenterApp=buildApp(pool);
+    try{
+      const crossTenantCommandCenter=await crossTenantCommandCenterApp.inject({
+        method:"GET",url:commandCenterUrl,headers:headers(betaOwnerToken)
+      });
+      assert.equal(crossTenantCommandCenter.statusCode,403,
+        "a Beta owner cannot read Alpha command-center aggregates");
+    }finally{
+      await crossTenantCommandCenterApp.close();
+    }
+
+    // Analytics overview and trends are read-only tenant routes. Verify the
+    // analytics capability matrix, foreign-tenant denial and bounded periods.
+    const analyticsQuery="from=2026-12-01T00%3A00%3A00.000Z&to=2026-12-25T23%3A59%3A59.000Z&bucket=day";
+    const analyticsOverviewUrl=`/api/v1/tenants/${tenantId}/analytics/overview?${analyticsQuery}`;
+    const analyticsTrendsUrl=`/api/v1/tenants/${tenantId}/analytics/trends?${analyticsQuery}`;
+    const analyticsAllowedRoles=[
+      ["owner",ownerToken],["admin",adminToken],["farm_manager",farmManagerToken],
+      ["agronomist",agronomistToken],["viewer",viewerToken]
+    ] as const;
+    for(const [role,token] of analyticsAllowedRoles){
+      const analyticsProbe=buildApp(pool);
+      try{
+        const overview=await analyticsProbe.inject({
+          method:"GET",url:analyticsOverviewUrl,headers:headers(token)
+        });
+        assert.equal(overview.statusCode,200,`${role} must read tenant analytics overview`);
+        assert.equal(overview.json().data.tenantId,tenantId);
+        assert.equal(overview.json().data.access.finance,true);
+        assert.ok(Array.isArray(overview.json().data.economicsByCurrency));
+        const trends=await analyticsProbe.inject({
+          method:"GET",url:analyticsTrendsUrl,headers:headers(token)
+        });
+        assert.equal(trends.statusCode,200,`${role} must read tenant analytics trends`);
+        assert.ok(Array.isArray(trends.json().data));
+        assert.equal(trends.json().metricVersion,"1.0.0");
+      }finally{
+        await analyticsProbe.close();
+      }
+    }
+
+    const fieldWorkerAnalyticsApp=buildApp(pool);
+    try{
+      const [overview,trends]=await Promise.all([
+        fieldWorkerAnalyticsApp.inject({method:"GET",url:analyticsOverviewUrl,headers:headers(fieldWorkerToken)}),
+        fieldWorkerAnalyticsApp.inject({method:"GET",url:analyticsTrendsUrl,headers:headers(fieldWorkerToken)})
+      ]);
+      assert.equal(overview.statusCode,403,"field_worker must not read analytics overview");
+      assert.equal(trends.statusCode,403,"field_worker must not read analytics trends");
+    }finally{
+      await fieldWorkerAnalyticsApp.close();
+    }
+
+    const betaAnalyticsApp=buildApp(pool);
+    try{
+      const [overview,trends]=await Promise.all([
+        betaAnalyticsApp.inject({method:"GET",url:analyticsOverviewUrl,headers:headers(betaOwnerToken)}),
+        betaAnalyticsApp.inject({method:"GET",url:analyticsTrendsUrl,headers:headers(betaOwnerToken)})
+      ]);
+      assert.equal(overview.statusCode,403,"Beta owner must not read Alpha analytics overview");
+      assert.equal(trends.statusCode,403,"Beta owner must not read Alpha analytics trends");
+    }finally{
+      await betaAnalyticsApp.close();
+    }
+
+    const invalidAnalyticsPeriod=await app.inject({
+      method:"GET",
+      url:`/api/v1/tenants/${tenantId}/analytics/overview?from=2025-01-01T00%3A00%3A00.000Z&to=2026-12-25T23%3A59%3A59.000Z`,
+      headers:headers(ownerToken)
+    });
+    assert.equal(invalidAnalyticsPeriod.statusCode,400);
+    assert.equal(invalidAnalyticsPeriod.json().error.code,"INVALID_ANALYTICS_PERIOD");
 
     // Concurrent farm-input consumption must serialize on the inventory item:
     // only one 10-unit request can consume the remaining 16 units.
