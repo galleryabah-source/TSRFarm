@@ -2334,12 +2334,47 @@ test("agricultural operations enforce role, assignment, cycle integrity and offl
 
     // A cycle belonging to another tenant cannot receive harvest records.
     const foreignHarvestMutationId="40000000-0000-4000-8000-000000000011";
+    const foreignHarvestAdminUrl=process.env.DATABASE_URL;
+    assert.ok(foreignHarvestAdminUrl,"DATABASE_URL must provide the isolated CI database-owner connection");
+    assert.equal(process.env.NODE_ENV,"test","foreign harvest isolation probe must run only in test mode");
+    const foreignHarvestDatabaseName=new URL(foreignHarvestAdminUrl).pathname.split("/").filter(Boolean).at(-1)??"";
+    assert.match(foreignHarvestDatabaseName,/(?:^|_)(?:test|rehearsal)(?:_|$)/i,
+      "foreign harvest isolation probe is restricted to a disposable test or rehearsal database");
+    const foreignHarvestAdminPool=new Pool({connectionString:foreignHarvestAdminUrl,max:1});
+    const readBetaHarvestEvidence=async()=>{
+      const result=await foreignHarvestAdminPool.query(
+        `SELECT
+           (SELECT count(*)::integer FROM tsrfarm.harvest_records
+            WHERE tenant_id=$1 AND planting_cycle_id=$2) AS harvest_count,
+           (SELECT COALESCE(sum(quantity_net),0)::numeric::text FROM tsrfarm.harvest_records
+            WHERE tenant_id=$1 AND planting_cycle_id=$2) AS harvested_net,
+           (SELECT count(*)::integer FROM tsrfarm.audit_logs
+            WHERE tenant_id=$1 AND resource_type='harvest_record'
+              AND action='harvest_record.created'
+              AND resource_id IN (
+                SELECT id::text FROM tsrfarm.harvest_records
+                WHERE tenant_id=$1 AND planting_cycle_id=$2
+              )) AS audit_count`,
+        [betaTenantId,betaCycleId]
+      );
+      return result.rows[0];
+    };
+    const betaHarvestEvidenceBefore=await readBetaHarvestEvidence();
     const foreignHarvestAttempt=await app.inject({
       method:"POST",url:`/api/v1/tenants/${tenantId}/planting-cycles/${betaCycleId}/harvests`,
       headers:headers(fieldWorkerToken),
       payload:{...harvestPayload,clientMutationId:foreignHarvestMutationId}
     });
     assert.equal(foreignHarvestAttempt.statusCode,404);
+    try {
+      assert.deepEqual(
+        await readBetaHarvestEvidence(),
+        betaHarvestEvidenceBefore,
+        "an Alpha request targeting Beta's cycle must not append Beta harvest records or audit events"
+      );
+    } finally {
+      await foreignHarvestAdminPool.end();
+    }
     const foreignHarvestCheck=await pool.connect();
     try {
       await foreignHarvestCheck.query("BEGIN");
