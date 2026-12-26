@@ -192,3 +192,13 @@ Do not average these figures into a production-readiness percentage. Hosting, fi
 - Exact code head `8a278c107d97c723ee2366c866e68d5f8e96ef4d` passed API PR run `51952981322` including PostgreSQL integration, API build/unit, browser sync E2E and container image build; Database PR run `51952981294` passed migration/RLS and PostGIS; Local staging PR rehearsal `51952981288` passed. The named operations integration test passed in the API PostgreSQL job.
 - Matrix totals are now 13 runtime-accepted routes (IDs 3, 10, 20–26, 63–66), 1 handler-contract route (ID 2), and 77 candidate-only routes. Overall status remains `OPEN_NOT_ACCEPTANCE`.
 - This evidence is specific to harvest-to-stock receipt. Farm-input movements/consumption and other inventory routes remain separate acceptance units. PR #197 remains Draft/Open/unmerged; committed API lockfile and Docker `npm ci` reproducibility remain open.
+
+## 16. Farm-input consumption authorization and atomic ledger integrity — exact code head a49c5dcbccf8d78a93e8ab276a2ad83b68d48c51
+
+- Route ID 11, `POST /api/v1/tenants/:tenantId/planting-cycles/:cycleId/farm-inputs/:itemId/consumptions`, is now recorded as `route_runtime_accepted`.
+- The operations PostgreSQL integration test was expanded to verify 403 denial for agronomist, field_worker and viewer, with before/after invariance of inventory movements/balance, expense ledger and audit state.
+- A guessed Beta-owned inventory item cannot be consumed through an Alpha tenant/cycle URL (404); the Beta movement count and stock balance are checked under an explicit Beta tenant RLS context and remain unchanged.
+- Existing assertions also prove weighted-average expense ledger posting, exact idempotent replay, overspend rejection, concurrent stock serialization, conflicting mutation-key rejection, and full rollback when movement insertion fails after the expense ledger write. A failed mutation key is not persisted.
+- Exact code head `a49c5dcbccf8d78a93e8ab276a2ad83b68d48c51` passed push API `51953384552`, push Database `51953384526`, push Local staging `51953384611`, PR API `51953389771`, PR Database `51953389774` and PR Local staging `51953389701`. The API PostgreSQL integration job reported 51 tests, 51 passed, 0 failed; the named operations test passed.
+- Matrix totals are now 14 runtime-accepted routes (IDs 3, 10–11, 20–26, 63–66), 1 handler-contract route (ID 2), and 76 candidate-only routes. Overall status remains `OPEN_NOT_ACCEPTANCE`.
+- This evidence is limited to farm-input consumption. Farm-input list/create and movement-history routes remain independent acceptance units. PR #197 remains Draft/Open/unmerged; committed API lockfile and Docker `npm ci` reproducibility remain open.
