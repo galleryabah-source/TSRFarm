@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { roleCan, TENANT_PERMISSIONS } from "../src/auth/tenant-context.js";
+import { roleCan, TENANT_PERMISSIONS, type TenantPermission } from "../src/auth/tenant-context.js";
 
 const permissions = TENANT_PERMISSIONS;
 
