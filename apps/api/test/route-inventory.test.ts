@@ -210,6 +210,7 @@ test("runtime test mapping covers every manifest route and references existing s
       route: string;
       candidate_test_suites: string[];
       evidence_status: string;
+      candidate_test_names?: string[];
     }>;
   };
   const manifestRows = [...manifest.matchAll(
@@ -243,8 +244,14 @@ test("runtime test mapping covers every manifest route and references existing s
       assert.match(suite, /^[a-z0-9-]+(?:\.[a-z0-9-]+)*\.test\.ts$/,
         `invalid candidate test suite name for route ID ${entry.route_id}`);
       const suiteSource = readFileSync(new URL(`./${suite}`, import.meta.url), "utf8");
-      assert.match(suiteSource, /\btest\s*\(/,
+      assert.match(suiteSource, /\\btest\\s*\\(/,
         `candidate suite ${suite} has no executable node:test case`);
+      for (const candidateName of entry.candidate_test_names ?? []) {
+        assert.ok(
+          suiteSource.includes(`test("${candidateName}"`) || suiteSource.includes(`test('${candidateName}'`),
+          `candidate test "${candidateName}" is not declared in ${suite}`
+        );
+      }
     }
   }
 });
