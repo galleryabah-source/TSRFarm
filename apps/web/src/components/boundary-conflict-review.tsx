@@ -93,8 +93,8 @@ export function BoundaryConflictReview({ tenantId, farmId, onResolved }: Props) 
           item.boundary,
           globalThis.crypto.randomUUID()
         );
-        await store.save(resolution);
-        setNotice("Usulan geometri lokal dibuat sebagai operasi baru terhadap revisi server terbaru dan menunggu sinkronisasi.");
+        await store.resolveWithReplacement(item.operationId, resolution);
+        setNotice("Usulan lokal dibuat sebagai operasi baru. Konflik asli ditandai superseded secara atomik dan resolusi menunggu sinkronisasi.");
       }
       await refresh();
       onResolved?.();
