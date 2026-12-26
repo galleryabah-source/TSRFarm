@@ -105,4 +105,6 @@ test("GIS conflict review requires an explicit geometry choice and creates a new
   assert.match(review, /globalThis\.crypto\.randomUUID\(\)/);
   assert.match(review, /Operasi konflik asli tetap disimpan/);
   assert.match(review, /serverGeometry/);
+  assert.match(review, /status: "superseded"/);
+  assert.match(review, /avoid incrementing boundary_revision/);
 });
