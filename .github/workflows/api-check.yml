@@ -11,6 +11,8 @@ on:
       - "database/**"
       - "scripts/db/**"
       - "scripts/staging/**"
+      - "docs/ROUTE_RUNTIME_TEST_MATRIX_2026-12-26.json"
+      - "docs/ROUTE_AUTHORIZATION_MANIFEST_2026-12-24.md"
       - ".github/workflows/api-check.yml"
   pull_request:
     branches: [main, "feature/**", "security/**", "integration/**", "test/**", "config/**", "gis/**", "sync/**"]
@@ -22,6 +24,8 @@ on:
       - "database/**"
       - "scripts/db/**"
       - "scripts/staging/**"
+      - "docs/ROUTE_RUNTIME_TEST_MATRIX_2026-12-26.json"
+      - "docs/ROUTE_AUTHORIZATION_MANIFEST_2026-12-24.md"
       - ".github/workflows/api-check.yml"
 
 concurrency:
