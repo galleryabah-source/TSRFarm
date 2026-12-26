@@ -281,6 +281,56 @@ test("production costing policy API enforces tenant scope, owner/admin authority
     assert.equal(accountingEvidenceClosed.statusCode, 409);
     assert.equal(accountingEvidenceClosed.json().error.code, "ACCOUNTING_REVIEW_AUTHORITY_UNCONFIGURED");
 
+    const evidenceBeforeDeniedWrites=await app.inject({
+      method:"GET",
+      url:`/api/v1/tenants/${tenantId}/production-costing-policies/${policyId}/decision-evidence`,
+      headers:{authorization:`Bearer ${viewerToken}`}
+    });
+    assert.equal(evidenceBeforeDeniedWrites.statusCode,200);
+    assert.equal(evidenceBeforeDeniedWrites.json().data.length,0,
+      "failed accounting-authority checks and denied owner-decision attempts must not persist evidence");
+    const deniedDecisionRoles=[
+      ["farm_manager",farmManagerToken],["agronomist",agronomistToken],
+      ["field_worker",fieldWorkerToken],["viewer",viewerToken]
+    ] as const;
+    for(const [role,token] of deniedDecisionRoles){
+      const deniedDecision=await app.inject({
+        method:"POST",
+        url:`/api/v1/tenants/${tenantId}/production-costing-policies/${policyId}/decision-evidence`,
+        headers:{authorization:`Bearer ${token}`},
+        payload:{
+          evidenceKind:"owner_decision",decision:"approved",
+          matrixRevision:"costing-matrix-v1",
+          evidenceReference:`document:denied-owner-decision-${role}`,
+          decisionNote:"Role must not register tenant-owner decision",
+          decidedAt:"2026-12-24T00:00:00.000Z"
+        }
+      });
+      assert.equal(deniedDecision.statusCode,403,
+        `${role} must not register owner decision evidence`);
+    }
+    const betaCrossTenantDecision=await app.inject({
+      method:"POST",
+      url:`/api/v1/tenants/${betaTenantId}/production-costing-policies/${policyId}/decision-evidence`,
+      headers:{authorization:`Bearer ${betaOwnerToken}`},
+      payload:{
+        evidenceKind:"owner_decision",decision:"approved",
+        matrixRevision:"costing-matrix-v1",
+        evidenceReference:"document:beta-cross-tenant-attempt",
+        decisionNote:"Beta must not decide Alpha policy",
+        decidedAt:"2026-12-24T00:00:00.000Z"
+      }
+    });
+    assert.equal(betaCrossTenantDecision.statusCode,404);
+    const evidenceAfterDeniedWrites=await app.inject({
+      method:"GET",
+      url:`/api/v1/tenants/${tenantId}/production-costing-policies/${policyId}/decision-evidence`,
+      headers:{authorization:`Bearer ${viewerToken}`}
+    });
+    assert.equal(evidenceAfterDeniedWrites.statusCode,200);
+    assert.equal(evidenceAfterDeniedWrites.json().data.length,0,
+      "denied and cross-tenant decision writes must leave evidence unchanged");
+
     const ownerEvidence = await app.inject({
       method: "POST",
       url: `/api/v1/tenants/${tenantId}/production-costing-policies/${policyId}/decision-evidence`,
