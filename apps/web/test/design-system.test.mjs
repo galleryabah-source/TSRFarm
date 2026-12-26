@@ -94,3 +94,15 @@ test("GIS workspace exposes device-local offline boundary queue health", async (
   assert.match(farmManagement, /perlu ditinjau/);
   assert.match(farmManagement, /ditolak/);
 });
+
+
+test("GIS conflict review requires an explicit geometry choice and creates a new operation", async () => {
+  const review = await readFile(join(root, "..", "src", "components", "boundary-conflict-review.tsx"), "utf8");
+  assert.match(review, /Peninjauan konflik batas lahan/);
+  assert.match(review, /Gunakan usulan lokal/);
+  assert.match(review, /Gunakan geometri server/);
+  assert.match(review, /createBoundaryResolution/);
+  assert.match(review, /globalThis\.crypto\.randomUUID\(\)/);
+  assert.match(review, /Operasi konflik asli tetap disimpan/);
+  assert.match(review, /serverGeometry/);
+});
