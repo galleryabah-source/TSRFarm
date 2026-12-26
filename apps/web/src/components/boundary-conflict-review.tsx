@@ -77,18 +77,25 @@ export function BoundaryConflictReview({ tenantId, farmId, onResolved }: Props) 
     try {
       const deviceId = await new IndexedDbDeviceIdentityStore().getOrCreate();
       const store = new IndexedDbBoundaryConflictStore(tenantId, deviceId);
-      const resolution = createBoundaryResolution(
-        item,
-        { revision: item.serverRevision, geometry: item.serverGeometry },
-        choice === "local" ? item.boundary : item.serverGeometry,
-        globalThis.crypto.randomUUID()
-      );
-      await store.save(resolution);
-      setNotice(
-        choice === "local"
-          ? "Usulan geometri lokal dibuat sebagai operasi baru dan menunggu sinkronisasi."
-          : "Geometri server dipilih. Operasi baru dibuat untuk menyelaraskan perangkat setelah sinkronisasi."
-      );
+      if (choice === "server") {
+        // Retaining the already-authoritative server geometry is a local resolution,
+        // not a new mutation; avoid incrementing boundary_revision for a no-op PATCH.
+        await store.save({
+          ...item,
+          status: "superseded",
+          lastError: "Konflik diselesaikan dengan mempertahankan geometri server."
+        });
+        setNotice("Geometri server dipertahankan. Usulan lokal ditandai superseded; tidak ada mutasi server baru.");
+      } else {
+        const resolution = createBoundaryResolution(
+          item,
+          { revision: item.serverRevision, geometry: item.serverGeometry },
+          item.boundary,
+          globalThis.crypto.randomUUID()
+        );
+        await store.save(resolution);
+        setNotice("Usulan geometri lokal dibuat sebagai operasi baru terhadap revisi server terbaru dan menunggu sinkronisasi.");
+      }
       await refresh();
       onResolved?.();
     } catch (cause) {
