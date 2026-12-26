@@ -2696,6 +2696,108 @@ test("agricultural operations enforce role, assignment, cycle integrity and offl
     const ledger=await app.inject({method:"POST",url:ledgerUrl,headers:headers(ownerToken),payload:ledgerPayload});
     assert.equal(ledger.statusCode,201);
 
+    const ledgerRoleProbeApp=buildApp(pool);
+    try{
+      // Use a harvest owned by the secondary cycle for role probes so the
+      // main cycle's accounting totals remain unchanged.
+      const secondaryHarvestClient=await pool.connect();
+      let secondaryHarvestId:string;
+      try{
+        await secondaryHarvestClient.query("BEGIN");
+        await secondaryHarvestClient.query("SELECT set_config('app.tenant_id',$1,true)",[tenantId]);
+        const result=await secondaryHarvestClient.query(
+          "SELECT id FROM harvest_records WHERE tenant_id=$1 AND planting_cycle_id=$2 ORDER BY created_at DESC,id DESC LIMIT 1",
+          [tenantId,secondCycleId]
+        );
+        assert.ok(result.rows[0]?.id,"secondary cycle harvest fixture is required for ledger role probes");
+        secondaryHarvestId=result.rows[0].id;
+        await secondaryHarvestClient.query("COMMIT");
+      }finally{secondaryHarvestClient.release();}
+
+      // ledger:write belongs to owner, admin and farm_manager only.
+      const ledgerRoleWriteCases=[
+        {role:"admin",token:adminToken,allowed:true,mutationId:"40000000-0000-4000-8000-000000000061"},
+        {role:"farm_manager",token:farmManagerToken,allowed:true,mutationId:"40000000-0000-4000-8000-000000000062"},
+        {role:"agronomist",token:agronomistToken,allowed:false,mutationId:"40000000-0000-4000-8000-000000000063"},
+        {role:"field_worker",token:fieldWorkerToken,allowed:false,mutationId:"40000000-0000-4000-8000-000000000064"},
+        {role:"viewer",token:viewerToken,allowed:false,mutationId:"40000000-0000-4000-8000-000000000065"}
+      ] as const;
+      const ledgerRoleEvidence=async(mutationIds:string[])=>{
+        const client=await pool.connect();
+        try{
+          await client.query("BEGIN");
+          await client.query("SELECT set_config('app.tenant_id',$1,true)",[tenantId]);
+          const result=await client.query(
+            `SELECT
+              (SELECT count(*)::integer FROM farm_ledger_entries
+                WHERE tenant_id=$1 AND client_mutation_id=ANY($2::uuid[])) AS entries,
+              (SELECT count(*)::integer FROM audit_logs
+                WHERE tenant_id=$1 AND action='farm_ledger_entry.created'
+                  AND resource_id IN (SELECT id::text FROM farm_ledger_entries
+                    WHERE tenant_id=$1 AND client_mutation_id=ANY($2::uuid[]))) AS audits`,
+            [tenantId,mutationIds]
+          );
+          await client.query("COMMIT");
+          return result.rows[0];
+        }finally{client.release();}
+      };
+      const ledgerRoleMutationIds=ledgerRoleWriteCases.map(item=>item.mutationId);
+      const ledgerRoleBefore=await ledgerRoleEvidence(ledgerRoleMutationIds);
+      for(const item of ledgerRoleWriteCases){
+        const response=await ledgerRoleProbeApp.inject({
+          method:"POST",
+          url:`/api/v1/tenants/${tenantId}/planting-cycles/${secondCycleId}/ledger`,
+          headers:headers(item.token),
+          payload:{...ledgerPayload,clientMutationId:item.mutationId,
+            harvestRecordId:secondaryHarvestId,amount:1234,description:`Role probe ${item.role}`}
+        });
+        assert.equal(response.statusCode,item.allowed?201:403,
+          `ledger:write role contract failed for ${item.role}; response=${response.body}`);
+      }
+      assert.deepEqual(await ledgerRoleEvidence(ledgerRoleMutationIds),{entries:2,audits:2},
+        "only admin and farm_manager may persist their ledger role-probe entries; owner is covered by the primary write");
+      assert.equal(ledgerRoleBefore.entries,0);
+      assert.equal(ledgerRoleBefore.audits,0);
+
+      // ledger:read belongs to every role except field_worker.
+      const ledgerReadCases=[
+        ["owner",ownerToken],["admin",adminToken],["farm_manager",farmManagerToken],
+        ["agronomist",agronomistToken],["viewer",viewerToken]
+      ] as const;
+      for(const [role,token] of ledgerReadCases){
+        const response=await ledgerRoleProbeApp.inject({
+          method:"GET",url:ledgerUrl,headers:headers(token)
+        });
+        assert.equal(response.statusCode,200,`ledger:read must be allowed for ${role}`);
+        assert.ok(response.json().data.some((row:{id:string})=>row.id===ledger.json().data.id),
+          `ledger:read for ${role} must return the cycle-owned ledger entry`);
+      }
+      const deniedFieldWorkerLedgerRead=await ledgerRoleProbeApp.inject({
+        method:"GET",url:ledgerUrl,headers:headers(fieldWorkerToken)
+      });
+      assert.equal(deniedFieldWorkerLedgerRead.statusCode,403,
+        "field_worker must not read ledger entries");
+      const secondaryCycleLedgerRead=await ledgerRoleProbeApp.inject({
+        method:"GET",
+        url:`/api/v1/tenants/${tenantId}/planting-cycles/${secondCycleId}/ledger`,
+        headers:headers(ownerToken)
+      });
+      assert.equal(secondaryCycleLedgerRead.statusCode,200);
+      assert.equal(secondaryCycleLedgerRead.json().data.length,2,
+        "secondary cycle ledger contains only the two authorized role-probe entries");
+      const foreignTenantLedgerRead=await ledgerRoleProbeApp.inject({
+        method:"GET",url:`/api/v1/tenants/${betaTenantId}/planting-cycles/${betaCycleId}/ledger`,
+        headers:headers(betaOwnerToken)
+      });
+      assert.equal(foreignTenantLedgerRead.statusCode,200);
+      assert.deepEqual(foreignTenantLedgerRead.json().data,[]);
+      const deniedForeignTenantLedgerRead=await ledgerRoleProbeApp.inject({
+        method:"GET",url:`/api/v1/tenants/${betaTenantId}/planting-cycles/${betaCycleId}/ledger`,
+        headers:headers(ownerToken)
+      });
+      assert.equal(deniedForeignTenantLedgerRead.statusCode,403);
+    }finally{await ledgerRoleProbeApp.close();}
+
     // A harvest record from another cycle in the same tenant is not a valid
     // source for this cycle's ledger entry; reject before insert/audit.
     const wrongCycleLedgerMutationId="40000000-0000-4000-8000-00000000000f";
