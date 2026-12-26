@@ -42,8 +42,10 @@ test("plant health enforces role boundaries, tenant-scoped nested IDs, follow-up
     .setIssuer(issuer).setAudience("tsrfarm-api").setSubject(subject)
     .setIssuedAt().setExpirationTime("5m").sign(privateKey);
 
-  const [ownerToken, viewerToken, fieldWorkerToken, agronomistToken, betaOwnerToken] = await Promise.all([
+  const [ownerToken, adminToken, farmManagerToken, viewerToken, fieldWorkerToken, agronomistToken, betaOwnerToken] = await Promise.all([
     tokenFor("ci|alpha-owner"),
+    tokenFor("ci|alpha-admin"),
+    tokenFor("ci|alpha-farm-manager"),
     tokenFor("ci|alpha-viewer"),
     tokenFor("ci|alpha-field-worker"),
     tokenFor("ci|alpha-agronomist"),
@@ -159,6 +161,40 @@ test("plant health enforces role boundaries, tenant-scoped nested IDs, follow-up
     assert.equal(createdCase.statusCode, 201, createdCase.body);
     const caseId = createdCase.json().data.id as string;
 
+    // Verify the create route's complete role matrix. Authorized roles may
+    // replay the exact request; viewer must be rejected before any DB effect.
+    for (const [role, token] of [
+      ["owner", ownerToken], ["admin", adminToken], ["farm_manager", farmManagerToken],
+      ["agronomist", agronomistToken]
+    ] as const) {
+      const replay = await app.inject({
+        method: "POST", url: casesUrl,
+        headers: { authorization: `Bearer ${token}` }, payload: casePayload
+      });
+      assert.equal(replay.statusCode, 200, `plant-health case write replay must be allowed for ${role}`);
+      assert.equal(replay.json().replayed, true);
+      assert.equal(replay.json().data.id, caseId);
+    }
+    const caseReadRoles = [
+      ["owner", ownerToken], ["admin", adminToken], ["farm_manager", farmManagerToken],
+      ["agronomist", agronomistToken], ["field_worker", fieldWorkerToken], ["viewer", viewerToken]
+    ] as const;
+    for (const [role, token] of caseReadRoles) {
+      const response = await app.inject({
+        method: "GET", url: casesUrl, headers: { authorization: `Bearer ${token}` }
+      });
+      assert.equal(response.statusCode, 200, `plant-health case read must be allowed for ${role}`);
+      assert.ok(response.json().data.some((row: { id: string }) => row.id === caseId));
+    }
+    const deniedForeignCaseList = await app.inject({
+      method: "GET",
+      url: `/api/v1/tenants/${betaTenantId}/planting-cycles/${betaCycleId}/plant-health-cases`,
+      headers: { authorization: `Bearer ${betaOwnerToken}` }
+    });
+    assert.equal(deniedForeignCaseList.statusCode, 200);
+    assert.deepEqual(deniedForeignCaseList.json().data, [],
+      "Beta tenant case list must not disclose Alpha cases");
+
     const foreignSourceObservation = await app.inject({
       method: "POST", url: casesUrl,
       headers: { authorization: `Bearer ${fieldWorkerToken}` },
@@ -175,6 +211,18 @@ test("plant health enforces role boundaries, tenant-scoped nested IDs, follow-up
       evidenceSummary: "Expert review is recorded as evidence, not as an AI-generated fact.",
       confidence: 0.9
     };
+
+    const assessmentReadRoles = [
+      ["owner", ownerToken], ["admin", adminToken], ["farm_manager", farmManagerToken],
+      ["agronomist", agronomistToken], ["field_worker", fieldWorkerToken], ["viewer", viewerToken]
+    ] as const;
+    for (const [role, token] of assessmentReadRoles) {
+      const response = await app.inject({
+        method: "GET", url: assessmentUrl, headers: { authorization: `Bearer ${token}` }
+      });
+      assert.equal(response.statusCode, 200, `assessment read must be allowed for ${role}`);
+      assert.deepEqual(response.json().data, []);
+    }
     const beforeExpertDenied = await countsForCase(caseId);
     const fieldWorkerExpertDenied = await app.inject({
       method: "POST", url: assessmentUrl,
@@ -193,6 +241,27 @@ test("plant health enforces role boundaries, tenant-scoped nested IDs, follow-up
     assert.equal(expertAssessment.json().data.diagnosis_method, "expert_review");
     assert.ok(expertAssessment.json().data.reviewed_at);
 
+    for (const [role, token] of [["owner", ownerToken], ["admin", adminToken]] as const) {
+      const response = await app.inject({
+        method: "POST", url: assessmentUrl,
+        headers: { authorization: `Bearer ${token}` },
+        payload: { ...expertAssessmentPayload, evidenceSummary: `Authorized expert review by ${role}` }
+      });
+      assert.equal(response.statusCode, 201, `expert assessment must be allowed for ${role}`);
+    }
+    for (const [role, token] of [["farm_manager", farmManagerToken], ["viewer", viewerToken]] as const) {
+      const response = await app.inject({
+        method: "POST", url: assessmentUrl,
+        headers: { authorization: `Bearer ${token}` }, payload: expertAssessmentPayload
+      });
+      assert.equal(response.statusCode, 403, `expert assessment must be denied for ${role}`);
+    }
+    const assessmentReadAfterReview = await app.inject({
+      method: "GET", url: assessmentUrl, headers: { authorization: `Bearer ${viewerToken}` }
+    });
+    assert.equal(assessmentReadAfterReview.statusCode, 200);
+    assert.equal(assessmentReadAfterReview.json().data.length, 3);
+
     const followupsUrl = `${casesUrl}/${caseId}/followups`;
     const acceptedFollowupPayload = followupPayload(
       "85000000-0000-4000-8000-000000000005",
@@ -205,6 +274,40 @@ test("plant health enforces role boundaries, tenant-scoped nested IDs, follow-up
     });
     assert.equal(acceptedFollowup.statusCode, 201, acceptedFollowup.body);
     const followupId = acceptedFollowup.json().data.id as string;
+
+    for (const [role, token] of [
+      ["owner", ownerToken], ["admin", adminToken], ["farm_manager", farmManagerToken],
+      ["agronomist", agronomistToken]
+    ] as const) {
+      const replay = await app.inject({
+        method: "POST", url: followupsUrl,
+        headers: { authorization: `Bearer ${token}` }, payload: acceptedFollowupPayload
+      });
+      assert.equal(replay.statusCode, 200, `follow-up write replay must be allowed for ${role}`);
+      assert.equal(replay.json().replayed, true);
+      assert.equal(replay.json().data.id, followupId);
+    }
+    const viewerFollowupDenied = await app.inject({
+      method: "POST", url: followupsUrl,
+      headers: { authorization: `Bearer ${viewerToken}` },
+      payload: followupPayload(
+        "85000000-0000-4000-8000-000000000011",
+        "85000000-0000-4000-8000-000000000012",
+        "2026-12-26T05:30:00.000Z"
+      )
+    });
+    assert.equal(viewerFollowupDenied.statusCode, 403);
+    for (const [role, token] of [
+      ["owner", ownerToken], ["admin", adminToken], ["farm_manager", farmManagerToken],
+      ["agronomist", agronomistToken], ["field_worker", fieldWorkerToken], ["viewer", viewerToken]
+    ] as const) {
+      const response = await app.inject({
+        method: "GET", url: followupsUrl, headers: { authorization: `Bearer ${token}` }
+      });
+      assert.equal(response.statusCode, 200, `follow-up read must be allowed for ${role}`);
+      assert.equal(response.json().data.length, 1);
+      assert.equal(response.json().data[0].id, followupId);
+    }
 
     const replayedFollowup = await app.inject({
       method: "POST", url: followupsUrl,
@@ -283,6 +386,19 @@ test("plant health enforces role boundaries, tenant-scoped nested IDs, follow-up
     assert.deepEqual(afterAuditFailure.rows[0], beforeAuditFailure.rows[0],
       "failed follow-up audit must roll back both follow-up and its newly-created observation");
 
+
+    const managerResolutionDenied = await app.inject({
+      method: "PATCH", url: `${casesUrl}/${caseId}/status`,
+      headers: { authorization: `Bearer ${farmManagerToken}` },
+      payload: { status: "resolved", resolutionSummary: "Farm manager cannot resolve expert case" }
+    });
+    assert.equal(managerResolutionDenied.statusCode, 403);
+    const viewerResolutionDenied = await app.inject({
+      method: "PATCH", url: `${casesUrl}/${caseId}/status`,
+      headers: { authorization: `Bearer ${viewerToken}` },
+      payload: { status: "resolved", resolutionSummary: "Viewer cannot resolve case" }
+    });
+    assert.equal(viewerResolutionDenied.statusCode, 403);
     const beforeDeniedResolution = await countsForCase(caseId);
     const fieldWorkerResolutionDenied = await app.inject({
       method: "PATCH",
