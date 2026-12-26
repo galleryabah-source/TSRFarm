@@ -231,15 +231,35 @@ export async function registerTenantRoutes(app: FastifyInstance, pool: Pool): Pr
       if (b.boundary && (b.expectedBoundaryRevision === undefined || !b.clientMutationId)) {
         return { statusCode: 400, body: { error: { code: "BOUNDARY_REVISION_REQUIRED", message: "expectedBoundaryRevision dan clientMutationId wajib disertakan saat mengubah batas petak." } } };
       }
-      const requestHash = b.boundary ? createHash("sha256").update(stableJson({
+      // Idempotency must cover every field this PATCH can mutate, not only geometry.
+      // Normalize omitted metadata to null because the SQL update treats omission and
+      // null identically through COALESCE; normalize names exactly as the write does.
+      const boundaryMutationPayload = b.boundary ? {
         expectedBoundaryRevision: b.expectedBoundaryRevision,
-        boundary: b.boundary
-      })).digest("hex") : null;
-      // Keep replay compatibility with receipts written before canonical key sorting.
-      const legacyRequestHash = b.boundary ? createHash("sha256").update(JSON.stringify({
-        expectedBoundaryRevision: b.expectedBoundaryRevision,
-        boundary: b.boundary
-      })).digest("hex") : null;
+        boundary: b.boundary,
+        name: b.name?.trim() ?? null,
+        areaValue: b.areaValue ?? null,
+        areaUnit: b.areaUnit ?? null,
+        soilType: b.soilType ?? null,
+        cultivationSystem: b.cultivationSystem ?? null,
+        irrigationType: b.irrigationType ?? null,
+        notes: b.notes ?? null
+      } : null;
+      const requestHash = boundaryMutationPayload
+        ? createHash("sha256").update(stableJson(boundaryMutationPayload)).digest("hex")
+        : null;
+      // Older receipts hashed only revision + geometry. Accept that legacy hash
+      // only for geometry-only retries; never let it mask changed plot metadata.
+      const hasPlotMetadataMutation = b.name !== undefined || b.areaValue !== undefined ||
+        b.areaUnit !== undefined || b.soilType !== undefined ||
+        b.cultivationSystem !== undefined || b.irrigationType !== undefined ||
+        b.notes !== undefined;
+      const legacyRequestHash = b.boundary && !hasPlotMetadataMutation
+        ? createHash("sha256").update(JSON.stringify({
+            expectedBoundaryRevision: b.expectedBoundaryRevision,
+            boundary: b.boundary
+          })).digest("hex")
+        : null;
       if (b.boundary && b.clientMutationId) {
         const prior = await client.query(
           `SELECT request_hash AS "requestHash", response_payload AS response
