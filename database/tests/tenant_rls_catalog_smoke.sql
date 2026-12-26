@@ -36,6 +36,7 @@ BEGIN
       ('sync_devices'),
       ('sync_device_credentials'),
       ('sync_device_enrollment_challenges'),
+      ('plot_boundary_mutation_receipts'),
       ('observation_media_assets'),
       ('plant_health_cases'),
       ('plant_health_assessments'),
