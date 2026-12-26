@@ -13,11 +13,15 @@ on:
       - "scripts/staging/**"
       - ".github/workflows/api-check.yml"
   pull_request:
-    branches: [main, "feature/**", "security/**", "integration/**", "test/**", "config/**"]
+    branches: [main, "feature/**", "security/**", "integration/**", "test/**", "config/**", "gis/**", "sync/**"]
     paths:
       - "apps/api/**"
       - "apps/sync-client/**"
+      - "Dockerfile"
+      - ".dockerignore"
       - "database/**"
+      - "scripts/db/**"
+      - "scripts/staging/**"
       - ".github/workflows/api-check.yml"
 
 concurrency:
