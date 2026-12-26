@@ -163,7 +163,7 @@ test("decision-support evidence manifest preserves all three authorization gates
     new URL("../../../docs/ROUTE_AUTHORIZATION_MANIFEST_2026-12-24.md", import.meta.url),
     "utf8"
   );
-  const route = manifest.split("\\n").find(line =>
+  const route = manifest.split("\n").find(line =>
     line.includes("/decision-support-evidence") && line.startsWith("| 38 |")
   );
   assert.ok(route, "decision-support evidence route must have a manifest row");
