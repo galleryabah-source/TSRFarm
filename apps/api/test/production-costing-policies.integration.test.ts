@@ -116,6 +116,26 @@ test("production costing policy API enforces tenant scope, owner/admin authority
     assert.ok(initialReadiness.json().data.blockers.includes("OWNER_DECISION_EVIDENCE_NOT_REGISTERED"));
     assert.ok(initialReadiness.json().data.blockers.includes("COSTING_RUN_INTEGRITY_NOT_IMPLEMENTED"));
 
+    const readinessReadRoles=[
+      ["owner",ownerToken],["admin",adminToken],["farm_manager",farmManagerToken],
+      ["agronomist",agronomistToken],["viewer",viewerToken]
+    ] as const;
+    for(const [role,token] of readinessReadRoles){
+      const roleReadiness=await app.inject({
+        method:"GET",
+        url:`/api/v1/tenants/${tenantId}/production-costing-policies/${policyId}/readiness`,
+        headers:{authorization:`Bearer ${token}`}
+      });
+      assert.equal(roleReadiness.statusCode,200,`${role} must read costing readiness`);
+      assert.equal(roleReadiness.json().data.status,"blocked");
+    }
+    const fieldWorkerReadinessDenied=await app.inject({
+      method:"GET",
+      url:`/api/v1/tenants/${tenantId}/production-costing-policies/${policyId}/readiness`,
+      headers:{authorization:`Bearer ${fieldWorkerToken}`}
+    });
+    assert.equal(fieldWorkerReadinessDenied.statusCode,403);
+
     const foreignReadiness = await app.inject({
       method: "GET",
       url: `/api/v1/tenants/${betaTenantId}/production-costing-policies/${policyId}/readiness`,
@@ -283,6 +303,22 @@ test("production costing policy API enforces tenant scope, owner/admin authority
     });
     assert.equal(evidenceRead.statusCode, 200);
     assert.equal(evidenceRead.json().data.length, 1);
+
+    for(const [role,token] of readinessReadRoles){
+      const roleEvidenceRead=await app.inject({
+        method:"GET",
+        url:`/api/v1/tenants/${tenantId}/production-costing-policies/${policyId}/decision-evidence`,
+        headers:{authorization:`Bearer ${token}`}
+      });
+      assert.equal(roleEvidenceRead.statusCode,200,`${role} must read decision evidence`);
+      assert.equal(roleEvidenceRead.json().data.length,1);
+    }
+    const fieldWorkerEvidenceDenied=await app.inject({
+      method:"GET",
+      url:`/api/v1/tenants/${tenantId}/production-costing-policies/${policyId}/decision-evidence`,
+      headers:{authorization:`Bearer ${fieldWorkerToken}`}
+    });
+    assert.equal(fieldWorkerEvidenceDenied.statusCode,403);
 
     const readinessAfterOwnerDecision = await app.inject({
       method: "GET",
