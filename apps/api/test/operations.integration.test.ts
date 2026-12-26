@@ -1278,6 +1278,90 @@ test("agricultural operations enforce role, assignment, cycle integrity and offl
       await completionRollbackApp.close();
     }
 
+
+    // Complete role coverage for assignment, start and completion routes.
+    const careLifecycleRoleApp=buildApp(pool);
+    try{
+      const assignmentRoleTask=await careLifecycleRoleApp.inject({
+        method:"POST",url:taskUrl,headers:headers(ownerToken),
+        payload:{clientMutationId:"40000000-0000-4000-8000-000000000041",
+          taskType:"scouting",title:"Care task assignment role matrix",priority:"normal"}
+      });
+      assert.equal(assignmentRoleTask.statusCode,201);
+      const assignmentRoleTaskId=assignmentRoleTask.json().data.id as string;
+      for(const [role,token] of [["field_worker",fieldWorkerToken],["viewer",viewerToken]] as const){
+        const denied=await careLifecycleRoleApp.inject({
+          method:"PATCH",url:`/api/v1/tenants/${tenantId}/care-tasks/${assignmentRoleTaskId}/assignment`,
+          headers:headers(token),payload:{assignedMembershipId:"10000000-0000-4000-8000-000000000116"}
+        });
+        assert.equal(denied.statusCode,403,`care-task assignment must be denied for ${role}`);
+      }
+      for(const [role,token,assignedMembershipId] of [
+        ["admin",adminToken,"10000000-0000-4000-8000-000000000116"],
+        ["farm_manager",farmManagerToken,"10000000-0000-4000-8000-000000000115"],
+        ["agronomist",agronomistToken,"10000000-0000-4000-8000-000000000111"]
+      ] as const){
+        const assigned=await careLifecycleRoleApp.inject({
+          method:"PATCH",url:`/api/v1/tenants/${tenantId}/care-tasks/${assignmentRoleTaskId}/assignment`,
+          headers:headers(token),payload:{assignedMembershipId}
+        });
+        assert.equal(assigned.statusCode,200,`care-task assignment must be allowed for ${role}`);
+        assert.equal(assigned.json().data.assignedMembershipId,assignedMembershipId);
+      }
+      const clearedAssignment=await careLifecycleRoleApp.inject({
+        method:"PATCH",url:`/api/v1/tenants/${tenantId}/care-tasks/${assignmentRoleTaskId}/assignment`,
+        headers:headers(ownerToken),payload:{assignedMembershipId:null}
+      });
+      assert.equal(clearedAssignment.statusCode,200);
+      assert.equal(clearedAssignment.json().data.status,"open");
+
+      const lifecycleRoles=[
+        ["owner",ownerToken],["admin",adminToken],["farm_manager",farmManagerToken],["agronomist",agronomistToken]
+      ] as const;
+      for(let index=0;index<lifecycleRoles.length;index++){
+        const [role,token]=lifecycleRoles[index]!;
+        const roleTask=await careLifecycleRoleApp.inject({
+          method:"POST",url:taskUrl,headers:headers(ownerToken),
+          payload:{clientMutationId:`40000000-0000-4000-8000-${String(42+index).padStart(12,"0")}`,
+            taskType:"scouting",title:`Care task lifecycle role ${role}`,priority:"normal",
+            assignedMembershipId:"10000000-0000-4000-8000-000000000116"}
+        });
+        assert.equal(roleTask.statusCode,201);
+        const roleTaskId=roleTask.json().data.id as string;
+        const start=await careLifecycleRoleApp.inject({
+          method:"POST",url:`/api/v1/tenants/${tenantId}/care-tasks/${roleTaskId}/start`,
+          headers:headers(token),payload:{}
+        });
+        assert.equal(start.statusCode,200,`care-task start must be allowed for ${role}`);
+        const complete=await careLifecycleRoleApp.inject({
+          method:"POST",url:`/api/v1/tenants/${tenantId}/care-tasks/${roleTaskId}/complete`,
+          headers:headers(token),
+          payload:{completionSummary:`Completed by ${role}`,
+            completionChecklist:["instruction_followed","crop_or_land_inspected","result_verified"]}
+        });
+        assert.equal(complete.statusCode,200,`care-task completion must be allowed for ${role}`);
+        assert.equal(complete.json().data.status,"completed");
+      }
+      const viewerTask=await careLifecycleRoleApp.inject({
+        method:"POST",url:taskUrl,headers:headers(ownerToken),
+        payload:{clientMutationId:"40000000-0000-4000-8000-000000000046",
+          taskType:"scouting",title:"Viewer completion denial",priority:"normal",
+          assignedMembershipId:"10000000-0000-4000-8000-000000000116"}
+      });
+      assert.equal(viewerTask.statusCode,201);
+      const viewerTaskId=viewerTask.json().data.id as string;
+      const viewerCompletionDenied=await careLifecycleRoleApp.inject({
+        method:"POST",url:`/api/v1/tenants/${tenantId}/care-tasks/${viewerTaskId}/complete`,
+        headers:headers(viewerToken),
+        payload:{completionChecklist:["instruction_followed"]}
+      });
+      assert.equal(viewerCompletionDenied.statusCode,403);
+      const unchangedViewerTask=await careLifecycleRoleApp.inject({
+        method:"GET",url:taskUrl,headers:headers(ownerToken)
+      });
+      assert.equal(unchangedViewerTask.json().data.find((item:{id:string})=>item.id===viewerTaskId).status,"assigned");
+    }finally{await careLifecycleRoleApp.close();}
+
     const completedTaskActivities=await app.inject({
       method:"GET",url:`/api/v1/tenants/${tenantId}/care-tasks/${taskId}/activities`,
       headers:headers(ownerToken)
