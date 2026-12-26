@@ -1003,11 +1003,27 @@
       "candidate_test_suites": [
         "cultivation.integration.test.ts"
       ],
-      "evidence_status": "suite_candidate_only_not_route_accepted",
-      "required_next_step": "Review this route's specific assertions within the named lifecycle integration case, including role/ownership guards, cross-tenant guessed IDs and state effects. Candidate mapping alone is not acceptance.",
+      "evidence_status": "route_runtime_accepted",
+      "required_next_step": "Retain observation creation acceptance. Continue with media registration and other observation subresources independently.",
       "candidate_test_names": [
         "cultivation lifecycle enforces crop ownership, transitions, observations and idempotent retries"
-      ]
+      ],
+      "runtime_acceptance": {
+        "test_suite": "cultivation.integration.test.ts",
+        "test_name": "cultivation lifecycle enforces crop ownership, transitions, observations and idempotent retries",
+        "exact_head_sha": "643dcd01c22f9cccdfb7ead894348078f2035b72",
+        "ci_run_id": 51959646447,
+        "ci_job": "api-postgres-integration",
+        "assertions": [
+          "POST /api/v1/tenants/:tenantId/planting-cycles/:cycleId/observations returns HTTP 201 for owner, admin, farm_manager, agronomist and field_worker",
+          "viewer receives HTTP 403 for observation creation",
+          "denied viewer writes leave observation row count and audit count unchanged",
+          "an Alpha owner attempting to create an observation under a Beta-owned cycle through the Alpha tenant URL receives HTTP 404",
+          "Beta observation count remains unchanged after Alpha's cross-tenant observation create attempt",
+          "observation mutation keys are idempotent and conflicting reuse is rejected without duplicate observation/metric/audit effects"
+        ],
+        "scope_note": "Executed against disposable PostgreSQL through app_runtime_ci. The registered observation POST route is exercised for all six observation:write role outcomes, denied-write row/audit invariance, cross-tenant cycle isolation and mutation idempotency. Acceptance is limited to observation creation."
+      }
     },
     {
       "route_id": 33,
@@ -1020,11 +1036,27 @@
       "candidate_test_suites": [
         "cultivation.integration.test.ts"
       ],
-      "evidence_status": "suite_candidate_only_not_route_accepted",
-      "required_next_step": "Review this route's specific assertions within the named lifecycle integration case, including role/ownership guards, cross-tenant guessed IDs and state effects. Candidate mapping alone is not acceptance.",
+      "evidence_status": "route_runtime_accepted",
+      "required_next_step": "Retain media registration acceptance. Continue with remaining cycle recovery, decision-support and care-task routes independently.",
       "candidate_test_names": [
         "cultivation lifecycle enforces crop ownership, transitions, observations and idempotent retries"
-      ]
+      ],
+      "runtime_acceptance": {
+        "test_suite": "cultivation.integration.test.ts",
+        "test_name": "cultivation lifecycle enforces crop ownership, transitions, observations and idempotent retries",
+        "exact_head_sha": "643dcd01c22f9cccdfb7ead894348078f2035b72",
+        "ci_run_id": 51959646447,
+        "ci_job": "api-postgres-integration",
+        "assertions": [
+          "POST /api/v1/tenants/:tenantId/planting-cycles/:cycleId/observations/:clientMutationId/media returns HTTP 201 for owner, admin, farm_manager, agronomist and field_worker",
+          "viewer receives HTTP 403 for observation media registration",
+          "a Beta owner can register media against a Beta-owned observation and receives HTTP 201",
+          "an Alpha owner attempting to register media against the Beta cycle/observation through the Alpha tenant URL receives HTTP 404",
+          "Beta observation and media counts remain unchanged after Alpha's cross-tenant media attempt",
+          "exact media retry returns HTTP 200 with replayed=true; reusing the media identity with conflicting metadata returns HTTP 409"
+        ],
+        "scope_note": "Executed against disposable PostgreSQL through app_runtime_ci. The registered observation-media POST route is exercised under all six observation:write role outcomes, Beta positive registration, cross-tenant media denial with Beta evidence invariance, exact replay and conflicting metadata rejection. Acceptance is limited to media registration."
+      }
     },
     {
       "route_id": 34,
