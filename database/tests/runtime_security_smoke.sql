@@ -213,6 +213,26 @@ DO $platform_privileges$
 DECLARE
   table_name text;
 BEGIN
+  -- GIS boundary mutation receipts are append-only evidence. The API runtime
+  -- may insert receipts but must never update, delete, or truncate them.
+  IF has_table_privilege(current_user, 'tsrfarm.plot_boundary_mutation_receipts', 'UPDATE')
+     OR has_table_privilege(current_user, 'tsrfarm.plot_boundary_mutation_receipts', 'DELETE')
+     OR has_table_privilege(current_user, 'tsrfarm.plot_boundary_mutation_receipts', 'TRUNCATE') THEN
+    RAISE EXCEPTION 'Runtime must not mutate or truncate GIS boundary mutation receipts';
+  END IF;
+
+  BEGIN
+    EXECUTE 'UPDATE tsrfarm.plot_boundary_mutation_receipts SET request_hash = request_hash WHERE false';
+    RAISE EXCEPTION 'Runtime unexpectedly updated GIS boundary receipts';
+  EXCEPTION WHEN insufficient_privilege THEN NULL;
+  END;
+
+  BEGIN
+    EXECUTE 'DELETE FROM tsrfarm.plot_boundary_mutation_receipts WHERE false';
+    RAISE EXCEPTION 'Runtime unexpectedly deleted GIS boundary receipts';
+  EXCEPTION WHEN insufficient_privilege THEN NULL;
+  END;
+
   -- Runtime may consume the curated global catalog, but must not change it.
   FOREACH table_name IN ARRAY ARRAY[
     'crops', 'crop_varieties', 'growth_stages', 'crop_metrics', 'crop_metric_interpretations'
