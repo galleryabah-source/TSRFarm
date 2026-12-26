@@ -25,7 +25,7 @@ function parseManifest(): ManifestRoute[] {
       method: match[1]!,
       route: match[2]!,
       policyKind: match[3]!,
-      permission: match[4]!.trim(),
+      permission: match[4]!.trim().replace(/^`|`$/g, ""),
       sourceModule: match[6]!
     });
   }
