@@ -1693,11 +1693,26 @@
       "candidate_test_suites": [
         "operations.integration.test.ts"
       ],
-      "evidence_status": "suite_candidate_only_not_route_accepted",
+      "evidence_status": "route_runtime_accepted",
       "required_next_step": "Review the specific method/handler assertions within the named operations integration case, especially role, assignment, cycle ownership and before/after ledger/inventory/audit state. Candidate mapping alone is not acceptance.",
       "candidate_test_names": [
         "agricultural operations enforce role, assignment, cycle integrity and offline idempotency"
-      ]
+      ],
+      "runtime_acceptance": {
+        "test_suite": "operations.integration.test.ts",
+        "test_name": "agricultural operations enforce role, assignment, cycle integrity and offline idempotency",
+        "exact_head_sha": "2f1d2b8b28289889774508e5794effd5246a9634",
+        "ci_run_id": 51969810859,
+        "ci_job": "api-postgres-integration",
+        "assertions": [
+          "GET economics is allowed for owner, admin, farm_manager, agronomist and viewer",
+          "field_worker receives 403 because the role lacks ledger:read",
+          "the secondary cycle economics collection is empty and does not disclose the primary cycle's ledger aggregates",
+          "a Beta tenant's own cycle returns an empty economics collection",
+          "an Alpha owner attempting to read through the Beta tenant route receives 403"
+        ],
+        "scope_note": "Executed against disposable PostgreSQL through app_runtime_ci using the registered Fastify GET route. Five positive role outcomes, field-worker denial and tenant/cycle financial aggregate isolation are directly asserted. Acceptance is limited to GET economics."
+      }
     },
     {
       "route_id": 62,
@@ -1710,11 +1725,27 @@
       "candidate_test_suites": [
         "operations.integration.test.ts"
       ],
-      "evidence_status": "suite_candidate_only_not_route_accepted",
+      "evidence_status": "route_runtime_accepted",
       "required_next_step": "Review the specific method/handler assertions within the named operations integration case, especially role, assignment, cycle ownership and before/after ledger/inventory/audit state. Candidate mapping alone is not acceptance.",
       "candidate_test_names": [
         "agricultural operations enforce role, assignment, cycle integrity and offline idempotency"
-      ]
+      ],
+      "runtime_acceptance": {
+        "test_suite": "operations.integration.test.ts",
+        "test_name": "agricultural operations enforce role, assignment, cycle integrity and offline idempotency",
+        "exact_head_sha": "2f1d2b8b28289889774508e5794effd5246a9634",
+        "ci_run_id": 51969810859,
+        "ci_job": "api-postgres-integration",
+        "assertions": [
+          "GET performance is allowed for all six roles with cycle:read",
+          "owner, admin, farm_manager, agronomist and viewer receive finance and inventory aggregates through ledger:read",
+          "field_worker receives operational cycle data but economics, profitability, cost attribution and stock aggregates remain null or masked",
+          "a real secondary-cycle harvest aggregate is scoped to that cycle and excludes the primary cycle's harvest quantity",
+          "a Beta tenant's own cycle returns its own empty operational harvest aggregate",
+          "an Alpha owner attempting to read through the Beta tenant route receives 403"
+        ],
+        "scope_note": "Executed against disposable PostgreSQL through app_runtime_ci using the registered Fastify GET route. All six cycle:read role outcomes, finance/inventory field masking and tenant/cycle aggregation boundaries are directly asserted. Acceptance is limited to GET performance."
+      }
     },
     {
       "route_id": 63,
