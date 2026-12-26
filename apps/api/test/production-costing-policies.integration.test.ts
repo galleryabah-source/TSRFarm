@@ -333,6 +333,30 @@ test("production costing policy API enforces tenant scope, owner/admin authority
       headers: { authorization: `Bearer ${farmManagerToken}` }
     });
     assert.equal(deniedApproval.statusCode, 403);
+    for(const [role,token] of [
+      ["agronomist",agronomistToken],["field_worker",fieldWorkerToken],["viewer",viewerToken]
+    ] as const){
+      const roleApprovalDenied=await app.inject({
+        method:"POST",
+        url:`/api/v1/tenants/${tenantId}/production-costing-policies/${policyId}/approve`,
+        headers:{authorization:`Bearer ${token}`}
+      });
+      assert.equal(roleApprovalDenied.statusCode,403,
+        `${role} must not approve a costing policy`);
+    }
+    const betaCrossTenantApproval=await app.inject({
+      method:"POST",
+      url:`/api/v1/tenants/${betaTenantId}/production-costing-policies/${policyId}/approve`,
+      headers:{authorization:`Bearer ${betaOwnerToken}`}
+    });
+    assert.equal(betaCrossTenantApproval.statusCode,404);
+    const policyBeforeAuthorizedApproval=await app.inject({
+      method:"GET",url:`/api/v1/tenants/${tenantId}/production-costing-policies/${policyId}`,
+      headers:{authorization:`Bearer ${viewerToken}`}
+    });
+    assert.equal(policyBeforeAuthorizedApproval.statusCode,200);
+    assert.equal(policyBeforeAuthorizedApproval.json().data.status,"draft",
+      "denied and cross-tenant approval attempts must leave the policy in draft state");
 
     const approved = await app.inject({
       method: "POST",
@@ -342,6 +366,29 @@ test("production costing policy API enforces tenant scope, owner/admin authority
     assert.equal(approved.statusCode, 200);
     assert.equal(approved.json().data.status, "approved");
 
+    const ownerApprovalPolicy=await app.inject({
+      method:"POST",url:collectionUrl,headers:{authorization:`Bearer ${ownerToken}`},
+      payload:{
+        policyCode:"CI-COSTING-OWNER-APPROVAL",version:1,
+        name:"Owner approval positive fixture",currency:"IDR",effectiveFrom:"2026-01-01"
+      }
+    });
+    assert.equal(ownerApprovalPolicy.statusCode,201);
+    const ownerApprovalPolicyId=ownerApprovalPolicy.json().data.id as string;
+    const ownerApprovalRule=await app.inject({
+      method:"POST",
+      url:`/api/v1/tenants/${tenantId}/production-costing-policies/${ownerApprovalPolicyId}/rules`,
+      headers:{authorization:`Bearer ${ownerToken}`},
+      payload:{costCategory:"seed",allocationMethod:"direct_source",denominatorSource:"none"}
+    });
+    assert.equal(ownerApprovalRule.statusCode,201);
+    const ownerApproval=await app.inject({
+      method:"POST",
+      url:`/api/v1/tenants/${tenantId}/production-costing-policies/${ownerApprovalPolicyId}/approve`,
+      headers:{authorization:`Bearer ${ownerToken}`}
+    });
+    assert.equal(ownerApproval.statusCode,200);
+    assert.equal(ownerApproval.json().data.status,"approved");
 
     const adminOwnerEvidenceDenied = await app.inject({
       method: "POST",
