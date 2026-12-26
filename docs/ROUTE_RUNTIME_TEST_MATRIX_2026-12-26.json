@@ -81,11 +81,28 @@
       "candidate_test_suites": [
         "identity.integration.test.ts"
       ],
-      "evidence_status": "suite_candidate_only_not_route_accepted",
-      "required_next_step": "Review the named identity integration assertions and exact-head database execution; verify issuer/subject binding, active user, active membership and tenant filtering. OIDC cryptographic verifier tests remain a separate security suite and are not represented as a route test here.",
+      "evidence_status": "route_runtime_accepted",
+      "required_next_step": "Retain this integration test as the route acceptance evidence; revisit if identity claims, issuer mapping, membership lifecycle, or cache policy changes.",
       "candidate_test_names": [
         "identity discovery exposes only active memberships and active tenants"
-      ]
+      ],
+      "runtime_acceptance": {
+        "test_suite": "identity.integration.test.ts",
+        "test_name": "identity discovery exposes only active memberships and active tenants",
+        "exact_head_sha": "e9f8fc62f6db497ddccb4020770d890c8ed046e1",
+        "ci_run_id": 51943060152,
+        "ci_job": "api-postgres-integration",
+        "assertions": [
+          "GET /api/v1/identity/me returns only the issuer+subject-bound local principal",
+          "foreign issuer token is rejected with 401",
+          "only active tenant memberships and active tenants are disclosed",
+          "suspended membership and suspended tenant are excluded",
+          "disabled local user is rejected",
+          "identity lookup serializes behind concurrent account deactivation and observes committed state",
+          "identity response is marked no-store"
+        ],
+        "scope_note": "OIDC identity route has no tenant role matrix; issuer/subject verification and active identity lifecycle are the applicable route-specific authorization contract."
+      }
     },
     {
       "route_id": 4,
