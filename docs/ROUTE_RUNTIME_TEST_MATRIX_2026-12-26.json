@@ -64,7 +64,7 @@
       "evidence_status": "suite_candidate_only_not_route_accepted",
       "required_next_step": "Add an explicit runtime test reference and verify method, role, object ownership, additional guards, and denied-write side-effect assertions.",
       "candidate_test_names": [
-        "crop search uses only the published PostgreSQL view and parameterized SQL",
+        "published crop profile lookup uses the public route and parameterized code",
         "unpublished or missing crop profile returns 404"
       ]
     },
