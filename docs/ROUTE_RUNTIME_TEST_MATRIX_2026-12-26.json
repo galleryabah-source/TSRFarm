@@ -10,14 +10,15 @@
   "test_source_blobs": {
     "tenant.integration.test.ts": "6f0c11daf3db51f8aa5302ca9d452551e5b11664",
     "cultivation.integration.test.ts": "5660b2bb4116a154c42c9a591c9f85695d7d6bae",
-    "operations.integration.test.ts": "bd4238981bc9f73b6af5b4e7a7b2c20e1bc58eaa",
+    "operations.integration.test.ts": "0cb7e842181e806b9ae4f546259ae73c558cc870",
     "devices.integration.test.ts": "cfdacfb8d459bb770701f5dab7067ddc43724f79",
     "plant-health-security.integration.test.ts": "782866cf183e2239f984d0c9361ab32fbe4f9c60",
     "soil-health.integration.test.ts": "413789be1982da508b4c1e444e66c6c2ed6fe94a",
     "route-inventory.test.ts": "b49fe4deb10909842013ead23328f731d3191e78",
     "route-auth-source-parity.test.ts": "c33e1c7a65291cea98826e8511b051576d01d0ee",
     "identity.integration.test.ts": "7581de4d37a3e957d71047e9836489fb48f29404",
-    "crops.test.ts": "a7722e5ee4bccbce3d12d91302b83c3054c78161"
+    "crops.test.ts": "a7722e5ee4bccbce3d12d91302b83c3054c78161",
+    "crops.postgres.integration.test.ts": "b490e309b94a4547112c88c990a664e7dae39d81"
   },
   "coverage_rules": {
     "route_inventory": "Static registration parity only; not runtime authorization evidence.",
@@ -45,12 +46,27 @@
       "candidate_test_suites": [
         "crops.test.ts"
       ],
-      "evidence_status": "suite_candidate_only_not_route_accepted",
-      "required_next_step": "Add an explicit runtime test reference and verify method, role, object ownership, additional guards, and denied-write side-effect assertions.",
+      "evidence_status": "route_runtime_accepted",
+      "required_next_step": "Retain live PostgreSQL publication-filtering evidence; reassess if the public encyclopedia view, grants, or publication lifecycle changes.",
       "candidate_test_names": [
         "crop search uses only the published PostgreSQL view and parameterized SQL",
         "unpublished or missing crop profile returns 404"
-      ]
+      ],
+      "runtime_acceptance": {
+        "test_suite": "crops.postgres.integration.test.ts",
+        "test_name": "crop search exposes only published PostgreSQL encyclopedia profiles",
+        "exact_head_sha": "d6f732a49b7ce503cd17cc1c23e3222f404c11e3",
+        "ci_run_id": 52024340114,
+        "ci_job": "api-postgres-integration",
+        "ci_job_id": 160855744728,
+        "assertions": [
+          "GET /api/v1/crops?query=padi&limit=10 returns HTTP 200 and includes the published rice profile through live PostgreSQL",
+          "GET /api/v1/crops/tomato returns HTTP 404 while tomato remains unpublished/editorial-review",
+          "unsupported crop group returns HTTP 400 with INVALID_GROUP",
+          "the API uses the restricted DATABASE_URL_RUNTIME connection and does not mutate encyclopedia publication state"
+        ],
+        "scope_note": "Executed against disposable PostgreSQL after canonical migrations and candidate fixture load, with no AI provider configured. This accepts only the public crop search collection route; crop detail remains separately scoped."
+      }
     },
     {
       "route_id": 2,
@@ -1224,11 +1240,26 @@
       "candidate_test_suites": [
         "operations.integration.test.ts"
       ],
-      "evidence_status": "suite_candidate_only_not_route_accepted",
-      "required_next_step": "Review the specific method/handler assertions within the named operations integration case, especially role, assignment, cycle ownership and before/after ledger/inventory/audit state. Candidate mapping alone is not acceptance.",
+      "evidence_status": "route_runtime_accepted",
+      "required_next_step": "Retain six-role and foreign-cycle isolation evidence. Continue with care-task creation and individual lifecycle/media routes independently.",
       "candidate_test_names": [
         "agricultural operations enforce role, assignment, cycle integrity and offline idempotency"
-      ]
+      ],
+      "runtime_acceptance": {
+        "test_suite": "operations.integration.test.ts",
+        "test_name": "agricultural operations enforce role, assignment, cycle integrity and offline idempotency",
+        "exact_head_sha": "d6f732a49b7ce503cd17cc1c23e3222f404c11e3",
+        "ci_run_id": 52024340114,
+        "ci_job": "api-postgres-integration",
+        "ci_job_id": 160855744728,
+        "assertions": [
+          "GET /api/v1/tenants/:tenantId/planting-cycles/:cycleId/care-tasks returns HTTP 200 for owner, admin, farm_manager, agronomist, field_worker and viewer",
+          "each role response contains the task generated for the requested tenant cycle",
+          "a Beta owner guessing an Alpha planting-cycle UUID under the Beta tenant path receives HTTP 404",
+          "the endpoint executes through the registered Fastify route against disposable PostgreSQL after canonical migrations"
+        ],
+        "scope_note": "The named integration case exercises the live route for all six roles and the foreign-cycle UUID isolation guard. This accepts only the cycle-scoped GET task collection; it does not accept POST creation, calendar, template, lifecycle, or media routes."
+      }
     },
     {
       "route_id": 40,
