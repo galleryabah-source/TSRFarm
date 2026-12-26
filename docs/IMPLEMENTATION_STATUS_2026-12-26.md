@@ -202,3 +202,12 @@ Do not average these figures into a production-readiness percentage. Hosting, fi
 - Exact code head `a49c5dcbccf8d78a93e8ab276a2ad83b68d48c51` passed push API `51953384552`, push Database `51953384526`, push Local staging `51953384611`, PR API `51953389771`, PR Database `51953389774` and PR Local staging `51953389701`. The API PostgreSQL integration job reported 51 tests, 51 passed, 0 failed; the named operations test passed.
 - Matrix totals are now 14 runtime-accepted routes (IDs 3, 10–11, 20–26, 63–66), 1 handler-contract route (ID 2), and 76 candidate-only routes. Overall status remains `OPEN_NOT_ACCEPTANCE`.
 - This evidence is limited to farm-input consumption. Farm-input list/create and movement-history routes remain independent acceptance units. PR #197 remains Draft/Open/unmerged; committed API lockfile and Docker `npm ci` reproducibility remain open.
+
+## 17. Farm-input movement-history read authorization — exact code head 2022f251eee16d4bd233e8af073454d5e1703e1f
+
+- Route ID 9, `GET /api/v1/tenants/:tenantId/farm-inputs/:itemId/movements`, is now recorded as `route_runtime_accepted`.
+- The PostgreSQL integration test explicitly exercises the registered route under all six roles: owner, admin, farm_manager, agronomist and viewer receive 200; field_worker receives 403 because it lacks `ledger:read`.
+- Foreign-tenant probes verify that another tenant cannot discover the input item or its movement history, including when a Beta-owned item UUID is guessed through an Alpha tenant URL.
+- Exact code head `2022f251eee16d4bd233e8af073454d5e1703e1f` passed push API `51953694573`, push Database `51953694542`, push Local staging `51953694585`, PR API `51953699723`, PR Database `51953699753` and PR Local staging `51953699714`. The API PostgreSQL integration job reported 51 tests, 51 passed, 0 failed; the named operations test passed.
+- Matrix totals are now 15 runtime-accepted routes (IDs 3, 9–11, 20–26, 63–66), 1 handler-contract route (ID 2), and 75 candidate-only routes. Overall status remains `OPEN_NOT_ACCEPTANCE`.
+- This evidence is limited to movement-history GET. Farm-input collection and creation remain separate acceptance units. PR #197 remains Draft/Open/unmerged; committed API lockfile and Docker `npm ci` reproducibility remain open.
