@@ -240,7 +240,7 @@ test("runtime test mapping covers every manifest route and references existing s
       `route ID ${entry.route_id} must not be accepted from suite-name mapping alone`);
 
     for (const suite of entry.candidate_test_suites) {
-      assert.match(suite, /^[a-z0-9-]+\.test\.ts$/,
+      assert.match(suite, /^[a-z0-9-]+(?:\.[a-z0-9-]+)*\.test\.ts$/,
         `invalid candidate test suite name for route ID ${entry.route_id}`);
       const suiteSource = readFileSync(new URL(`./${suite}`, import.meta.url), "utf8");
       assert.match(suiteSource, /\btest\s*\(/,
