@@ -200,8 +200,22 @@
       "candidate_test_suites": [
         "operations.integration.test.ts"
       ],
-      "evidence_status": "suite_candidate_only_not_route_accepted",
-      "required_next_step": "Add an explicit runtime test reference and verify method, role, object ownership, additional guards, and denied-write side-effect assertions."
+      "evidence_status": "route_runtime_accepted",
+      "required_next_step": "Retain movement-history read evidence. Continue evaluating farm-input collection and creation routes separately.",
+      "runtime_acceptance": {
+        "test_suite": "operations.integration.test.ts",
+        "test_name": "agricultural operations enforce role, assignment, cycle integrity and offline idempotency",
+        "exact_head_sha": "2022f251eee16d4bd233e8af073454d5e1703e1f",
+        "ci_run_id": 51953699723,
+        "ci_job": "api-postgres-integration",
+        "assertions": [
+          "GET farm-input movement history is allowed for owner, admin, farm_manager, agronomist and viewer, all of whom hold ledger:read",
+          "field_worker receives 403 because the role does not hold ledger:read",
+          "a foreign tenant cannot discover another tenant's input item or movement history and receives 404",
+          "Alpha cannot read Beta-owned input movements through an Alpha tenant URL even when the Beta item UUID is guessed"
+        ],
+        "scope_note": "Executed against disposable PostgreSQL through app_runtime_ci. The registered GET movement-history route is directly exercised under all six reviewed tenant roles and with foreign-tenant object probes. This acceptance is limited to GET farm-input movement history."
+      }
     },
     {
       "route_id": 10,
