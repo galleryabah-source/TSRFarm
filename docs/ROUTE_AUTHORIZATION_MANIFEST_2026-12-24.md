@@ -13,7 +13,7 @@ This is the per-method/path policy ledger for the current registered API invento
 | 3 | GET | `/api/v1/identity/me` | `oidc_identity` | — | verified OIDC identity and active local user; membership discovery before tenant selection | `identity.ts` |
 | 4 | GET | `/api/v1/tenants/:tenantId/command-center` | `tenant_permission` | `farm:read` | finance/inventory require ledger:read; care alerts require care_task:read | `command-center.ts` |
 | 5 | GET | `/api/v1/tenants/:tenantId/analytics/overview` | `tenant_permission` | `analytics:read` | financial aggregate additionally requires ledger:read | `analytics.ts` |
-| 6 | GET | `/api/v1/tenants/:tenantId/analytics/trends` | `tenant_permission` | `analytics:read` | financial aggregate additionally requires ledger:read | `analytics.ts` |
+| 6 | GET | `/api/v1/tenants/:tenantId/analytics/trends` | `tenant_permission` | `analytics:read` | operational observation, treatment and harvest-event trends only; no ledger aggregate | `analytics.ts` |
 | 7 | GET | `/api/v1/tenants/:tenantId/farm-inputs` | `tenant_permission` | `ledger:read` | tenant-owned item/cycle relationship; atomic inventory/ledger writes | `farm-inputs.ts` |
 | 8 | POST | `/api/v1/tenants/:tenantId/farm-inputs` | `tenant_permission` | `ledger:write` | tenant-owned item/cycle relationship; atomic inventory/ledger writes | `farm-inputs.ts` |
 | 9 | GET | `/api/v1/tenants/:tenantId/farm-inputs/:itemId/movements` | `tenant_permission` | `ledger:read` | tenant-owned item/cycle relationship; atomic inventory/ledger writes | `farm-inputs.ts` |
