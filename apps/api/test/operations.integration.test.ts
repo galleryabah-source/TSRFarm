@@ -2108,7 +2108,7 @@ test("agricultural operations enforce role, assignment, cycle integrity and offl
       const harvestRoleBefore=await harvestRoleEvidence(harvestRoleMutationIds);
       for(const item of harvestRoleWriteCases){
         const response=await harvestRoleProbeApp.inject({
-          method:"POST",url:harvestUrl,headers:headers(item.token),
+          method:"POST",url:`/api/v1/tenants/${tenantId}/planting-cycles/${secondCycleId}/harvests`,headers:headers(item.token),
           payload:{...harvestPayload,clientMutationId:item.mutationId,
             quantityGross:8,quantityNet:7,rejectedQuantity:1,grade:"B"}
         });
@@ -2152,7 +2152,9 @@ test("agricultural operations enforce role, assignment, cycle integrity and offl
         headers:headers(ownerToken)
       });
       assert.equal(secondCycleHarvestRead.statusCode,200);
-      assert.deepEqual(secondCycleHarvestRead.json().data.map((row:{id:string})=>row.id),[secondCycleHarvestId]);
+      assert.equal(secondCycleHarvestRead.json().data.length,4,
+      "second-cycle harvest collection must include its three permitted role-probe writes and the owner-created record");
+    assert.ok(secondCycleHarvestRead.json().data.some((row:{id:string})=>row.id===secondCycleHarvestId));
       const foreignTenantHarvestRead=await harvestRoleProbeApp.inject({
         method:"GET",url:`/api/v1/tenants/${betaTenantId}/planting-cycles/${betaCycleId}/harvests`,
         headers:headers(betaOwnerToken)
