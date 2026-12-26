@@ -214,8 +214,24 @@
       "candidate_test_suites": [
         "operations.integration.test.ts"
       ],
-      "evidence_status": "suite_candidate_only_not_route_accepted",
-      "required_next_step": "Add an explicit runtime test reference and verify method, role, object ownership, additional guards, and denied-write side-effect assertions."
+      "evidence_status": "route_runtime_accepted",
+      "required_next_step": "Retain receipt-route runtime evidence. Evaluate inventory create, list, movement-read and consumption routes independently; this test's receipt evidence does not accept sibling routes.",
+      "runtime_acceptance": {
+        "test_suite": "operations.integration.test.ts",
+        "test_name": "agricultural operations enforce role, assignment, cycle integrity and offline idempotency",
+        "exact_head_sha": "cb034e3feef9fde8496c9e5eccb50d27ec4e2ad2",
+        "ci_run_id": 51951078116,
+        "ci_job": "api-postgres-integration",
+        "assertions": [
+          "POST /api/v1/tenants/:tenantId/farm-inputs/:itemId/receipts allows an authorized owner to create inventory receipt movements",
+          "agronomist, field_worker and viewer receive 403 for ledger:write receipt attempts",
+          "denied receipt attempts leave movement count, stock balance and audit count unchanged",
+          "injected audit failure after receipt movement insertion rolls back movement, derived stock balance and audit evidence in one transaction",
+          "failed receipt mutation ID is not persisted, allowing a clean retry",
+          "a foreign tenant item UUID cannot be used by another tenant to read movements or post a receipt"
+        ],
+        "scope_note": "Executed against disposable PostgreSQL through the app_runtime_ci login. Covers receipt authorization, tenant-owned item isolation and transaction rollback. This evidence is limited to the receipt route; it does not automatically accept inventory create/list/movement or consumption routes."
+      }
     },
     {
       "route_id": 11,
