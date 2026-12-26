@@ -2760,6 +2760,35 @@ test("agricultural operations enforce role, assignment, cycle integrity and offl
     // A different tenant cannot read or sell an Alpha stock lot by guessing
     // its UUID, even when it supplies a valid Beta cycle and owner identity.
     const foreignTenantSalesUrl=`/api/v1/tenants/${betaTenantId}/planting-cycles/${betaCycleId}/stock-lots/${stockLotId}/sales`;
+    const foreignStockAdminUrl=process.env.DATABASE_URL;
+    assert.ok(foreignStockAdminUrl,"DATABASE_URL must provide the isolated CI database-owner connection");
+    assert.equal(process.env.NODE_ENV,"test","foreign stock sale isolation probe must run only in test mode");
+    const foreignStockDatabaseName=new URL(foreignStockAdminUrl).pathname.split("/").filter(Boolean).at(-1)??"";
+    assert.match(foreignStockDatabaseName,/(?:^|_)(?:test|rehearsal)(?:_|$)/i,
+      "foreign stock sale isolation probe is restricted to a disposable test or rehearsal database");
+    const foreignStockAdminPool=new Pool({connectionString:foreignStockAdminUrl,max:1});
+    const readAlphaStockEvidence=async()=>{
+      const result=await foreignStockAdminPool.query(
+        `SELECT l.quantity_available,l.status,
+          (SELECT count(*)::integer FROM tsrfarm.harvest_stock_sales
+           WHERE tenant_id=$1 AND stock_lot_id=$2) AS sales,
+          (SELECT count(*)::integer FROM tsrfarm.harvest_stock_movements
+           WHERE tenant_id=$1 AND stock_lot_id=$2) AS movements,
+          (SELECT count(*)::integer FROM tsrfarm.farm_ledger_entries
+           WHERE tenant_id=$1 AND planting_cycle_id=$3 AND category='harvest-sale') AS sale_ledger,
+          (SELECT count(*)::integer FROM tsrfarm.audit_logs
+           WHERE tenant_id=$1 AND (
+             (resource_type='harvest_stock_sale' AND action='harvest_stock_sale.created')
+             OR (resource_type='farm_ledger_entry' AND action='farm_ledger_entry.created')
+           )) AS sale_audits
+         FROM tsrfarm.harvest_stock_lots l
+         WHERE l.tenant_id=$1 AND l.planting_cycle_id=$3 AND l.id=$2`,
+        [tenantId,stockLotId,cycleId]
+      );
+      assert.equal(result.rows.length,1,"Alpha stock lot evidence must exist");
+      return result.rows[0];
+    };
+    const alphaStockEvidenceBefore=await readAlphaStockEvidence();
     const foreignStockLotRead=await stockApp.inject({
       method:"GET",url:foreignTenantSalesUrl,headers:headers(betaOwnerToken)
     });
@@ -2770,6 +2799,15 @@ test("agricultural operations enforce role, assignment, cycle integrity and offl
       payload:{...salePayload,clientMutationId:foreignSaleMutationId}
     });
     assert.equal(foreignStockSale.statusCode,404);
+    try {
+      assert.deepEqual(
+        await readAlphaStockEvidence(),
+        alphaStockEvidenceBefore,
+        "a Beta request using Alpha's guessed stock-lot UUID must not change Alpha inventory, sales, movements, ledger or audit evidence"
+      );
+    } finally {
+      await foreignStockAdminPool.end();
+    }
     const foreignStockSaleCheck=await pool.connect();
     try {
       await foreignStockSaleCheck.query("BEGIN");
