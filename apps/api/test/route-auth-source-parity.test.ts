@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import ts from "typescript";
@@ -16,6 +16,15 @@ type ManifestRoute = {
 const apiRoot = resolve(fileURLToPath(new URL("..", import.meta.url)), "src");
 const manifestPath = resolve(fileURLToPath(new URL("../../../docs/ROUTE_AUTHORIZATION_MANIFEST_2026-12-24.md", import.meta.url)));
 
+function resolveSourceModule(moduleName: string): string {
+  const normalized = moduleName.replace(/^\\/+|\\/+$/g, "");
+  const segments = normalized.split("/");
+  for (let length = segments.length; length >= 1; length -= 1) {
+    const candidate = resolve(apiRoot, "routes", ...segments.slice(0, length)) + ".ts";
+    if (existsSync(candidate)) return candidate;
+  }
+  throw new Error("No route source file found for manifest module: " + moduleName);
+}
 function parseManifest(): ManifestRoute[] {
   const markdown = readFileSync(manifestPath, "utf8");
   const rows: ManifestRoute[] = [];
@@ -78,7 +87,7 @@ test("authorization manifest base policy matches the registered handler source",
   assert.equal(routes.length, 91, "manifest must contain exactly 91 method/path policy rows");
 
   for (const route of routes) {
-    const sourcePath = resolve(apiRoot, "routes", route.sourceModule);
+    const sourcePath = resolveSourceModule(route.sourceModule);
     const sourceText = readFileSync(sourcePath, "utf8");
     const source = ts.createSourceFile(sourcePath, sourceText, ts.ScriptTarget.Latest, true, ts.ScriptKind.TS);
     const registrations = findRegisteredRoute(source, route.method, route.route);
