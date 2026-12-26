@@ -845,11 +845,25 @@
       "candidate_test_suites": [
         "cultivation.integration.test.ts"
       ],
-      "evidence_status": "suite_candidate_only_not_route_accepted",
-      "required_next_step": "Review this route's specific assertions within the named lifecycle integration case, including role/ownership guards, cross-tenant guessed IDs and state effects. Candidate mapping alone is not acceptance.",
+      "evidence_status": "route_runtime_accepted",
+      "required_next_step": "Retain cycle collection GET acceptance. Continue with cycle creation and lifecycle mutation routes independently.",
       "candidate_test_names": [
         "cultivation lifecycle enforces crop ownership, transitions, observations and idempotent retries"
-      ]
+      ],
+      "runtime_acceptance": {
+        "test_suite": "cultivation.integration.test.ts",
+        "test_name": "cultivation lifecycle enforces crop ownership, transitions, observations and idempotent retries",
+        "exact_head_sha": "e2ace972753a5ec0887ae31667e75222bc14076b",
+        "ci_run_id": 51958194599,
+        "ci_job": "api-postgres-integration",
+        "assertions": [
+          "GET /api/v1/tenants/:tenantId/plots/:plotId/planting-cycles returns HTTP 200 and includes the cycle owned by that tenant and plot",
+          "the registered collection GET route returns HTTP 200 for all six roles: owner, admin, farm_manager, agronomist, field_worker and viewer",
+          "a guessed Beta-owned plot UUID addressed through the Alpha tenant URL returns HTTP 404",
+          "a valid Beta tenant/plot cycle remains visible to Beta owner after Alpha cross-tenant probes"
+        ],
+        "scope_note": "Executed against disposable PostgreSQL through app_runtime_ci. The named cultivation integration test exercises the registered planting-cycle collection route under all six tenant roles, confirms tenant/plot cycle visibility and denies a foreign-tenant plot UUID with 404. Acceptance is limited to the collection GET route."
+      }
     },
     {
       "route_id": 28,
