@@ -233,6 +233,26 @@ BEGIN
         table_record.table_name;
     END IF;
 
+    -- Tenant ownership is mandatory, not nullable metadata. A nullable
+    -- tenant_id can create rows outside the tenant boundary even when RLS is
+    -- enabled and every policy is correctly scoped.
+    IF EXISTS (
+      SELECT 1
+      FROM pg_class c
+      JOIN pg_namespace n ON n.oid = c.relnamespace
+      JOIN pg_attribute a ON a.attrelid = c.oid
+      WHERE n.nspname = 'tsrfarm'
+        AND c.relname = table_record.table_name
+        AND a.attname = 'tenant_id'
+        AND a.attnum > 0
+        AND NOT a.attisdropped
+        AND NOT a.attnotnull
+    ) THEN
+      RAISE EXCEPTION
+        'Tenant-owned table must declare tenant_id NOT NULL: %',
+        table_record.table_name;
+    END IF;
+
     SELECT count(*) FILTER (WHERE p.permissive = 'PERMISSIVE'),
            count(*) FILTER (
              WHERE p.permissive = 'PERMISSIVE'
