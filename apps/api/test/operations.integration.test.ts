@@ -2968,6 +2968,103 @@ test("agricultural operations enforce role, assignment, cycle integrity and offl
     assert.equal(fieldWorkerPerformance.json().data.harvestReconciliation,null,
       "stock reconciliation remains behind the inventory/finance permission boundary");
 
+
+    const cycleReadProbeApp=buildApp(pool);
+    try{
+      const economicsUrl=`/api/v1/tenants/${tenantId}/planting-cycles/${cycleId}/economics`;
+      // Economics requires ledger:read; every role except field_worker has it.
+      const economicsReadCases=[
+        ["owner",ownerToken],["admin",adminToken],["farm_manager",farmManagerToken],
+        ["agronomist",agronomistToken],["viewer",viewerToken]
+      ] as const;
+      for(const [role,token] of economicsReadCases){
+        const response=await cycleReadProbeApp.inject({
+          method:"GET",url:economicsUrl,headers:headers(token)
+        });
+        assert.equal(response.statusCode,200,`economics read must be allowed for ${role}`);
+        const idr=response.json().data.find((item:{currency:string})=>item.currency==="IDR");
+        assert.ok(idr,`economics for ${role} must return the tenant's IDR aggregate`);
+        assert.equal(Number(idr.totalRevenue),307500);
+      }
+      const fieldWorkerEconomics=await cycleReadProbeApp.inject({
+        method:"GET",url:economicsUrl,headers:headers(fieldWorkerToken)
+      });
+      assert.equal(fieldWorkerEconomics.statusCode,403,
+        "field_worker must not read financial economics");
+      const secondaryEconomics=await cycleReadProbeApp.inject({
+        method:"GET",
+        url:`/api/v1/tenants/${tenantId}/planting-cycles/${secondCycleId}/economics`,
+        headers:headers(ownerToken)
+      });
+      assert.equal(secondaryEconomics.statusCode,200);
+      assert.deepEqual(secondaryEconomics.json().data,[],
+        "economics must not disclose ledger aggregates from another planting cycle");
+      const betaEconomics=await cycleReadProbeApp.inject({
+        method:"GET",
+        url:`/api/v1/tenants/${betaTenantId}/planting-cycles/${betaCycleId}/economics`,
+        headers:headers(betaOwnerToken)
+      });
+      assert.equal(betaEconomics.statusCode,200);
+      assert.deepEqual(betaEconomics.json().data,[]);
+      const deniedForeignEconomics=await cycleReadProbeApp.inject({
+        method:"GET",
+        url:`/api/v1/tenants/${betaTenantId}/planting-cycles/${betaCycleId}/economics`,
+        headers:headers(ownerToken)
+      });
+      assert.equal(deniedForeignEconomics.statusCode,403);
+
+      const performanceUrl=`/api/v1/tenants/${tenantId}/planting-cycles/${cycleId}/performance`;
+      // cycle:read is granted to all six roles. Finance and inventory fields
+      // remain separately gated by ledger:read.
+      const performanceReadCases=[
+        ["owner",ownerToken,true],["admin",adminToken,true],["farm_manager",farmManagerToken,true],
+        ["agronomist",agronomistToken,true],["field_worker",fieldWorkerToken,false],
+        ["viewer",viewerToken,true]
+      ] as const;
+      for(const [role,token,hasFinance] of performanceReadCases){
+        const response=await cycleReadProbeApp.inject({
+          method:"GET",url:performanceUrl,headers:headers(token)
+        });
+        assert.equal(response.statusCode,200,`performance read must be allowed for ${role}`);
+        assert.equal(response.json().data.plantingCycleId,cycleId);
+        assert.equal(response.json().data.access.finance,hasFinance);
+        assert.equal(response.json().data.access.inventory,hasFinance);
+        if(hasFinance){
+          assert.ok(Array.isArray(response.json().data.economics),
+            `financial economics must be available to ${role}`);
+        }else{
+          assert.equal(response.json().data.economics,null,
+            "field worker cycle access must not expose financial aggregates");
+          assert.equal(response.json().data.profitabilityByCurrency,null);
+          assert.equal(response.json().data.stockByUnit,null);
+        }
+      }
+      const secondaryPerformance=await cycleReadProbeApp.inject({
+        method:"GET",
+        url:`/api/v1/tenants/${tenantId}/planting-cycles/${secondCycleId}/performance`,
+        headers:headers(ownerToken)
+      });
+      assert.equal(secondaryPerformance.statusCode,200);
+      assert.equal(secondaryPerformance.json().data.plantingCycleId,secondCycleId);
+      assert.equal(secondaryPerformance.json().data.harvestByUnit.reduce(
+        (sum:number,row:{gross:number|string})=>sum+Number(row.gross),0),29,
+        "secondary cycle performance must aggregate only its own four harvest records");
+      const betaPerformance=await cycleReadProbeApp.inject({
+        method:"GET",
+        url:`/api/v1/tenants/${betaTenantId}/planting-cycles/${betaCycleId}/performance`,
+        headers:headers(betaOwnerToken)
+      });
+      assert.equal(betaPerformance.statusCode,200);
+      assert.equal(betaPerformance.json().data.plantingCycleId,betaCycleId);
+      assert.deepEqual(betaPerformance.json().data.harvestByUnit,[]);
+      const deniedForeignPerformance=await cycleReadProbeApp.inject({
+        method:"GET",
+        url:`/api/v1/tenants/${betaTenantId}/planting-cycles/${betaCycleId}/performance`,
+        headers:headers(ownerToken)
+      });
+      assert.equal(deniedForeignPerformance.statusCode,403);
+    }finally{await cycleReadProbeApp.close();}
+
     const commandCenterUrl=`/api/v1/tenants/${tenantId}/command-center`;
     const commandCenter=await app.inject({
       method:"GET",url:commandCenterUrl,headers:headers(ownerToken)
