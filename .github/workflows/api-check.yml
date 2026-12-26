@@ -152,6 +152,7 @@ jobs:
           psql -v ON_ERROR_STOP=1 -f database/migrations/0052_plot_boundary_postgis.sql
           psql -v ON_ERROR_STOP=1 -f database/migrations/0053_plot_boundary_revision.sql
           psql -v ON_ERROR_STOP=1 -f database/migrations/0054_plot_boundary_mutation_receipts.sql
+          psql -v ON_ERROR_STOP=1 -f database/migrations/0055_revoke_runtime_hard_delete.sql
           psql -v ON_ERROR_STOP=1 -f database/tests/production_costing_policy_smoke.sql
           psql -v ON_ERROR_STOP=1 -f database/tests/costing_decision_evidence_smoke.sql
           psql -v ON_ERROR_STOP=1 -f database/tests/costing_run_snapshot_registry_smoke.sql
