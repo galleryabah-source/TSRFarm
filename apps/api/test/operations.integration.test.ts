@@ -2706,6 +2706,68 @@ test("agricultural operations enforce role, assignment, cycle integrity and offl
       await crossTenantCommandCenterApp.close();
     }
 
+    // Analytics overview and trends are read-only tenant routes. Verify the
+    // analytics capability matrix, foreign-tenant denial and bounded periods.
+    const analyticsQuery="from=2026-12-01T00%3A00%3A00.000Z&to=2026-12-25T23%3A59%3A59.000Z&bucket=day";
+    const analyticsOverviewUrl=`/api/v1/tenants/${tenantId}/analytics/overview?${analyticsQuery}`;
+    const analyticsTrendsUrl=`/api/v1/tenants/${tenantId}/analytics/trends?${analyticsQuery}`;
+    const analyticsAllowedRoles=[
+      ["owner",ownerToken],["admin",adminToken],["farm_manager",farmManagerToken],
+      ["agronomist",agronomistToken],["viewer",viewerToken]
+    ] as const;
+    for(const [role,token] of analyticsAllowedRoles){
+      const analyticsProbe=buildApp(pool);
+      try{
+        const overview=await analyticsProbe.inject({
+          method:"GET",url:analyticsOverviewUrl,headers:headers(token)
+        });
+        assert.equal(overview.statusCode,200,`${role} must read tenant analytics overview`);
+        assert.equal(overview.json().data.tenantId,tenantId);
+        assert.equal(overview.json().data.access.finance,true);
+        assert.ok(Array.isArray(overview.json().data.economicsByCurrency));
+        const trends=await analyticsProbe.inject({
+          method:"GET",url:analyticsTrendsUrl,headers:headers(token)
+        });
+        assert.equal(trends.statusCode,200,`${role} must read tenant analytics trends`);
+        assert.ok(Array.isArray(trends.json().data));
+        assert.equal(trends.json().metricVersion,"1.0.0");
+      }finally{
+        await analyticsProbe.close();
+      }
+    }
+
+    const fieldWorkerAnalyticsApp=buildApp(pool);
+    try{
+      const [overview,trends]=await Promise.all([
+        fieldWorkerAnalyticsApp.inject({method:"GET",url:analyticsOverviewUrl,headers:headers(fieldWorkerToken)}),
+        fieldWorkerAnalyticsApp.inject({method:"GET",url:analyticsTrendsUrl,headers:headers(fieldWorkerToken)})
+      ]);
+      assert.equal(overview.statusCode,403,"field_worker must not read analytics overview");
+      assert.equal(trends.statusCode,403,"field_worker must not read analytics trends");
+    }finally{
+      await fieldWorkerAnalyticsApp.close();
+    }
+
+    const betaAnalyticsApp=buildApp(pool);
+    try{
+      const [overview,trends]=await Promise.all([
+        betaAnalyticsApp.inject({method:"GET",url:analyticsOverviewUrl,headers:headers(betaOwnerToken)}),
+        betaAnalyticsApp.inject({method:"GET",url:analyticsTrendsUrl,headers:headers(betaOwnerToken)})
+      ]);
+      assert.equal(overview.statusCode,403,"Beta owner must not read Alpha analytics overview");
+      assert.equal(trends.statusCode,403,"Beta owner must not read Alpha analytics trends");
+    }finally{
+      await betaAnalyticsApp.close();
+    }
+
+    const invalidAnalyticsPeriod=await app.inject({
+      method:"GET",
+      url:`/api/v1/tenants/${tenantId}/analytics/overview?from=2025-01-01T00%3A00%3A00.000Z&to=2026-12-25T23%3A59%3A59.000Z`,
+      headers:headers(ownerToken)
+    });
+    assert.equal(invalidAnalyticsPeriod.statusCode,400);
+    assert.equal(invalidAnalyticsPeriod.json().error.code,"INVALID_ANALYTICS_PERIOD");
+
     // Concurrent farm-input consumption must serialize on the inventory item:
     // only one 10-unit request can consume the remaining 16 units.
     const farmInputConcurrencyApp=buildApp(pool);
