@@ -4,6 +4,8 @@ DECLARE
   v_tenant_id uuid;
   v_session_id uuid;
   v_payload_bytes bigint;
+  v_other_tenant_id uuid;
+  v_cross_tenant_rejected boolean := false;
 BEGIN
   IF NOT EXISTS (
     SELECT 1 FROM information_schema.columns
@@ -62,6 +64,25 @@ BEGIN
     v_session_id,v_tenant_id,'farm',gen_random_uuid(),'{"probe":"payload-accounting"}'::jsonb
   );
 
+  INSERT INTO tsrfarm.tenants(name,slug)
+  VALUES ('Bootstrap foreign tenant smoke','bootstrap-foreign-tenant-smoke')
+  RETURNING id INTO v_other_tenant_id;
+
+  -- A valid session UUID must not allow an item to attach across tenants.
+  BEGIN
+    INSERT INTO tsrfarm.sync_bootstrap_items(
+      session_id,tenant_id,entity_type,entity_id,payload
+    ) VALUES (
+      v_session_id,v_other_tenant_id,'farm',gen_random_uuid(),'{"probe":"cross-tenant-session"}'::jsonb
+    );
+  EXCEPTION WHEN foreign_key_violation THEN
+    v_cross_tenant_rejected := true;
+  END;
+
+  IF NOT v_cross_tenant_rejected THEN
+    RAISE EXCEPTION 'bootstrap item accepted a session owned by another tenant';
+  END IF;
+
   UPDATE tsrfarm.sync_bootstrap_sessions AS s
   SET item_count = (
         SELECT count(*)::integer
@@ -100,6 +121,6 @@ BEGIN
     RAISE EXCEPTION 'deleting a bootstrap session did not cascade to its items';
   END IF;
 
-  DELETE FROM tsrfarm.tenants WHERE id=v_tenant_id;
+  DELETE FROM tsrfarm.tenants WHERE id IN (v_tenant_id,v_other_tenant_id);
 END
 $$;
