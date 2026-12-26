@@ -492,6 +492,22 @@ test("agricultural operations enforce role, assignment, cycle integrity and offl
     assert.deepEqual(inputMovements.json().data.slice(1).map((movement:{movementType:string;unitCost:string})=>[
       movement.movementType,Number(movement.unitCost)
     ]),[["receipt",200],["receipt",100]]);
+
+    const farmInputMovementReadRoleMatrix=[
+      ["owner",ownerToken,200],["admin",adminToken,200],["farm_manager",farmManagerToken,200],
+      ["agronomist",agronomistToken,200],["field_worker",fieldWorkerToken,403],["viewer",viewerToken,200]
+    ] as const;
+    for(const [role,token,expectedStatus] of farmInputMovementReadRoleMatrix){
+      const response=await farmInputApp.inject({
+        method:"GET",
+        url:`/api/v1/tenants/${tenantId}/farm-inputs/${inputId}/movements`,
+        headers:headers(token)
+      });
+      assert.equal(response.statusCode,expectedStatus,
+        `${role} farm-input movement-history access must match ledger:read policy`);
+      if(expectedStatus===200) assert.equal(response.json().data.length,3);
+      else assert.equal(response.json().error.code,"PERMISSION_DENIED");
+    }
     const crossTenantMovementRead=await farmInputApp.inject({
       method:"GET",url:`/api/v1/tenants/${betaTenantId}/farm-inputs/${inputId}/movements`,
       headers:headers(betaOwnerToken)
