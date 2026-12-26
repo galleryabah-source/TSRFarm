@@ -518,10 +518,20 @@ test("agricultural operations enforce role, assignment, cycle integrity and offl
     });
     assert.equal(betaReceipt.statusCode,201);
     const foreignConsumptionMutationId="60000000-0000-4000-8000-000000000016";
-    const betaStockBeforeForeignConsumption=await pool.query(
-      "SELECT count(*)::integer AS movements,COALESCE(sum(quantity_delta),0)::numeric AS balance FROM tsrfarm.farm_input_movements WHERE tenant_id=$1 AND input_item_id=$2",
-      [betaTenantId,betaInputId]
-    );
+    const readBetaStockMovements=async()=>{
+      const client=await pool.connect();
+      try{
+        await client.query("BEGIN");
+        await client.query("SELECT set_config('app.tenant_id',$1,true)",[betaTenantId]);
+        const result=await client.query(
+          "SELECT count(*)::integer AS movements,COALESCE(sum(quantity_delta),0)::numeric AS balance FROM farm_input_movements WHERE tenant_id=$1 AND input_item_id=$2",
+          [betaTenantId,betaInputId]
+        );
+        await client.query("COMMIT");
+        return result.rows[0];
+      }finally{client.release();}
+    };
+    const betaStockBeforeForeignConsumption=await readBetaStockMovements();
     const alphaConsumesBetaInput=await farmInputApp.inject({
       method:"POST",
       url:`/api/v1/tenants/${tenantId}/planting-cycles/${cycleId}/farm-inputs/${betaInputId}/consumptions`,
@@ -530,11 +540,8 @@ test("agricultural operations enforce role, assignment, cycle integrity and offl
     });
     assert.equal(alphaConsumesBetaInput.statusCode,404,
       "Alpha tenant must not consume a Beta-owned input item by guessing its UUID");
-    const betaStockAfterForeignConsumption=await pool.query(
-      "SELECT count(*)::integer AS movements,COALESCE(sum(quantity_delta),0)::numeric AS balance FROM tsrfarm.farm_input_movements WHERE tenant_id=$1 AND input_item_id=$2",
-      [betaTenantId,betaInputId]
-    );
-    assert.deepEqual(betaStockAfterForeignConsumption.rows[0],betaStockBeforeForeignConsumption.rows[0],
+    const betaStockAfterForeignConsumption=await readBetaStockMovements();
+    assert.deepEqual(betaStockAfterForeignConsumption,betaStockBeforeForeignConsumption,
       "cross-tenant consumption denial must not change Beta stock movements or balance");
     const alphaReadsBetaInput=await farmInputApp.inject({
       method:"GET",url:`/api/v1/tenants/${tenantId}/farm-inputs/${betaInputId}/movements`,
