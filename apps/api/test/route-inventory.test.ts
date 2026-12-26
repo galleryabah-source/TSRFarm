@@ -211,6 +211,15 @@ test("runtime test mapping covers every manifest route and references existing s
       candidate_test_suites: string[];
       evidence_status: string;
       candidate_test_names?: string[];
+      runtime_acceptance?: {
+        test_suite: string;
+        test_name: string;
+        exact_head_sha: string;
+        ci_run_id: number;
+        ci_job: string;
+        assertions: string[];
+        scope_note: string;
+      };
     }>;
   };
   const manifestRows = [...manifest.matchAll(
@@ -237,8 +246,26 @@ test("runtime test mapping covers every manifest route and references existing s
     assert.equal(entry.route, manifestRow.route, `path drift for route ID ${entry.route_id}`);
     assert.ok(entry.candidate_test_suites.length > 0,
       `route ID ${entry.route_id} has no candidate test suite`);
-    assert.equal(entry.evidence_status, "suite_candidate_only_not_route_accepted",
-      `route ID ${entry.route_id} must not be accepted from suite-name mapping alone`);
+    if (entry.evidence_status === "route_runtime_accepted") {
+      assert.ok(entry.runtime_acceptance, `accepted route ID ${entry.route_id} requires runtime evidence`);
+      assert.equal(entry.runtime_acceptance.test_suite, entry.candidate_test_suites[0],
+        `accepted route ID ${entry.route_id} evidence suite must match its candidate suite`);
+      assert.ok(entry.runtime_acceptance.test_name.length > 0,
+        `accepted route ID ${entry.route_id} requires a named runtime test`);
+      assert.match(entry.runtime_acceptance.exact_head_sha, /^[a-f0-9]{40}$/,
+        `accepted route ID ${entry.route_id} requires an exact commit SHA`);
+      assert.ok(Number.isInteger(entry.runtime_acceptance.ci_run_id) && entry.runtime_acceptance.ci_run_id > 0,
+        `accepted route ID ${entry.route_id} requires a CI run ID`);
+      assert.ok(entry.runtime_acceptance.assertions.length > 0,
+        `accepted route ID ${entry.route_id} requires explicit assertions`);
+      assert.ok(entry.runtime_acceptance.scope_note.length > 0,
+        `accepted route ID ${entry.route_id} requires an applicability note`);
+    } else {
+      assert.equal(entry.evidence_status, "suite_candidate_only_not_route_accepted",
+        `route ID ${entry.route_id} must not be accepted from suite-name mapping alone`);
+      assert.equal(entry.runtime_acceptance, undefined,
+        `candidate route ID ${entry.route_id} must not carry acceptance evidence`);
+    }
 
     for (const suite of entry.candidate_test_suites) {
       assert.match(suite, /^[a-z0-9-]+(?:\.[a-z0-9-]+)*\.test\.ts$/,
@@ -250,6 +277,13 @@ test("runtime test mapping covers every manifest route and references existing s
         assert.ok(
           suiteSource.includes(`test("${candidateName}"`) || suiteSource.includes(`test('${candidateName}'`),
           `candidate test "${candidateName}" is not declared in ${suite}`
+        );
+      }
+      if (entry.runtime_acceptance) {
+        assert.ok(
+          suiteSource.includes(`test("${entry.runtime_acceptance.test_name}"`) ||
+          suiteSource.includes(`test('${entry.runtime_acceptance.test_name}'`),
+          `accepted runtime test "${entry.runtime_acceptance.test_name}" is not declared in ${suite}`
         );
       }
     }
