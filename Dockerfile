@@ -6,8 +6,9 @@ WORKDIR /app
 ENV NODE_ENV=development
 
 COPY apps/api/package.json ./package.json
+COPY apps/api/package-lock.json ./package-lock.json
 COPY apps/api/ ./
-RUN npm install --no-package-lock --ignore-scripts \
+RUN npm ci --ignore-scripts --no-audit --no-fund \
     && npm run build \
     && npm prune --omit=dev --ignore-scripts
 
