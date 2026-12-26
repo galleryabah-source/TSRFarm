@@ -243,3 +243,14 @@ Do not average these figures into a production-readiness percentage. Hosting, fi
 - Matrix totals are now 18 runtime-accepted routes (IDs 3, 4, 7–11, 20–26, 63–66), 1 handler-contract route (ID 2), and 72 candidate-only routes. Overall status remains `OPEN_NOT_ACCEPTANCE`; this is not completion of the 91-route authorization audit.
 - PR #197 remains Draft/Open/unmerged. The API lockfile is still not committed and Docker dependency installation reproducibility remains open. No production deployment or production migration was performed.
 
+## 21. Analytics overview and trends authorization — exact code head c6480aaef9caf6874dca4fdc9e35c8547e2e96f2
+
+- Route IDs 5 and 6, `GET /api/v1/tenants/:tenantId/analytics/overview` and `GET /api/v1/tenants/:tenantId/analytics/trends`, are now independently recorded as `route_runtime_accepted`.
+- The operations PostgreSQL integration test exercises both registered routes under all five permitted roles: owner, admin, farm_manager, agronomist and viewer. Each receives HTTP 200.
+- Field_worker is denied with HTTP 403 on both routes because the role does not hold `analytics:read`. A Beta owner probing Alpha tenant analytics is also denied with HTTP 403.
+- Overview assertions verify the response tenant identity, financial aggregate availability under `ledger:read`, and rejection of a period longer than 366 days with `400 INVALID_ANALYTICS_PERIOD`.
+- Trends assertions verify an array response, the requested bucket and metric version `1.0.0`.
+- Exact code head `c6480aaef9caf6874dca4fdc9e35c8547e2e96f2` passed API PR run `51956123626`: API build/unit, PostgreSQL integration (51 tests, 51 passed, 0 failed), browser sync E2E and container image build. Database PR run `51956123642` passed migration/RLS and PostGIS smoke. Local staging PR rehearsal `51956123629` passed. Matching push checks: API `51956119800`, Database `51956119798`, Local staging `51956119791` passed.
+- Matrix totals are now 20 runtime-accepted routes (IDs 3–11, 20–26, 63–66), 1 handler-contract route (ID 2), and 70 candidate-only routes. Overall status remains `OPEN_NOT_ACCEPTANCE`; this is not completion of the 91-route authorization audit.
+- PR #197 remains Draft/Open/unmerged. The API lockfile is still not committed and Docker dependency installation reproducibility remains open. No production deployment or production migration was performed.
+
