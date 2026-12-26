@@ -288,6 +288,58 @@ BEGIN
 END;
 $tenant_id_column_inventory$;
 
+-- Tenant-owned relations may only reference another tenant-owned relation
+-- through a composite FK that carries tenant_id on both sides. This makes
+-- cross-tenant parent/child mismatches impossible at the database boundary,
+-- even when application authorization is accidentally bypassed.
+DO $tenant_composite_fk_inventory$
+DECLARE
+  foreign_key_record record;
+BEGIN
+  FOR foreign_key_record IN
+    SELECT
+      constraint_record.conname AS constraint_name,
+      source_relation.relname AS source_table,
+      target_relation.relname AS target_table
+    FROM pg_constraint constraint_record
+    JOIN pg_class source_relation
+      ON source_relation.oid = constraint_record.conrelid
+    JOIN pg_namespace source_schema
+      ON source_schema.oid = source_relation.relnamespace
+    JOIN pg_attribute source_tenant
+      ON source_tenant.attrelid = source_relation.oid
+     AND source_tenant.attname = 'tenant_id'
+     AND source_tenant.attnum > 0
+     AND NOT source_tenant.attisdropped
+    JOIN pg_class target_relation
+      ON target_relation.oid = constraint_record.confrelid
+    JOIN pg_namespace target_schema
+      ON target_schema.oid = target_relation.relnamespace
+    JOIN pg_attribute target_tenant
+      ON target_tenant.attrelid = target_relation.oid
+     AND target_tenant.attname = 'tenant_id'
+     AND target_tenant.attnum > 0
+     AND NOT target_tenant.attisdropped
+    WHERE constraint_record.contype = 'f'
+      AND source_schema.nspname = 'tsrfarm'
+      AND target_schema.nspname = 'tsrfarm'
+      AND NOT EXISTS (
+        SELECT 1
+        FROM generate_subscripts(constraint_record.conkey, 1) AS key_position(position)
+        WHERE constraint_record.conkey[key_position.position] = source_tenant.attnum
+          AND constraint_record.confkey[key_position.position] = target_tenant.attnum
+      )
+  LOOP
+    RAISE EXCEPTION
+      'Tenant-owned FK must pair tenant_id on both sides: %.% references %.%',
+      foreign_key_record.source_table,
+      foreign_key_record.constraint_name,
+      foreign_key_record.target_table,
+      foreign_key_record.constraint_name;
+  END LOOP;
+END;
+$tenant_composite_fk_inventory$;
+
 \echo 'Tenant RLS catalog coverage checks passed.'
 
 
