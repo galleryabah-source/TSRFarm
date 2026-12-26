@@ -373,7 +373,7 @@
       "additional_guard": "policy state/version/approval transition validation",
       "source_module": "production-costing-policies.ts",
       "candidate_test_suites": [
-        "operations.integration.test.ts"
+        "production-costing-policies.integration.test.ts"
       ],
       "evidence_status": "route_runtime_accepted",
       "required_next_step": "Retain collection-read acceptance. Continue with readiness and decision-evidence GET routes independently.",
@@ -403,7 +403,7 @@
       "additional_guard": "policy state/version/approval transition validation",
       "source_module": "production-costing-policies.ts",
       "candidate_test_suites": [
-        "operations.integration.test.ts"
+        "production-costing-policies.integration.test.ts"
       ],
       "evidence_status": "route_runtime_accepted",
       "required_next_step": "Retain policy detail-read acceptance. Continue with readiness and decision-evidence GET routes independently.",
