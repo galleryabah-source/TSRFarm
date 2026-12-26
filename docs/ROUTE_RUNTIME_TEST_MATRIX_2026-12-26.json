@@ -200,8 +200,25 @@
       "candidate_test_suites": [
         "operations.integration.test.ts"
       ],
-      "evidence_status": "suite_candidate_only_not_route_accepted",
-      "required_next_step": "Add an explicit runtime test reference and verify method, role, object ownership, additional guards, and denied-write side-effect assertions."
+      "evidence_status": "route_runtime_accepted",
+      "required_next_step": "Retain farm-input creation acceptance. Continue with other inventory, costing and ledger routes as separate acceptance units; do not infer sibling-route coverage.",
+      "candidate_test_names": [
+        "agricultural operations enforce role, assignment, cycle integrity and offline idempotency"
+      ],
+      "runtime_acceptance": {
+        "test_suite": "operations.integration.test.ts",
+        "test_name": "agricultural operations enforce role, assignment, cycle integrity and offline idempotency",
+        "exact_head_sha": "121bc1026b93fb7a51c297f8d2e465a5353449ca",
+        "ci_run_id": 51955269290,
+        "ci_job": "api-postgres-integration",
+        "assertions": [
+          "POST /api/v1/tenants/:tenantId/farm-inputs accepts an owner request and returns HTTP 201",
+          "agronomist, field_worker and viewer receive HTTP 403 for farm-input creation",
+          "the inventory collection before and after denied creation attempts contains the same item IDs, proving denied requests do not persist inventory items",
+          "an Alpha owner attempting to create a farm-input item in the Beta tenant scope receives HTTP 403"
+        ],
+        "scope_note": "Executed against disposable PostgreSQL through app_runtime_ci. The named Fastify integration test exercises the registered POST route, owner-positive creation, three denied role outcomes, denied-write inventory invariance and cross-tenant tenant-scope denial. The six-role permission contract separately confirms ledger:write is restricted to owner, admin and farm_manager; this route acceptance is limited to farm-input creation."
+      }
     },
     {
       "route_id": 9,
