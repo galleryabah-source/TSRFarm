@@ -1,0 +1,124 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+import ts from "typescript";
+
+type ManifestRoute = {
+  method: string;
+  route: string;
+  policyKind: string;
+  permission: string;
+  sourceModule: string;
+};
+
+const apiRoot = resolve(fileURLToPath(new URL("..", import.meta.url)), "src");
+const manifestPath = resolve(fileURLToPath(new URL("../../../../docs/ROUTE_AUTHORIZATION_MANIFEST_2026-12-24.md", import.meta.url)));
+
+function parseManifest(): ManifestRoute[] {
+  const markdown = readFileSync(manifestPath, "utf8");
+  const rows: ManifestRoute[] = [];
+  const pattern = /^\|\s*\d+\s*\|\s*(GET|POST|PATCH|PUT|DELETE)\s*\|\s*`([^`]+)`\s*\|\s*`([^`]+)`\s*\|\s*([^|]+)\|\s*([^|]+)\|\s*`([^`]+)`\s*\|$/gm;
+  for (const match of markdown.matchAll(pattern)) {
+    rows.push({
+      method: match[1]!,
+      route: match[2]!,
+      policyKind: match[3]!,
+      permission: match[4]!.trim(),
+      sourceModule: match[6]!
+    });
+  }
+  return rows;
+}
+
+function walk(node: ts.Node, visit: (node: ts.Node) => void): void {
+  visit(node);
+  ts.forEachChild(node, child => walk(child, visit));
+}
+
+function stringValue(node: ts.Expression | undefined): string | null {
+  if (!node) return null;
+  if (ts.isStringLiteral(node) || ts.isNoSubstitutionTemplateLiteral(node)) return node.text;
+  return null;
+}
+
+function findRegisteredRoute(source: ts.SourceFile, method: string, route: string): ts.CallExpression[] {
+  const matches: ts.CallExpression[] = [];
+  walk(source, node => {
+    if (!ts.isCallExpression(node) || !ts.isPropertyAccessExpression(node.expression)) return;
+    const registeredMethod = node.expression.name.text.toUpperCase();
+    if (registeredMethod !== method) return;
+    if (stringValue(node.arguments[0]) === route) matches.push(node);
+  });
+  return matches;
+}
+
+function collectTenantPermissions(routeCall: ts.CallExpression): string[] {
+  const permissions: string[] = [];
+  walk(routeCall, node => {
+    if (!ts.isCallExpression(node) || !ts.isIdentifier(node.expression)) return;
+    if (node.expression.text !== "withTenantContext") return;
+    const permission = stringValue(node.arguments[4]);
+    if (permission) permissions.push(permission);
+  });
+  return permissions;
+}
+
+function containsIdentifier(routeCall: ts.CallExpression, identifier: string): boolean {
+  let found = false;
+  walk(routeCall, node => {
+    if (ts.isIdentifier(node) && node.text === identifier) found = true;
+  });
+  return found;
+}
+
+test("authorization manifest base policy matches the registered handler source", () => {
+  const routes = parseManifest();
+  assert.equal(routes.length, 91, "manifest must contain exactly 91 method/path policy rows");
+
+  for (const route of routes) {
+    const sourcePath = resolve(apiRoot, route.sourceModule);
+    const sourceText = readFileSync(sourcePath, "utf8");
+    const source = ts.createSourceFile(sourcePath, sourceText, ts.ScriptTarget.Latest, true, ts.ScriptKind.TS);
+    const registrations = findRegisteredRoute(source, route.method, route.route);
+
+    assert.equal(
+      registrations.length,
+      1,
+      `${route.method} ${route.route}: expected exactly one source registration in ${route.sourceModule}`
+    );
+
+    const registration = registrations[0]!;
+    const tenantPermissions = collectTenantPermissions(registration);
+
+    if (route.policyKind === "public") {
+      assert.deepEqual(
+        tenantPermissions,
+        [],
+        `${route.method} ${route.route}: public route unexpectedly uses tenant authorization`
+      );
+      continue;
+    }
+
+    if (route.policyKind === "oidc_identity") {
+      assert.deepEqual(
+        tenantPermissions,
+        [],
+        `${route.method} ${route.route}: identity discovery must not depend on selected tenant context`
+      );
+      assert.ok(
+        containsIdentifier(registration, "verifyAccessToken"),
+        `${route.method} ${route.route}: OIDC identity verification is missing from handler source`
+      );
+      continue;
+    }
+
+    const expectedBasePermission = /^([a-z_]+:[a-z_]+)/.exec(route.permission)?.[1];
+    assert.ok(expectedBasePermission, `${route.method} ${route.route}: manifest has no parseable base permission`);
+    assert.ok(
+      tenantPermissions.includes(expectedBasePermission),
+      `${route.method} ${route.route}: manifest base permission ${expectedBasePermission} is not enforced by withTenantContext; found [${tenantPermissions.join(", ")}]`
+    );
+  }
+});
