@@ -284,3 +284,13 @@ Do not average these figures into a production-readiness percentage. Hosting, fi
 - Matrix totals are now 25 runtime-accepted routes (IDs 3–16, 20–26, 63–66), 1 handler-contract route (ID 2), and 65 candidate-only routes. Overall status remains `OPEN_NOT_ACCEPTANCE`; this is not completion of the 91-route authorization audit.
 - PR #197 remains Draft/Open/unmerged. The API lockfile is still not committed and Docker dependency installation reproducibility remains open. No production deployment or production migration was performed.
 
+## 25. Production-costing policy creation authorization — exact code head 2ba40c9c1374d416409642122e2796d87683ed62
+
+- Route ID 17, `POST /api/v1/tenants/:tenantId/production-costing-policies`, is now recorded as `route_runtime_accepted`.
+- The dedicated PostgreSQL integration test verifies owner and admin policy creation both return HTTP 201.
+- Farm_manager, agronomist, field_worker and viewer receive HTTP 403. A Beta owner attempting to create a policy under the Alpha tenant URL also receives HTTP 403.
+- The test snapshots policy IDs after the authorized owner/admin creates and before denied attempts, then verifies the collection IDs are unchanged after all denied attempts. This confirms denied requests do not persist policy rows.
+- Exact code head `2ba40c9c1374d416409642122e2796d87683ed62` passed API PR run `51957551814`: API build/unit, PostgreSQL integration (51 tests, 51 passed, 0 failed), browser sync E2E and container image build. Database PR run `51957551817` passed migration/RLS and PostGIS smoke. Local staging PR rehearsal `51957551836` passed. Matching push checks: API `51957547580`, Database `51957547573`, Local staging `51957547571` passed.
+- Matrix totals are now 26 runtime-accepted routes (IDs 3–17, 20–26, 63–66), 1 handler-contract route (ID 2), and 64 candidate-only routes. Overall status remains `OPEN_NOT_ACCEPTANCE`; this is not completion of the 91-route authorization audit.
+- PR #197 remains Draft/Open/unmerged. The API lockfile is still not committed and Docker dependency installation reproducibility remains open. No production deployment or production migration was performed.
+
