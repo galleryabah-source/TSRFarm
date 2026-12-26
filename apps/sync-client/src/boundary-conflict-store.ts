@@ -51,12 +51,13 @@ export class IndexedDbBoundaryConflictStore implements BoundaryConflictStore {
         const original=get.result as (BoundaryMutation & {tenantId?:string;deviceId?:string})|undefined;
         if(!original || original.tenantId!==this.tenantId || original.deviceId!==this.deviceId
           || original.status!=="conflict_review" || original.farmId!==replacement.farmId
-          || original.plotId!==replacement.plotId) {
+          || original.plotId!==replacement.plotId || replacement.status!=="pending"
+          || replacement.type!=="plot.boundary.update" || original.serverRevision!==replacement.expectedBoundaryRevision) {
           tx.abort();
           return;
         }
         store.put({...original,status:"superseded",lastError:"Digantikan oleh resolusi konflik yang dibuat pengguna.",tenantId:this.tenantId,deviceId:this.deviceId});
-        store.put({...replacement,tenantId:this.tenantId,deviceId:this.deviceId});
+        store.add({...replacement,tenantId:this.tenantId,deviceId:this.deviceId});
       };
       get.onerror=()=>reject(get.error??new Error("Unable to read original boundary conflict"));
       tx.oncomplete=()=>resolve();
