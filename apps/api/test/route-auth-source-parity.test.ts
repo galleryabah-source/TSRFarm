@@ -78,7 +78,7 @@ test("authorization manifest base policy matches the registered handler source",
   assert.equal(routes.length, 91, "manifest must contain exactly 91 method/path policy rows");
 
   for (const route of routes) {
-    const sourcePath = resolve(apiRoot, route.sourceModule);
+    const sourcePath = resolve(apiRoot, "routes", route.sourceModule);
     const sourceText = readFileSync(sourcePath, "utf8");
     const source = ts.createSourceFile(sourcePath, sourceText, ts.ScriptTarget.Latest, true, ts.ScriptKind.TS);
     const registrations = findRegisteredRoute(source, route.method, route.route);
