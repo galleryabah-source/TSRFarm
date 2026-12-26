@@ -931,6 +931,39 @@ $function_security$;
 \echo 'Restricted runtime login security checks passed.'
 
 
+-- The API runtime uses lifecycle transitions and append-only evidence.
+-- No application table may grant it direct DELETE, including identity tables.
+DO $runtime_no_hard_delete$
+DECLARE
+  relation_record record;
+BEGIN
+  FOR relation_record IN
+    SELECT c.oid, c.relname
+    FROM pg_class c
+    JOIN pg_namespace n ON n.oid = c.relnamespace
+    WHERE n.nspname = 'tsrfarm'
+      AND c.relkind IN ('r', 'p')
+  LOOP
+    IF has_table_privilege('app_runtime_ci', relation_record.oid, 'DELETE') THEN
+      RAISE EXCEPTION 'Runtime login has forbidden DELETE privilege on tsrfarm.%', relation_record.relname;
+    END IF;
+  END LOOP;
+
+  BEGIN
+    EXECUTE 'DELETE FROM tsrfarm.tenants WHERE false';
+    RAISE EXCEPTION 'Runtime login unexpectedly has DELETE on tenants';
+  EXCEPTION WHEN insufficient_privilege THEN NULL;
+  END;
+
+  BEGIN
+    EXECUTE 'DELETE FROM tsrfarm.tenant_memberships WHERE false';
+    RAISE EXCEPTION 'Runtime login unexpectedly has DELETE on tenant_memberships';
+  EXCEPTION WHEN insufficient_privilege THEN NULL;
+  END;
+END;
+$runtime_no_hard_delete$;
+
+
 -- Tenant lifecycle writes are intentionally outside the application runtime.
 -- app_identity_lock has only UPDATE(id), which PostgreSQL requires for the
 -- FOR SHARE lock; it cannot mutate tenant status or other tenant attributes.
