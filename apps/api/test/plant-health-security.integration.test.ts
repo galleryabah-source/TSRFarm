@@ -262,6 +262,33 @@ test("plant health enforces role boundaries, tenant-scoped nested IDs, follow-up
     assert.equal(assessmentReadAfterReview.statusCode, 200);
     assert.equal(assessmentReadAfterReview.json().data.length, 3);
 
+    // The non-expert branch requires plant_health:write rather than
+    // plant_health:assess. Farm managers and field workers can record
+    // differential/manual observations; viewers cannot.
+    for (const [role, token] of [["farm_manager", farmManagerToken], ["field_worker", fieldWorkerToken]] as const) {
+      const response = await app.inject({
+        method: "POST", url: assessmentUrl,
+        headers: { authorization: `Bearer ${token}` },
+        payload: {
+          assessmentKind: "differential",
+          diagnosisMethod: "manual",
+          candidateCauses: [{ category: "unknown", label: `Pending review by ${role}` }],
+          evidenceSummary: "Field evidence recorded without asserting a confirmed diagnosis."
+        }
+      });
+      assert.equal(response.statusCode, 201, `manual differential assessment must be allowed for ${role}`);
+    }
+    const viewerManualAssessment = await app.inject({
+      method: "POST", url: assessmentUrl,
+      headers: { authorization: `Bearer ${viewerToken}` },
+      payload: {
+        assessmentKind: "differential", diagnosisMethod: "manual",
+        candidateCauses: [{ category: "unknown", label: "Viewer denied" }],
+        evidenceSummary: "Viewer cannot submit assessment."
+      }
+    });
+    assert.equal(viewerManualAssessment.statusCode, 403);
+
     const followupsUrl = `${casesUrl}/${caseId}/followups`;
     const acceptedFollowupPayload = followupPayload(
       "85000000-0000-4000-8000-000000000005",
@@ -336,7 +363,8 @@ test("plant health enforces role boundaries, tenant-scoped nested IDs, follow-up
     const beforeAuditFailure = await adminPool.query(
       `SELECT
          (SELECT count(*)::int FROM tsrfarm.observations WHERE tenant_id=$1 AND planting_cycle_id=$2) AS observations,
-         (SELECT count(*)::int FROM tsrfarm.plant_health_followups WHERE tenant_id=$1 AND plant_health_case_id=$3) AS followups`,
+         (SELECT count(*)::int FROM tsrfarm.plant_health_followups WHERE tenant_id=$1 AND plant_health_case_id=$3) AS followups,
+         (SELECT count(*)::int FROM tsrfarm.audit_logs WHERE tenant_id=$1 AND action='plant_health_followup.created') AS followup_audits`,
       [tenantId, cycleId, caseId]
     );
     await adminPool.query(`
@@ -380,13 +408,35 @@ test("plant health enforces role boundaries, tenant-scoped nested IDs, follow-up
     const afterAuditFailure = await adminPool.query(
       `SELECT
          (SELECT count(*)::int FROM tsrfarm.observations WHERE tenant_id=$1 AND planting_cycle_id=$2) AS observations,
-         (SELECT count(*)::int FROM tsrfarm.plant_health_followups WHERE tenant_id=$1 AND plant_health_case_id=$3) AS followups`,
+         (SELECT count(*)::int FROM tsrfarm.plant_health_followups WHERE tenant_id=$1 AND plant_health_case_id=$3) AS followups,
+         (SELECT count(*)::int FROM tsrfarm.audit_logs WHERE tenant_id=$1 AND action='plant_health_followup.created') AS followup_audits`,
       [tenantId, cycleId, caseId]
     );
     assert.deepEqual(afterAuditFailure.rows[0], beforeAuditFailure.rows[0],
       "failed follow-up audit must roll back both follow-up and its newly-created observation");
 
 
+
+    // Positive terminal-transition probes for both privileged administrator roles.
+    for (const [role, token, mutationId] of [
+      ["owner", ownerToken, "85000000-0000-4000-8000-000000000013"],
+      ["admin", adminToken, "85000000-0000-4000-8000-000000000014"]
+    ] as const) {
+      const roleCase = await app.inject({
+        method: "POST", url: casesUrl,
+        headers: { authorization: `Bearer ${token}` },
+        payload: { ...casePayload, clientMutationId: mutationId, symptomSummary: `Independent resolution case by ${role}` }
+      });
+      assert.equal(roleCase.statusCode, 201, `case fixture must be creatable by ${role}`);
+      const roleCaseId = roleCase.json().data.id as string;
+      const resolution = await app.inject({
+        method: "PATCH", url: `${casesUrl}/${roleCaseId}/status`,
+        headers: { authorization: `Bearer ${token}` },
+        payload: { status: "resolved", resolutionSummary: `Resolved under ${role} authority.` }
+      });
+      assert.equal(resolution.statusCode, 200, `case resolution must be allowed for ${role}`);
+      assert.equal(resolution.json().data.status, "resolved");
+    }
     const managerResolutionDenied = await app.inject({
       method: "PATCH", url: `${casesUrl}/${caseId}/status`,
       headers: { authorization: `Bearer ${farmManagerToken}` },
