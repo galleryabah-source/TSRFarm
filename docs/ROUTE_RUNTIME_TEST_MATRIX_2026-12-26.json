@@ -1890,11 +1890,23 @@
       "candidate_test_suites": [
         "plant-health-security.integration.test.ts"
       ],
-      "evidence_status": "suite_candidate_only_not_route_accepted",
+      "evidence_status": "route_runtime_accepted",
       "required_next_step": "Review the named security integration assertions for this route's role boundary, tenant-scoped nested IDs, idempotency and atomic audit behavior. Candidate mapping alone is not acceptance.",
       "candidate_test_names": [
         "plant health enforces role boundaries, tenant-scoped nested IDs, follow-up idempotency and atomic audit writes"
-      ]
+      ],
+      "runtime_acceptance": {
+        "test_suite": "plant-health-security.integration.test.ts",
+        "test_name": "plant health enforces role boundaries, tenant-scoped nested IDs, follow-up idempotency and atomic audit writes",
+        "exact_head_sha": "676b73127fece821dcf654bbe55de3f432e3ac49",
+        "ci_run_id": 51971712617,
+        "ci_job": "api-postgres-integration",
+        "assertions": [
+          "GET plant-health case collection is allowed for all six tenant roles",
+          "Beta tenant collection returns no Alpha tenant cases"
+        ],
+        "scope_note": "Runtime-probed through Fastify and disposable PostgreSQL. Accepted for GET case collection, role access and tenant-scoped listing."
+      }
     },
     {
       "route_id": 68,
@@ -1907,11 +1919,25 @@
       "candidate_test_suites": [
         "plant-health-security.integration.test.ts"
       ],
-      "evidence_status": "suite_candidate_only_not_route_accepted",
+      "evidence_status": "route_runtime_accepted",
       "required_next_step": "Review the named security integration assertions for this route's role boundary, tenant-scoped nested IDs, idempotency and atomic audit behavior. Candidate mapping alone is not acceptance.",
       "candidate_test_names": [
         "plant health enforces role boundaries, tenant-scoped nested IDs, follow-up idempotency and atomic audit writes"
-      ]
+      ],
+      "runtime_acceptance": {
+        "test_suite": "plant-health-security.integration.test.ts",
+        "test_name": "plant health enforces role boundaries, tenant-scoped nested IDs, follow-up idempotency and atomic audit writes",
+        "exact_head_sha": "676b73127fece821dcf654bbe55de3f432e3ac49",
+        "ci_run_id": 51971712617,
+        "ci_job": "api-postgres-integration",
+        "assertions": [
+          "POST case creation is permitted for owner, admin, farm_manager, agronomist and field_worker; viewer denied",
+          "foreign source observation is rejected",
+          "exact replay is idempotent",
+          "forced plant_health_case.created audit failure rolls back case row and audit evidence"
+        ],
+        "scope_note": "Runtime-probed role matrix, source observation tenant/cycle validation, idempotent replay and injected audit rollback."
+      }
     },
     {
       "route_id": 69,
@@ -1924,11 +1950,24 @@
       "candidate_test_suites": [
         "plant-health-security.integration.test.ts"
       ],
-      "evidence_status": "suite_candidate_only_not_route_accepted",
+      "evidence_status": "route_runtime_accepted",
       "required_next_step": "Review the named security integration assertions for this route's role boundary, tenant-scoped nested IDs, idempotency and atomic audit behavior. Candidate mapping alone is not acceptance.",
       "candidate_test_names": [
         "plant health enforces role boundaries, tenant-scoped nested IDs, follow-up idempotency and atomic audit writes"
-      ]
+      ],
+      "runtime_acceptance": {
+        "test_suite": "plant-health-security.integration.test.ts",
+        "test_name": "plant health enforces role boundaries, tenant-scoped nested IDs, follow-up idempotency and atomic audit writes",
+        "exact_head_sha": "676b73127fece821dcf654bbe55de3f432e3ac49",
+        "ci_run_id": 51971712617,
+        "ci_job": "api-postgres-integration",
+        "assertions": [
+          "GET assessments is allowed for all six tenant roles",
+          "assessment route requires a case owned by the requested tenant and cycle",
+          "assessment read returns evidence recorded for the target case"
+        ],
+        "scope_note": "Runtime-probed role matrix and nested tenant/cycle object scoping."
+      }
     },
     {
       "route_id": 70,
@@ -1941,11 +1980,26 @@
       "candidate_test_suites": [
         "plant-health-security.integration.test.ts"
       ],
-      "evidence_status": "suite_candidate_only_not_route_accepted",
+      "evidence_status": "route_runtime_accepted",
       "required_next_step": "Review the named security integration assertions for this route's role boundary, tenant-scoped nested IDs, idempotency and atomic audit behavior. Candidate mapping alone is not acceptance.",
       "candidate_test_names": [
         "plant health enforces role boundaries, tenant-scoped nested IDs, follow-up idempotency and atomic audit writes"
-      ]
+      ],
+      "runtime_acceptance": {
+        "test_suite": "plant-health-security.integration.test.ts",
+        "test_name": "plant health enforces role boundaries, tenant-scoped nested IDs, follow-up idempotency and atomic audit writes",
+        "exact_head_sha": "676b73127fece821dcf654bbe55de3f432e3ac49",
+        "ci_run_id": 51971712617,
+        "ci_job": "api-postgres-integration",
+        "assertions": [
+          "expert_review assessment is allowed for owner, admin and agronomist; denied to farm_manager, field_worker and viewer",
+          "manual differential assessment is allowed for farm_manager and field_worker; denied to viewer",
+          "field_worker cannot submit expert assessment",
+          "cross-tenant case ID is rejected with 404",
+          "forced plant_health_case.assessment_added audit failure rolls back assessment and case triage transition"
+        ],
+        "scope_note": "Both dynamic permission branches, all six role outcomes, nested tenant boundary and audit rollback are runtime-tested."
+      }
     },
     {
       "route_id": 71,
@@ -1958,11 +2012,25 @@
       "candidate_test_suites": [
         "plant-health-security.integration.test.ts"
       ],
-      "evidence_status": "suite_candidate_only_not_route_accepted",
+      "evidence_status": "route_runtime_accepted",
       "required_next_step": "Review the named security integration assertions for this route's role boundary, tenant-scoped nested IDs, idempotency and atomic audit behavior. Candidate mapping alone is not acceptance.",
       "candidate_test_names": [
         "plant health enforces role boundaries, tenant-scoped nested IDs, follow-up idempotency and atomic audit writes"
-      ]
+      ],
+      "runtime_acceptance": {
+        "test_suite": "plant-health-security.integration.test.ts",
+        "test_name": "plant health enforces role boundaries, tenant-scoped nested IDs, follow-up idempotency and atomic audit writes",
+        "exact_head_sha": "676b73127fece821dcf654bbe55de3f432e3ac49",
+        "ci_run_id": 51971712617,
+        "ci_job": "api-postgres-integration",
+        "assertions": [
+          "owner, admin and agronomist can resolve cases",
+          "farm_manager and field_worker are denied resolution by role-specific policy; viewer denied by permission",
+          "cross-tenant case ID is rejected with 404",
+          "forced plant_health_case.status_changed audit failure rolls back status and audit evidence"
+        ],
+        "scope_note": "Runtime-probed positive and negative resolution role outcomes, cross-tenant nested ID rejection and atomic status/audit rollback."
+      }
     },
     {
       "route_id": 72,
@@ -1975,11 +2043,23 @@
       "candidate_test_suites": [
         "plant-health-security.integration.test.ts"
       ],
-      "evidence_status": "suite_candidate_only_not_route_accepted",
+      "evidence_status": "route_runtime_accepted",
       "required_next_step": "Review the named security integration assertions for this route's role boundary, tenant-scoped nested IDs, idempotency and atomic audit behavior. Candidate mapping alone is not acceptance.",
       "candidate_test_names": [
         "plant health enforces role boundaries, tenant-scoped nested IDs, follow-up idempotency and atomic audit writes"
-      ]
+      ],
+      "runtime_acceptance": {
+        "test_suite": "plant-health-security.integration.test.ts",
+        "test_name": "plant health enforces role boundaries, tenant-scoped nested IDs, follow-up idempotency and atomic audit writes",
+        "exact_head_sha": "676b73127fece821dcf654bbe55de3f432e3ac49",
+        "ci_run_id": 51971712617,
+        "ci_job": "api-postgres-integration",
+        "assertions": [
+          "GET follow-ups is allowed for all six tenant roles",
+          "foreign tenant/cycle/case tuple cannot read another tenant's follow-ups"
+        ],
+        "scope_note": "Runtime-probed all six read roles and nested tenant/cycle/case isolation."
+      }
     },
     {
       "route_id": 73,
@@ -1992,11 +2072,27 @@
       "candidate_test_suites": [
         "plant-health-security.integration.test.ts"
       ],
-      "evidence_status": "suite_candidate_only_not_route_accepted",
+      "evidence_status": "route_runtime_accepted",
       "required_next_step": "Review the named security integration assertions for this route's role boundary, tenant-scoped nested IDs, idempotency and atomic audit behavior. Candidate mapping alone is not acceptance.",
       "candidate_test_names": [
         "plant health enforces role boundaries, tenant-scoped nested IDs, follow-up idempotency and atomic audit writes"
-      ]
+      ],
+      "runtime_acceptance": {
+        "test_suite": "plant-health-security.integration.test.ts",
+        "test_name": "plant health enforces role boundaries, tenant-scoped nested IDs, follow-up idempotency and atomic audit writes",
+        "exact_head_sha": "676b73127fece821dcf654bbe55de3f432e3ac49",
+        "ci_run_id": 51971712617,
+        "ci_job": "api-postgres-integration",
+        "assertions": [
+          "POST follow-up is allowed for owner, admin, farm_manager, agronomist and field_worker; viewer denied",
+          "exact mutation replay returns existing follow-up; conflicting payload reuse returns 409",
+          "foreign tenant/cycle/case tuple is rejected with 404",
+          "follow-up observation and treatment references are constrained to same tenant and planting cycle",
+          "forced plant_health_followup.created audit failure rolls back follow-up and newly created observation with no audit event",
+          "closed cases reject additional follow-ups"
+        ],
+        "scope_note": "Runtime-probed role matrix, nested object constraints, offline idempotency, closed-case invariant and atomic audit rollback."
+      }
     },
     {
       "route_id": 74,
