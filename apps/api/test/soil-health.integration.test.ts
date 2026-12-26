@@ -39,8 +39,10 @@ test("soil health API enforces tenant isolation, role permissions, idempotency a
     .setIssuer(issuer).setAudience("tsrfarm-api")
     .setSubject(subject).setIssuedAt().setExpirationTime("5m").sign(privateKey);
 
-  const [ownerToken, viewerToken, fieldWorkerToken, agronomistToken, betaOwnerToken] = await Promise.all([
+  const [ownerToken, adminToken, farmManagerToken, viewerToken, fieldWorkerToken, agronomistToken, betaOwnerToken] = await Promise.all([
     tokenFor("ci|alpha-owner"),
+    tokenFor("ci|alpha-admin"),
+    tokenFor("ci|alpha-farm-manager"),
     tokenFor("ci|alpha-viewer"),
     tokenFor("ci|alpha-field-worker"),
     tokenFor("ci|alpha-agronomist"),
@@ -54,6 +56,7 @@ test("soil health API enforces tenant isolation, role permissions, idempotency a
   const betaTenantId = "20000000-0000-4000-8000-000000000002";
   const plotId = "10000000-0000-4000-8000-000000000033";
   let triggerInstalled = false;
+  let sampleTriggerInstalled = false;
 
   const samplePayload = (sampleCode: string, clientMutationId = randomUUID()) => ({
     clientMutationId,
@@ -103,6 +106,47 @@ test("soil health API enforces tenant isolation, role permissions, idempotency a
     assert.deepEqual(afterDenied.rows[0], beforeDenied.rows[0],
       "viewer denial must not create a sample, result, or audit record");
 
+
+    // A failed sample-created audit must not leave a sample row behind.
+    assert.equal(process.env.NODE_ENV, "test", "failure injection is restricted to test mode");
+    const databaseNameForSampleFailure = new URL(adminUrl!).pathname.split("/").filter(Boolean).at(-1) ?? "";
+    assert.match(databaseNameForSampleFailure, /(?:^|_)(?:test|rehearsal)(?:_|$)/i);
+    await adminPool.query(`
+      CREATE OR REPLACE FUNCTION tsrfarm.ci_force_soil_sample_audit_failure_fn()
+      RETURNS trigger LANGUAGE plpgsql SET search_path=pg_catalog,tsrfarm AS $ci$
+      BEGIN
+        IF NEW.action='soil_sample.created' THEN
+          RAISE EXCEPTION 'CI forced soil sample audit failure';
+        END IF;
+        RETURN NEW;
+      END;
+      $ci$;
+    `);
+    await adminPool.query(`
+      CREATE TRIGGER ci_force_soil_sample_audit_failure
+      BEFORE INSERT ON tsrfarm.audit_logs
+      FOR EACH ROW EXECUTE FUNCTION tsrfarm.ci_force_soil_sample_audit_failure_fn()
+    `);
+    sampleTriggerInstalled = true;
+    const failedSampleCreatePayload = samplePayload("CI-SOIL-CREATE-AUDIT-ROLLBACK");
+    const failedSampleCreate = await app.inject({
+      method: "POST",
+      url: `/api/v1/tenants/${tenantId}/plots/${plotId}/soil-samples`,
+      headers: { authorization: `Bearer ${fieldWorkerToken}` },
+      payload: failedSampleCreatePayload
+    });
+    assert.equal(failedSampleCreate.statusCode, 500);
+    await adminPool.query("DROP TRIGGER IF EXISTS ci_force_soil_sample_audit_failure ON tsrfarm.audit_logs");
+    await adminPool.query("DROP FUNCTION IF EXISTS tsrfarm.ci_force_soil_sample_audit_failure_fn()");
+    sampleTriggerInstalled = false;
+    const failedSampleEvidence = await adminPool.query(
+      `SELECT count(*)::int AS samples FROM tsrfarm.soil_samples
+       WHERE tenant_id=$1 AND client_mutation_id=$2`,
+      [tenantId, failedSampleCreatePayload.clientMutationId]
+    );
+    assert.equal(failedSampleEvidence.rows[0]?.samples, 0,
+      "failed soil_sample.created audit must roll back the sample row");
+
     const fieldWorkerSamplePayload = samplePayload("CI-SOIL-FIELD-WORKER");
     const created = await app.inject({
       method: "POST",
@@ -112,6 +156,35 @@ test("soil health API enforces tenant isolation, role permissions, idempotency a
     });
     assert.equal(created.statusCode, 201, created.body);
     const sampleId = created.json().data.id as string;
+
+    // All six roles can read the plot's soil-sample collection.
+    for (const [role, token] of [
+      ["owner", ownerToken], ["admin", adminToken], ["farm_manager", farmManagerToken],
+      ["agronomist", agronomistToken], ["field_worker", fieldWorkerToken], ["viewer", viewerToken]
+    ] as const) {
+      const response = await app.inject({
+        method: "GET",
+        url: `/api/v1/tenants/${tenantId}/plots/${plotId}/soil-samples`,
+        headers: { authorization: `Bearer ${token}` }
+      });
+      assert.equal(response.statusCode, 200, `soil sample read must be allowed for ${role}`);
+      assert.ok(response.json().data.some((row: { id: string }) => row.id === sampleId));
+    }
+    // Soil sample creation is allowed for every operational role except viewer.
+    for (const [role, token] of [
+      ["owner", ownerToken], ["admin", adminToken], ["farm_manager", farmManagerToken],
+      ["agronomist", agronomistToken]
+    ] as const) {
+      const response = await app.inject({
+        method: "POST",
+        url: `/api/v1/tenants/${tenantId}/plots/${plotId}/soil-samples`,
+        headers: { authorization: `Bearer ${token}` },
+        payload: fieldWorkerSamplePayload
+      });
+      assert.equal(response.statusCode, 200, `soil sample exact replay must be allowed for ${role}`);
+      assert.equal(response.json().replayed, true);
+      assert.equal(response.json().data.id, sampleId);
+    }
 
     const replay = await app.inject({
       method: "POST",
@@ -141,6 +214,16 @@ test("soil health API enforces tenant isolation, role permissions, idempotency a
     assert.equal(deniedInterpret.statusCode, 403);
     assert.equal(deniedInterpret.json().error.code, "PERMISSION_DENIED");
 
+    for (const [role, token] of [["farm_manager", farmManagerToken], ["viewer", viewerToken]] as const) {
+      const denied = await app.inject({
+        method: "POST",
+        url: `/api/v1/tenants/${tenantId}/plots/${plotId}/soil-samples/${sampleId}/results`,
+        headers: { authorization: `Bearer ${token}` },
+        payload: { ...resultPayload, parameterCode: role === "viewer" ? "calcium" : "magnesium" }
+      });
+      assert.equal(denied.statusCode, 403, `soil interpretation write must be denied for ${role}`);
+    }
+
     const foreignTenantRead = await app.inject({
       method: "GET",
       url: `/api/v1/tenants/${betaTenantId}/plots/20000000-0000-4000-8000-000000000033/soil-samples/${sampleId}/results`,
@@ -148,6 +231,15 @@ test("soil health API enforces tenant isolation, role permissions, idempotency a
     });
     assert.equal(foreignTenantRead.statusCode, 404);
     assert.equal(foreignTenantRead.json().error.code, "RESOURCE_NOT_FOUND");
+
+    const foreignResultWrite = await app.inject({
+      method: "POST",
+      url: `/api/v1/tenants/${betaTenantId}/plots/20000000-0000-4000-8000-000000000033/soil-samples/${sampleId}/results`,
+      headers: { authorization: `Bearer ${betaOwnerToken}` },
+      payload: resultPayload
+    });
+    assert.equal(foreignResultWrite.statusCode, 404);
+    assert.equal(foreignResultWrite.json().error.code, "RESOURCE_NOT_FOUND");
 
     const addedResult = await app.inject({
       method: "POST",
@@ -158,13 +250,68 @@ test("soil health API enforces tenant isolation, role permissions, idempotency a
     assert.equal(addedResult.statusCode, 201, addedResult.body);
     assert.equal(addedResult.json().data.parameter_code, "ph_water");
 
+    for (const [role, token, parameterCode] of [
+      ["owner", ownerToken, "ph_kcl"],
+      ["admin", adminToken, "organic_matter"]
+    ] as const) {
+      const response = await app.inject({
+        method: "POST",
+        url: `/api/v1/tenants/${tenantId}/plots/${plotId}/soil-samples/${sampleId}/results`,
+        headers: { authorization: `Bearer ${token}` },
+        payload: { ...resultPayload, parameterCode, parameterLabel: `CI ${parameterCode}` }
+      });
+      assert.equal(response.statusCode, 201, `soil result interpretation must be allowed for ${role}`);
+    }
+
     const readResults = await app.inject({
       method: "GET",
       url: `/api/v1/tenants/${tenantId}/plots/${plotId}/soil-samples/${sampleId}/results`,
       headers: { authorization: `Bearer ${viewerToken}` }
     });
     assert.equal(readResults.statusCode, 200);
-    assert.equal(readResults.json().data.length, 1);
+
+    assert.equal(readResults.json().data.length, 3);
+    for (const [role, token] of [
+      ["owner", ownerToken], ["admin", adminToken], ["farm_manager", farmManagerToken],
+      ["agronomist", agronomistToken], ["field_worker", fieldWorkerToken], ["viewer", viewerToken]
+    ] as const) {
+      const response = await app.inject({
+        method: "GET",
+        url: `/api/v1/tenants/${tenantId}/plots/${plotId}/soil-samples/${sampleId}/results`,
+        headers: { authorization: `Bearer ${token}` }
+      });
+      assert.equal(response.statusCode, 200, `soil result read must be allowed for ${role}`);
+      assert.equal(response.json().data.length, 3);
+    }
+    // Interpretation context is a privileged agronomic evidence surface.
+    for (const [role, token] of [["owner", ownerToken], ["admin", adminToken], ["agronomist", agronomistToken]] as const) {
+      const response = await app.inject({
+        method: "GET",
+        url: `/api/v1/tenants/${tenantId}/plots/${plotId}/soil-samples/${sampleId}/interpretation-context`,
+        headers: { authorization: `Bearer ${token}` }
+      });
+      assert.equal(response.statusCode, 200, `interpretation context must be allowed for ${role}`);
+      assert.equal(response.json().data.sample.id, sampleId);
+      assert.equal(response.json().data.measurements.length, 3);
+      assert.equal(response.json().data.interpretationStatus, "crop_not_linked");
+      assert.match(response.json().data.decisionBoundary, /No nutrient deficiency/);
+    }
+    for (const [role, token] of [
+      ["farm_manager", farmManagerToken], ["field_worker", fieldWorkerToken], ["viewer", viewerToken]
+    ] as const) {
+      const response = await app.inject({
+        method: "GET",
+        url: `/api/v1/tenants/${tenantId}/plots/${plotId}/soil-samples/${sampleId}/interpretation-context`,
+        headers: { authorization: `Bearer ${token}` }
+      });
+      assert.equal(response.statusCode, 403, `interpretation context must be denied for ${role}`);
+    }
+    const foreignInterpretationContext = await app.inject({
+      method: "GET",
+      url: `/api/v1/tenants/${betaTenantId}/plots/20000000-0000-4000-8000-000000000033/soil-samples/${sampleId}/interpretation-context`,
+      headers: { authorization: `Bearer ${betaOwnerToken}` }
+    });
+    assert.equal(foreignInterpretationContext.statusCode, 404);
 
     const stateAfterSuccess = await adminPool.query(
       `SELECT s.sample_status,
@@ -237,6 +384,10 @@ test("soil health API enforces tenant isolation, role permissions, idempotency a
       "failed audit append must roll back result row and sample status transition");
 
   } finally {
+    if (sampleTriggerInstalled) {
+      await adminPool.query("DROP TRIGGER IF EXISTS ci_force_soil_sample_audit_failure ON tsrfarm.audit_logs").catch(() => undefined);
+      await adminPool.query("DROP FUNCTION IF EXISTS tsrfarm.ci_force_soil_sample_audit_failure_fn()").catch(() => undefined);
+    }
     if (triggerInstalled) {
       await adminPool.query("DROP TRIGGER IF EXISTS ci_force_soil_result_audit_failure ON tsrfarm.audit_logs").catch(() => undefined);
       await adminPool.query("DROP FUNCTION IF EXISTS tsrfarm.ci_force_soil_result_audit_failure_fn()").catch(() => undefined);
