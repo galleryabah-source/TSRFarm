@@ -244,8 +244,26 @@
       "candidate_test_suites": [
         "operations.integration.test.ts"
       ],
-      "evidence_status": "suite_candidate_only_not_route_accepted",
-      "required_next_step": "Add an explicit runtime test reference and verify method, role, object ownership, additional guards, and denied-write side-effect assertions."
+      "evidence_status": "route_runtime_accepted",
+      "required_next_step": "Retain farm-input consumption evidence. Assess farm-input collection, item creation and movement-history read routes independently.",
+      "runtime_acceptance": {
+        "test_suite": "operations.integration.test.ts",
+        "test_name": "agricultural operations enforce role, assignment, cycle integrity and offline idempotency",
+        "exact_head_sha": "a49c5dcbccf8d78a93e8ab276a2ad83b68d48c51",
+        "ci_run_id": 51953389771,
+        "ci_job": "api-postgres-integration",
+        "assertions": [
+          "POST farm-input consumption allows owner-authorized consumption and posts the weighted-average cost to the linked immutable ledger entry",
+          "agronomist, field_worker and viewer receive 403 for ledger:write consumption attempts; before/after checks prove no inventory movement, balance, ledger or audit changes",
+          "an Alpha tenant cannot consume a Beta-owned inventory item by guessing its UUID; the route returns 404 and Beta movement count and stock balance remain unchanged under Beta tenant RLS context",
+          "an injected movement failure after the expense ledger insert rolls back movement, inventory balance, ledger and audit together; failed mutation ID is not persisted",
+          "exact retry returns the original consumption without duplicating effects",
+          "overspending returns 409 and leaves the remaining inventory balance unchanged",
+          "concurrent consumption requests serialize so only one request can consume the available stock; conflicting mutation-key payloads commit at most once and reject the other request",
+          "exact replay remains available after item deactivation without re-running mutable eligibility checks or duplicating stock effects"
+        ],
+        "scope_note": "Executed against disposable PostgreSQL through app_runtime_ci. Route-specific role denial, cross-tenant object ownership, atomic ledger/movement rollback, idempotency and concurrent stock invariants are exercised. Acceptance is limited to POST farm-input consumption."
+      }
     },
     {
       "route_id": 12,
