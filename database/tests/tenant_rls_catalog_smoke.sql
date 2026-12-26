@@ -331,11 +331,10 @@ BEGIN
       )
   LOOP
     RAISE EXCEPTION
-      'Tenant-owned FK must pair tenant_id on both sides: %.% references %.%',
+      'Tenant-owned FK %.% -> % must pair tenant_id on both sides',
       foreign_key_record.source_table,
       foreign_key_record.constraint_name,
-      foreign_key_record.target_table,
-      foreign_key_record.constraint_name;
+      foreign_key_record.target_table;
   END LOOP;
 END;
 $tenant_composite_fk_inventory$;
