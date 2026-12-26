@@ -2668,6 +2668,43 @@ test("agricultural operations enforce role, assignment, cycle integrity and offl
     assert.equal(fieldCommandCenter.json().data.inputInventory,null);
     assert.equal(fieldCommandCenter.json().data.access.finance,false);
     assert.ok(fieldCommandCenter.json().data.careAlerts);
+    assert.equal(fieldCommandCenter.json().data.access.care,true);
+
+    // Exercise the same registered command-center route under the remaining
+    // tenant roles using isolated app instances to avoid shared rate-limit state.
+    const commandCenterRoleCases=[
+      ["admin",adminToken,true],["farm_manager",farmManagerToken,true],
+      ["agronomist",agronomistToken,true],["viewer",viewerToken,true]
+    ] as const;
+    const commandCenterRoleApps=commandCenterRoleCases.map(()=>buildApp(pool));
+    try{
+      const roleResponses=await Promise.all(commandCenterRoleApps.map(probe=>
+        probe.inject({method:"GET",url:commandCenterUrl,headers:headers(ownerToken)})
+      ));
+      for(let i=0;i<roleResponses.length;i++){
+        const [role,_token,canReadLedger]=commandCenterRoleCases[i];
+        const response=roleResponses[i];
+        assert.equal(response.statusCode,200,`${role} must read the tenant command center`);
+        assert.equal(response.json().data.access.finance,canReadLedger);
+        assert.equal(response.json().data.financials===null,!canReadLedger);
+        assert.equal(response.json().data.inputInventory===null,!canReadLedger);
+        assert.ok(response.json().data.careAlerts,
+          `${role} has care_task:read and must receive care alerts`);
+      }
+    }finally{
+      await Promise.all(commandCenterRoleApps.map(probe=>probe.close()));
+    }
+
+    const crossTenantCommandCenterApp=buildApp(pool);
+    try{
+      const crossTenantCommandCenter=await crossTenantCommandCenterApp.inject({
+        method:"GET",url:commandCenterUrl,headers:headers(betaOwnerToken)
+      });
+      assert.equal(crossTenantCommandCenter.statusCode,403,
+        "a Beta owner cannot read Alpha command-center aggregates");
+    }finally{
+      await crossTenantCommandCenterApp.close();
+    }
 
     // Concurrent farm-input consumption must serialize on the inventory item:
     // only one 10-unit request can consume the remaining 16 units.
