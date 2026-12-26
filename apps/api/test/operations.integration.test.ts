@@ -731,6 +731,85 @@ test("agricultural operations enforce role, assignment, cycle integrity and offl
     });
     assert.equal(excessiveCalendarRange.statusCode,400,"calendar range is bounded to 90 days");
 
+    const careReadWriteRoleApp=buildApp(pool);
+    try{
+      // Care templates and the calendar share the care_task:read permission.
+      for(const [role,token] of [
+        ["owner",ownerToken],["admin",adminToken],["farm_manager",farmManagerToken],
+        ["agronomist",agronomistToken],["field_worker",fieldWorkerToken],["viewer",viewerToken]
+      ] as const){
+        const templates=await careReadWriteRoleApp.inject({
+          method:"GET",url:`/api/v1/tenants/${tenantId}/care-templates`,headers:headers(token)
+        });
+        assert.equal(templates.statusCode,200,`care template read must be allowed for ${role}`);
+        assert.ok(templates.json().data.some((item:{versionId:string})=>item.versionId===templateVersionId));
+        const calendarRead=await careReadWriteRoleApp.inject({
+          method:"GET",url:calendarUrl,headers:headers(token)
+        });
+        assert.equal(calendarRead.statusCode,200,`care calendar read must be allowed for ${role}`);
+        assert.ok(calendarRead.json().data.every((item:{plantingCycleId:string})=>item.plantingCycleId===cycleId));
+      }
+      const betaTemplates=await careReadWriteRoleApp.inject({
+        method:"GET",url:`/api/v1/tenants/${betaTenantId}/care-templates`,headers:headers(betaOwnerToken)
+      });
+      assert.equal(betaTemplates.statusCode,200);
+      assert.deepEqual(betaTemplates.json().data,[]);
+      const betaCalendar=await careReadWriteRoleApp.inject({
+        method:"GET",url:`/api/v1/tenants/${betaTenantId}/care-calendar?from=2026-12-01&to=2026-12-31`,
+        headers:headers(betaOwnerToken)
+      });
+      assert.equal(betaCalendar.statusCode,200);
+      assert.ok(betaCalendar.json().data.every((item:{plantingCycleId:string})=>item.plantingCycleId!==cycleId));
+
+      // care_task:write allows owner/admin/farm_manager/agronomist only.
+      for(const [role,token] of [
+        ["admin",adminToken],["farm_manager",farmManagerToken],["agronomist",agronomistToken]
+      ] as const){
+        const createdForRole=await careReadWriteRoleApp.inject({
+          method:"POST",url:`/api/v1/tenants/${tenantId}/care-templates`,headers:headers(token),
+          payload:{
+            cropId,name:`CI Role Template ${role}`,description:"Role authorization probe",
+            items:[{sequenceNo:1,offsetDays:0,taskType:"scouting",title:`Role probe ${role}`,priority:"normal"}]
+          }
+        });
+        assert.equal(createdForRole.statusCode,201,`care template write must be allowed for ${role}`);
+      }
+      for(const [role,token] of [["field_worker",fieldWorkerToken],["viewer",viewerToken]] as const){
+        const denied=await careReadWriteRoleApp.inject({
+          method:"POST",url:`/api/v1/tenants/${tenantId}/care-templates`,headers:headers(token),
+          payload:{
+            cropId,name:`Denied Role Template ${role}`,description:"Denied role probe",
+            items:[{sequenceNo:1,offsetDays:0,taskType:"scouting",title:"Must not persist",priority:"normal"}]
+          }
+        });
+        assert.equal(denied.statusCode,403,`care template write must be denied for ${role}`);
+      }
+
+      // Applying an already-applied version is a safe no-op for every
+      // authorized writer; unauthorized roles are rejected before execution.
+      for(const [role,token] of [
+        ["admin",adminToken],["farm_manager",farmManagerToken],["agronomist",agronomistToken]
+      ] as const){
+        const applied=await careReadWriteRoleApp.inject({
+          method:"POST",url:applyTemplateUrl,headers:headers(token),payload:{templateVersionId}
+        });
+        assert.equal(applied.statusCode,200,`template application must be allowed for ${role}`);
+        assert.equal(applied.json().data.createdCount,0);
+      }
+      for(const [role,token] of [["field_worker",fieldWorkerToken],["viewer",viewerToken]] as const){
+        const denied=await careReadWriteRoleApp.inject({
+          method:"POST",url:applyTemplateUrl,headers:headers(token),payload:{templateVersionId}
+        });
+        assert.equal(denied.statusCode,403,`template application must be denied for ${role}`);
+      }
+      const foreignApply=await careReadWriteRoleApp.inject({
+        method:"POST",
+        url:`/api/v1/tenants/${betaTenantId}/planting-cycles/${cycleId}/care-tasks/apply-template`,
+        headers:headers(betaOwnerToken),payload:{templateVersionId}
+      });
+      assert.equal(foreignApply.statusCode,404);
+    }finally{await careReadWriteRoleApp.close();}
+
     // Publishing a revision must preserve the original published version and
     // keep already-generated tasks linked to the exact source version.
     const templateId=templateResponse.json().data.id as string;
