@@ -37,7 +37,7 @@ This is source-level drift detection. It is not proof that every guard's busines
 
 - `apps/api/test/tenant.integration.test.ts` exercises the six tenant roles across farm and plot read/write/archive operations. Denied mutations are checked for unchanged domain and audit state.
 - The same tenant integration suite checks guessed foreign tenant IDs, mismatched same-tenant parent/child IDs, and zero side effects for selected denied cross-tenant farm/plot mutations.
-- Pooled connection isolation is already tested: a one-connection API pool serves different subjects/tenants sequentially, the released connection is checked for cleared transaction-local tenant and identity settings, and 24 overlapping requests across two tenants are checked for tenant-correct results.
+- Pooled connection isolation is tested for successful and failed requests: a one-connection API pool serves different subjects/tenants sequentially, the released connection is checked for cleared transaction-local tenant and identity settings, a forced database-error request is followed by the same cleanup assertion, and 24 overlapping requests across two tenants are checked for tenant-correct results.
 - Membership downgrade, membership suspension and tenant suspension are tested against authorization row-lock serialization.
 - Boundary mutation tests cover idempotent replay, conflicting mutation IDs, stale revisions, denied viewer writes, and atomic rollback of geometry/revision/receipt when audit append fails.
 - `apps/api/test/devices.integration.test.ts` exercises the six tenant roles against device listing/creation and sync/bootstrap boundaries. It snapshots device, challenge, credential, sync, bootstrap and audit state before denied requests and asserts that those requests leave state unchanged. It also exercises cross-tenant device/bootstrap probes and device-management mutation denial.
@@ -52,13 +52,13 @@ These are meaningful controls, but they do not yet constitute a complete negativ
 1. Expand role/permission runtime probes across every critical permission family and every route where role-specific behavior changes the result.
 2. Expand guessed foreign-ID and mismatched nested parent/child tests across all high-risk writes, including media, soil results, costing evidence, Plant Health and bootstrap sessions.
 3. For each denied mutation family, prove that domain rows and all applicable audit, ledger, sync receipt, outbox and media effects remain unchanged. Existing checks cover selected paths, not every mutation family.
-4. Extend pooled-connection tests to failure/rollback paths and verify cleanup after aborted requests, not only successful sequential and concurrent requests.
+4. Extend pooled-connection failure coverage beyond the forced database-error case to additional rollback/timeout/cancellation paths; retain the sequential, concurrent and failed-request cleanup assertions.
 5. Complete human review of manifest semantics against product/business policy; AST parity can prove source consistency but cannot decide whether a permission is appropriate.
 6. Complete staging security acceptance using the intended production identity issuer, audience, JWKS, database runtime role and storage policy.
 
 ## Exact-head CI evidence
 
-The exact PR #197 head inspected for this snapshot is `c247fed335801102c6fe00d88edf2951bab0339b`.
+The exact PR #197 head inspected for this snapshot is `c7fbd42e29d6587982d95c765f9ff9714ff2ea1d`.
 
 All jobs completed successfully on that SHA:
 
