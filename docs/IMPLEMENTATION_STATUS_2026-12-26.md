@@ -165,3 +165,11 @@ Do not average these figures into a production-readiness percentage. Hosting, fi
 - Exact-code-head checks are green: push API `51951421693`, push Database `51951421761`, PR API `51951428727`, PR Database `51951428719`, and Local staging rehearsal `51951428720`. The API PostgreSQL integration job in PR run `51951428727` passed 49 tests, 0 failures.
 - Matrix totals are now 10 runtime-accepted routes (IDs 3, 10, 20–26, 66), 1 handler-contract route (ID 2), and 80 candidate-only routes. Overall status remains `OPEN_NOT_ACCEPTANCE`; GET sales history, stock-lot listing and stock-lot receipt remain separate unaccepted routes.
 - This is evidence for the code head above, not proof that the latest documentation-only PR head has been rerun. PR #197 remains Draft/Open/unmerged. The committed API lockfile and Docker `npm ci` reproducibility gate also remain open.
+
+## 13. Harvest stock-lot sales-history read authorization — exact code head e643ed389e16b8081dd67c0ae12008767c9e3761
+
+- Route ID 65, `GET /api/v1/tenants/:tenantId/planting-cycles/:cycleId/stock-lots/:lotId/sales`, is now recorded as `route_runtime_accepted`.
+- The same named PostgreSQL integration test used for route 66 directly verifies that a viewer with `ledger:read` can read the committed sale history, while a guessed stock-lot UUID from another tenant and a stock lot addressed through a different cycle both return 404.
+- The tenant-role permission contract separately confirms viewer has `ledger:read` and field_worker does not. The route evidence is limited to the sales-history read; it does not accept stock-lot listing or stock-lot receipt routes.
+- Exact code head `e643ed389e16b8081dd67c0ae12008767c9e3761` passed API PostgreSQL integration in PR run `51951428727` (49 passed, 0 failed), with push API `51951421693`, push Database `51951421761`, PR Database `51951428719` and Local staging rehearsal `51951428720` also successful.
+- Matrix totals are now 11 runtime-accepted routes (IDs 3, 10, 20–26, 65–66), 1 handler-contract route (ID 2), and 79 candidate-only routes. Overall status remains `OPEN_NOT_ACCEPTANCE`.
