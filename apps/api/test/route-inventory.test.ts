@@ -157,6 +157,21 @@ test("authorization manifest exactly matches the executable route inventory", ()
   );
 });
 
+
+test("decision-support evidence manifest preserves all three authorization gates", () => {
+  const manifest = readFileSync(
+    new URL("../../../docs/ROUTE_AUTHORIZATION_MANIFEST_2026-12-24.md", import.meta.url),
+    "utf8"
+  );
+  const route = manifest.split("\\n").find(line =>
+    line.includes("/decision-support-evidence") && line.startsWith("| 38 |")
+  );
+  assert.ok(route, "decision-support evidence route must have a manifest row");
+  assert.match(route, /\| `tenant_permission_plus_role_guard` \| `plant_health:read` \|/);
+  assert.match(route, /roleCan\(soil_health:interpret\)/);
+  assert.match(route, /roleCan\(cycle:read\)/);
+});
+
 test("registered API routes exactly match the reviewed authorization inventory", async () => {
   const app = buildApp({} as Pool);
   const registeredRoutes = new Set<string>();
