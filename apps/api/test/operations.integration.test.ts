@@ -3225,7 +3225,10 @@ test("agricultural operations enforce role, assignment, cycle integrity and offl
       return result.rows[0];
     };
     const betaLedgerEvidenceBefore=await readBetaLedgerEvidence();
-    const foreignLedgerAttempt=await app.inject({
+    // Keep the cross-tenant denial probe on an isolated rate-limit bucket;
+    // production throttling remains unchanged.
+    const foreignLedgerProbeApp=buildApp(pool);
+    const foreignLedgerAttempt=await foreignLedgerProbeApp.inject({
       method:"POST",url:`/api/v1/tenants/${tenantId}/planting-cycles/${betaCycleId}/ledger`,
       headers:headers(ownerToken),
       payload:{...ledgerPayload,clientMutationId:foreignLedgerMutationId}
@@ -3238,6 +3241,7 @@ test("agricultural operations enforce role, assignment, cycle integrity and offl
         "an Alpha request targeting Beta's cycle must not append Beta ledger entries or audit events"
       );
     } finally {
+      await foreignLedgerProbeApp.close();
       await foreignLedgerAdminPool.end();
     }
     const foreignLedgerCheck=await pool.connect();
