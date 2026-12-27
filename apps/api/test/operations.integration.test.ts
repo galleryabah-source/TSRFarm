@@ -1147,6 +1147,7 @@ test("agricultural operations enforce role, assignment, cycle integrity and offl
     const originalFetch=globalThis.fetch;
     let storageInfoSize=1024;
     let storageInfoType="image/jpeg";
+    let storageImageSignature=[0xff,0xd8,0xff,0xdb];
     process.env.SUPABASE_URL="https://storage.example.test";
     process.env.SUPABASE_SERVICE_ROLE_KEY="server-only-test-secret";
     globalThis.fetch=async (input,init) => {
@@ -1165,7 +1166,7 @@ test("agricultural operations enforce role, assignment, cycle integrity and offl
       }
       if(url.includes("/storage/v1/object/tsrfarm-private-evidence/")){
         const bytes=new Uint8Array(1024);
-        bytes.set([0xff,0xd8,0xff,0xdb]);
+        bytes.set(storageImageSignature);
         return new Response(bytes,{status:200,headers:{"content-type":"image/jpeg"}});
       }
       if(url.includes("/storage/v1/object/info/")){
@@ -1324,6 +1325,24 @@ test("agricultural operations enforce role, assignment, cycle integrity and offl
       storageInfoSize=1024;
       assert.equal(mismatchConfirm.statusCode,422);
       assert.equal(mismatchConfirm.json().error.code,"UPLOADED_OBJECT_MISMATCH");
+
+      const contentMismatchIntent=await app.inject({
+        method:"POST",
+        url:`/api/v1/tenants/${tenantId}/care-tasks/${taskId}/media/upload-intents`,
+        headers:headers(fieldWorkerToken),
+        payload:{contentType:"image/jpeg",sizeBytes:1024,caption:"Mismatched image signature"}
+      });
+      assert.equal(contentMismatchIntent.statusCode,201);
+      const contentMismatchIntentId=contentMismatchIntent.json().data.assetId as string;
+      storageImageSignature=[0x89,0x50,0x4e,0x47];
+      const contentMismatchConfirm=await app.inject({
+        method:"POST",
+        url:`/api/v1/tenants/${tenantId}/care-tasks/${taskId}/media/${contentMismatchIntentId}/confirm`,
+        headers:headers(fieldWorkerToken)
+      });
+      storageImageSignature=[0xff,0xd8,0xff,0xdb];
+      assert.equal(contentMismatchConfirm.statusCode,422);
+      assert.equal(contentMismatchConfirm.json().error.code,"UPLOADED_OBJECT_CONTENT_MISMATCH");
 
       const mediaRoleProbeApp=buildApp(pool);
       try{
