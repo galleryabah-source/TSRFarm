@@ -3504,13 +3504,22 @@ test("agricultural operations enforce role, assignment, cycle integrity and offl
     assert.equal(await ledgerAuditCount(),ledgerAuditBeforeWrongCycle,
       "wrong-cycle treatment source must not emit a creation audit");
 
-    const ledgerReplay=await app.inject({method:"POST",url:ledgerUrl,headers:headers(ownerToken),payload:ledgerPayload});
-    assert.equal(ledgerReplay.statusCode,200);
-    const ledgerConflict=await app.inject({
-      method:"POST",url:ledgerUrl,headers:headers(ownerToken),
-      payload:{...ledgerPayload,amount:260000}
-    });
-    assert.equal(ledgerConflict.statusCode,409);
+    // Replay/conflict assertions use a fresh app so earlier negative probes
+    // cannot exhaust the shared in-process rate-limit bucket.
+    const ledgerReplayApp=buildApp(pool);
+    try{
+      const ledgerReplay=await ledgerReplayApp.inject({
+        method:"POST",url:ledgerUrl,headers:headers(ownerToken),payload:ledgerPayload
+      });
+      assert.equal(ledgerReplay.statusCode,200);
+      const ledgerConflict=await ledgerReplayApp.inject({
+        method:"POST",url:ledgerUrl,headers:headers(ownerToken),
+        payload:{...ledgerPayload,amount:260000}
+      });
+      assert.equal(ledgerConflict.statusCode,409);
+    }finally{
+      await ledgerReplayApp.close();
+    }
     const economics=await app.inject({
       method:"GET",url:`/api/v1/tenants/${tenantId}/planting-cycles/${cycleId}/economics`,
       headers:headers(viewerToken)
@@ -4081,10 +4090,18 @@ test("agricultural operations enforce role, assignment, cycle integrity and offl
     });
     assert.equal(foreignCycle.statusCode,404);
 
-    const deniedLedger=await app.inject({
-      method:"POST",url:ledgerUrl,headers:headers(viewerToken),
-      payload:{...ledgerPayload,clientMutationId:"40000000-0000-4000-8000-000000000006"}
-    });
+    // Keep the viewer-denial assertion independent of the primary suite's
+    // accumulated rate-limit bucket so authorization remains the tested outcome.
+    const deniedLedgerProbeApp=buildApp(pool);
+    let deniedLedger;
+    try{
+      deniedLedger=await deniedLedgerProbeApp.inject({
+        method:"POST",url:ledgerUrl,headers:headers(viewerToken),
+        payload:{...ledgerPayload,clientMutationId:"40000000-0000-4000-8000-000000000006"}
+      });
+    }finally{
+      await deniedLedgerProbeApp.close();
+    }
     assert.equal(deniedLedger.statusCode,403);
 
     // Use an isolated Fastify instance so this authorization probe is not
