@@ -3440,11 +3440,17 @@ test("agricultural operations enforce role, assignment, cycle integrity and offl
       }
     };
     const ledgerAuditBeforeWrongCycle=await ledgerAuditCount();
-    const wrongCycleLedger=await app.inject({
-      method:"POST",url:`/api/v1/tenants/${tenantId}/planting-cycles/${secondCycleId}/ledger`,
-      headers:headers(ownerToken),
-      payload:{...ledgerPayload,clientMutationId:wrongCycleLedgerMutationId}
-    });
+    const wrongCycleLedgerProbeApp=buildApp(pool);
+    let wrongCycleLedger;
+    try{
+      wrongCycleLedger=await wrongCycleLedgerProbeApp.inject({
+        method:"POST",url:`/api/v1/tenants/${tenantId}/planting-cycles/${secondCycleId}/ledger`,
+        headers:headers(ownerToken),
+        payload:{...ledgerPayload,clientMutationId:wrongCycleLedgerMutationId}
+      });
+    }finally{
+      await wrongCycleLedgerProbeApp.close();
+    }
     assert.equal(wrongCycleLedger.statusCode,400);
     assert.equal(wrongCycleLedger.json().error.code,"INVALID_LEDGER_SOURCE");
     const wrongCycleLedgerCheck=await pool.connect();
