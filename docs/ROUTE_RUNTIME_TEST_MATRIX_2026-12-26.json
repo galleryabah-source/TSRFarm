@@ -10,7 +10,7 @@
   "test_source_blobs": {
     "tenant.integration.test.ts": "6f0c11daf3db51f8aa5302ca9d452551e5b11664",
     "cultivation.integration.test.ts": "5660b2bb4116a154c42c9a591c9f85695d7d6bae",
-    "operations.integration.test.ts": "96be6805d173d48c5329f72a052b59f0c8e9ede6",
+    "operations.integration.test.ts": "5b386450be48fa466d738b44697f718ab54fde49",
     "devices.integration.test.ts": "cfdacfb8d459bb770701f5dab7067ddc43724f79",
     "plant-health-security.integration.test.ts": "782866cf183e2239f984d0c9361ab32fbe4f9c60",
     "soil-health.integration.test.ts": "413789be1982da508b4c1e444e66c6c2ed6fe94a",
