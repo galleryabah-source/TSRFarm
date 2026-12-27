@@ -44,14 +44,12 @@
       "additional_guard": "published encyclopedia view only",
       "source_module": "crops.ts",
       "candidate_test_suites": [
-        "crops.postgres.integration.test.ts",
-        "crops.test.ts"
+        "crops.postgres.integration.test.ts"
       ],
       "evidence_status": "route_runtime_accepted",
       "required_next_step": "Retain live PostgreSQL publication-filtering evidence; reassess if the public encyclopedia view, grants, or publication lifecycle changes.",
       "candidate_test_names": [
-        "crop search exposes only published PostgreSQL encyclopedia profiles",
-        "unpublished or missing crop profile returns 404"
+        "crop search exposes only published PostgreSQL encyclopedia profiles"
       ],
       "runtime_acceptance": {
         "test_suite": "crops.postgres.integration.test.ts",
