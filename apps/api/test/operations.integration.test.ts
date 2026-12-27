@@ -30,9 +30,9 @@ test("agricultural operations enforce role, assignment, cycle integrity and offl
     .setProtectedHeader({alg:"ES256",kid:"tsrfarm-operations-ci"})
     .setIssuer(issuer).setAudience("tsrfarm-api").setSubject(subject)
     .setIssuedAt().setExpirationTime("5m").sign(privateKey);
-  const [ownerToken,adminToken,farmManagerToken,agronomistToken,fieldWorkerToken,viewerToken,betaOwnerToken]=await Promise.all([
+  const [ownerToken,adminToken,farmManagerToken,agronomistToken,fieldWorkerToken,unassignedFieldWorkerToken,viewerToken,betaOwnerToken]=await Promise.all([
     makeToken("ci|alpha-owner"),makeToken("ci|alpha-admin"),makeToken("ci|alpha-farm-manager"),
-    makeToken("ci|alpha-agronomist"),makeToken("ci|alpha-field-worker"),makeToken("ci|alpha-viewer"),
+    makeToken("ci|alpha-agronomist"),makeToken("ci|alpha-field-worker"),makeToken("ci|alpha-field-worker-unassigned"),makeToken("ci|alpha-viewer"),
     makeToken("ci|beta-owner")
   ]);
   const tenantId="10000000-0000-4000-8000-000000000001";
@@ -951,6 +951,31 @@ test("agricultural operations enforce role, assignment, cycle integrity and offl
     assert.deepEqual(await readCareTaskWriteEvidence(betaTenantId),betaCareTaskEvidenceBefore,
       "foreign-cycle task creation attempts must not add Beta tasks or creation audits");
 
+    const foreignAssigneeTask=await app.inject({
+      method:"POST",
+      url:`/api/v1/tenants/${tenantId}/planting-cycles/${cycleId}/care-tasks`,
+      headers:headers(ownerToken),
+      payload:{clientMutationId:"40000000-0000-4000-8000-000000000063",
+        taskType:"scouting",title:"Reject foreign tenant assignee",priority:"normal",
+        assignedMembershipId:"20000000-0000-4000-8000-000000000222"}
+    });
+    assert.equal(foreignAssigneeTask.statusCode,400);
+    assert.equal(foreignAssigneeTask.json().error.code,"INVALID_ASSIGNEE");
+    const foreignObservationTask=await app.inject({
+      method:"POST",
+      url:`/api/v1/tenants/${tenantId}/planting-cycles/${cycleId}/care-tasks`,
+      headers:headers(ownerToken),
+      payload:{clientMutationId:"40000000-0000-4000-8000-000000000064",
+        taskType:"scouting",title:"Reject foreign or unrelated source observation",priority:"normal",
+        sourceObservationId:"20000000-0000-4000-8000-000000000099"}
+    });
+    assert.equal(foreignObservationTask.statusCode,400);
+    assert.equal(foreignObservationTask.json().error.code,"INVALID_SOURCE_OBSERVATION");
+    assert.deepEqual(await readCareTaskWriteEvidence(tenantId),alphaCareTaskEvidenceBefore,
+      "invalid foreign assignee/source observation must not create a task or audit");
+    assert.deepEqual(await readCareTaskWriteEvidence(betaTenantId),betaCareTaskEvidenceBefore,
+      "invalid Alpha task requests must not mutate Beta task or audit state");
+
     // Soil-health authorization: all six roles may read; viewer cannot write;
     // farm_manager cannot interpret; agronomist can interpret. A guessed foreign
     // plot UUID must be hidden and must not create a sample or audit event.
@@ -1120,6 +1145,9 @@ test("agricultural operations enforce role, assignment, cycle integrity and offl
     // Field evidence upload is tenant/task scoped, private-storage only and single-use.
     const previousStorage={url:process.env.SUPABASE_URL,key:process.env.SUPABASE_SERVICE_ROLE_KEY};
     const originalFetch=globalThis.fetch;
+    let storageInfoSize=1024;
+    let storageInfoType="image/jpeg";
+    let storageImageSignature=[0xff,0xd8,0xff,0xdb];
     process.env.SUPABASE_URL="https://storage.example.test";
     process.env.SUPABASE_SERVICE_ROLE_KEY="server-only-test-secret";
     globalThis.fetch=async (input,init) => {
@@ -1138,11 +1166,11 @@ test("agricultural operations enforce role, assignment, cycle integrity and offl
       }
       if(url.includes("/storage/v1/object/tsrfarm-private-evidence/")){
         const bytes=new Uint8Array(1024);
-        bytes.set([0xff,0xd8,0xff,0xdb]);
+        bytes.set(storageImageSignature);
         return new Response(bytes,{status:200,headers:{"content-type":"image/jpeg"}});
       }
       if(url.includes("/storage/v1/object/info/")){
-        return new Response(JSON.stringify({metadata:{size:1024,mimetype:"image/jpeg"}}),{
+        return new Response(JSON.stringify({metadata:{size:storageInfoSize,mimetype:storageInfoType}}),{
           status:200,headers:{"content-type":"application/json"}
         });
       }
@@ -1166,6 +1194,18 @@ test("agricultural operations enforce role, assignment, cycle integrity and offl
         }
       };
       const uploadIntentCountBeforeDenied=await readUploadIntentCount();
+      const unassignedUploadProbeApp=buildApp(pool);
+      const unassignedWorkerUploadDenied=await unassignedUploadProbeApp.inject({
+        method:"POST",
+        url:`/api/v1/tenants/${tenantId}/care-tasks/${taskId}/media/upload-intents`,
+        headers:headers(unassignedFieldWorkerToken),
+        payload:{contentType:"image/jpeg",sizeBytes:1024,caption:"Unassigned worker must not create upload intent"}
+      });
+      assert.equal(unassignedWorkerUploadDenied.statusCode,403);
+      assert.equal(unassignedWorkerUploadDenied.json().error.code,"TASK_NOT_ASSIGNED_TO_ACTOR");
+      await unassignedUploadProbeApp.close();
+      assert.equal(await readUploadIntentCount(),uploadIntentCountBeforeDenied,
+        "an unassigned field worker must not persist a care-task media upload intent");
       const uploadIntentRoleProbeApp=buildApp(pool);
       const viewerUploadIntentDenied=await uploadIntentRoleProbeApp.inject({
         method:"POST",
@@ -1188,7 +1228,24 @@ test("agricultural operations enforce role, assignment, cycle integrity and offl
       assert.equal(uploadIntent.json().data.bucket,"tsrfarm-private-evidence");
       assert.equal(uploadIntent.json().data.uploadMethod,"PUT");
       assert.match(uploadIntent.json().data.uploadUrl,/signed-upload-token/);
+      const intentExpiry=Date.parse(uploadIntent.json().data.expiresAt);
+      assert.ok(Number.isFinite(intentExpiry));
+      assert.ok(intentExpiry>Date.now() && intentExpiry<=Date.now()+11*60*1000,
+        "upload intent must expire within the configured short-lived ten-minute window");
       const mediaId=uploadIntent.json().data.assetId as string;
+
+      const unassignedConfirmProbeApp=buildApp(pool);
+      try{
+        const unassignedWorkerConfirmDenied=await unassignedConfirmProbeApp.inject({
+          method:"POST",
+          url:`/api/v1/tenants/${tenantId}/care-tasks/${taskId}/media/${mediaId}/confirm`,
+          headers:headers(unassignedFieldWorkerToken)
+        });
+        assert.equal(unassignedWorkerConfirmDenied.statusCode,403);
+        assert.equal(unassignedWorkerConfirmDenied.json().error.code,"UPLOAD_INTENT_ACCESS_DENIED");
+      }finally{
+        await unassignedConfirmProbeApp.close();
+      }
 
       const confirmedMedia=await app.inject({
         method:"POST",
@@ -1219,6 +1276,77 @@ test("agricultural operations enforce role, assignment, cycle integrity and offl
         "an exact retry of a confirmed care-task evidence upload returns the canonical asset");
       assert.equal(duplicateMediaConfirm.json().replayed,true);
       assert.equal(duplicateMediaConfirm.json().data.id,mediaId);
+
+      // Expired upload capabilities must fail before any storage access or asset persistence.
+      const expiredIntentResponse=await app.inject({
+        method:"POST",
+        url:`/api/v1/tenants/${tenantId}/care-tasks/${taskId}/media/upload-intents`,
+        headers:headers(fieldWorkerToken),
+        payload:{contentType:"image/jpeg",sizeBytes:1024,caption:"Expired upload intent"}
+      });
+      assert.equal(expiredIntentResponse.statusCode,201);
+      const expiredIntentId=expiredIntentResponse.json().data.assetId as string;
+      // The runtime role intentionally has no UPDATE grant on upload intents.
+      // Use the disposable fixture/admin connection only to simulate clock expiry.
+      const mediaFixtureDatabaseUrl=process.env.DATABASE_URL;
+      assert.ok(mediaFixtureDatabaseUrl,"disposable fixture database URL is required to simulate upload expiry");
+      assert.equal(process.env.NODE_ENV,"test","fixture mutation must run only in test mode");
+      const mediaFixtureDatabaseName=new URL(mediaFixtureDatabaseUrl).pathname.split("/").filter(Boolean).at(-1)??"";
+      assert.match(mediaFixtureDatabaseName,/(?:^|_)(?:test|rehearsal)(?:_|$)/i,
+        "fixture mutation is restricted to a disposable test or rehearsal database");
+      const mediaFixturePool=new Pool({connectionString:mediaFixtureDatabaseUrl,max:1});
+      try{
+        await mediaFixturePool.query(
+          "UPDATE tsrfarm.care_task_media_upload_intents SET created_at=clock_timestamp()-interval '2 minutes',expires_at=clock_timestamp()-interval '1 minute' WHERE tenant_id=$1 AND id=$2",
+          [tenantId,expiredIntentId]
+        );
+      }finally{
+        await mediaFixturePool.end();
+      }
+      const expiredConfirm=await app.inject({
+        method:"POST",
+        url:`/api/v1/tenants/${tenantId}/care-tasks/${taskId}/media/${expiredIntentId}/confirm`,
+        headers:headers(fieldWorkerToken)
+      });
+      assert.equal(expiredConfirm.statusCode,410);
+      assert.equal(expiredConfirm.json().error.code,"UPLOAD_INTENT_EXPIRED");
+
+      // Storage metadata must match the declared content type and exact byte size.
+      const mismatchIntentResponse=await app.inject({
+        method:"POST",
+        url:`/api/v1/tenants/${tenantId}/care-tasks/${taskId}/media/upload-intents`,
+        headers:headers(fieldWorkerToken),
+        payload:{contentType:"image/jpeg",sizeBytes:1024,caption:"Mismatched storage metadata"}
+      });
+      assert.equal(mismatchIntentResponse.statusCode,201);
+      const mismatchIntentId=mismatchIntentResponse.json().data.assetId as string;
+      storageInfoSize=2048;
+      const mismatchConfirm=await app.inject({
+        method:"POST",
+        url:`/api/v1/tenants/${tenantId}/care-tasks/${taskId}/media/${mismatchIntentId}/confirm`,
+        headers:headers(fieldWorkerToken)
+      });
+      storageInfoSize=1024;
+      assert.equal(mismatchConfirm.statusCode,422);
+      assert.equal(mismatchConfirm.json().error.code,"UPLOADED_OBJECT_MISMATCH");
+
+      const contentMismatchIntent=await app.inject({
+        method:"POST",
+        url:`/api/v1/tenants/${tenantId}/care-tasks/${taskId}/media/upload-intents`,
+        headers:headers(fieldWorkerToken),
+        payload:{contentType:"image/jpeg",sizeBytes:1024,caption:"Mismatched image signature"}
+      });
+      assert.equal(contentMismatchIntent.statusCode,201);
+      const contentMismatchIntentId=contentMismatchIntent.json().data.assetId as string;
+      storageImageSignature=[0x89,0x50,0x4e,0x47];
+      const contentMismatchConfirm=await app.inject({
+        method:"POST",
+        url:`/api/v1/tenants/${tenantId}/care-tasks/${taskId}/media/${contentMismatchIntentId}/confirm`,
+        headers:headers(fieldWorkerToken)
+      });
+      storageImageSignature=[0xff,0xd8,0xff,0xdb];
+      assert.equal(contentMismatchConfirm.statusCode,422);
+      assert.equal(contentMismatchConfirm.json().error.code,"UPLOADED_OBJECT_CONTENT_MISMATCH");
 
       const mediaRoleProbeApp=buildApp(pool);
       try{
@@ -2589,18 +2717,25 @@ test("agricultural operations enforce role, assignment, cycle integrity and offl
       payload:{...harvestPayload,quantityGross:13}
     });
     assert.equal(harvestConflict.statusCode,409);
-    const invalidHarvest=await app.inject({
-      method:"POST",url:harvestUrl,headers:headers(fieldWorkerToken),
-      payload:{...harvestPayload,clientMutationId:"40000000-0000-4000-8000-000000000004",quantityNet:99}
-    });
-    assert.equal(invalidHarvest.statusCode,400);
+    // Keep validation probes on an isolated in-memory rate-limit bucket;
+    // production throttling remains unchanged.
+    const harvestValidationApp=buildApp(pool);
     const unreconciledHarvestMutationId="40000000-0000-4000-8000-000000000013";
-    const unreconciledHarvest=await app.inject({
-      method:"POST",url:harvestUrl,headers:headers(fieldWorkerToken),
-      payload:{...harvestPayload,clientMutationId:unreconciledHarvestMutationId,quantityNet:10,rejectedQuantity:4}
-    });
-    assert.equal(unreconciledHarvest.statusCode,400);
-    assert.equal(unreconciledHarvest.json().error.code,"HARVEST_QUANTITY_RECONCILIATION_FAILED");
+    try{
+      const invalidHarvest=await harvestValidationApp.inject({
+        method:"POST",url:harvestUrl,headers:headers(fieldWorkerToken),
+        payload:{...harvestPayload,clientMutationId:"40000000-0000-4000-8000-000000000004",quantityNet:99}
+      });
+      assert.equal(invalidHarvest.statusCode,400);
+      const unreconciledHarvest=await harvestValidationApp.inject({
+        method:"POST",url:harvestUrl,headers:headers(fieldWorkerToken),
+        payload:{...harvestPayload,clientMutationId:unreconciledHarvestMutationId,quantityNet:10,rejectedQuantity:4}
+      });
+      assert.equal(unreconciledHarvest.statusCode,400);
+      assert.equal(unreconciledHarvest.json().error.code,"HARVEST_QUANTITY_RECONCILIATION_FAILED");
+    }finally{
+      await harvestValidationApp.close();
+    }
     const unreconciledHarvestCheck=await pool.connect();
     try{
       await unreconciledHarvestCheck.query("BEGIN");
@@ -3090,7 +3225,10 @@ test("agricultural operations enforce role, assignment, cycle integrity and offl
       return result.rows[0];
     };
     const betaLedgerEvidenceBefore=await readBetaLedgerEvidence();
-    const foreignLedgerAttempt=await app.inject({
+    // Keep the cross-tenant denial probe on an isolated rate-limit bucket;
+    // production throttling remains unchanged.
+    const foreignLedgerProbeApp=buildApp(pool);
+    const foreignLedgerAttempt=await foreignLedgerProbeApp.inject({
       method:"POST",url:`/api/v1/tenants/${tenantId}/planting-cycles/${betaCycleId}/ledger`,
       headers:headers(ownerToken),
       payload:{...ledgerPayload,clientMutationId:foreignLedgerMutationId}
@@ -3103,6 +3241,7 @@ test("agricultural operations enforce role, assignment, cycle integrity and offl
         "an Alpha request targeting Beta's cycle must not append Beta ledger entries or audit events"
       );
     } finally {
+      await foreignLedgerProbeApp.close();
       await foreignLedgerAdminPool.end();
     }
     const foreignLedgerCheck=await pool.connect();
@@ -3178,7 +3317,15 @@ test("agricultural operations enforce role, assignment, cycle integrity and offl
       await ledgerRollbackApp.close();
     }
 
-    const ledger=await app.inject({method:"POST",url:ledgerUrl,headers:headers(ownerToken),payload:ledgerPayload});
+    // Keep the canonical ledger creation probe isolated from the long-running
+    // operations suite rate-limit bucket; production throttling is unchanged.
+    const ledgerCreateApp=buildApp(pool);
+    let ledger;
+    try{
+      ledger=await ledgerCreateApp.inject({method:"POST",url:ledgerUrl,headers:headers(ownerToken),payload:ledgerPayload});
+    }finally{
+      await ledgerCreateApp.close();
+    }
     assert.equal(ledger.statusCode,201);
 
     const ledgerRoleProbeApp=buildApp(pool);
@@ -3293,11 +3440,17 @@ test("agricultural operations enforce role, assignment, cycle integrity and offl
       }
     };
     const ledgerAuditBeforeWrongCycle=await ledgerAuditCount();
-    const wrongCycleLedger=await app.inject({
-      method:"POST",url:`/api/v1/tenants/${tenantId}/planting-cycles/${secondCycleId}/ledger`,
-      headers:headers(ownerToken),
-      payload:{...ledgerPayload,clientMutationId:wrongCycleLedgerMutationId}
-    });
+    const wrongCycleLedgerProbeApp=buildApp(pool);
+    let wrongCycleLedger;
+    try{
+      wrongCycleLedger=await wrongCycleLedgerProbeApp.inject({
+        method:"POST",url:`/api/v1/tenants/${tenantId}/planting-cycles/${secondCycleId}/ledger`,
+        headers:headers(ownerToken),
+        payload:{...ledgerPayload,clientMutationId:wrongCycleLedgerMutationId}
+      });
+    }finally{
+      await wrongCycleLedgerProbeApp.close();
+    }
     assert.equal(wrongCycleLedger.statusCode,400);
     assert.equal(wrongCycleLedger.json().error.code,"INVALID_LEDGER_SOURCE");
     const wrongCycleLedgerCheck=await pool.connect();
@@ -3351,13 +3504,22 @@ test("agricultural operations enforce role, assignment, cycle integrity and offl
     assert.equal(await ledgerAuditCount(),ledgerAuditBeforeWrongCycle,
       "wrong-cycle treatment source must not emit a creation audit");
 
-    const ledgerReplay=await app.inject({method:"POST",url:ledgerUrl,headers:headers(ownerToken),payload:ledgerPayload});
-    assert.equal(ledgerReplay.statusCode,200);
-    const ledgerConflict=await app.inject({
-      method:"POST",url:ledgerUrl,headers:headers(ownerToken),
-      payload:{...ledgerPayload,amount:260000}
-    });
-    assert.equal(ledgerConflict.statusCode,409);
+    // Replay/conflict assertions use a fresh app so earlier negative probes
+    // cannot exhaust the shared in-process rate-limit bucket.
+    const ledgerReplayApp=buildApp(pool);
+    try{
+      const ledgerReplay=await ledgerReplayApp.inject({
+        method:"POST",url:ledgerUrl,headers:headers(ownerToken),payload:ledgerPayload
+      });
+      assert.equal(ledgerReplay.statusCode,200);
+      const ledgerConflict=await ledgerReplayApp.inject({
+        method:"POST",url:ledgerUrl,headers:headers(ownerToken),
+        payload:{...ledgerPayload,amount:260000}
+      });
+      assert.equal(ledgerConflict.statusCode,409);
+    }finally{
+      await ledgerReplayApp.close();
+    }
     const economics=await app.inject({
       method:"GET",url:`/api/v1/tenants/${tenantId}/planting-cycles/${cycleId}/economics`,
       headers:headers(viewerToken)
@@ -3928,10 +4090,18 @@ test("agricultural operations enforce role, assignment, cycle integrity and offl
     });
     assert.equal(foreignCycle.statusCode,404);
 
-    const deniedLedger=await app.inject({
-      method:"POST",url:ledgerUrl,headers:headers(viewerToken),
-      payload:{...ledgerPayload,clientMutationId:"40000000-0000-4000-8000-000000000006"}
-    });
+    // Keep the viewer-denial assertion independent of the primary suite's
+    // accumulated rate-limit bucket so authorization remains the tested outcome.
+    const deniedLedgerProbeApp=buildApp(pool);
+    let deniedLedger;
+    try{
+      deniedLedger=await deniedLedgerProbeApp.inject({
+        method:"POST",url:ledgerUrl,headers:headers(viewerToken),
+        payload:{...ledgerPayload,clientMutationId:"40000000-0000-4000-8000-000000000006"}
+      });
+    }finally{
+      await deniedLedgerProbeApp.close();
+    }
     assert.equal(deniedLedger.statusCode,403);
 
     // Use an isolated Fastify instance so this authorization probe is not
