@@ -906,6 +906,51 @@ test("agricultural operations enforce role, assignment, cycle integrity and offl
     });
     assert.equal(betaCycleActivated.statusCode,200);
 
+    // Route #40: a tenant must not create a care task against a guessed
+    // planting-cycle UUID owned by another tenant. Verify the denied requests
+    // leave both domain rows and success audit records unchanged.
+    const readCareTaskWriteEvidence=async(evidenceTenantId:string)=>{
+      const client=await pool.connect();
+      try{
+        await client.query("BEGIN");
+        await client.query("SELECT set_config('app.tenant_id',$1,true)",[evidenceTenantId]);
+        const result=await client.query(
+          `SELECT
+            (SELECT count(*)::integer FROM care_tasks WHERE tenant_id=$1) AS tasks,
+            (SELECT count(*)::integer FROM audit_logs
+              WHERE tenant_id=$1 AND resource_type='care_task' AND action='care_task.created') AS audits`,
+          [evidenceTenantId]
+        );
+        await client.query("COMMIT");
+        return result.rows[0] as {tasks:number;audits:number};
+      }finally{client.release();}
+    };
+    const alphaCareTaskEvidenceBefore=await readCareTaskWriteEvidence(tenantId);
+    const betaCareTaskEvidenceBefore=await readCareTaskWriteEvidence(betaTenantId);
+    const foreignCycleMutationBase="40000000-0000-4000-8000-000000000061";
+    const betaUsingAlphaCycle=await app.inject({
+      method:"POST",
+      url:`/api/v1/tenants/${betaTenantId}/planting-cycles/${cycleId}/care-tasks`,
+      headers:headers(betaOwnerToken),
+      payload:{clientMutationId:foreignCycleMutationBase,taskType:"scouting",
+        title:"Must not attach to Alpha cycle",priority:"normal"}
+    });
+    assert.equal(betaUsingAlphaCycle.statusCode,404,
+      "Beta must not create a task under a guessed Alpha planting-cycle UUID");
+    const alphaUsingBetaCycle=await app.inject({
+      method:"POST",
+      url:`/api/v1/tenants/${tenantId}/planting-cycles/${betaCycleId}/care-tasks`,
+      headers:headers(ownerToken),
+      payload:{clientMutationId:"40000000-0000-4000-8000-000000000062",
+        taskType:"scouting",title:"Must not attach to Beta cycle",priority:"normal"}
+    });
+    assert.equal(alphaUsingBetaCycle.statusCode,404,
+      "Alpha must not create a task under a guessed Beta planting-cycle UUID");
+    assert.deepEqual(await readCareTaskWriteEvidence(tenantId),alphaCareTaskEvidenceBefore,
+      "foreign-cycle task creation attempts must not add Alpha tasks or creation audits");
+    assert.deepEqual(await readCareTaskWriteEvidence(betaTenantId),betaCareTaskEvidenceBefore,
+      "foreign-cycle task creation attempts must not add Beta tasks or creation audits");
+
     // Soil-health authorization: all six roles may read; viewer cannot write;
     // farm_manager cannot interpret; agronomist can interpret. A guessed foreign
     // plot UUID must be hidden and must not create a sample or audit event.
