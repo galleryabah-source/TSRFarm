@@ -38,6 +38,7 @@ type OpenMeteoResponse = {
 };
 
 const ATTRIBUTION = "Weather data by Open-Meteo (https://open-meteo.com/)";
+// Revalidate every ten minutes; retain a last-known provider snapshot for at most one day.
 const CACHE_TTL_MS = 10 * 60 * 1000;
 const MAX_STALE_AGE_MS = 24 * 60 * 60 * 1000;
 const cache = new Map<string, { expiresAt: number; fetchedAtMs: number; value: WeatherContext }>();
