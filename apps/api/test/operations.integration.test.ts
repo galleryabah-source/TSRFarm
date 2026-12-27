@@ -951,6 +951,31 @@ test("agricultural operations enforce role, assignment, cycle integrity and offl
     assert.deepEqual(await readCareTaskWriteEvidence(betaTenantId),betaCareTaskEvidenceBefore,
       "foreign-cycle task creation attempts must not add Beta tasks or creation audits");
 
+    const foreignAssigneeTask=await app.inject({
+      method:"POST",
+      url:`/api/v1/tenants/${tenantId}/planting-cycles/${cycleId}/care-tasks`,
+      headers:headers(ownerToken),
+      payload:{clientMutationId:"40000000-0000-4000-8000-000000000063",
+        taskType:"scouting",title:"Reject foreign tenant assignee",priority:"normal",
+        assignedMembershipId:"20000000-0000-4000-8000-000000000222"}
+    });
+    assert.equal(foreignAssigneeTask.statusCode,400);
+    assert.equal(foreignAssigneeTask.json().error.code,"INVALID_ASSIGNEE");
+    const foreignObservationTask=await app.inject({
+      method:"POST",
+      url:`/api/v1/tenants/${tenantId}/planting-cycles/${cycleId}/care-tasks`,
+      headers:headers(ownerToken),
+      payload:{clientMutationId:"40000000-0000-4000-8000-000000000064",
+        taskType:"scouting",title:"Reject foreign or unrelated source observation",priority:"normal",
+        sourceObservationId:"20000000-0000-4000-8000-000000000099"}
+    });
+    assert.equal(foreignObservationTask.statusCode,400);
+    assert.equal(foreignObservationTask.json().error.code,"INVALID_SOURCE_OBSERVATION");
+    assert.deepEqual(await readCareTaskWriteEvidence(tenantId),alphaCareTaskEvidenceBefore,
+      "invalid foreign assignee/source observation must not create a task or audit");
+    assert.deepEqual(await readCareTaskWriteEvidence(betaTenantId),betaCareTaskEvidenceBefore,
+      "invalid Alpha task requests must not mutate Beta task or audit state");
+
     // Soil-health authorization: all six roles may read; viewer cannot write;
     // farm_manager cannot interpret; agronomist can interpret. A guessed foreign
     // plot UUID must be hidden and must not create a sample or audit event.
