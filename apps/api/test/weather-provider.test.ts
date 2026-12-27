@@ -50,6 +50,49 @@ test("weather context reports provider failures without fabricating measurements
   assert.deepEqual(result.daily, []);
 });
 
+test("weather context serves the last successful snapshot as stale during a provider outage", async () => {
+  const firstFetchAt = Date.parse("2026-12-28T00:00:00.000Z");
+  const fetchSuccess: typeof fetch = async () => new Response(JSON.stringify({
+    timezone: "Asia/Jakarta",
+    current: {
+      time: "2026-12-28T07:00",
+      temperature_2m: 27.5,
+      relative_humidity_2m: 81,
+      precipitation: 0,
+      wind_speed_10m: 4.2
+    },
+    daily: {
+      time: ["2026-12-28", "2026-12-29", "2026-12-30"],
+      temperature_2m_min: [23, 23, 24],
+      temperature_2m_max: [30, 31, 30],
+      precipitation_sum: [1, 2, 0]
+    }
+  }), { status: 200, headers: { "content-type": "application/json" } });
+  const initial = await getWeatherContext(
+    -6.712345, 107.112345, "Asia/Jakarta", fetchSuccess,
+    { now: () => firstFetchAt }
+  );
+  assert.equal(initial.status, "available");
+  assert.equal(initial.current?.temperatureC, 27.5);
+
+  const fetchFailure: typeof fetch = async () => new Response("provider unavailable", { status: 503 });
+  const stale = await getWeatherContext(
+    -6.712345, 107.112345, "Asia/Jakarta", fetchFailure,
+    { forceRefresh: true, now: () => firstFetchAt + 11 * 60 * 1000 }
+  );
+  assert.equal(stale.status, "stale");
+  assert.equal(stale.current?.temperatureC, 27.5);
+  assert.equal(stale.fetchedAt, initial.fetchedAt);
+  assert.match(stale.reason ?? "", /data terakhir/i);
+
+  const expired = await getWeatherContext(
+    -6.712345, 107.112345, "Asia/Jakarta", fetchFailure,
+    { forceRefresh: true, now: () => firstFetchAt + 25 * 60 * 60 * 1000 }
+  );
+  assert.equal(expired.status, "provider_unavailable");
+  assert.equal(expired.current, null);
+});
+
 test("weather context rejects malformed provider payloads", async () => {
   const fetcher: typeof fetch = async () => new Response(JSON.stringify({ current: {}, daily: {} }), { status: 200 });
   const result = await getWeatherContext(2.3456, 102.3456, "Asia/Jakarta", fetcher);
