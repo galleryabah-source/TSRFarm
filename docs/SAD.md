@@ -141,3 +141,30 @@ AI provider failures are isolated from crop search and core farm workflows using
 The first Node.js/TypeScript API package lives in `apps/api` and exposes process health, PostgreSQL readiness, published crop search and crop profile lookup. The encyclopedia routes read only from `published_crop_encyclopedia`, use parameterized SQL and PostgreSQL full-text search, and have no AI SDK/provider dependency. Migration 0006 adds verified source citation metadata to the read view.
 
 This is a public read-only catalog slice, not the complete application API. Authentication, membership bootstrap, tenant-scoped farm/plot writes, least-privilege production roles, rate limiting, deployment and end-to-end AI-outage verification remain separate gates. Do not use migration-owner credentials for API traffic.
+
+## 15. Core independence and continuous data intelligence
+
+### Runtime independence
+The core application must operate normally without IoT devices/MQTT, AI cloud providers, local or Offline AI models, weather providers, basemap tiles or external GIS services. These are optional adapters and independently deployable workers. Their timeout, outage, disabled state or missing credentials must not fail core farm, plot, crop-cycle, observation, care, harvest, inventory, finance, identity, audit or reporting workflows. Core write transactions must never synchronously wait for optional providers.
+
+The deterministic runtime uses PostgreSQL/PostGIS, approved knowledge, domain rules and user-entered field data. UI/API contracts distinguish disabled, unavailable, stale and location-required states. Manual entry and last-known approved data remain available where appropriate.
+
+### Continuous data and knowledge lifecycle
+A continuous ingestion pipeline operates during development and after production release:
+1. Discover/register source and license/usage constraints.
+2. Fetch/import permitted documents, structured datasets and field data.
+3. Preserve source metadata, retrieval timestamp, checksum and raw artifact only where permitted.
+4. Extract candidate records/claims; normalize taxonomy, units, coordinates and time.
+5. Validate schema, provenance, duplicates, applicability and quality.
+6. Quarantine candidates and route risk-appropriate content for agronomy/domain review.
+7. Publish immutable, versioned approved records transactionally.
+8. Expose deterministic retrieval APIs to Core Engine; monitor freshness and supersede/withdraw stale or invalid records.
+9. Capture field outcomes and feedback as new evidence, without silently rewriting historical records.
+
+AI can assist steps 2–4 and analysis, but it cannot be required to execute steps 7–8 or serve approved knowledge at runtime. Generated content is never trusted or published solely because a model produced it. PostgreSQL is the canonical knowledge store; embeddings/search indexes are rebuildable derived artifacts.
+
+### Weather and GIS persistence
+Weather provider adapters collect bounded current-condition and forecast data for authorized farm/plot locations. PostgreSQL stores normalized snapshots, immutable forecast runs/periods, source/provider attribution, coordinates, timezone, units, valid/retrieval times, model/run metadata, normalization version and payload hash. PostGIS remains authoritative for farm/plot geometry and spatial queries. GIS layer metadata records source, resolution, units, valid time, retrieval time, attribution and stale state. External tile/raster layers are optional; point forecasts must not be presented as spatially varying measurements.
+
+All tenant-owned weather and spatial records require tenant-composite relationships, FORCE RLS, least-privilege grants, audit and cross-tenant tests. Provider failures update ingestion health/retry state but do not invalidate last-known snapshots or block core operations.
+
