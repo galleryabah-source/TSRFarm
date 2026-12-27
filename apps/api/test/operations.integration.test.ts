@@ -3504,13 +3504,22 @@ test("agricultural operations enforce role, assignment, cycle integrity and offl
     assert.equal(await ledgerAuditCount(),ledgerAuditBeforeWrongCycle,
       "wrong-cycle treatment source must not emit a creation audit");
 
-    const ledgerReplay=await app.inject({method:"POST",url:ledgerUrl,headers:headers(ownerToken),payload:ledgerPayload});
-    assert.equal(ledgerReplay.statusCode,200);
-    const ledgerConflict=await app.inject({
-      method:"POST",url:ledgerUrl,headers:headers(ownerToken),
-      payload:{...ledgerPayload,amount:260000}
-    });
-    assert.equal(ledgerConflict.statusCode,409);
+    // Replay/conflict assertions use a fresh app so earlier negative probes
+    // cannot exhaust the shared in-process rate-limit bucket.
+    const ledgerReplayApp=buildApp(pool);
+    try{
+      const ledgerReplay=await ledgerReplayApp.inject({
+        method:"POST",url:ledgerUrl,headers:headers(ownerToken),payload:ledgerPayload
+      });
+      assert.equal(ledgerReplay.statusCode,200);
+      const ledgerConflict=await ledgerReplayApp.inject({
+        method:"POST",url:ledgerUrl,headers:headers(ownerToken),
+        payload:{...ledgerPayload,amount:260000}
+      });
+      assert.equal(ledgerConflict.statusCode,409);
+    }finally{
+      await ledgerReplayApp.close();
+    }
     const economics=await app.inject({
       method:"GET",url:`/api/v1/tenants/${tenantId}/planting-cycles/${cycleId}/economics`,
       headers:headers(viewerToken)
