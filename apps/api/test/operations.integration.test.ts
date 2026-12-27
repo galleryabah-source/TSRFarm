@@ -3934,7 +3934,10 @@ test("agricultural operations enforce role, assignment, cycle integrity and offl
     });
     assert.equal(deniedLedger.statusCode,403);
 
-    const crossTenantCycleWrite=await app.inject({
+    // Use an isolated Fastify instance so this authorization probe is not
+    // masked by the primary integration instance's accumulated rate-limit bucket.
+    const crossTenantCycleWriteApp=buildApp(pool);
+    const crossTenantCycleWrite=await crossTenantCycleWriteApp.inject({
       method:"POST",url:`/api/v1/tenants/${tenantId}/planting-cycles/${betaCycleId}/care-tasks`,
       headers:headers(ownerToken),
       payload:{clientMutationId:"40000000-0000-4000-8000-000000000008",taskType:"watering",title:"Foreign cycle task"}
