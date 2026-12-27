@@ -1,6 +1,6 @@
 {
   "title": "TSRFARM Route Runtime Test Mapping — Initial Evidence Index",
-  "evidence_date": "2026-12-26",
+  "evidence_date": "2026-12-27",
   "repository": "galleryabah-source/TSRFarm",
   "branch": "security/runtime-delete-privilege-hardening",
   "manifest_blob_sha": "4985db3762d463396c40fb13fb94c8124bf41ce6",
@@ -1516,13 +1516,29 @@
       "additional_guard": "task ownership; read-only append-only evaluation history",
       "source_module": "care-outcomes.ts",
       "candidate_test_suites": [
-        "operations.integration.test.ts"
+        "care-outcomes.integration.test.ts",
+        "tenant-role-permissions.test.ts"
       ],
-      "evidence_status": "suite_candidate_only_not_route_accepted",
-      "required_next_step": "Review the specific method/handler assertions within the named operations integration case, especially role, assignment, cycle ownership and before/after ledger/inventory/audit state. Candidate mapping alone is not acceptance.",
+      "evidence_status": "route_runtime_accepted",
+      "required_next_step": "Retain PostgreSQL-backed role, provenance, idempotency, audit and tenant-isolation evidence; reassess if outcome lifecycle, permission matrix, RLS policy or append-only grants change.",
       "candidate_test_names": [
-        "agricultural operations enforce role, assignment, cycle integrity and offline idempotency"
-      ]
+        "care-task outcome evaluations enforce role, tenant, observation lifecycle and idempotency",
+        "tenant role authorization matches the reviewed permission contract"
+      ],
+      "runtime_acceptance": {
+        "test_suite": "care-outcomes.integration.test.ts",
+        "test_name": "care-task outcome evaluations enforce role, tenant, observation lifecycle and idempotency",
+        "exact_head_sha": "d9dbe30900dcfad46f82da078fa8ea2264834b6c",
+        "ci_run_id": 52061585541,
+        "ci_job": "api-postgres-integration",
+        "ci_job_id": 160975633168,
+        "assertions": [
+          "GET outcome-evaluations returns HTTP 200 and one persisted evaluation for owner, admin, farm_manager, agronomist, field_worker and viewer",
+          "GET outcome-evaluations under Beta tenant identity cannot discover the Alpha cycle/task and returns HTTP 404",
+          "The route returns only the evaluation history for the tenant, cycle and task in the path"
+        ],
+        "scope_note": "Executed against disposable PostgreSQL through the restricted DATABASE_URL_RUNTIME identity after canonical migrations and tenant fixtures. Acceptance covers the GET route, tenant boundary and all six read-role outcomes."
+      }
     },
     {
       "route_id": 49,
@@ -1533,13 +1549,33 @@
       "additional_guard": "role-permission matrix; completed task; canonical observation linkage; append-only",
       "source_module": "care-outcomes.ts",
       "candidate_test_suites": [
-        "operations.integration.test.ts"
+        "care-outcomes.integration.test.ts",
+        "tenant-role-permissions.test.ts"
       ],
-      "evidence_status": "suite_candidate_only_not_route_accepted",
-      "required_next_step": "Review the specific method/handler assertions within the named operations integration case, especially role, assignment, cycle ownership and before/after ledger/inventory/audit state. Candidate mapping alone is not acceptance.",
+      "evidence_status": "route_runtime_accepted",
+      "required_next_step": "Retain PostgreSQL-backed role, provenance, idempotency, audit and tenant-isolation evidence; reassess if outcome lifecycle, permission matrix, RLS policy or append-only grants change.",
       "candidate_test_names": [
-        "agricultural operations enforce role, assignment, cycle integrity and offline idempotency"
-      ]
+        "care-task outcome evaluations enforce role, tenant, observation lifecycle and idempotency",
+        "tenant role authorization matches the reviewed permission contract"
+      ],
+      "runtime_acceptance": {
+        "test_suite": "care-outcomes.integration.test.ts",
+        "test_name": "care-task outcome evaluations enforce role, tenant, observation lifecycle and idempotency",
+        "exact_head_sha": "d9dbe30900dcfad46f82da078fa8ea2264834b6c",
+        "ci_run_id": 52061585541,
+        "ci_job": "api-postgres-integration",
+        "ci_job_id": 160975633168,
+        "assertions": [
+          "POST evaluation is denied with HTTP 403 to field_worker lacking care_task:assess and the evaluation row count remains unchanged",
+          "POST evaluation rejects a follow-up observation timestamp before task completion with FOLLOWUP_BEFORE_COMPLETION",
+          "Agronomist can persist an evaluation only for a completed task with the declared baseline and a follow-up observation linked to that task",
+          "Identical clientMutationId and payload replay returns the same evaluation; changed payload reuse is rejected with IDEMPOTENCY_KEY_REUSED",
+          "A second evaluation of the same follow-up is rejected with OUTCOME_ALREADY_EVALUATED",
+          "Exactly one evaluation row and one care_task.outcome_evaluated audit row persist after success and replay attempts",
+          "Migration smoke verifies composite task/baseline/follow-up foreign keys and runtime append-only grants; database RLS checks pass"
+        ],
+        "scope_note": "Executed against disposable PostgreSQL through the restricted DATABASE_URL_RUNTIME identity after canonical migrations and tenant fixtures. The test does not infer agronomic benefit from metric deltas; evaluation remains an authorized, append-only human assessment."
+      }
     },
     {
       "route_id": 50,
