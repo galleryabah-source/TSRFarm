@@ -63,6 +63,14 @@ Harvest batches, quantity, units, grade, sales, input/labor/logistics expenses, 
 ### SaaS operations
 Plans, entitlements, subscriptions, payment events, AI/storage/device usage metering, support tooling, tenant export and deletion lifecycle.
 
+## 4A. Core independence and data intelligence principles
+
+TSRFARM is a database-driven agricultural operations platform. The application must remain fully usable for its core workflows without IoT devices, an MQTT broker, AI cloud services, local/Offline AI models, weather providers, basemap tiles or external GIS endpoints. Manual workflows, deterministic rules, approved knowledge, farm/plot management, crop cycles, observations, care tasks, harvest, inventory, finance and reporting remain available.
+
+IoT, AI, weather providers and external GIS services are optional enrichment adapters, not core runtime dependencies. Their outages must not block PostgreSQL transactions or fail unrelated screens and APIs. Missing, stale, disabled and unavailable states must be explicit.
+
+During development and throughout product operation, the platform must continuously collect, import, generate, normalize, validate, version and maintain the data and information needed by its engines. PostgreSQL/PostGIS is the durable canonical store for approved operational data, curated knowledge, weather evidence and spatial records. AI may assist research, extraction and analysis, but generated output is candidate material until provenance, schema, deduplication, applicability and review gates pass. Published knowledge must remain usable by deterministic application services with AI disabled.
+
 ## 5. Navigation
 **Web:** Overview, Farms, Plots, Crop Cycles, Monitoring, Care Calendar, AI Agronomist, Sensors, Harvest, Farm Economics, Reports, Organization and Billing.
 
