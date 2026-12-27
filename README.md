@@ -15,6 +15,16 @@ Smart Tani AI is a proposed multi-tenant, multi-crop agricultural SaaS platform 
 - Core datastore: PostgreSQL with tenant isolation.
 - Plant encyclopedia: canonical, curated PostgreSQL data; AI is optional and not required for ordinary search.
 
+## Non-negotiable runtime principles
+
+- Core TSRFARM workflows remain normal without IoT/MQTT, AI cloud, local/Offline AI, weather providers or external GIS tile services.
+- IoT and AI are optional enrichment adapters; neither is a prerequisite for core operations.
+- PostgreSQL/PostGIS is the durable source of truth for operational data, approved agricultural knowledge, weather snapshots and spatial records.
+- Data and intelligence are continuously collected/imported/generated, normalized, validated, source-attributed, reviewed, versioned and maintained during development and after launch.
+- AI-assisted extraction creates candidate knowledge only; approved database knowledge must be retrievable by deterministic services with AI disabled.
+- Weather provider current conditions, forecasts, physical IoT measurements and manual field observations are separate evidence classes.
+- GIS layers must disclose source, resolution, valid/retrieval time, units, attribution and freshness; no synthetic spatial precision from point-only forecasts.
+
 ## Current implementation
 - PostgreSQL 16 core tenant/farm/crop foundation and initial RLS tests.
 - CIME governance, knowledge lifecycle and publication controls.
