@@ -181,3 +181,39 @@ Cycle performance now groups recorded costs by their operational source: farm-in
 ### Farm Portfolio Profitability
 
 The tenant command center now presents ledger-backed profitability per planting cycle and currency. It includes total cost, realized revenue, net profit, ledger entry count, and recorded cost-source traceability (linked vs unlinked entries and amounts). It deliberately does not allocate cycle-level costs to individual harvests or output units. The endpoint preserves `ledger:read` gating and is tested against the canonical cycle performance read model.
+
+## 12. Location-aware weather and GIS intelligence
+
+This workstream strengthens the existing Open-Meteo adapter, cycle-scoped decision-support weather context, MapLibre farm GIS workspace and PostGIS plot-boundary foundation. It is not a replacement for those components and must preserve core independence from external services.
+
+### Existing baseline
+- Provider adapter returns provider-current conditions and a bounded three-day forecast, with attribution, timeout, explicit unavailable states and a ten-minute process-local cache.
+- Decision-support evidence resolves weather coordinates from the tenant-owned farm associated with the planting cycle.
+- Farm GIS uses MapLibre; plot boundaries are stored as validated WGS84 MultiPolygon geometry in PostGIS with GiST indexing, revision control and append-only mutation receipts.
+
+### Gaps to close
+- Process-local cache is not durable and does not provide historical weather/forecast evidence after restart.
+- Weather snapshots, forecast runs, freshness semantics, ingestion retries and provider health need a canonical persistence contract.
+- Weather context is currently point-based; plot representative-point derivation and its provenance need explicit handling.
+- GIS needs governed layer metadata, weather context visualization, timestamps, units, stale indicators and source/attribution legends.
+- Weather tiles or raster overlays must not be fabricated from point forecasts; spatial variation is displayed only when the source supports it.
+- Provider and basemap outages must not block core farm operations or database transactions.
+
+### Delivery sequence
+| Gate | Deliverable | Exit evidence |
+|---|---|---|
+| WGIS-0 Audit | Provider call sites, farm/plot location resolution, MapLibre wiring, PostGIS runtime and licensing inventory | Code-path inventory and gap register |
+| WGIS-1 Weather contract | Provider-neutral response, current-vs-forecast semantics, freshness states, timestamps, units and attribution | Contract/unit tests |
+| WGIS-2 Durable weather store | Tenant-safe observation snapshots, immutable forecast runs/periods, idempotency and retention | Migration, RLS catalog, PostgreSQL integration and restore tests |
+| WGIS-3 Ingestion | Bounded background fetch, retry/backoff, provider health and last-known snapshot read path | Failure injection; core APIs remain healthy |
+| WGIS-4 GIS layers | Farm/plot spatial context, weather panel, layer controls, legends and provenance | Browser E2E, cross-tenant and responsive tests |
+| WGIS-5 Spatial weather | Provider-supplied grids/tiles only, with resolution, valid time and uncertainty | Source contract and spatial rendering acceptance |
+| WGIS-6 Production readiness | Provider terms, attribution, rate limits, SLA, tile availability, cost and privacy review | Approved provider decision and staging evidence |
+
+### Non-negotiable behavior
+- Core TSRFARM remains usable without weather providers, basemap/tile services, IoT, AI cloud or Offline AI.
+- Last-known weather is visibly marked stale; unavailable data is never fabricated or silently converted to zero.
+- External weather remains distinct from user observations and physical sensor measurements.
+- Weather is advisory evidence only until a reviewed agronomy rule explicitly authorizes a bounded action.
+- Farm/plot location and GIS features remain tenant-authorized; all new tenant-owned records require composite tenant FKs and FORCE RLS.
+- No paid provider, tile service, production migration or deployment is authorized by this roadmap entry alone.
