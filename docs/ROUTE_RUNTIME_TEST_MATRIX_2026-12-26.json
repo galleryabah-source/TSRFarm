@@ -1622,11 +1622,26 @@
       "candidate_test_suites": [
         "operations.integration.test.ts"
       ],
-      "evidence_status": "suite_candidate_only_not_route_accepted",
-      "required_next_step": "Review the specific method/handler assertions within the named operations integration case, especially role, assignment, cycle ownership and before/after ledger/inventory/audit state. Candidate mapping alone is not acceptance.",
+      "evidence_status": "route_runtime_accepted",
+      "required_next_step": "Retain route-specific PostgreSQL role and tenant-isolation evidence; revisit signed URL behavior, storage lifecycle, or care-task activity immutability if these contracts change.",
       "candidate_test_names": [
         "agricultural operations enforce role, assignment, cycle integrity and offline idempotency"
-      ]
+      ],
+      "runtime_acceptance": {
+        "test_suite": "operations.integration.test.ts",
+        "test_name": "agricultural operations enforce role, assignment, cycle integrity and offline idempotency",
+        "exact_head_sha": "d9dbe30900dcfad46f82da078fa8ea2264834b6c",
+        "ci_run_id": 52061585541,
+        "ci_job": "api-postgres-integration",
+        "ci_job_id": 160975633168,
+        "assertions": [
+          "GET care-task activities is allowed for owner, admin, farm_manager, agronomist, field_worker and viewer",
+          "The history exposes the expected created and cancelled lifecycle events in order",
+          "A Beta tenant actor cannot read Alpha task activity history and receives HTTP 404",
+          "Denied cancellation leaves task state and successful cancellation audit evidence unchanged; successful cancellation writes exactly one audit event"
+        ],
+        "scope_note": "Executed against disposable PostgreSQL through the restricted runtime identity. Acceptance applies to the append-only GET activity history route and tenant/task ownership boundary."
+      }
     },
     {
       "route_id": 52,
@@ -1639,11 +1654,25 @@
       "candidate_test_suites": [
         "operations.integration.test.ts"
       ],
-      "evidence_status": "suite_candidate_only_not_route_accepted",
-      "required_next_step": "Review the specific method/handler assertions within the named operations integration case, especially role, assignment, cycle ownership and before/after ledger/inventory/audit state. Candidate mapping alone is not acceptance.",
+      "evidence_status": "route_runtime_accepted",
+      "required_next_step": "Retain route-specific PostgreSQL role and tenant-isolation evidence; revisit signed URL behavior, storage lifecycle, or care-task activity immutability if these contracts change.",
       "candidate_test_names": [
         "agricultural operations enforce role, assignment, cycle integrity and offline idempotency"
-      ]
+      ],
+      "runtime_acceptance": {
+        "test_suite": "operations.integration.test.ts",
+        "test_name": "agricultural operations enforce role, assignment, cycle integrity and offline idempotency",
+        "exact_head_sha": "d9dbe30900dcfad46f82da078fa8ea2264834b6c",
+        "ci_run_id": 52061585541,
+        "ci_job": "api-postgres-integration",
+        "ci_job_id": 160975633168,
+        "assertions": [
+          "GET care-task media returns only assets owned by the tenant/task and provides a signed view URL with a 300-second expiry",
+          "Owner, admin, farm_manager, agronomist, field_worker and viewer can read the media gallery under care_task:read",
+          "A Beta tenant actor cannot read Alpha care-task media and receives HTTP 404"
+        ],
+        "scope_note": "Executed against disposable PostgreSQL with a controlled local Storage stub. Acceptance is limited to gallery retrieval, tenant/task ownership and short-lived signed view URLs."
+      }
     },
     {
       "route_id": 53,
