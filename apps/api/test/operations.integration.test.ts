@@ -1120,6 +1120,8 @@ test("agricultural operations enforce role, assignment, cycle integrity and offl
     // Field evidence upload is tenant/task scoped, private-storage only and single-use.
     const previousStorage={url:process.env.SUPABASE_URL,key:process.env.SUPABASE_SERVICE_ROLE_KEY};
     const originalFetch=globalThis.fetch;
+    let storageInfoSize=1024;
+    let storageInfoType="image/jpeg";
     process.env.SUPABASE_URL="https://storage.example.test";
     process.env.SUPABASE_SERVICE_ROLE_KEY="server-only-test-secret";
     globalThis.fetch=async (input,init) => {
@@ -1142,7 +1144,7 @@ test("agricultural operations enforce role, assignment, cycle integrity and offl
         return new Response(bytes,{status:200,headers:{"content-type":"image/jpeg"}});
       }
       if(url.includes("/storage/v1/object/info/")){
-        return new Response(JSON.stringify({metadata:{size:1024,mimetype:"image/jpeg"}}),{
+        return new Response(JSON.stringify({metadata:{size:storageInfoSize,mimetype:storageInfoType}}),{
           status:200,headers:{"content-type":"application/json"}
         });
       }
@@ -1200,6 +1202,10 @@ test("agricultural operations enforce role, assignment, cycle integrity and offl
       assert.equal(uploadIntent.json().data.bucket,"tsrfarm-private-evidence");
       assert.equal(uploadIntent.json().data.uploadMethod,"PUT");
       assert.match(uploadIntent.json().data.uploadUrl,/signed-upload-token/);
+      const intentExpiry=Date.parse(uploadIntent.json().data.expiresAt);
+      assert.ok(Number.isFinite(intentExpiry));
+      assert.ok(intentExpiry>Date.now() && intentExpiry<=Date.now()+11*60*1000,
+        "upload intent must expire within the configured short-lived ten-minute window");
       const mediaId=uploadIntent.json().data.assetId as string;
 
       const unassignedConfirmProbeApp=buildApp(pool);
@@ -1244,6 +1250,55 @@ test("agricultural operations enforce role, assignment, cycle integrity and offl
         "an exact retry of a confirmed care-task evidence upload returns the canonical asset");
       assert.equal(duplicateMediaConfirm.json().replayed,true);
       assert.equal(duplicateMediaConfirm.json().data.id,mediaId);
+
+      // Expired upload capabilities must fail before any storage access or asset persistence.
+      const expiredIntentResponse=await app.inject({
+        method:"POST",
+        url:`/api/v1/tenants/${tenantId}/care-tasks/${taskId}/media/upload-intents`,
+        headers:headers(fieldWorkerToken),
+        payload:{contentType:"image/jpeg",sizeBytes:1024,caption:"Expired upload intent"}
+      });
+      assert.equal(expiredIntentResponse.statusCode,201);
+      const expiredIntentId=expiredIntentResponse.json().data.assetId as string;
+      const expireIntentClient=await pool.connect();
+      try{
+        await expireIntentClient.query("BEGIN");
+        await expireIntentClient.query("SELECT set_config('app.tenant_id',$1,true)",[tenantId]);
+        await expireIntentClient.query(
+          "UPDATE care_task_media_upload_intents SET expires_at=clock_timestamp()-interval '1 minute' WHERE tenant_id=$1 AND id=$2",
+          [tenantId,expiredIntentId]
+        );
+        await expireIntentClient.query("COMMIT");
+      }finally{
+        await expireIntentClient.query("ROLLBACK").catch(()=>undefined);
+        expireIntentClient.release();
+      }
+      const expiredConfirm=await app.inject({
+        method:"POST",
+        url:`/api/v1/tenants/${tenantId}/care-tasks/${taskId}/media/${expiredIntentId}/confirm`,
+        headers:headers(fieldWorkerToken)
+      });
+      assert.equal(expiredConfirm.statusCode,410);
+      assert.equal(expiredConfirm.json().error.code,"UPLOAD_INTENT_EXPIRED");
+
+      // Storage metadata must match the declared content type and exact byte size.
+      const mismatchIntentResponse=await app.inject({
+        method:"POST",
+        url:`/api/v1/tenants/${tenantId}/care-tasks/${taskId}/media/upload-intents`,
+        headers:headers(fieldWorkerToken),
+        payload:{contentType:"image/jpeg",sizeBytes:1024,caption:"Mismatched storage metadata"}
+      });
+      assert.equal(mismatchIntentResponse.statusCode,201);
+      const mismatchIntentId=mismatchIntentResponse.json().data.assetId as string;
+      storageInfoSize=2048;
+      const mismatchConfirm=await app.inject({
+        method:"POST",
+        url:`/api/v1/tenants/${tenantId}/care-tasks/${taskId}/media/${mismatchIntentId}/confirm`,
+        headers:headers(fieldWorkerToken)
+      });
+      storageInfoSize=1024;
+      assert.equal(mismatchConfirm.statusCode,422);
+      assert.equal(mismatchConfirm.json().error.code,"UPLOADED_OBJECT_MISMATCH");
 
       const mediaRoleProbeApp=buildApp(pool);
       try{
