@@ -4145,11 +4145,15 @@ test("agricultural operations enforce role, assignment, cycle integrity and offl
     }
     // Close the cycle through the canonical lifecycle endpoint. Previously
     // committed operation keys must still replay; new writes must be rejected.
-    const cancelledCycle=await app.inject({
+    // The lifecycle transition is a separate authorization/transition probe;
+    // give it an isolated limiter bucket without changing production policy.
+    const cancelledCycleApp=buildApp(pool);
+    const cancelledCycle=await cancelledCycleApp.inject({
       method:"POST",url:`/api/v1/tenants/${tenantId}/planting-cycles/${cycleId}/status`,
       headers:headers(ownerToken),payload:{status:"cancelled"}
     });
     assert.equal(cancelledCycle.statusCode,200);
+    await cancelledCycleApp.close();
     // Isolate each route probe so the integration test exercises lifecycle
     // semantics rather than exhausting the in-memory write rate-limit bucket.
     const closedCycleProbeApps=[buildApp(pool),buildApp(pool),buildApp(pool),buildApp(pool)];
