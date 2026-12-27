@@ -3317,7 +3317,15 @@ test("agricultural operations enforce role, assignment, cycle integrity and offl
       await ledgerRollbackApp.close();
     }
 
-    const ledger=await app.inject({method:"POST",url:ledgerUrl,headers:headers(ownerToken),payload:ledgerPayload});
+    // Keep the canonical ledger creation probe isolated from the long-running
+    // operations suite rate-limit bucket; production throttling is unchanged.
+    const ledgerCreateApp=buildApp(pool);
+    let ledger;
+    try{
+      ledger=await ledgerCreateApp.inject({method:"POST",url:ledgerUrl,headers:headers(ownerToken),payload:ledgerPayload});
+    }finally{
+      await ledgerCreateApp.close();
+    }
     assert.equal(ledger.statusCode,201);
 
     const ledgerRoleProbeApp=buildApp(pool);
