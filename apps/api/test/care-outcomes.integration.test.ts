@@ -101,7 +101,7 @@ test("care-task outcome evaluations enforce role, tenant, observation lifecycle 
     assert.equal(started.statusCode, 200, started.body);
     const completed = await inject("POST", `${taskBase}/complete`, fieldWorkerToken, {
       completionSummary: "Irrigation completed for the assigned plot",
-      completionChecklist: ["work_completed"]
+      completionChecklist: ["instruction_followed"]
     });
     assert.equal(completed.statusCode, 200, completed.body);
     const completedAt = completed.json().data.completedAt as string;
@@ -135,17 +135,26 @@ test("care-task outcome evaluations enforce role, tenant, observation lifecycle 
       uncertaintyNotes: "No controlled comparison was performed."
     };
 
-    const deniedBefore = await pool.query(
-      "SELECT count(*)::integer AS count FROM care_task_outcome_evaluations WHERE tenant_id=$1 AND care_task_id=$2",
-      [tenantId, taskId]
-    );
+    const readEvaluationCount = async () => {
+      const client = await pool.connect();
+      try {
+        await client.query("BEGIN");
+        await client.query("SELECT set_config('app.tenant_id',$1,true)", [tenantId]);
+        const result = await client.query(
+          "SELECT count(*)::integer AS count FROM care_task_outcome_evaluations WHERE tenant_id=$1 AND care_task_id=$2",
+          [tenantId, taskId]
+        );
+        await client.query("COMMIT");
+        return result.rows[0] as { count: number };
+      } finally {
+        client.release();
+      }
+    };
+    const deniedBefore = await readEvaluationCount();
     const deniedWrite = await inject("POST", evaluationUrl, fieldWorkerToken, payload);
     assert.equal(deniedWrite.statusCode, 403, deniedWrite.body);
-    const deniedAfter = await pool.query(
-      "SELECT count(*)::integer AS count FROM care_task_outcome_evaluations WHERE tenant_id=$1 AND care_task_id=$2",
-      [tenantId, taskId]
-    );
-    assert.deepEqual(deniedAfter.rows[0], deniedBefore.rows[0],
+    const deniedAfter = await readEvaluationCount();
+    assert.deepEqual(deniedAfter, deniedBefore,
       "a role without care_task:assess must not persist an evaluation");
 
     const earlyEvaluation = await inject("POST", evaluationUrl, agronomistToken, {
