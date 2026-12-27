@@ -39,7 +39,7 @@ type DecisionSupportEvidence = {
   soil:{samples:Array<{id:string;sampleCode:string;sampledAt:string;status:string;sampleDepthCm?:number|null;samplingMethod:string;measurements:Array<{id:string;parameterCode:string;parameterLabel:string;value:number|string;unit:string;method:string;quality:string;reportedAt:string}>}>;analyzedSampleCount:number};
   approvedKnowledge:Array<{id:string;claimType:string;statement:string;valueNumeric?:number|null;rangeMin?:number|null;rangeMax?:number|null;valueText?:string|null;unitCode?:string|null;evidenceClass:string;riskClass:string;validFrom?:string|null;validUntil?:string|null;domain:string;revisionNo:number;sources:Array<{source?:string;publisher?:string;url?:string;locator?:string}>}>;
   weather:{
-    status:"available"|"location_unavailable"|"provider_unavailable"|"invalid_response";
+    status:"available"|"stale"|"location_unavailable"|"provider_unavailable"|"invalid_response";
     provider:string;attribution:string;fetchedAt:string|null;timezone:string|null;
     current:{observedAt:string;temperatureC:number|null;relativeHumidityPct:number|null;precipitationMm:number|null;windSpeedKmh:number|null}|null;
     daily:Array<{date:string;temperatureMinC:number|null;temperatureMaxC:number|null;precipitationSumMm:number|null}>;
@@ -365,7 +365,7 @@ export function FarmManagement({ tenantId, role }: { tenantId:string; role:strin
           <div className="decision-support-gaps"><strong>Konteks yang belum tersedia / perlu diperiksa</strong>
             {decisionEvidence.decisionSupport.reasons.length===0?<p className="muted">Tidak ada kekurangan bukti yang ditandai oleh aggregator.</p>:<ul>{decisionEvidence.decisionSupport.reasons.map(reason=><li key={reason}>{reason.replaceAll("_"," ")}</li>)}</ul>}
             <div className="decision-weather">
-              <strong>Cuaca · {decisionEvidence.weather.status==="available"?"Data tersedia":decisionEvidence.weather.status==="location_unavailable"?"Lokasi kebun belum lengkap": "Layanan cuaca belum tersedia"}</strong>
+              <strong>Cuaca · {decisionEvidence.weather.status==="available"?"Terkini dari penyedia":decisionEvidence.weather.status==="stale"?"Data terakhir (stale)":decisionEvidence.weather.status==="location_unavailable"?"Lokasi kebun belum lengkap":"Layanan cuaca belum tersedia"}</strong>
               {decisionEvidence.weather.current&&<div className="decision-weather-current">
                 <span>{decisionEvidence.weather.current.temperatureC===null?"—":`${decisionEvidence.weather.current.temperatureC}°C`} suhu</span>
                 <span>{decisionEvidence.weather.current.relativeHumidityPct===null?"—":`${decisionEvidence.weather.current.relativeHumidityPct}%`} kelembapan</span>
@@ -373,6 +373,7 @@ export function FarmManagement({ tenantId, role }: { tenantId:string; role:strin
                 <span>{decisionEvidence.weather.current.windSpeedKmh===null?"—":`${decisionEvidence.weather.current.windSpeedKmh} km/j`} angin</span>
               </div>}
               {decisionEvidence.weather.daily.length>0&&<ul>{decisionEvidence.weather.daily.map(day=><li key={day.date}>{day.date}: {day.temperatureMinC??"—"}–{day.temperatureMaxC??"—"}°C · hujan {day.precipitationSumMm??"—"} mm</li>)}</ul>}
+              {decisionEvidence.weather.fetchedAt&&<small className="muted">Diambil: {new Date(decisionEvidence.weather.fetchedAt).toLocaleString("id-ID",{timeZone:"Asia/Jakarta"})} WIB</small>}
               {decisionEvidence.weather.reason&&<p className="muted">{decisionEvidence.weather.reason}</p>}
               <small className="muted">{decisionEvidence.weather.attribution}</small>
             </div>
