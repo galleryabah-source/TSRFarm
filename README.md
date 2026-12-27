@@ -48,6 +48,7 @@ Migration 0007 establishes database-level membership bootstrap and append-only a
 | [Engineering Standards](docs/ENGINEERING_STANDARDS.md) | Repository structure, tests, CI and definition of done |
 | [Offline Encyclopedia](docs/OFFLINE_ENCYCLOPEDIA_STRATEGY.md) | Database-backed crop knowledge independent of AI providers |
 | [Implementation Status](docs/IMPLEMENTATION_STATUS.md) | Verified implementation and remaining gates |
+| [Implementation Status — 2026-12-28](docs/IMPLEMENTATION_STATUS_2026-12-28.md) | Current architecture decisions, active review slices and verified CI evidence |
 
 ## API quick start
 
