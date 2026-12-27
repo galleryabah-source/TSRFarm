@@ -30,9 +30,9 @@ test("agricultural operations enforce role, assignment, cycle integrity and offl
     .setProtectedHeader({alg:"ES256",kid:"tsrfarm-operations-ci"})
     .setIssuer(issuer).setAudience("tsrfarm-api").setSubject(subject)
     .setIssuedAt().setExpirationTime("5m").sign(privateKey);
-  const [ownerToken,adminToken,farmManagerToken,agronomistToken,fieldWorkerToken,viewerToken,betaOwnerToken]=await Promise.all([
+  const [ownerToken,adminToken,farmManagerToken,agronomistToken,fieldWorkerToken,unassignedFieldWorkerToken,viewerToken,betaOwnerToken]=await Promise.all([
     makeToken("ci|alpha-owner"),makeToken("ci|alpha-admin"),makeToken("ci|alpha-farm-manager"),
-    makeToken("ci|alpha-agronomist"),makeToken("ci|alpha-field-worker"),makeToken("ci|alpha-viewer"),
+    makeToken("ci|alpha-agronomist"),makeToken("ci|alpha-field-worker"),makeToken("ci|alpha-field-worker-unassigned"),makeToken("ci|alpha-viewer"),
     makeToken("ci|beta-owner")
   ]);
   const tenantId="10000000-0000-4000-8000-000000000001";
