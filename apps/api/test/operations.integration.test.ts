@@ -702,6 +702,25 @@ test("agricultural operations enforce role, assignment, cycle integrity and offl
     assert.equal(generatedTasks.statusCode,200);
     assert.ok(generatedTasks.json().data.some((item:{title:string})=>item.title==="Water after planting"));
     assert.ok(generatedTasks.json().data.some((item:{title:string})=>item.title==="Inspect rice seedlings"));
+    // Route #39 acceptance probes: the registered cycle task collection must
+    // enforce care_task:read for every tenant role and hide guessed foreign cycles.
+    for(const [role,token] of [
+      ["owner",ownerToken],["admin",adminToken],["farm_manager",farmManagerToken],
+      ["agronomist",agronomistToken],["field_worker",fieldWorkerToken],["viewer",viewerToken]
+    ] as const){
+      const roleTasks=await app.inject({
+        method:"GET",url:`/api/v1/tenants/${tenantId}/planting-cycles/${cycleId}/care-tasks`,
+        headers:headers(token)
+      });
+      assert.equal(roleTasks.statusCode,200,`care-task collection read must be allowed for ${role}`);
+      assert.ok(roleTasks.json().data.some((item:{title:string})=>item.title==="Water after planting"));
+    }
+    const guessedForeignCycle=await app.inject({
+      method:"GET",url:`/api/v1/tenants/${betaTenantId}/planting-cycles/${cycleId}/care-tasks`,
+      headers:headers(betaOwnerToken)
+    });
+    assert.equal(guessedForeignCycle.statusCode,404,
+      "a Beta owner must not read Alpha care tasks through a guessed cycle UUID");
 
     const calendarUrl=`/api/v1/tenants/${tenantId}/care-calendar?from=2026-12-01&to=2026-12-31`;
     const calendar=await app.inject({method:"GET",url:calendarUrl,headers:headers(ownerToken)});
@@ -886,6 +905,51 @@ test("agricultural operations enforce role, assignment, cycle integrity and offl
       headers:headers(betaOwnerToken),payload:{status:"active"}
     });
     assert.equal(betaCycleActivated.statusCode,200);
+
+    // Route #40: a tenant must not create a care task against a guessed
+    // planting-cycle UUID owned by another tenant. Verify the denied requests
+    // leave both domain rows and success audit records unchanged.
+    const readCareTaskWriteEvidence=async(evidenceTenantId:string)=>{
+      const client=await pool.connect();
+      try{
+        await client.query("BEGIN");
+        await client.query("SELECT set_config('app.tenant_id',$1,true)",[evidenceTenantId]);
+        const result=await client.query(
+          `SELECT
+            (SELECT count(*)::integer FROM care_tasks WHERE tenant_id=$1) AS tasks,
+            (SELECT count(*)::integer FROM audit_logs
+              WHERE tenant_id=$1 AND resource_type='care_task' AND action='care_task.created') AS audits`,
+          [evidenceTenantId]
+        );
+        await client.query("COMMIT");
+        return result.rows[0] as {tasks:number;audits:number};
+      }finally{client.release();}
+    };
+    const alphaCareTaskEvidenceBefore=await readCareTaskWriteEvidence(tenantId);
+    const betaCareTaskEvidenceBefore=await readCareTaskWriteEvidence(betaTenantId);
+    const foreignCycleMutationBase="40000000-0000-4000-8000-000000000061";
+    const betaUsingAlphaCycle=await app.inject({
+      method:"POST",
+      url:`/api/v1/tenants/${betaTenantId}/planting-cycles/${cycleId}/care-tasks`,
+      headers:headers(betaOwnerToken),
+      payload:{clientMutationId:foreignCycleMutationBase,taskType:"scouting",
+        title:"Must not attach to Alpha cycle",priority:"normal"}
+    });
+    assert.equal(betaUsingAlphaCycle.statusCode,404,
+      "Beta must not create a task under a guessed Alpha planting-cycle UUID");
+    const alphaUsingBetaCycle=await app.inject({
+      method:"POST",
+      url:`/api/v1/tenants/${tenantId}/planting-cycles/${betaCycleId}/care-tasks`,
+      headers:headers(ownerToken),
+      payload:{clientMutationId:"40000000-0000-4000-8000-000000000062",
+        taskType:"scouting",title:"Must not attach to Beta cycle",priority:"normal"}
+    });
+    assert.equal(alphaUsingBetaCycle.statusCode,404,
+      "Alpha must not create a task under a guessed Beta planting-cycle UUID");
+    assert.deepEqual(await readCareTaskWriteEvidence(tenantId),alphaCareTaskEvidenceBefore,
+      "foreign-cycle task creation attempts must not add Alpha tasks or creation audits");
+    assert.deepEqual(await readCareTaskWriteEvidence(betaTenantId),betaCareTaskEvidenceBefore,
+      "foreign-cycle task creation attempts must not add Beta tasks or creation audits");
 
     // Soil-health authorization: all six roles may read; viewer cannot write;
     // farm_manager cannot interpret; agronomist can interpret. A guessed foreign
@@ -3870,7 +3934,10 @@ test("agricultural operations enforce role, assignment, cycle integrity and offl
     });
     assert.equal(deniedLedger.statusCode,403);
 
-    const crossTenantCycleWrite=await app.inject({
+    // Use an isolated Fastify instance so this authorization probe is not
+    // masked by the primary integration instance's accumulated rate-limit bucket.
+    const crossTenantCycleWriteApp=buildApp(pool);
+    const crossTenantCycleWrite=await crossTenantCycleWriteApp.inject({
       method:"POST",url:`/api/v1/tenants/${tenantId}/planting-cycles/${betaCycleId}/care-tasks`,
       headers:headers(ownerToken),
       payload:{clientMutationId:"40000000-0000-4000-8000-000000000008",taskType:"watering",title:"Foreign cycle task"}
@@ -4078,11 +4145,15 @@ test("agricultural operations enforce role, assignment, cycle integrity and offl
     }
     // Close the cycle through the canonical lifecycle endpoint. Previously
     // committed operation keys must still replay; new writes must be rejected.
-    const cancelledCycle=await app.inject({
+    // The lifecycle transition is a separate authorization/transition probe;
+    // give it an isolated limiter bucket without changing production policy.
+    const cancelledCycleApp=buildApp(pool);
+    const cancelledCycle=await cancelledCycleApp.inject({
       method:"POST",url:`/api/v1/tenants/${tenantId}/planting-cycles/${cycleId}/status`,
       headers:headers(ownerToken),payload:{status:"cancelled"}
     });
     assert.equal(cancelledCycle.statusCode,200);
+    await cancelledCycleApp.close();
     // Isolate each route probe so the integration test exercises lifecycle
     // semantics rather than exhausting the in-memory write rate-limit bucket.
     const closedCycleProbeApps=[buildApp(pool),buildApp(pool),buildApp(pool),buildApp(pool)];

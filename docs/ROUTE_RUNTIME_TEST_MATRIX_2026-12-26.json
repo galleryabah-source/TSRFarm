@@ -10,14 +10,15 @@
   "test_source_blobs": {
     "tenant.integration.test.ts": "6f0c11daf3db51f8aa5302ca9d452551e5b11664",
     "cultivation.integration.test.ts": "5660b2bb4116a154c42c9a591c9f85695d7d6bae",
-    "operations.integration.test.ts": "bd4238981bc9f73b6af5b4e7a7b2c20e1bc58eaa",
+    "operations.integration.test.ts": "0cb7e842181e806b9ae4f546259ae73c558cc870",
     "devices.integration.test.ts": "cfdacfb8d459bb770701f5dab7067ddc43724f79",
     "plant-health-security.integration.test.ts": "782866cf183e2239f984d0c9361ab32fbe4f9c60",
     "soil-health.integration.test.ts": "413789be1982da508b4c1e444e66c6c2ed6fe94a",
     "route-inventory.test.ts": "b49fe4deb10909842013ead23328f731d3191e78",
     "route-auth-source-parity.test.ts": "c33e1c7a65291cea98826e8511b051576d01d0ee",
     "identity.integration.test.ts": "7581de4d37a3e957d71047e9836489fb48f29404",
-    "crops.test.ts": "a7722e5ee4bccbce3d12d91302b83c3054c78161"
+    "crops.test.ts": "a7722e5ee4bccbce3d12d91302b83c3054c78161",
+    "crops.postgres.integration.test.ts": "b490e309b94a4547112c88c990a664e7dae39d81"
   },
   "coverage_rules": {
     "route_inventory": "Static registration parity only; not runtime authorization evidence.",
@@ -43,14 +44,28 @@
       "additional_guard": "published encyclopedia view only",
       "source_module": "crops.ts",
       "candidate_test_suites": [
-        "crops.test.ts"
+        "crops.postgres.integration.test.ts"
       ],
-      "evidence_status": "suite_candidate_only_not_route_accepted",
-      "required_next_step": "Add an explicit runtime test reference and verify method, role, object ownership, additional guards, and denied-write side-effect assertions.",
+      "evidence_status": "route_runtime_accepted",
+      "required_next_step": "Retain live PostgreSQL publication-filtering evidence; reassess if the public encyclopedia view, grants, or publication lifecycle changes.",
       "candidate_test_names": [
-        "crop search uses only the published PostgreSQL view and parameterized SQL",
-        "unpublished or missing crop profile returns 404"
-      ]
+        "crop search exposes only published PostgreSQL encyclopedia profiles"
+      ],
+      "runtime_acceptance": {
+        "test_suite": "crops.postgres.integration.test.ts",
+        "test_name": "crop search exposes only published PostgreSQL encyclopedia profiles",
+        "exact_head_sha": "09a633729f29e4589d57d9bce69b5e59cedde8e0",
+        "ci_run_id": 52037869665,
+        "ci_job": "api-postgres-integration",
+        "ci_job_id": 160899454875,
+        "assertions": [
+          "GET /api/v1/crops?query=padi&limit=10 returns HTTP 200 and includes the published rice profile through live PostgreSQL",
+          "GET /api/v1/crops/tomato returns HTTP 404 while tomato remains unpublished/editorial-review",
+          "unsupported crop group returns HTTP 400 with INVALID_GROUP",
+          "the API uses the restricted DATABASE_URL_RUNTIME connection and does not mutate encyclopedia publication state"
+        ],
+        "scope_note": "Executed against disposable PostgreSQL after canonical migrations and candidate fixture load, with no AI provider configured. This accepts only the public crop search collection route; crop detail remains separately scoped."
+      }
     },
     {
       "route_id": 2,
@@ -1224,11 +1239,26 @@
       "candidate_test_suites": [
         "operations.integration.test.ts"
       ],
-      "evidence_status": "suite_candidate_only_not_route_accepted",
-      "required_next_step": "Review the specific method/handler assertions within the named operations integration case, especially role, assignment, cycle ownership and before/after ledger/inventory/audit state. Candidate mapping alone is not acceptance.",
+      "evidence_status": "route_runtime_accepted",
+      "required_next_step": "Retain six-role and foreign-cycle isolation evidence. Continue with care-task creation and individual lifecycle/media routes independently.",
       "candidate_test_names": [
         "agricultural operations enforce role, assignment, cycle integrity and offline idempotency"
-      ]
+      ],
+      "runtime_acceptance": {
+        "test_suite": "operations.integration.test.ts",
+        "test_name": "agricultural operations enforce role, assignment, cycle integrity and offline idempotency",
+        "exact_head_sha": "09a633729f29e4589d57d9bce69b5e59cedde8e0",
+        "ci_run_id": 52037869665,
+        "ci_job": "api-postgres-integration",
+        "ci_job_id": 160899454875,
+        "assertions": [
+          "GET /api/v1/tenants/:tenantId/planting-cycles/:cycleId/care-tasks returns HTTP 200 for owner, admin, farm_manager, agronomist, field_worker and viewer",
+          "each role response contains the task generated for the requested tenant cycle",
+          "a Beta owner guessing an Alpha planting-cycle UUID under the Beta tenant path receives HTTP 404",
+          "the endpoint executes through the registered Fastify route against disposable PostgreSQL after canonical migrations"
+        ],
+        "scope_note": "The named integration case exercises the live route for all six roles and the foreign-cycle UUID isolation guard. This accepts only the cycle-scoped GET task collection; it does not accept POST creation, calendar, template, lifecycle, or media routes."
+      }
     },
     {
       "route_id": 40,
@@ -1258,11 +1288,28 @@
       "candidate_test_suites": [
         "operations.integration.test.ts"
       ],
-      "evidence_status": "suite_candidate_only_not_route_accepted",
-      "required_next_step": "Review the specific method/handler assertions within the named operations integration case, especially role, assignment, cycle ownership and before/after ledger/inventory/audit state. Candidate mapping alone is not acceptance.",
+      "evidence_status": "route_runtime_accepted",
+      "required_next_step": "Retain exact PostgreSQL runtime evidence and reassess if handler authorization, tenant-scoped query, or response contract changes.",
       "candidate_test_names": [
         "agricultural operations enforce role, assignment, cycle integrity and offline idempotency"
-      ]
+      ],
+      "runtime_acceptance": {
+        "test_suite": "operations.integration.test.ts",
+        "test_name": "agricultural operations enforce role, assignment, cycle integrity and offline idempotency",
+        "exact_head_sha": "09a633729f29e4589d57d9bce69b5e59cedde8e0",
+        "ci_run_id": 52037869665,
+        "ci_job": "api-postgres-integration",
+        "ci_job_id": 160899454875,
+        "assertions": [
+          "GET /api/v1/tenants/:tenantId/care-calendar returns HTTP 200 and includes the expected task with farm, plot and crop metadata",
+          "calendar meta.count equals the returned data length",
+          "status=active filter returns only open, assigned or in_progress tasks",
+          "owner, admin, farm_manager, agronomist, field_worker and viewer can read the tenant calendar",
+          "Beta tenant calendar does not disclose Alpha planting-cycle tasks",
+          "calendar ranges exceeding 90 days return HTTP 400"
+        ],
+        "scope_note": "Executed through the registered Fastify route against disposable PostgreSQL after canonical migrations using restricted runtime credentials and signed tenant identities. The enclosing integration case passed on the exact cited head SHA. This acceptance is limited to the named GET route and assertions listed; it does not accept related write or lifecycle routes."
+      }
     },
     {
       "route_id": 42,
@@ -1275,11 +1322,26 @@
       "candidate_test_suites": [
         "operations.integration.test.ts"
       ],
-      "evidence_status": "suite_candidate_only_not_route_accepted",
-      "required_next_step": "Review the specific method/handler assertions within the named operations integration case, especially role, assignment, cycle ownership and before/after ledger/inventory/audit state. Candidate mapping alone is not acceptance.",
+      "evidence_status": "route_runtime_accepted",
+      "required_next_step": "Retain exact PostgreSQL runtime evidence and reassess if handler authorization, tenant-scoped query, or response contract changes.",
       "candidate_test_names": [
         "agricultural operations enforce role, assignment, cycle integrity and offline idempotency"
-      ]
+      ],
+      "runtime_acceptance": {
+        "test_suite": "operations.integration.test.ts",
+        "test_name": "agricultural operations enforce role, assignment, cycle integrity and offline idempotency",
+        "exact_head_sha": "09a633729f29e4589d57d9bce69b5e59cedde8e0",
+        "ci_run_id": 52037869665,
+        "ci_job": "api-postgres-integration",
+        "ci_job_id": 160899454875,
+        "assertions": [
+          "GET /api/v1/tenants/:tenantId/care-templates returns HTTP 200 and includes the expected published template version",
+          "owner, admin, farm_manager, agronomist, field_worker and viewer can read tenant templates",
+          "Beta tenant template collection does not disclose the Alpha tenant template version",
+          "template collection is exercised through the registered Fastify route against disposable PostgreSQL"
+        ],
+        "scope_note": "Executed through the registered Fastify route against disposable PostgreSQL after canonical migrations using restricted runtime credentials and signed tenant identities. The enclosing integration case passed on the exact cited head SHA. This acceptance is limited to the named GET route and assertions listed; it does not accept related write or lifecycle routes."
+      }
     },
     {
       "route_id": 43,
@@ -1292,11 +1354,26 @@
       "candidate_test_suites": [
         "operations.integration.test.ts"
       ],
-      "evidence_status": "suite_candidate_only_not_route_accepted",
-      "required_next_step": "Review the specific method/handler assertions within the named operations integration case, especially role, assignment, cycle ownership and before/after ledger/inventory/audit state. Candidate mapping alone is not acceptance.",
+      "evidence_status": "route_runtime_accepted",
+      "required_next_step": "Retain exact PostgreSQL runtime evidence and reassess if handler authorization, lifecycle transition, tenant scoping, or transactional side effects change.",
       "candidate_test_names": [
         "agricultural operations enforce role, assignment, cycle integrity and offline idempotency"
-      ]
+      ],
+      "runtime_acceptance": {
+        "test_suite": "operations.integration.test.ts",
+        "test_name": "agricultural operations enforce role, assignment, cycle integrity and offline idempotency",
+        "exact_head_sha": "d21562d7eacbc8976ec1127e419518aeba22e17f",
+        "ci_run_id": 52038033282,
+        "ci_job": "api-postgres-integration",
+        "ci_job_id": 160899998652,
+        "assertions": [
+          "POST /api/v1/tenants/:tenantId/care-templates creates a versioned template and returns HTTP 201 for the owner",
+          "admin, farm_manager and agronomist are permitted to create templates and each returns HTTP 201",
+          "field_worker and viewer receive HTTP 403 before template creation",
+          "GET care-templates for Beta does not disclose the Alpha tenant template version"
+        ],
+        "scope_note": "Executed through the registered Fastify route against disposable PostgreSQL after canonical migrations using restricted runtime credentials and signed tenant identities. The enclosing integration case passed on the exact cited pull_request head SHA. Acceptance is limited to this HTTP method/path and the assertions listed; adjacent route methods are not implicitly accepted."
+      }
     },
     {
       "route_id": 44,
@@ -1309,11 +1386,27 @@
       "candidate_test_suites": [
         "operations.integration.test.ts"
       ],
-      "evidence_status": "suite_candidate_only_not_route_accepted",
-      "required_next_step": "Review the specific method/handler assertions within the named operations integration case, especially role, assignment, cycle ownership and before/after ledger/inventory/audit state. Candidate mapping alone is not acceptance.",
+      "evidence_status": "route_runtime_accepted",
+      "required_next_step": "Retain exact PostgreSQL runtime evidence and reassess if handler authorization, lifecycle transition, tenant scoping, or transactional side effects change.",
       "candidate_test_names": [
         "agricultural operations enforce role, assignment, cycle integrity and offline idempotency"
-      ]
+      ],
+      "runtime_acceptance": {
+        "test_suite": "operations.integration.test.ts",
+        "test_name": "agricultural operations enforce role, assignment, cycle integrity and offline idempotency",
+        "exact_head_sha": "d21562d7eacbc8976ec1127e419518aeba22e17f",
+        "ci_run_id": 52038033282,
+        "ci_job": "api-postgres-integration",
+        "ci_job_id": 160899998652,
+        "assertions": [
+          "POST /api/v1/tenants/:tenantId/planting-cycles/:cycleId/care-tasks/apply-template creates two tasks on first application",
+          "reapplying the same published template version returns HTTP 200 with createdCount 0",
+          "admin, farm_manager and agronomist can replay an already-applied template and receive createdCount 0",
+          "field_worker and viewer receive HTTP 403",
+          "Beta tenant attempting to apply the Alpha template to a guessed Alpha cycle UUID receives HTTP 404"
+        ],
+        "scope_note": "Executed through the registered Fastify route against disposable PostgreSQL after canonical migrations using restricted runtime credentials and signed tenant identities. The enclosing integration case passed on the exact cited pull_request head SHA. Acceptance is limited to this HTTP method/path and the assertions listed; adjacent route methods are not implicitly accepted."
+      }
     },
     {
       "route_id": 45,
@@ -1326,11 +1419,27 @@
       "candidate_test_suites": [
         "operations.integration.test.ts"
       ],
-      "evidence_status": "suite_candidate_only_not_route_accepted",
-      "required_next_step": "Review the specific method/handler assertions within the named operations integration case, especially role, assignment, cycle ownership and before/after ledger/inventory/audit state. Candidate mapping alone is not acceptance.",
+      "evidence_status": "route_runtime_accepted",
+      "required_next_step": "Retain exact PostgreSQL runtime evidence and reassess if handler authorization, lifecycle transition, tenant scoping, or transactional side effects change.",
       "candidate_test_names": [
         "agricultural operations enforce role, assignment, cycle integrity and offline idempotency"
-      ]
+      ],
+      "runtime_acceptance": {
+        "test_suite": "operations.integration.test.ts",
+        "test_name": "agricultural operations enforce role, assignment, cycle integrity and offline idempotency",
+        "exact_head_sha": "d21562d7eacbc8976ec1127e419518aeba22e17f",
+        "ci_run_id": 52038033282,
+        "ci_job": "api-postgres-integration",
+        "ci_job_id": 160899998652,
+        "assertions": [
+          "PATCH /api/v1/tenants/:tenantId/care-tasks/:taskId/assignment allows admin, farm_manager and agronomist to assign a task",
+          "owner can clear assignment and task returns to open status",
+          "field_worker and viewer receive HTTP 403",
+          "reassignment after work has started returns HTTP 409",
+          "Alpha cannot change a Beta-owned task by guessing its UUID; response is HTTP 404"
+        ],
+        "scope_note": "Executed through the registered Fastify route against disposable PostgreSQL after canonical migrations using restricted runtime credentials and signed tenant identities. The enclosing integration case passed on the exact cited pull_request head SHA. Acceptance is limited to this HTTP method/path and the assertions listed; adjacent route methods are not implicitly accepted."
+      }
     },
     {
       "route_id": 46,
@@ -1343,11 +1452,26 @@
       "candidate_test_suites": [
         "operations.integration.test.ts"
       ],
-      "evidence_status": "suite_candidate_only_not_route_accepted",
-      "required_next_step": "Review the specific method/handler assertions within the named operations integration case, especially role, assignment, cycle ownership and before/after ledger/inventory/audit state. Candidate mapping alone is not acceptance.",
+      "evidence_status": "route_runtime_accepted",
+      "required_next_step": "Retain exact PostgreSQL runtime evidence and reassess if handler authorization, lifecycle transition, tenant scoping, or transactional side effects change.",
       "candidate_test_names": [
         "agricultural operations enforce role, assignment, cycle integrity and offline idempotency"
-      ]
+      ],
+      "runtime_acceptance": {
+        "test_suite": "operations.integration.test.ts",
+        "test_name": "agricultural operations enforce role, assignment, cycle integrity and offline idempotency",
+        "exact_head_sha": "d21562d7eacbc8976ec1127e419518aeba22e17f",
+        "ci_run_id": 52038033282,
+        "ci_job": "api-postgres-integration",
+        "ci_job_id": 160899998652,
+        "assertions": [
+          "POST /api/v1/tenants/:tenantId/care-tasks/:taskId/start succeeds for owner, admin, farm_manager and agronomist",
+          "assigned field worker can start the task and the task transitions to in_progress",
+          "an unassigned field worker receives HTTP 403",
+          "Alpha cannot start a Beta-owned task by guessing its UUID; response is HTTP 404"
+        ],
+        "scope_note": "Executed through the registered Fastify route against disposable PostgreSQL after canonical migrations using restricted runtime credentials and signed tenant identities. The enclosing integration case passed on the exact cited pull_request head SHA. Acceptance is limited to this HTTP method/path and the assertions listed; adjacent route methods are not implicitly accepted."
+      }
     },
     {
       "route_id": 47,
@@ -1360,11 +1484,28 @@
       "candidate_test_suites": [
         "operations.integration.test.ts"
       ],
-      "evidence_status": "suite_candidate_only_not_route_accepted",
-      "required_next_step": "Review the specific method/handler assertions within the named operations integration case, especially role, assignment, cycle ownership and before/after ledger/inventory/audit state. Candidate mapping alone is not acceptance.",
+      "evidence_status": "route_runtime_accepted",
+      "required_next_step": "Retain exact PostgreSQL runtime evidence and reassess if handler authorization, lifecycle transition, tenant scoping, or transactional side effects change.",
       "candidate_test_names": [
         "agricultural operations enforce role, assignment, cycle integrity and offline idempotency"
-      ]
+      ],
+      "runtime_acceptance": {
+        "test_suite": "operations.integration.test.ts",
+        "test_name": "agricultural operations enforce role, assignment, cycle integrity and offline idempotency",
+        "exact_head_sha": "d21562d7eacbc8976ec1127e419518aeba22e17f",
+        "ci_run_id": 52038033282,
+        "ci_job": "api-postgres-integration",
+        "ci_job_id": 160899998652,
+        "assertions": [
+          "POST /api/v1/tenants/:tenantId/care-tasks/:taskId/complete succeeds for owner, admin, farm_manager and agronomist",
+          "assigned field worker can complete a task with controlled completion checklist and the completion evidence persists",
+          "viewer receives HTTP 403 and task remains assigned",
+          "invalid completion checklist returns HTTP 400 and leaves task in_progress",
+          "forced audit insertion failure returns HTTP 500 and rolls back task status, completion fields, activity and audit together",
+          "Alpha cannot complete a Beta-owned task by guessing its UUID; response is HTTP 404"
+        ],
+        "scope_note": "Executed through the registered Fastify route against disposable PostgreSQL after canonical migrations using restricted runtime credentials and signed tenant identities. The enclosing integration case passed on the exact cited pull_request head SHA. Acceptance is limited to this HTTP method/path and the assertions listed; adjacent route methods are not implicitly accepted."
+      }
     },
     {
       "route_id": 48,
@@ -1411,11 +1552,28 @@
       "candidate_test_suites": [
         "operations.integration.test.ts"
       ],
-      "evidence_status": "suite_candidate_only_not_route_accepted",
-      "required_next_step": "Review the specific method/handler assertions within the named operations integration case, especially role, assignment, cycle ownership and before/after ledger/inventory/audit state. Candidate mapping alone is not acceptance.",
+      "evidence_status": "route_runtime_accepted",
+      "required_next_step": "Retain exact PostgreSQL runtime evidence and reassess if handler authorization, lifecycle transition, tenant scoping, or transactional side effects change.",
       "candidate_test_names": [
         "agricultural operations enforce role, assignment, cycle integrity and offline idempotency"
-      ]
+      ],
+      "runtime_acceptance": {
+        "test_suite": "operations.integration.test.ts",
+        "test_name": "agricultural operations enforce role, assignment, cycle integrity and offline idempotency",
+        "exact_head_sha": "d21562d7eacbc8976ec1127e419518aeba22e17f",
+        "ci_run_id": 52038033282,
+        "ci_job": "api-postgres-integration",
+        "ci_job_id": 160899998652,
+        "assertions": [
+          "POST /api/v1/tenants/:tenantId/care-tasks/:taskId/cancel succeeds for owner, admin, farm_manager and agronomist",
+          "field_worker and viewer receive HTTP 403 and task remains assigned",
+          "denied cancellation creates no successful cancellation audit record",
+          "successful cancellation persists cancelled status, reason, activity and exactly one audit record",
+          "repeating cancellation returns HTTP 409",
+          "Alpha cannot cancel a Beta-owned task by guessing its UUID; response is HTTP 404"
+        ],
+        "scope_note": "Executed through the registered Fastify route against disposable PostgreSQL after canonical migrations using restricted runtime credentials and signed tenant identities. The enclosing integration case passed on the exact cited pull_request head SHA. Acceptance is limited to this HTTP method/path and the assertions listed; adjacent route methods are not implicitly accepted."
+      }
     },
     {
       "route_id": 51,
