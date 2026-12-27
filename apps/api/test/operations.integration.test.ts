@@ -1297,7 +1297,7 @@ test("agricultural operations enforce role, assignment, cycle integrity and offl
       const mediaFixturePool=new Pool({connectionString:mediaFixtureDatabaseUrl,max:1});
       try{
         await mediaFixturePool.query(
-          "UPDATE tsrfarm.care_task_media_upload_intents SET expires_at=clock_timestamp()-interval '1 minute' WHERE tenant_id=$1 AND id=$2",
+          "UPDATE tsrfarm.care_task_media_upload_intents SET created_at=clock_timestamp()-interval '2 minutes',expires_at=clock_timestamp()-interval '1 minute' WHERE tenant_id=$1 AND id=$2",
           [tenantId,expiredIntentId]
         );
       }finally{
