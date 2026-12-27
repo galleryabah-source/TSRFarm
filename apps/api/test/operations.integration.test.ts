@@ -1166,6 +1166,18 @@ test("agricultural operations enforce role, assignment, cycle integrity and offl
         }
       };
       const uploadIntentCountBeforeDenied=await readUploadIntentCount();
+      const unassignedUploadProbeApp=buildApp(pool);
+      const unassignedWorkerUploadDenied=await unassignedUploadProbeApp.inject({
+        method:"POST",
+        url:`/api/v1/tenants/${tenantId}/care-tasks/${taskId}/media/upload-intents`,
+        headers:headers(unassignedFieldWorkerToken),
+        payload:{contentType:"image/jpeg",sizeBytes:1024,caption:"Unassigned worker must not create upload intent"}
+      });
+      assert.equal(unassignedWorkerUploadDenied.statusCode,403);
+      assert.equal(unassignedWorkerUploadDenied.json().error.code,"TASK_NOT_ASSIGNED_TO_ACTOR");
+      await unassignedUploadProbeApp.close();
+      assert.equal(await readUploadIntentCount(),uploadIntentCountBeforeDenied,
+        "an unassigned field worker must not persist a care-task media upload intent");
       const uploadIntentRoleProbeApp=buildApp(pool);
       const viewerUploadIntentDenied=await uploadIntentRoleProbeApp.inject({
         method:"POST",
@@ -1189,6 +1201,19 @@ test("agricultural operations enforce role, assignment, cycle integrity and offl
       assert.equal(uploadIntent.json().data.uploadMethod,"PUT");
       assert.match(uploadIntent.json().data.uploadUrl,/signed-upload-token/);
       const mediaId=uploadIntent.json().data.assetId as string;
+
+      const unassignedConfirmProbeApp=buildApp(pool);
+      try{
+        const unassignedWorkerConfirmDenied=await unassignedConfirmProbeApp.inject({
+          method:"POST",
+          url:`/api/v1/tenants/${tenantId}/care-tasks/${taskId}/media/${mediaId}/confirm`,
+          headers:headers(unassignedFieldWorkerToken)
+        });
+        assert.equal(unassignedWorkerConfirmDenied.statusCode,403);
+        assert.equal(unassignedWorkerConfirmDenied.json().error.code,"UPLOAD_INTENT_ACCESS_DENIED");
+      }finally{
+        await unassignedConfirmProbeApp.close();
+      }
 
       const confirmedMedia=await app.inject({
         method:"POST",
