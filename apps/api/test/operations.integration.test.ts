@@ -1286,18 +1286,22 @@ test("agricultural operations enforce role, assignment, cycle integrity and offl
       });
       assert.equal(expiredIntentResponse.statusCode,201);
       const expiredIntentId=expiredIntentResponse.json().data.assetId as string;
-      const expireIntentClient=await pool.connect();
+      // The runtime role intentionally has no UPDATE grant on upload intents.
+      // Use the disposable fixture/admin connection only to simulate clock expiry.
+      const mediaFixtureDatabaseUrl=process.env.DATABASE_URL;
+      assert.ok(mediaFixtureDatabaseUrl,"disposable fixture database URL is required to simulate upload expiry");
+      assert.equal(process.env.NODE_ENV,"test","fixture mutation must run only in test mode");
+      const mediaFixtureDatabaseName=new URL(mediaFixtureDatabaseUrl).pathname.split("/").filter(Boolean).at(-1)??"";
+      assert.match(mediaFixtureDatabaseName,/(?:^|_)(?:test|rehearsal)(?:_|$)/i,
+        "fixture mutation is restricted to a disposable test or rehearsal database");
+      const mediaFixturePool=new Pool({connectionString:mediaFixtureDatabaseUrl,max:1});
       try{
-        await expireIntentClient.query("BEGIN");
-        await expireIntentClient.query("SELECT set_config('app.tenant_id',$1,true)",[tenantId]);
-        await expireIntentClient.query(
-          "UPDATE care_task_media_upload_intents SET expires_at=clock_timestamp()-interval '1 minute' WHERE tenant_id=$1 AND id=$2",
+        await mediaFixturePool.query(
+          "UPDATE tsrfarm.care_task_media_upload_intents SET expires_at=clock_timestamp()-interval '1 minute' WHERE tenant_id=$1 AND id=$2",
           [tenantId,expiredIntentId]
         );
-        await expireIntentClient.query("COMMIT");
       }finally{
-        await expireIntentClient.query("ROLLBACK").catch(()=>undefined);
-        expireIntentClient.release();
+        await mediaFixturePool.end();
       }
       const expiredConfirm=await app.inject({
         method:"POST",
