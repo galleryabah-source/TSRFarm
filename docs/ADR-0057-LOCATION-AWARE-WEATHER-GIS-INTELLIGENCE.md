@@ -83,6 +83,22 @@ Requirements:
 - Weather workers, GIS tiles, and external provider adapters are optional dependencies. Their failure must not make readiness or health checks fail for the core application.
 - No weather provider outage may block a database transaction for a crop observation, care task, harvest, inventory or ledger record.
 
+## Core independence and database-driven intelligence
+
+TSRFARM core operation must remain normal and useful when every optional external capability is absent:
+- No IoT devices or MQTT broker.
+- No AI cloud provider, model API key, local model or Offline AI runtime.
+- No weather provider, basemap, map tile service or external GIS endpoint.
+- No network connection beyond the application/database requirements of the selected deployment mode.
+
+The core application must retain manual farm/plot management, crop-cycle lifecycle, observations, care tasks, harvest, inventory, finance, reports, deterministic agronomy rules and access to approved knowledge. Optional adapters may enrich these workflows but must never become hard dependencies or block core database transactions. UI and API must expose explicit unavailable/disabled states rather than failing the whole page or request.
+
+The PostgreSQL knowledge store is a durable product asset and the runtime source for curated intelligence. Throughout development and after production launch, TSRFARM must support continuous collection and generation of structured data/information from field records, source documents, public datasets, weather providers, GIS sources and optional AI-assisted extraction. AI is an authoring/enrichment tool only: its output remains candidate data until schema validation, provenance checks, deduplication, applicability assessment and the required human/agronomy review are complete.
+
+Every published knowledge record or derived intelligence artifact must preserve source/provenance, retrieval/creation time, version, applicable crop/variety/region/growth stage, validity period where relevant, review/publication status and audit history. Candidate/quarantined material must not be returned as approved operational knowledge. PostgreSQL records remain queryable and usable by deterministic services when AI is disabled.
+
+Weather and GIS records follow the same principle: persist authorized, normalized, source-attributed observations, forecasts and spatial metadata in PostgreSQL/PostGIS; maintain last-known snapshots and explicit freshness; never require provider availability to operate core farm workflows. IoT sensor measurements remain a distinct evidence class from provider weather and manual observations.
+
 ## Security, privacy and governance
 
 - Never send tenant identity or personal user information to weather/map providers unless strictly required and approved.
