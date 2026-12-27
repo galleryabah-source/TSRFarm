@@ -2717,18 +2717,25 @@ test("agricultural operations enforce role, assignment, cycle integrity and offl
       payload:{...harvestPayload,quantityGross:13}
     });
     assert.equal(harvestConflict.statusCode,409);
-    const invalidHarvest=await app.inject({
-      method:"POST",url:harvestUrl,headers:headers(fieldWorkerToken),
-      payload:{...harvestPayload,clientMutationId:"40000000-0000-4000-8000-000000000004",quantityNet:99}
-    });
-    assert.equal(invalidHarvest.statusCode,400);
-    const unreconciledHarvestMutationId="40000000-0000-4000-8000-000000000013";
-    const unreconciledHarvest=await app.inject({
-      method:"POST",url:harvestUrl,headers:headers(fieldWorkerToken),
-      payload:{...harvestPayload,clientMutationId:unreconciledHarvestMutationId,quantityNet:10,rejectedQuantity:4}
-    });
-    assert.equal(unreconciledHarvest.statusCode,400);
-    assert.equal(unreconciledHarvest.json().error.code,"HARVEST_QUANTITY_RECONCILIATION_FAILED");
+    // Keep validation probes on an isolated in-memory rate-limit bucket;
+    // production throttling remains unchanged.
+    const harvestValidationApp=buildApp(pool);
+    try{
+      const invalidHarvest=await harvestValidationApp.inject({
+        method:"POST",url:harvestUrl,headers:headers(fieldWorkerToken),
+        payload:{...harvestPayload,clientMutationId:"40000000-0000-4000-8000-000000000004",quantityNet:99}
+      });
+      assert.equal(invalidHarvest.statusCode,400);
+      const unreconciledHarvestMutationId="40000000-0000-4000-8000-000000000013";
+      const unreconciledHarvest=await harvestValidationApp.inject({
+        method:"POST",url:harvestUrl,headers:headers(fieldWorkerToken),
+        payload:{...harvestPayload,clientMutationId:unreconciledHarvestMutationId,quantityNet:10,rejectedQuantity:4}
+      });
+      assert.equal(unreconciledHarvest.statusCode,400);
+      assert.equal(unreconciledHarvest.json().error.code,"HARVEST_QUANTITY_RECONCILIATION_FAILED");
+    }finally{
+      await harvestValidationApp.close();
+    }
     const unreconciledHarvestCheck=await pool.connect();
     try{
       await unreconciledHarvestCheck.query("BEGIN");
