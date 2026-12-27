@@ -2720,13 +2720,13 @@ test("agricultural operations enforce role, assignment, cycle integrity and offl
     // Keep validation probes on an isolated in-memory rate-limit bucket;
     // production throttling remains unchanged.
     const harvestValidationApp=buildApp(pool);
+    const unreconciledHarvestMutationId="40000000-0000-4000-8000-000000000013";
     try{
       const invalidHarvest=await harvestValidationApp.inject({
         method:"POST",url:harvestUrl,headers:headers(fieldWorkerToken),
         payload:{...harvestPayload,clientMutationId:"40000000-0000-4000-8000-000000000004",quantityNet:99}
       });
       assert.equal(invalidHarvest.statusCode,400);
-      const unreconciledHarvestMutationId="40000000-0000-4000-8000-000000000013";
       const unreconciledHarvest=await harvestValidationApp.inject({
         method:"POST",url:harvestUrl,headers:headers(fieldWorkerToken),
         payload:{...harvestPayload,clientMutationId:unreconciledHarvestMutationId,quantityNet:10,rejectedQuantity:4}
