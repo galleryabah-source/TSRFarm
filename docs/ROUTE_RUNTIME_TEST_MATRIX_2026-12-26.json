@@ -10,7 +10,7 @@
   "test_source_blobs": {
     "tenant.integration.test.ts": "6f0c11daf3db51f8aa5302ca9d452551e5b11664",
     "cultivation.integration.test.ts": "5660b2bb4116a154c42c9a591c9f85695d7d6bae",
-    "operations.integration.test.ts": "0cb7e842181e806b9ae4f546259ae73c558cc870",
+    "operations.integration.test.ts": "d27f92ca447fe6a0fa830e41ab4b88d015768158",
     "devices.integration.test.ts": "cfdacfb8d459bb770701f5dab7067ddc43724f79",
     "plant-health-security.integration.test.ts": "782866cf183e2239f984d0c9361ab32fbe4f9c60",
     "soil-health.integration.test.ts": "413789be1982da508b4c1e444e66c6c2ed6fe94a",
@@ -18,7 +18,9 @@
     "route-auth-source-parity.test.ts": "c33e1c7a65291cea98826e8511b051576d01d0ee",
     "identity.integration.test.ts": "7581de4d37a3e957d71047e9836489fb48f29404",
     "crops.test.ts": "a7722e5ee4bccbce3d12d91302b83c3054c78161",
-    "crops.postgres.integration.test.ts": "b490e309b94a4547112c88c990a664e7dae39d81"
+    "crops.postgres.integration.test.ts": "b490e309b94a4547112c88c990a664e7dae39d81",
+    "care-outcomes.integration.test.ts": "45ea8bd3c2422b40ca0925d747ee9066700ba8c5",
+    "tenant-role-permissions.test.ts": "51062cdd2da816bdd44359508158d382be93638c"
   },
   "coverage_rules": {
     "route_inventory": "Static registration parity only; not runtime authorization evidence.",
@@ -1516,14 +1518,12 @@
       "additional_guard": "task ownership; read-only append-only evaluation history",
       "source_module": "care-outcomes.ts",
       "candidate_test_suites": [
-        "care-outcomes.integration.test.ts",
-        "tenant-role-permissions.test.ts"
+        "care-outcomes.integration.test.ts"
       ],
       "evidence_status": "route_runtime_accepted",
       "required_next_step": "Retain PostgreSQL-backed role, provenance, idempotency, audit and tenant-isolation evidence; reassess if outcome lifecycle, permission matrix, RLS policy or append-only grants change.",
       "candidate_test_names": [
-        "care-task outcome evaluations enforce role, tenant, observation lifecycle and idempotency",
-        "tenant role authorization matches the reviewed permission contract"
+        "care-task outcome evaluations enforce role, tenant, observation lifecycle and idempotency"
       ],
       "runtime_acceptance": {
         "test_suite": "care-outcomes.integration.test.ts",
@@ -1549,14 +1549,12 @@
       "additional_guard": "role-permission matrix; completed task; canonical observation linkage; append-only",
       "source_module": "care-outcomes.ts",
       "candidate_test_suites": [
-        "care-outcomes.integration.test.ts",
-        "tenant-role-permissions.test.ts"
+        "care-outcomes.integration.test.ts"
       ],
       "evidence_status": "route_runtime_accepted",
       "required_next_step": "Retain PostgreSQL-backed role, provenance, idempotency, audit and tenant-isolation evidence; reassess if outcome lifecycle, permission matrix, RLS policy or append-only grants change.",
       "candidate_test_names": [
-        "care-task outcome evaluations enforce role, tenant, observation lifecycle and idempotency",
-        "tenant role authorization matches the reviewed permission contract"
+        "care-task outcome evaluations enforce role, tenant, observation lifecycle and idempotency"
       ],
       "runtime_acceptance": {
         "test_suite": "care-outcomes.integration.test.ts",
