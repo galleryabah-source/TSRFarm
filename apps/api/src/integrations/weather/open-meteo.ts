@@ -169,6 +169,12 @@ export async function getWeatherContext(
     for (const [key, entry] of cache) {
       if (now - entry.fetchedAtMs > MAX_STALE_AGE_MS) cache.delete(key);
     }
+    // Bound process memory even when many locations remain within the stale window.
+    while (cache.size > 500) {
+      const oldestKey = cache.keys().next().value;
+      if (oldestKey === undefined) break;
+      cache.delete(oldestKey);
+    }
   }
   return result;
 }
