@@ -21,7 +21,7 @@ test("care-task outcome evaluations enforce role, tenant, observation lifecycle 
   const address = jwksServer.address();
   assert.ok(address && typeof address === "object");
 
-  const issuer = "https://issuer-care-outcome.example.test";
+  const issuer = "https://issuer-one.example.test";
   const previous = {
     issuer: process.env.AUTH_ISSUER,
     audience: process.env.AUTH_AUDIENCE,
