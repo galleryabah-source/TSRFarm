@@ -149,6 +149,29 @@ A read-only cycle-scoped API now composes plant-health case history, latest asse
 The Command Center adds a cycle-scoped evidence panel for authorized owner, admin and agronomist roles. It presents open plant-health cases and latest assessment evidence, cycle-linked soil samples and measurements, current approved crop knowledge with source links, evidence gaps, current farm weather and a three-day forecast. The panel is read-only and role-gated; the API remains authoritative. The interface does not convert observations or soil values into diagnosis, input dosage or automatic care tasks.
 
 
+## 13. Continuous data and intelligence workstream
+
+This workstream is mandatory during implementation and remains active after production launch. It builds and maintains the database assets required by TSRFARM Core Engine; it is not a dependency on AI runtime.
+
+| Stage | Deliverable | Exit evidence |
+|---|---|---|
+| CDI-0 Inventory | Inventory existing operational, agronomy, weather, GIS and external data sources; identify gaps and ownership | Source registry and gap report |
+| CDI-1 Canonical contracts | Data dictionary, taxonomy/unit/location/time contracts, provenance and licensing metadata | Schema and contract tests |
+| CDI-2 Ingestion foundation | Repeatable import/fetch pipeline, checksums, idempotency, quarantine and retry | Re-run creates no duplicates; malformed inputs isolated |
+| CDI-3 Knowledge curation | Claim-level sources, applicability, review, immutable versions and controlled publication | No unreviewed candidate appears in approved retrieval |
+| CDI-4 Weather/GIS persistence | Durable weather snapshots/forecast runs and spatial metadata in PostgreSQL/PostGIS | RLS, provenance, freshness and restore evidence |
+| CDI-5 Engine integration | Deterministic retrieval and versioned agronomy rules consumed by Core Engine | Core decision paths pass with AI/IoT/provider adapters disabled |
+| CDI-6 Continuous maintenance | Freshness checks, source updates, deprecation, feedback and coverage reporting | Scheduled ingestion health, audit and quality dashboard |
+
+### Required operating invariants
+- Core workflows remain functional without IoT, MQTT, AI cloud, local/Offline AI, weather providers, basemap or external GIS endpoints.
+- PostgreSQL/PostGIS stores canonical operational data and approved knowledge; caches and embeddings are derived and rebuildable.
+- AI-assisted extraction or generation creates candidate records only. Provenance, deduplication, schema, applicability and review gates are mandatory before publication.
+- Provider data, forecast, manual observations and physical sensor measurements remain separate evidence classes.
+- Ingestion failures and stale external sources never block core application transactions.
+- Every data package reports source, license/usage constraints, retrieval time, checksum/version, quality status and publication status.
+- This workstream continues after release with bounded scheduled jobs and human governance; no autonomous production mutation is implied.
+
 ## 10. Implementation update — 2026-12-23
 The decision-support vertical slice now includes a provider-isolated weather context adapter using Open-Meteo:
 - Reads coordinates and timezone only from the tenant-owned farm linked to the selected planting cycle.
