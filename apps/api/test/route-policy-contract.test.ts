@@ -13,7 +13,7 @@ type PolicyRoute = {
 };
 
 test("machine-readable authorization contract matches registered route inventory", async () => {
-  const contractUrl = new URL("../../docs/ROUTE_AUTHORIZATION_POLICY_CONTRACT.json", import.meta.url);
+  const contractUrl = new URL("../../../docs/ROUTE_AUTHORIZATION_POLICY_CONTRACT.json", import.meta.url);
   const inventoryUrl = new URL("./route-inventory.test.ts", import.meta.url);
   const contract = JSON.parse(await readFile(contractUrl, "utf8")) as {
     schemaVersion: number;
