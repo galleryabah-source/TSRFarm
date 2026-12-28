@@ -185,6 +185,9 @@ test("weather PostgreSQL persistence is idempotent, tenant-scoped and bound to i
       client.release();
     }
     if (fixtureCreated) {
+      // Tenant bootstrap writes a canonical sync change; remove that dependent
+      // row explicitly before deleting the disposable tenant fixture.
+      await adminPool.query("DELETE FROM tsrfarm.sync_changes WHERE tenant_id=$1", [tenantId]);
       await adminPool.query("DELETE FROM tsrfarm.farms WHERE tenant_id=$1", [tenantId]);
       await adminPool.query("DELETE FROM tsrfarm.tenant_memberships WHERE tenant_id=$1", [tenantId]);
       await adminPool.query("DELETE FROM tsrfarm.app_users WHERE id=$1", [userId]);
