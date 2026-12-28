@@ -208,7 +208,11 @@ test("cultivation lifecycle enforces crop ownership, transitions, observations a
         assert.deepEqual(evidenceSnapshot.json().data.media, []);
         assert.deepEqual(evidenceSnapshot.json().data.plantHealthCases, []);
         assert.deepEqual(evidenceSnapshot.json().data.soilEvidence, []);
-        assert.equal(evidenceSnapshot.json().data.knowledgeAvailability.plantHealthProjection, "not_implemented");
+        assert.equal(evidenceSnapshot.json().data.knowledgeAvailability.plantHealthProjection, "available");
+        assert.equal(evidenceSnapshot.json().data.knowledgeAvailability.matchPolicy, "exact_known_dimensions_only");
+        assert.equal(evidenceSnapshot.json().data.knowledgeAvailability.matchedClaims, 0);
+        assert.equal(evidenceSnapshot.json().data.knowledgeAvailability.observationsWithMatches, 0);
+        assert.deepEqual(evidenceSnapshot.json().data.knowledgeMatches, []);
         assert.equal(JSON.stringify(evidenceSnapshot.json()).includes("storage_path"), false);
         assert.equal(JSON.stringify(evidenceSnapshot.json()).includes("storage_bucket"), false);
 
