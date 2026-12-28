@@ -126,6 +126,7 @@ CREATE TRIGGER plant_analysis_advisory_followup_evaluation_link_guard
 
 REVOKE ALL ON FUNCTION guard_plant_analysis_advisory_followup_link() FROM PUBLIC;
 REVOKE ALL ON FUNCTION guard_plant_analysis_advisory_followup_evaluation_link() FROM PUBLIC;
+GRANT UPDATE (source_plant_analysis_advisory_id) ON observations TO app_runtime;
 GRANT SELECT,INSERT ON plant_analysis_advisory_followup_links TO app_runtime;
 REVOKE UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER
   ON plant_analysis_advisory_followup_links FROM app_runtime;
