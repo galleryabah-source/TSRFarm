@@ -367,3 +367,13 @@ Review records persist reviewer membership, role, rationale, selected candidate/
 - Adds a two-connection race test: exactly one concurrent correction may append the next revision; the stale competitor must receive HTTP 409.
 - Asserts contiguous revision history and preserved evidence provenance.
 - Exact-head API/PostgreSQL integration and staging CI required. No production deployment or migration.
+
+
+### A13 — Concurrent Evaluation Idempotency Replay — 2026-12-28
+
+- Closes the concurrent retry gap left after A12: identical requests could both miss the pre-lock idempotency lookup, then the second request could observe a newer revision and return a false stale-revision conflict.
+- Rechecks `(tenant_id, client_mutation_id)` after acquiring the same transaction-scoped revision lock and before reading the latest revision.
+- Identical canonical request hash returns the original immutable evaluation with `replayed=true`; changed payload under the same key returns HTTP 409.
+- Adds a two-connection PostgreSQL race test requiring exactly one HTTP 201 creation and one HTTP 200 replay referencing the same immutable evaluation ID/revision.
+- Preserves the A12 distinct-key correction race and database append-only trigger as final integrity authority.
+- Exact-head API, PostgreSQL integration, database/RLS and disposable staging checks required. No schema migration, production deployment or merge to main.
