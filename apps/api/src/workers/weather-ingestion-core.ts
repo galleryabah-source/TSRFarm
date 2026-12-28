@@ -61,6 +61,8 @@ async function processClaim(pool: Pool, claim: ClaimedWeatherLocation, refreshSe
   const client = await pool.connect();
   let transactionOpen = false;
   try {
+    // Resolve the tenant-owned location in a short transaction. Do not keep a
+    // PostgreSQL transaction open while waiting on the external weather API.
     await client.query("BEGIN");
     transactionOpen = true;
     await client.query("SELECT set_config('app.tenant_id',$1,true)", [claim.tenant_id]);
@@ -84,17 +86,12 @@ async function processClaim(pool: Pool, claim: ClaimedWeatherLocation, refreshSe
         Number(row.location_revision) !== Number(claim.location_revision)) {
       await client.query("ROLLBACK");
       transactionOpen = false;
-      await client.query(
-        "SELECT tsrfarm.cime_fail_weather_location($1,$2,$3,$4,false)",
-        [
-          claim.queue_id,
-          claim.lease_generation,
-          !row || !row.is_active ? "WEATHER_LOCATION_INACTIVE" : "WEATHER_LOCATION_REVISION_SUPERSEDED",
-          !row || !row.is_active
-            ? "Weather location is missing or inactive; ingestion is not retryable."
-            : "Weather location revision changed after this queue item was created."
-        ]
-      );
+      await failClaim(client, claim, {
+        code: !row || !row.is_active ? "WEATHER_LOCATION_INACTIVE" : "WEATHER_LOCATION_REVISION_SUPERSEDED",
+        message: !row || !row.is_active
+          ? "Weather location is missing or inactive; ingestion is not retryable."
+          : "Weather location revision changed after this queue item was created."
+      }, false);
       return;
     }
 
@@ -104,14 +101,23 @@ async function processClaim(pool: Pool, claim: ClaimedWeatherLocation, refreshSe
       latitude: Number(row.latitude),
       longitude: Number(row.longitude)
     };
+    const timezone = row.timezone;
+    await client.query("COMMIT");
+    transactionOpen = false;
+
+    // Provider I/O is deliberately outside a DB transaction. Persistence below
+    // re-checks and locks the active location revision before writing evidence.
     const weather = await getWeatherContext(
       location.latitude,
       location.longitude,
-      row.timezone,
+      timezone,
       fetch,
       { forceRefresh: true }
     );
 
+    await client.query("BEGIN");
+    transactionOpen = true;
+    await client.query("SELECT set_config('app.tenant_id',$1,true)", [claim.tenant_id]);
     if (weather.status === "available") {
       await persistWeatherContext(
         client, claim.tenant_id, location, claim.membership_id, weather,
