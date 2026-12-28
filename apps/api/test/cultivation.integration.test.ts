@@ -625,6 +625,74 @@ test("cultivation lifecycle enforces crop ownership, transitions, observations a
     });
     assert.equal(a7EvaluationHistory.statusCode,200);
     assert.equal(a7EvaluationHistory.json().data.length,3);
+
+    // A11 adversarial route binding: same-tenant but wrong cycle/run/advisory
+    // combinations must not resolve another lifecycle's resources.
+    const wrongCycleFollowupLink=await snapshotRegistryApp.inject({
+      method:"POST",
+      url:`/api/v1/tenants/${tenantId}/planting-cycles/${cycleId}/plant-analysis/runs/${a7RunId}/advisories/${a7AdvisoryId}/followups`,
+      headers,
+      payload:{clientMutationId:"a1100000-0000-4000-8000-000000000001",observationId:a7FollowupObservationId}
+    });
+    assert.equal(wrongCycleFollowupLink.statusCode,404);
+
+    const wrongRunFollowupLink=await snapshotRegistryApp.inject({
+      method:"POST",
+      url:`/api/v1/tenants/${tenantId}/planting-cycles/${a7CycleId}/plant-analysis/runs/${analysisRunId}/advisories/${a7AdvisoryId}/followups`,
+      headers,
+      payload:{clientMutationId:"a1100000-0000-4000-8000-000000000002",observationId:a7FollowupObservationId}
+    });
+    assert.equal(wrongRunFollowupLink.statusCode,404);
+
+    const wrongTenantFollowupLink=await snapshotRegistryApp.inject({
+      method:"POST",
+      url:`/api/v1/tenants/${tenantId}/planting-cycles/${betaCycleId}/plant-analysis/runs/${a7RunId}/advisories/${a7AdvisoryId}/followups`,
+      headers,
+      payload:{clientMutationId:"a1100000-0000-4000-8000-000000000003",observationId:a7FollowupObservationId}
+    });
+    assert.equal(wrongTenantFollowupLink.statusCode,404);
+
+    const wrongCycleFollowupCandidates=await snapshotRegistryApp.inject({
+      method:"GET",
+      url:`/api/v1/tenants/${tenantId}/planting-cycles/${cycleId}/plant-analysis/runs/${a7RunId}/advisories/${a7AdvisoryId}/followup-candidates`,
+      headers
+    });
+    assert.equal(wrongCycleFollowupCandidates.statusCode,404);
+
+    const wrongRunEvaluation=await snapshotRegistryApp.inject({
+      method:"POST",
+      url:`/api/v1/tenants/${tenantId}/planting-cycles/${a7CycleId}/plant-analysis/runs/${analysisRunId}/advisories/${a7AdvisoryId}/followup-evaluations`,
+      headers:{authorization:`Bearer ${roleTokens.agronomist}`},
+      payload:{...a7EvaluationPayload,clientMutationId:"a1100000-0000-4000-8000-000000000004"}
+    });
+    assert.equal(wrongRunEvaluation.statusCode,404);
+
+    const crossTenantEvaluationHistory=await snapshotRegistryApp.inject({
+      method:"GET",
+      url:`/api/v1/tenants/${tenantId}/planting-cycles/${betaCycleId}/plant-analysis/runs/${a7RunId}/advisories/${a7AdvisoryId}/followup-evaluations`,
+      headers
+    });
+    assert.equal(crossTenantEvaluationHistory.statusCode,200);
+    assert.deepEqual(crossTenantEvaluationHistory.json().data,[],
+      "A7 history must not disclose evaluations when tenant/cycle path does not match");
+
+    const followupIdempotencyConflict=await snapshotRegistryApp.inject({
+      method:"POST",
+      url:`/api/v1/tenants/${tenantId}/planting-cycles/${a7CycleId}/plant-analysis/runs/${a7RunId}/advisories/${a7AdvisoryId}/followups`,
+      headers,
+      payload:{...a7LinkPayload,contextNote:"Changed content reusing the same mutation identifier."}
+    });
+    assert.equal(followupIdempotencyConflict.statusCode,409);
+    assert.equal(followupIdempotencyConflict.json().error.code,"A7_IDEMPOTENCY_CONFLICT");
+
+    const evaluationIdempotencyConflict=await snapshotRegistryApp.inject({
+      method:"POST",
+      url:`/api/v1/tenants/${tenantId}/planting-cycles/${a7CycleId}/plant-analysis/runs/${a7RunId}/advisories/${a7AdvisoryId}/followup-evaluations`,
+      headers:{authorization:`Bearer ${roleTokens.agronomist}`},
+      payload:{...a7EvaluationPayload,summary:"Different content with the same idempotency key."}
+    });
+    assert.equal(evaluationIdempotencyConflict.statusCode,409);
+    assert.equal(evaluationIdempotencyConflict.json().error.code,"A7_IDEMPOTENCY_CONFLICT");
     const a8PrimaryHistory=a7EvaluationHistory.json().data.filter(
       (item:{followupObservationId:string})=>item.followupObservationId===a7FollowupObservationId
     );
