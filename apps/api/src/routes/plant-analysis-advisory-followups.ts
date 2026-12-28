@@ -85,7 +85,9 @@ export async function registerPlantAnalysisAdvisoryFollowupRoutes(app:FastifyIns
      RETURNING id`,
     [actor.tenantId,req.params.cycleId,req.params.advisoryId,row.id,req.body.clientMutationId,
      requestHash,payload.contextNote,actor.membershipId]);
-   return{statusCode:201,body:{data:{id:inserted.rows[0].id,observationId:row.id,replayed:false}}};
+   const created=inserted.rows[0];
+   if(!created)return fail(500,"A7_FOLLOWUP_INSERT_FAILED","Tautan observasi tindak lanjut tidak berhasil disimpan.");
+   return{statusCode:201,body:{data:{id:created.id,observationId:row.id,replayed:false}}};
   })
  );
 
