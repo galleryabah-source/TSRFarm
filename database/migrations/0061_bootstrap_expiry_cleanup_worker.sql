@@ -31,7 +31,7 @@ DROP POLICY IF EXISTS sync_bootstrap_cleanup_owner_select ON tsrfarm.sync_bootst
 CREATE POLICY sync_bootstrap_cleanup_owner_select
   ON tsrfarm.sync_bootstrap_sessions
   FOR SELECT TO bootstrap_cleanup_owner
-  USING (true);
+  USING (expires_at <= clock_timestamp());
 
 DROP POLICY IF EXISTS sync_bootstrap_cleanup_owner_delete ON tsrfarm.sync_bootstrap_sessions;
 CREATE POLICY sync_bootstrap_cleanup_owner_delete
