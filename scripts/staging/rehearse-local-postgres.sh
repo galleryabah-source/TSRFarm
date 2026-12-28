@@ -128,7 +128,7 @@ for migration in \
   0048_costing_run_snapshot_registry.sql \
   0049_cime_outbox_dispatcher_fenced.sql \
   0050_plant_health_execution_links.sql \
-  0051_plant_health_effectiveness_followups.sql \\
+  0051_plant_health_effectiveness_followups.sql \
   0052_approved_plant_health_knowledge_projection.sql; do
   psql_file "database/migrations/$migration"
 done
