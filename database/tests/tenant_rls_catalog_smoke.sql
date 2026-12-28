@@ -163,7 +163,7 @@ BEGIN
     SELECT 1 FROM pg_roles
     WHERE rolname IN (
       'app_runtime','app_runtime_ci','app_identity_lock',
-      'weather_ingestion_runtime','cime_monitor_worker','cime_control_owner'
+      'weather_ingestion_runtime','weather_location_lock_owner','cime_monitor_worker','cime_control_owner'
     )
       AND (rolsuper OR rolbypassrls)
   ) THEN
