@@ -305,3 +305,15 @@ The Worker checks the kill switch before requiring a database binding and emits 
 - Measure lock duration, batch duration, cascade cost and oldest eligible age.
 - Confirm expired sessions are already unpageable and active sessions remain readable.
 - Capture exact commit SHA and CI evidence before any destructive staging trial.
+
+### First disposable CI benchmark — exact head `bb13a59720f6b86e282d922e56eda107ee6ff4dd`
+
+| Synthetic records | Preflight aggregation | Item materialization | Logical JSON payload | Temporary relation size |
+|---:|---:|---:|---:|---:|
+| 1,000 | 2.95 ms | 2.88 ms | 1,066,786 bytes | 1,499,136 bytes |
+| 10,000 | 23.90 ms | 24.83 ms | 10,687,788 bytes | 14,360,576 bytes |
+| 50,000 | 117.81 ms | 121.49 ms | 53,527,788 bytes | 71,516,160 bytes |
+
+The fixture averages approximately 1.07 KB logical JSON per item and approximately 1.43 KB of temporary relation storage per item at these scales. This is one synthetic local CI sample, not a production capacity guarantee or a quota recommendation. Repeat with representative payload distributions and target Supabase hardware before setting limits.
+
+Exact-head CI: [Database checks](https://github.com/galleryabah-source/TSRFarm/actions/runs/52213654660) PASS; [API checks](https://github.com/galleryabah-source/TSRFarm/actions/runs/52213654598) PASS; [disposable staging](https://github.com/galleryabah-source/TSRFarm/actions/runs/52213654657) PASS.
