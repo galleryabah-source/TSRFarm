@@ -228,7 +228,7 @@ BEGIN
     INSERT INTO tsrfarm.plant_analysis_evidence_snapshots (
       tenant_id,planting_cycle_id,as_of_date,client_mutation_id,content_sha256,
       snapshot_document,observation_count,metric_count,plant_health_case_count,
-      evidence_count,historical_stage_count,captured_by_membership_id
+      evidence_count,historical_stage_count,captured_by_membership_id,schema_version,assembler_version
     ) VALUES (
       'e1100000-0000-4000-8000-000000000001',
       'e2100000-0000-4000-8000-000000000001',DATE '2026-12-28',
@@ -237,7 +237,8 @@ BEGIN
         'assemblerVersion','a1-differential-input-v1',
         'tenantId','e1100000-0000-4000-8000-000000000001',
         'cycleId','e2100000-0000-4000-8000-000000000001','asOfDate','2026-12-28'),
-      0,0,0,0,0,'e4100000-0000-4000-8000-000000000001'
+      0,0,0,0,0,'e4100000-0000-4000-8000-000000000001',
+      'plant-analysis-evidence-snapshot-v1','a1-differential-input-v1'
     );
     RAISE EXCEPTION 'Snapshot registry insert unexpectedly bypassed tenant context';
   EXCEPTION WHEN insufficient_privilege THEN NULL;
