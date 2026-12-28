@@ -135,7 +135,8 @@ for migration in \
   0055_revoke_runtime_hard_delete.sql \
   0056_tenant_scope_bootstrap_session_items.sql \
   0057_weather_evidence_persistence.sql \
-  0058_weather_location_revision_provenance.sql; do
+  0058_weather_location_revision_provenance.sql \
+  0059_weather_cime_scheduler.sql; do
   psql_file "database/migrations/$migration"
 done
 
@@ -165,7 +166,8 @@ for test_file in \
   production_costing_policy_smoke.sql \
   costing_decision_evidence_smoke.sql \
   costing_run_snapshot_registry_smoke.sql \
-  weather_evidence_persistence_smoke.sql; do
+  weather_evidence_persistence_smoke.sql \
+  weather_cime_scheduler_smoke.sql; do
   psql_file "database/tests/$test_file"
 done
 psql_file "database/tests/issuer_aware_identity_smoke.sql"
