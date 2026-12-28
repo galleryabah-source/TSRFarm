@@ -38,6 +38,15 @@ BEGIN
      OR has_table_privilege('bootstrap_cleanup_worker','tsrfarm.sync_bootstrap_sessions','SELECT')
      OR has_table_privilege('bootstrap_cleanup_worker','tsrfarm.sync_bootstrap_sessions','UPDATE')
      OR has_column_privilege('bootstrap_cleanup_owner','tsrfarm.sync_bootstrap_sessions','expires_at','UPDATE')
+     OR has_column_privilege('bootstrap_cleanup_owner','tsrfarm.sync_bootstrap_sessions','tenant_id','SELECT')
+     OR has_column_privilege('bootstrap_cleanup_owner','tsrfarm.sync_bootstrap_sessions','created_by','SELECT')
+     OR has_column_privilege('bootstrap_cleanup_owner','tsrfarm.sync_bootstrap_sessions','cursor_watermark','SELECT')
+     OR has_column_privilege('bootstrap_cleanup_owner','tsrfarm.sync_bootstrap_sessions','completed_at','SELECT')
+     OR has_column_privilege('bootstrap_cleanup_owner','tsrfarm.sync_bootstrap_sessions','invalidated_at','SELECT')
+     OR NOT has_column_privilege('bootstrap_cleanup_owner','tsrfarm.sync_bootstrap_sessions','id','SELECT')
+     OR NOT has_column_privilege('bootstrap_cleanup_owner','tsrfarm.sync_bootstrap_sessions','item_count','SELECT')
+     OR NOT has_column_privilege('bootstrap_cleanup_owner','tsrfarm.sync_bootstrap_sessions','payload_bytes','SELECT')
+     OR NOT has_column_privilege('bootstrap_cleanup_owner','tsrfarm.sync_bootstrap_sessions','expires_at','SELECT')
      OR NOT has_column_privilege('bootstrap_cleanup_owner','tsrfarm.sync_bootstrap_sessions','id','UPDATE')
      OR has_table_privilege('app_runtime','tsrfarm.sync_bootstrap_sessions','DELETE') THEN
     RAISE EXCEPTION 'bootstrap cleanup worker or API runtime has excessive/missing privileges';
