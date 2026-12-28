@@ -57,8 +57,8 @@ async function failClaim(
   );
 }
 
-async function processClaim(pool: Pool, claim: ClaimedWeatherLocation, refreshSeconds: number, signal?: AbortSignal): Promise<void> {
-  if (signal?.aborted) return;
+async function processClaim(pool: Pool, claim: ClaimedWeatherLocation, refreshSeconds: number, signal?: AbortSignal): Promise<boolean> {
+  if (signal?.aborted) return false;
   const startedAt = Date.now();
   const client = await pool.connect();
   let transactionOpen = false;
@@ -94,7 +94,7 @@ async function processClaim(pool: Pool, claim: ClaimedWeatherLocation, refreshSe
           ? "Weather location is missing or inactive; ingestion is not retryable."
           : "Weather location revision changed after this queue item was created."
       }, false);
-      return;
+      return true;
     }
 
     const location: WeatherLocationRecord = {
@@ -125,7 +125,7 @@ async function processClaim(pool: Pool, claim: ClaimedWeatherLocation, refreshSe
     // The CIME lease expires and is reclaimed; no provider failure is recorded.
     if (signal?.aborted) {
       console.info(JSON.stringify({ event: "weather_ingestion_interrupted_for_shutdown", queueId: claim.queue_id }));
-      return;
+      return false;
     }
 
     await client.query("BEGIN");
@@ -149,7 +149,7 @@ async function processClaim(pool: Pool, claim: ClaimedWeatherLocation, refreshSe
       await client.query("ROLLBACK");
       transactionOpen = false;
       console.info(JSON.stringify({ event: "weather_ingestion_interrupted_for_shutdown", queueId: claim.queue_id }));
-      return;
+      return false;
     }
     await client.query("COMMIT");
     transactionOpen = false;
@@ -158,7 +158,7 @@ async function processClaim(pool: Pool, claim: ClaimedWeatherLocation, refreshSe
     // but the lease must remain unacknowledged so CIME can safely retry it.
     if (signal?.aborted) {
       console.info(JSON.stringify({ event: "weather_ingestion_interrupted_for_shutdown", queueId: claim.queue_id }));
-      return;
+      return false;
     }
 
     if (weather.status === "available") {
@@ -202,11 +202,12 @@ async function processClaim(pool: Pool, claim: ClaimedWeatherLocation, refreshSe
         durationMs: Date.now() - startedAt
       }));
     }
+    return true;
   } catch (error) {
     if (transactionOpen) await client.query("ROLLBACK").catch(() => undefined);
     if (signal?.aborted) {
       console.info(JSON.stringify({ event: "weather_ingestion_interrupted_for_shutdown", queueId: claim.queue_id }));
-      return;
+      return false;
     }
     try {
       await failClaim(client, claim, error);
@@ -226,6 +227,7 @@ async function processClaim(pool: Pool, claim: ClaimedWeatherLocation, refreshSe
       durationMs: Date.now() - startedAt,
       error: errorMetadata(error)
     }));
+    return true;
   } finally {
     client.release();
   }
@@ -259,8 +261,8 @@ export async function runWeatherIngestionBatch(
   let processed = 0;
   for (const claim of claims) {
     if (signal?.aborted) break;
-    await processClaim(pool, claim, options.refreshSeconds, signal);
-    processed += 1;
+    const completed = await processClaim(pool, claim, options.refreshSeconds, signal);
+    if (completed) processed += 1;
   }
   return { claimed: claims.length, processed };
 }
