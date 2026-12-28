@@ -644,6 +644,64 @@ test("cultivation lifecycle enforces crop ownership, transitions, observations a
       const accepted=concurrentResults.find(result=>result.statusCode===201);
       assert.equal(accepted?.json().data.revisionNo,3);
       assert.equal(accepted?.json().data.supersedesEvaluationId,a8Correction.json().data.id);
+      // A13: two identical requests with the same idempotency key may both
+      // pass the initial lookup before the first transaction commits. The
+      // serialized second request must replay the exact first result.
+      const concurrentReplayPayload={
+        ...a7EvaluationPayload,
+        followupLinkId:a8NoMetricLink.json().data.id,
+        clientMutationId:"a1300000-0000-4000-8000-000000000001",
+        outcome:"mixed" as const,
+        summary:"Concurrent identical correction must replay the same immutable evaluation.",
+        supersedesEvaluationId:a8MissingFollowupEvaluation.json().data.id,
+        revisionReason:"Concurrent retry of the same correction request."
+      };
+      const concurrentReplayResults=await Promise.all([1,2].map(()=>concurrencyApp.inject({
+        method:"POST",
+        url:`/api/v1/tenants/${tenantId}/planting-cycles/${a7CycleId}/plant-analysis/runs/${a7RunId}/advisories/${a7AdvisoryId}/followup-evaluations`,
+        headers:{authorization:`Bearer ${roleTokens.agronomist}`},
+        payload:concurrentReplayPayload
+      })));
+      assert.deepEqual(concurrentReplayResults.map(result=>result.statusCode).sort(),[200,201]);
+      const concurrentCreated=concurrentReplayResults.find(result=>result.statusCode===201);
+      const concurrentReplayed=concurrentReplayResults.find(result=>result.statusCode===200);
+      assert.ok(concurrentCreated?.json().data.id);
+      assert.equal(concurrentReplayed?.json().replayed,true);
+      assert.equal(concurrentReplayed?.json().data.id,concurrentCreated?.json().data.id);
+      assert.equal(concurrentReplayed?.json().data.revisionNo,2);
+
+      // A single tenant mutation key cannot be raced across two different
+      // advisory/follow-up pairs: one payload wins, the changed payload gets
+      // the deterministic idempotency conflict rather than a database 500.
+      const crossPairMutationId="a1300000-0000-4000-8000-000000000002";
+      const crossPairPayloads=[
+        {
+          ...a7EvaluationPayload,
+          clientMutationId:crossPairMutationId,
+          outcome:"mixed" as const,
+          summary:"Concurrent key reuse on the original follow-up pair.",
+          supersedesEvaluationId:accepted?.json().data.id,
+          revisionReason:"Correction recorded after the concurrent A12 revision."
+        },
+        {
+          ...a7EvaluationPayload,
+          followupLinkId:a8NoMetricLink.json().data.id,
+          clientMutationId:crossPairMutationId,
+          outcome:"unchanged" as const,
+          summary:"Concurrent key reuse on a different follow-up pair.",
+          supersedesEvaluationId:concurrentCreated?.json().data.id,
+          revisionReason:"Correction attempted with a reused tenant mutation key."
+        }
+      ];
+      const crossPairResults=await Promise.all(crossPairPayloads.map(payload=>concurrencyApp.inject({
+        method:"POST",
+        url:`/api/v1/tenants/${tenantId}/planting-cycles/${a7CycleId}/plant-analysis/runs/${a7RunId}/advisories/${a7AdvisoryId}/followup-evaluations`,
+        headers:{authorization:`Bearer ${roleTokens.agronomist}`},
+        payload
+      })));
+      assert.deepEqual(crossPairResults.map(result=>result.statusCode).sort(),[201,409]);
+      const crossPairConflict=crossPairResults.find(result=>result.statusCode===409);
+      assert.equal(crossPairConflict?.json().error.code,"A7_IDEMPOTENCY_CONFLICT");
     }finally{
       await concurrencyApp.close();
       await concurrencyPool.end();
@@ -665,7 +723,8 @@ test("cultivation lifecycle enforces crop ownership, transitions, observations a
       method:"GET",url:`/api/v1/tenants/${tenantId}/planting-cycles/${a7CycleId}/plant-analysis/runs/${a7RunId}/advisories/${a7AdvisoryId}/followup-evaluations`,headers
     });
     assert.equal(a7EvaluationHistory.statusCode,200);
-    assert.equal(a7EvaluationHistory.json().data.length,4);
+    assert.equal(a7EvaluationHistory.json().data.length,6,
+      "A12 and A13 concurrency cases must append exactly two additional immutable evaluation revisions");
 
     // A11 adversarial route binding: same-tenant but wrong cycle/run/advisory
     // combinations must not resolve another lifecycle's resources.
@@ -737,10 +796,19 @@ test("cultivation lifecycle enforces crop ownership, transitions, observations a
     const a8PrimaryHistory=a7EvaluationHistory.json().data.filter(
       (item:{followupObservationId:string})=>item.followupObservationId===a7FollowupObservationId
     );
-    assert.equal(a8PrimaryHistory.length,3);
-    assert.equal(a8PrimaryHistory[0].revisionNo,1);
-    assert.equal(a8PrimaryHistory[1].revisionNo,2);
-    assert.equal(a8PrimaryHistory[2].revisionNo,3);
+    const a8SecondaryHistory=a7EvaluationHistory.json().data.filter(
+      (item:{followupObservationId:string})=>item.followupObservationId===a8NoMetricFollowup.json().data.id
+    );
+    // The cross-pair race intentionally leaves the winning pair nondeterministic.
+    // Exactly one pair receives one extra revision; both chains stay contiguous.
+    assert.ok(
+      (a8PrimaryHistory.length===4&&a8SecondaryHistory.length===2)||
+      (a8PrimaryHistory.length===3&&a8SecondaryHistory.length===3)
+    );
+    for(const history of [a8PrimaryHistory,a8SecondaryHistory]){
+      assert.deepEqual(history.map((item:{revisionNo:number})=>item.revisionNo),
+        history.map((_:unknown,index:number)=>index+1));
+    }
     const viewerCannotEvaluateA7=await snapshotRegistryApp.inject({
       method:"POST",url:`/api/v1/tenants/${tenantId}/planting-cycles/${a7CycleId}/plant-analysis/runs/${a7RunId}/advisories/${a7AdvisoryId}/followup-evaluations`,
       headers:{authorization:`Bearer ${viewerToken}`},
