@@ -11,6 +11,8 @@ import { DeviceManagement } from "./device-management";
 import { CareCalendar } from "./care-calendar";
 import { GrowthMonitoringTimeline } from "./growth-monitoring-timeline";
 import { FarmGisMap } from "./farm-gis-map";
+import { formatWeatherTimestamp } from "@/lib/weather-time.mjs";
+import { isValidMapCoordinate } from "@/lib/farm-gis-geometry.mjs";
 
 type Farm = { id:string; name:string; regency?:string|null; latitude?:number|string|null; longitude?:number|string|null; areaValue?:number|null; areaUnit?:string|null };
 type PlotBoundary = { type:"MultiPolygon"; coordinates:number[][][][] };
@@ -247,7 +249,7 @@ export function FarmManagement({ tenantId, role }: { tenantId:string; role:strin
     const farm=farms.find(item=>item.id===farmId);
     if(farm?.latitude==null||farm?.longitude==null)return null;
     const latitude=Number(farm.latitude),longitude=Number(farm.longitude);
-    return Number.isFinite(latitude)&&Number.isFinite(longitude)?{latitude,longitude}:null;
+    return isValidMapCoordinate(latitude,longitude)?{latitude,longitude}:null;
   },[farms,farmId]);
   const savePlotBoundary=useCallback(async(selectedPlotId:string,boundary:PlotBoundary,expectedRevision:number)=>{
     if(!farmId)throw new Error("Pilih kebun sebelum menyimpan batas lahan.");
@@ -265,6 +267,13 @@ export function FarmManagement({ tenantId, role }: { tenantId:string; role:strin
   },[farmId,loadPlots,request,tenantId]);
 
   const selectedCycle=cycles.find(c=>c.id===cycleId)??null;
+  const selectedCycleFarmId=selectedCycle
+    ? plots.find(plot=>plot.id===selectedCycle.plotId)?.farmId??null
+    : null;
+  const weatherForSelectedFarm=
+    selectedCycle && selectedCycleFarmId===farmId && decisionEvidence?.cycle.id===selectedCycle.id
+      ? decisionEvidence.weather
+      : null;
 
   async function runAction(action:()=>Promise<void>, successMessage="Perubahan berhasil disimpan.") {
     setSaving(true);setError("");setNotice("");
@@ -373,7 +382,8 @@ export function FarmManagement({ tenantId, role }: { tenantId:string; role:strin
                 <span>{decisionEvidence.weather.current.windSpeedKmh===null?"—":`${decisionEvidence.weather.current.windSpeedKmh} km/j`} angin</span>
               </div>}
               {decisionEvidence.weather.daily.length>0&&<ul>{decisionEvidence.weather.daily.map(day=><li key={day.date}>{day.date}: {day.temperatureMinC??"—"}–{day.temperatureMaxC??"—"}°C · hujan {day.precipitationSumMm??"—"} mm</li>)}</ul>}
-              {decisionEvidence.weather.fetchedAt&&<small className="muted">Diambil: {new Date(decisionEvidence.weather.fetchedAt).toLocaleString("id-ID",{timeZone:"Asia/Jakarta"})} WIB</small>}
+              {decisionEvidence.weather.current?.observedAt&&<small className="muted">Waktu data penyedia: {decisionEvidence.weather.current.observedAt}{decisionEvidence.weather.timezone? ` (${decisionEvidence.weather.timezone})`:""}</small>}
+              {decisionEvidence.weather.fetchedAt&&<small className="muted">Diambil: {formatWeatherTimestamp(decisionEvidence.weather.fetchedAt, decisionEvidence.weather.timezone) ?? "waktu tidak valid"}</small>}
               {decisionEvidence.weather.reason&&<p className="muted">{decisionEvidence.weather.reason}</p>}
               <small className="muted">{decisionEvidence.weather.attribution}</small>
             </div>
@@ -389,15 +399,15 @@ export function FarmManagement({ tenantId, role }: { tenantId:string; role:strin
           <div><p className="eyebrow">GIS · RUANG SPASIAL KEBUN</p><h3 id="farm-gis-heading">Peta kebun & petak</h3>
             <p className="muted">Batas petak ditampilkan hanya jika geometri GeoJSON tervalidasi tersedia. Titik pusat kebun tetap menjadi data lokasi yang terpisah.</p>
           </div>
-          <span className={farms.find(item=>item.id===farmId)?.latitude!=null&&farms.find(item=>item.id===farmId)?.longitude!=null?"state-pill state-active":"state-pill state-planned"}>
-            {farms.find(item=>item.id===farmId)?.latitude!=null&&farms.find(item=>item.id===farmId)?.longitude!=null?"Titik kebun tersedia":"Titik kebun belum tersedia"}
+          <span className={gisCenter?"state-pill state-active":"state-pill state-planned"}>
+            {gisCenter?"Titik kebun tersedia":farms.find(item=>item.id===farmId)?.latitude!=null&&farms.find(item=>item.id===farmId)?.longitude!=null?"Koordinat tidak valid":"Titik kebun belum tersedia"}
           </span>
         </div>
-        {farmId && farms.find(item=>item.id===farmId)?.latitude!=null && farms.find(item=>item.id===farmId)?.longitude!=null ? <div className="farm-gis-location">
+        {farmId && gisCenter ? <div className="farm-gis-location">
           <span className="farm-gis-plot-symbol" aria-hidden="true">⌖</span>
-          <span><strong>{farms.find(item=>item.id===farmId)?.name}</strong><small>Koordinat pusat kebun · {Number(farms.find(item=>item.id===farmId)?.latitude).toFixed(6)}, {Number(farms.find(item=>item.id===farmId)?.longitude).toFixed(6)}</small></span>
-          <a href={`https://www.openstreetmap.org/?mlat=${farms.find(item=>item.id===farmId)?.latitude}&mlon=${farms.find(item=>item.id===farmId)?.longitude}#map=16/${farms.find(item=>item.id===farmId)?.latitude}/${farms.find(item=>item.id===farmId)?.longitude}`} target="_blank" rel="noreferrer">Buka peta</a>
-        </div> : <p className="muted">Koordinat pusat kebun belum dicatat. Lengkapi lokasi farm sebelum menampilkan titik pada peta.</p>}
+          <span><strong>{farms.find(item=>item.id===farmId)?.name}</strong><small>Koordinat pusat kebun · {gisCenter.latitude.toFixed(6)}, {gisCenter.longitude.toFixed(6)}</small></span>
+          <a href={`https://www.openstreetmap.org/?mlat=${gisCenter.latitude}&mlon=${gisCenter.longitude}#map=16/${gisCenter.latitude}/${gisCenter.longitude}`} target="_blank" rel="noreferrer">Buka peta</a>
+        </div> : <p className="muted">Lokasi pusat kebun belum dapat ditampilkan. Periksa kelengkapan dan rentang koordinat lintang/bujur pada data farm.</p>}
         {plots.length===0 ? <p className="muted">Belum ada petak untuk ditampilkan pada ruang GIS.</p> :
           <div className="farm-gis-plot-list">{plots.map(plot=><button key={plot.id} type="button" className={plotId===plot.id?"farm-gis-plot active":"farm-gis-plot"} onClick={()=>setPlotId(plot.id)}>
             <span className="farm-gis-plot-symbol" aria-hidden="true">⌖</span>
@@ -408,6 +418,7 @@ export function FarmManagement({ tenantId, role }: { tenantId:string; role:strin
           plots={plots.filter(item=>item.farmId===farmId)}
           selectedPlotId={plotId}
           center={gisCenter}
+          weatherContext={weatherForSelectedFarm}
           onSelectPlot={setPlotId}
           onSaveBoundary={savePlotBoundary}
         />

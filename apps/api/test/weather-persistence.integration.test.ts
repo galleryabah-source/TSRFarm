@@ -132,6 +132,22 @@ test("weather PostgreSQL persistence is idempotent, tenant-scoped and bound to i
     assert.equal(await readLastWeatherContext(
       client, tenantId, movedLocation.id, Date.parse("2026-12-28T00:06:00.000Z")
     ), null, "old-coordinate evidence must not be presented for a new location revision");
+    await assert.rejects(
+      persistWeatherContext(
+        client, tenantId, location, membershipId,
+        context("2026-12-28T00:06:30.000Z", 26.9)
+      ),
+      /WEATHER_LOCATION_REVISION_SUPERSEDED/,
+      "an in-flight response from the old coordinate revision must not be persisted"
+    );
+    await assert.rejects(
+      recordWeatherProviderFailure(
+        client, tenantId, location, membershipId, "provider_unavailable",
+        "late failure from superseded coordinate revision"
+      ),
+      /WEATHER_LOCATION_REVISION_SUPERSEDED/,
+      "a stale worker must not overwrite provider health for the current revision"
+    );
     await recordWeatherProviderFailure(
       client, tenantId, movedLocation, membershipId, "provider_unavailable",
       "CI simulates provider outage after farm coordinates change"

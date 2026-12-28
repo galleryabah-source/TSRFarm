@@ -23,6 +23,37 @@ BEGIN
      OR NOT has_table_privilege('weather_ingestion_runtime','tsrfarm.weather_provider_status','UPDATE') THEN
     RAISE EXCEPTION 'Weather runtime worker privileges are incomplete';
   END IF;
+  IF NOT EXISTS (
+       SELECT 1 FROM pg_roles
+       WHERE rolname='weather_location_lock_owner'
+         AND NOT rolcanlogin AND NOT rolsuper AND NOT rolbypassrls
+     )
+     OR NOT has_table_privilege(
+       'weather_location_lock_owner','tsrfarm.weather_locations','SELECT')
+     OR has_table_privilege(
+       'weather_location_lock_owner','tsrfarm.weather_locations','UPDATE')
+     OR NOT has_column_privilege(
+       'weather_location_lock_owner','tsrfarm.weather_locations','location_revision','UPDATE')
+     OR has_column_privilege(
+       'weather_location_lock_owner','tsrfarm.weather_locations','latitude','UPDATE')
+     OR has_column_privilege(
+       'weather_location_lock_owner','tsrfarm.weather_locations','longitude','UPDATE')
+     OR has_table_privilege(
+       'weather_ingestion_runtime','tsrfarm.weather_locations','UPDATE')
+     OR has_column_privilege(
+       'weather_ingestion_runtime','tsrfarm.weather_locations','location_revision','UPDATE')
+     OR NOT has_function_privilege(
+       'weather_ingestion_runtime',
+       'tsrfarm.weather_lock_location_revision(uuid,uuid)','EXECUTE')
+     OR NOT has_function_privilege(
+       'app_runtime',
+       'tsrfarm.weather_lock_location_revision(uuid,uuid)','EXECUTE')
+     OR (SELECT r.rolname
+         FROM pg_proc p JOIN pg_roles r ON r.oid=p.proowner
+         WHERE p.oid='tsrfarm.weather_lock_location_revision(uuid,uuid)'::regprocedure)
+        <> 'weather_location_lock_owner' THEN
+    RAISE EXCEPTION 'Weather location revision lock must use its isolated SELECT-only NOLOGIN owner';
+  END IF;
   IF NOT has_function_privilege('app_runtime',
       'tsrfarm.weather_enqueue_location(uuid,uuid,bigint,numeric,numeric,text,uuid)','EXECUTE')
      OR NOT has_function_privilege('cime_monitor_worker',

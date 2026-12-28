@@ -822,6 +822,9 @@ BEGIN
         (p.proname = 'weather_enqueue_location'
           AND p.oid = 'tsrfarm.weather_enqueue_location(uuid,uuid,bigint,numeric,numeric,text,uuid)'::regprocedure)
         OR
+        (p.proname = 'weather_lock_location_revision'
+          AND p.oid = 'tsrfarm.weather_lock_location_revision(uuid,uuid)'::regprocedure)
+        OR
         (p.proname = 'cime_claim_weather_locations'
           AND p.oid = 'tsrfarm.cime_claim_weather_locations(integer,integer)'::regprocedure)
         OR
@@ -839,8 +842,8 @@ BEGIN
     SELECT count(*) FROM pg_proc p
     JOIN pg_namespace n ON n.oid = p.pronamespace
     WHERE n.nspname = 'tsrfarm' AND p.prosecdef
-  ) <> 14 THEN
-    RAISE EXCEPTION 'Expected exactly fourteen SECURITY DEFINER functions in tsrfarm';
+  ) <> 15 THEN
+    RAISE EXCEPTION 'Expected exactly fifteen SECURITY DEFINER functions in tsrfarm';
   END IF;
 
   -- SECURITY DEFINER entry points must not be callable by PUBLIC. Only the
@@ -925,6 +928,34 @@ BEGIN
   END IF;
 
   IF NOT has_function_privilege(
+       'weather_ingestion_runtime',
+       'tsrfarm.weather_lock_location_revision(uuid,uuid)', 'EXECUTE'
+     )
+     OR NOT has_function_privilege(
+       'app_runtime',
+       'tsrfarm.weather_lock_location_revision(uuid,uuid)', 'EXECUTE'
+     )
+     OR NOT has_function_privilege(
+       'app_runtime_ci',
+       'tsrfarm.weather_lock_location_revision(uuid,uuid)', 'EXECUTE'
+     )
+     OR EXISTS (
+       SELECT 1 FROM pg_proc p
+       JOIN pg_namespace n ON n.oid=p.pronamespace
+       CROSS JOIN LATERAL aclexplode(COALESCE(p.proacl,acldefault('f',p.proowner))) acl
+       WHERE n.nspname='tsrfarm'
+         AND p.oid='tsrfarm.weather_lock_location_revision(uuid,uuid)'::regprocedure
+         AND acl.grantee NOT IN (
+           p.proowner,
+           (SELECT oid FROM pg_roles WHERE rolname='app_runtime'),
+           (SELECT oid FROM pg_roles WHERE rolname='weather_ingestion_runtime')
+         )
+         AND acl.privilege_type='EXECUTE'
+     ) THEN
+    RAISE EXCEPTION 'Weather location lock function grants do not match the reviewed capability allowlist';
+  END IF;
+
+  IF NOT has_function_privilege(
        'app_runtime', 'tsrfarm.lock_active_tenant_membership(uuid,uuid)', 'EXECUTE'
      )
      OR NOT has_function_privilege(
@@ -939,17 +970,18 @@ BEGIN
     RAISE EXCEPTION 'Restricted runtime role and CI login must inherit required identity lock EXECUTE';
   END IF;
 
-  -- The schema contains exactly twenty-two reviewed application and CIME functions.
+  -- The schema contains exactly twenty-three reviewed application and CIME functions.
   -- This includes costing decision evidence, costing snapshot triggers and weather CIME functions.
   -- PostgreSQL grants EXECUTE to PUBLIC by default; migrations revoke that
   -- default. The CI runtime login inherits only identity-lock entry points and
-  -- the tenant-context-bound weather enqueue capability from app_runtime.
+  -- the tenant-context-bound weather enqueue capability and the row-lock
+  -- capability from app_runtime.
   IF (
     SELECT count(*)
     FROM pg_proc p
     JOIN pg_namespace n ON n.oid = p.pronamespace
     WHERE n.nspname = 'tsrfarm'
-  ) <> 22 THEN
+  ) <> 23 THEN
     RAISE EXCEPTION 'Unexpected application function inventory; review every new tsrfarm function';
   END IF;
 
@@ -985,7 +1017,8 @@ BEGIN
           p.oid NOT IN (
             'tsrfarm.lock_active_tenant_membership(uuid,uuid)'::regprocedure,
             'tsrfarm.lock_active_app_user(text,text)'::regprocedure,
-            'tsrfarm.weather_enqueue_location(uuid,uuid,bigint,numeric,numeric,text,uuid)'::regprocedure
+            'tsrfarm.weather_enqueue_location(uuid,uuid,bigint,numeric,numeric,text,uuid)'::regprocedure,
+            'tsrfarm.weather_lock_location_revision(uuid,uuid)'::regprocedure
           )
           AND has_function_privilege('app_runtime_ci', p.oid, 'EXECUTE')
         )

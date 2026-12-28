@@ -175,6 +175,7 @@ jobs:
           psql -v ON_ERROR_STOP=1 -f database/migrations/0057_weather_evidence_persistence.sql
           psql -v ON_ERROR_STOP=1 -f database/migrations/0058_weather_location_revision_provenance.sql
           psql -v ON_ERROR_STOP=1 -f database/migrations/0059_weather_cime_scheduler.sql
+          psql -v ON_ERROR_STOP=1 -f database/migrations/0060_weather_location_revision_lock.sql
           psql -v ON_ERROR_STOP=1 -f database/tests/production_costing_policy_smoke.sql
           psql -v ON_ERROR_STOP=1 -f database/tests/costing_decision_evidence_smoke.sql
           psql -v ON_ERROR_STOP=1 -f database/tests/costing_run_snapshot_registry_smoke.sql
@@ -251,6 +252,51 @@ jobs:
       - name: Remove API container
         if: always()
         run: docker rm --force tsrfarm-api-ci || true
+
+  cloudflare-worker-runtime:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: apps/api
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Install API dependencies
+        run: npm ci
+
+      - name: Validate API Worker bundle without uploading
+        run: npx --yes wrangler@4.177.0 deploy --dry-run --config wrangler.jsonc
+
+      - name: Start local Workers runtime
+        run: |
+          npx --yes wrangler@4.177.0 dev --local --port 8788 --ip 127.0.0.1 > /tmp/tsrfarm-api-worker.log 2>&1 &
+          echo $! > /tmp/tsrfarm-api-worker.pid
+          for attempt in $(seq 1 45); do
+            if curl --fail --silent http://127.0.0.1:8788/healthz; then
+              exit 0
+            fi
+            if ! kill -0 "$(cat /tmp/tsrfarm-api-worker.pid)" 2>/dev/null; then
+              cat /tmp/tsrfarm-api-worker.log
+              exit 1
+            fi
+            sleep 1
+          done
+          cat /tmp/tsrfarm-api-worker.log
+          exit 1
+
+      - name: Stop local Workers runtime
+        if: always()
+        run: |
+          if [ -f /tmp/tsrfarm-api-worker.pid ]; then
+            kill "$(cat /tmp/tsrfarm-api-worker.pid)" 2>/dev/null || true
+          fi
 
   browser-sync-e2e:
     runs-on: ubuntu-latest

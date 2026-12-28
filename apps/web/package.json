@@ -10,12 +10,15 @@
     "build": "next build",
     "start": "next start",
     "lint": "tsc --noEmit",
-    "test": "node --test test/*.test.mjs"
+    "test": "node --test test/*.test.mjs",
+    "cf:build": "opennextjs-cloudflare build",
+    "cf:preview": "npm run cf:build && wrangler dev",
+    "cf:dry-run": "npm run cf:build && wrangler deploy --dry-run"
   },
   "dependencies": {
     "@supabase/ssr": "^0.6.1",
     "@supabase/supabase-js": "^2.49.4",
-    "next": "15.5.29",
+    "next": "15.5.31",
     "react": "^19.0.0",
     "react-dom": "^19.0.0",
     "maplibre-gl": "^6.23.1"
@@ -24,11 +27,14 @@
     "@types/node": "^22.13.4",
     "@types/react": "^19.0.10",
     "@types/react-dom": "^19.0.4",
-    "typescript": "^5.7.3"
+    "typescript": "^5.7.3",
+    "@opennextjs/cloudflare": "1.21.2",
+    "wrangler": "4.177.0"
   },
   "overrides": {
     "next": {
       "postcss": "^8.5.34"
-    }
+    },
+    "terser": "^5.51.4"
   }
 }

@@ -52,6 +52,34 @@ function numeric(value: unknown): number | null {
   return typeof value === "number" && Number.isFinite(value) ? value : null;
 }
 
+function validOptionalNumber(
+  value: unknown,
+  predicate: (number: number) => boolean
+): boolean {
+  return value === undefined || value === null ||
+    (typeof value === "number" && Number.isFinite(value) && predicate(value));
+}
+
+function validProviderDate(value: unknown): value is string {
+  if (typeof value !== "string") return false;
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
+  if (!match) return false;
+  const year = Number(match[1]);
+  const month = Number(match[2]);
+  const day = Number(match[3]);
+  const parsed = new Date(Date.UTC(year, month - 1, day));
+  return parsed.getUTCFullYear() === year &&
+    parsed.getUTCMonth() === month - 1 &&
+    parsed.getUTCDate() === day;
+}
+
+function validProviderDateTime(value: unknown): value is string {
+  if (typeof value !== "string") return false;
+  const match = /^(\d{4})-(\d{2})-(\d{2})T([01]\d|2[0-3]):([0-5]\d)(?::([0-5]\d))?$/.exec(value);
+  if (!match) return false;
+  return validProviderDate(`${match[1]}-${match[2]}-${match[3]}`);
+}
+
 function unavailable(
   status: WeatherContext["status"],
   reason: string
@@ -94,7 +122,9 @@ export async function getWeatherContext(
     return unavailable("location_unavailable", "Koordinat lokasi kebun belum tersedia atau tidak valid.");
   }
 
-  const cacheKey = `${latitude.toFixed(4)}:${longitude.toFixed(4)}:${timezone ?? "auto"}`;
+  // Keep full coordinate precision: rounding can reuse a previous farm point's cache
+  // after a small but legitimate location edit and misattribute weather evidence.
+  const cacheKey = `${latitude}:${longitude}:${timezone ?? "auto"}`;
   const now = (options.now ?? Date.now)();
   const cached = cache.get(cacheKey);
   if (!options.forceRefresh && cached && cached.expiresAt > now) return cached.value;
@@ -132,14 +162,33 @@ export async function getWeatherContext(
       "Format data cuaca tidak dapat dibaca; data terakhir ditampilkan jika masih dalam batas kesegaran.");
   }
 
-  const currentTime = typeof payload.current?.time === "string" ? payload.current.time : null;
+  const currentTime = payload.current?.time;
   const dates = Array.isArray(payload.daily?.time) ? payload.daily.time : [];
   const minimums = Array.isArray(payload.daily?.temperature_2m_min) ? payload.daily.temperature_2m_min : [];
   const maximums = Array.isArray(payload.daily?.temperature_2m_max) ? payload.daily.temperature_2m_max : [];
   const rainfall = Array.isArray(payload.daily?.precipitation_sum) ? payload.daily.precipitation_sum : [];
-  if (!currentTime || dates.length === 0) {
+  const dailyArraysAligned = dates.length > 0 && dates.length <= 32 &&
+    minimums.length === dates.length &&
+    maximums.length === dates.length &&
+    rainfall.length === dates.length;
+  const currentValuesValid =
+    validOptionalNumber(payload.current?.temperature_2m, value => value >= -100 && value <= 70) &&
+    validOptionalNumber(payload.current?.relative_humidity_2m, value => value >= 0 && value <= 100) &&
+    validOptionalNumber(payload.current?.precipitation, value => value >= 0 && value <= 10000) &&
+    validOptionalNumber(payload.current?.wind_speed_10m, value => value >= 0 && value <= 500);
+  const dailyValuesValid = dates.every((date, index) =>
+    validProviderDate(date) &&
+    validOptionalNumber(minimums[index], value => value >= -100 && value <= 70) &&
+    validOptionalNumber(maximums[index], value => value >= -100 && value <= 70) &&
+    validOptionalNumber(rainfall[index], value => value >= 0 && value <= 10000) &&
+    (minimums[index] == null || maximums[index] == null ||
+      (typeof minimums[index] === "number" && typeof maximums[index] === "number" &&
+       minimums[index] <= maximums[index]))
+  );
+  if (!validProviderDateTime(currentTime) || !dailyArraysAligned ||
+      !currentValuesValid || !dailyValuesValid) {
     return staleOrUnavailable(cacheKey, now, "invalid_response",
-      "Data cuaca tidak memuat waktu pengamatan atau prakiraan; data terakhir ditampilkan jika masih dalam batas kesegaran.");
+      "Data cuaca penyedia tidak lengkap atau berada di luar batas validasi; data terakhir ditampilkan jika masih dalam batas kesegaran.");
   }
 
   const result: WeatherContext = {

@@ -83,3 +83,58 @@ test("GIS workspace uses MapLibre and tenant-authoritative PostGIS boundaries", 
   assert.match(styles, /\.farm-gis-draw-actions/);
   assert.match(styles, /maplibregl-ctrl-attrib/);
 });
+
+
+test("GIS weather context is cycle-bound, freshness-aware and explicitly toggleable", async () => {
+  const [farmManagement, mapComponent, styles] = await Promise.all([
+    readFile(join(root, "..", "src", "components", "farm-management.tsx"), "utf8"),
+    readFile(join(root, "..", "src", "components", "farm-gis-map.tsx"), "utf8"),
+    readFile(join(appRoot, "globals.css"), "utf8")
+  ]);
+
+  assert.match(farmManagement, /selectedCycleFarmId===farmId/);
+  assert.match(farmManagement, /decisionEvidence\?\.cycle\.id===selectedCycle\.id/);
+  assert.match(farmManagement, /weatherContext=\{weatherForSelectedFarm\}/);
+  assert.match(mapComponent, /weatherFeature\(centerRef\.current, weatherRef\.current\)/);
+  assert.match(mapComponent, /weatherContext\.status/);
+  assert.match(mapComponent, /weatherContext\.fetchedAt/);
+  assert.match(mapComponent, /weatherContext\.attribution/);
+  assert.match(mapComponent, /observedAt: weather\.current\?\.observedAt \?\? null/);
+  assert.match(mapComponent, /timezone: weather\.timezone/);
+  assert.match(mapComponent, /attribution: weather\.attribution/);
+  assert.match(mapComponent, /Cuaca: \{weatherLayerVisible \? "aktif" : "nonaktif"\}/);
+  assert.match(mapComponent, /setLayoutProperty\(layerId, "visibility", weatherLayerVisible \? "visible" : "none"\)/);
+  assert.match(mapComponent, /Titik cuaca ≠ raster petak/);
+  assert.match(styles, /\.farm-gis-weather-context\.state-stale/);
+  assert.match(styles, /\.farm-gis-map-toolbar-actions/);
+});
+
+test("weather timestamps distinguish provider time from retrieval time and use farm timezone", async () => {
+  const [farmManagement, mapComponent] = await Promise.all([
+    readFile(join(root, "..", "src", "components", "farm-management.tsx"), "utf8"),
+    readFile(join(root, "..", "src", "components", "farm-gis-map.tsx"), "utf8")
+  ]);
+
+  assert.match(farmManagement, /Waktu data penyedia:/);
+  assert.match(farmManagement, /decisionEvidence\.weather\.current\?\.observedAt/);
+  assert.match(farmManagement, /formatWeatherTimestamp\(decisionEvidence\.weather\.fetchedAt, decisionEvidence\.weather\.timezone\)/);
+  assert.match(mapComponent, /Waktu data penyedia:/);
+  assert.match(mapComponent, /weatherContext\.current\?\.observedAt/);
+  assert.match(mapComponent, /formatWeatherTimestamp\(weatherContext\.fetchedAt, weatherContext\.timezone\)/);
+  assert.doesNotMatch(farmManagement, /\}\s*WIB<\/small>/);
+  assert.doesNotMatch(mapComponent, /\}\s*WIB<\/small>/);
+});
+
+test("weather timestamp formatter safely handles invalid farm timezones", async () => {
+  const [formatter, mapComponent, farmManagement] = await Promise.all([
+    readFile(join(root, "..", "src", "lib", "weather-time.mjs"), "utf8"),
+    readFile(join(root, "..", "src", "components", "farm-gis-map.tsx"), "utf8"),
+    readFile(join(root, "..", "src", "components", "farm-management.tsx"), "utf8")
+  ]);
+
+  assert.match(formatter, /timeZone: timezone\?\.trim\(\) \|\| "Asia\/Jakarta"/);
+  assert.match(formatter, /catch \{/);
+  assert.match(formatter, /timeZone: "UTC"/);
+  assert.match(mapComponent, /formatWeatherTimestamp\(weatherContext\.fetchedAt, weatherContext\.timezone\)/);
+  assert.match(farmManagement, /formatWeatherTimestamp\(decisionEvidence\.weather\.fetchedAt, decisionEvidence\.weather\.timezone\)/);
+});
