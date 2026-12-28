@@ -2,6 +2,7 @@
 
 import { useCallback,useEffect,useMemo,useState } from "react";
 import { createSupabaseBrowserClient } from "@/lib/supabase/client";
+import { PlantAnalysisAdvisoryFollowupPanel } from "./plant-analysis-advisory-followup-panel";
 
 type Envelope<T>={data:T;error?:{code?:string;message?:string}};
 type Review={
@@ -24,6 +25,7 @@ type Advisory={
  evidenceIds:string[];
  status:"informational"|"awaiting_acknowledgement"|"acknowledged"|"completed"|"withdrawn"|"expired";
  advisorySha256:string;
+ createdAt:string;
  events:Array<{eventType:string;occurredAt?:string;rationale?:string}>;
 };
 
@@ -46,8 +48,8 @@ const canManageRole=(role:string)=>["owner","admin","farm_manager","agronomist"]
 const uid=()=>crypto.randomUUID();
 
 export function PlantAnalysisAdvisoryPanel({
- tenantId,cycleId,runId,role,review
-}:{tenantId:string;cycleId:string;runId:string;role:string;review:Review|null}){
+ tenantId,cycleId,runId,snapshotId,role,review
+}:{tenantId:string;cycleId:string;runId:string;snapshotId:string;role:string;review:Review|null}){
  const [items,setItems]=useState<Advisory[]>([]);
  const [action,setAction]=useState<Action>("request_expert_or_lab_review");
  const [rationale,setRationale]=useState("");
@@ -161,6 +163,8 @@ export function PlantAnalysisAdvisoryPanel({
      {item.candidateCodes.length>0&&<p>Kandidat: {item.candidateCodes.join(", ")}</p>}
      {item.evidenceIds.length>0&&<p>Bukti: {item.evidenceIds.join(", ")}</p>}
      <small className="muted">{item.events.length} event audit · review hash {item.reviewSha256}</small>
+     <PlantAnalysisAdvisoryFollowupPanel tenantId={tenantId} cycleId={cycleId} runId={runId}
+      snapshotId={snapshotId} advisory={{id:item.id,createdAt:item.createdAt}} role={role}/>
      {canManage&&item.status==="awaiting_acknowledgement"&&
       <button type="button" disabled={busy} onClick={()=>void lifecycle(item,"acknowledge")}>Akui advisory</button>}
      {canManage&&item.status==="acknowledged"&&<div className="plant-analysis-advisory-lifecycle">
