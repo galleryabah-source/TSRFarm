@@ -855,6 +855,24 @@ BEGIN
     RAISE EXCEPTION 'Identity SECURITY DEFINER functions expose EXECUTE to an unexpected role';
   END IF;
 
+  IF NOT has_function_privilege(
+       'app_runtime',
+       'tsrfarm.weather_enqueue_location(uuid,uuid,bigint,numeric,numeric,text,uuid)',
+       'EXECUTE'
+     )
+     OR has_function_privilege(
+       'app_runtime_ci',
+       'tsrfarm.weather_enqueue_location(uuid,uuid,bigint,numeric,numeric,text,uuid)',
+       'EXECUTE'
+     )
+     OR has_function_privilege(
+       'cime_monitor_worker',
+       'tsrfarm.weather_enqueue_location(uuid,uuid,bigint,numeric,numeric,text,uuid)',
+       'EXECUTE'
+     ) THEN
+    RAISE EXCEPTION 'Weather enqueue SECURITY DEFINER must be callable only by app_runtime';
+  END IF;
+
   IF EXISTS (
     SELECT 1
     FROM pg_proc p
@@ -869,7 +887,9 @@ BEGIN
         'cime_monitor_acknowledge_cancel',
         'cime_claim_outbox_events',
         'cime_ack_outbox_event',
-        'cime_fail_outbox_event'
+        'cime_fail_outbox_event',
+        'cime_claim_weather_locations', 'cime_ack_weather_location',
+        'cime_fail_weather_location'
       )
       AND acl.grantee NOT IN (
         p.proowner,
@@ -895,8 +915,8 @@ BEGIN
     RAISE EXCEPTION 'Restricted runtime role and CI login must inherit required identity lock EXECUTE';
   END IF;
 
-  -- The schema contains exactly eighteen reviewed application functions.
-  -- This includes costing decision evidence and costing run snapshot trigger functions.
+  -- The schema contains exactly twenty-two reviewed application and CIME functions.
+  -- This includes costing decision evidence, costing snapshot triggers and weather CIME functions.
   -- PostgreSQL grants EXECUTE to PUBLIC by default; migrations revoke that
   -- default. Runtime may execute only the two approved identity-lock entry points.
   IF (
@@ -904,7 +924,7 @@ BEGIN
     FROM pg_proc p
     JOIN pg_namespace n ON n.oid = p.pronamespace
     WHERE n.nspname = 'tsrfarm'
-  ) <> 18 THEN
+  ) <> 22 THEN
     RAISE EXCEPTION 'Unexpected application function inventory; review every new tsrfarm function';
   END IF;
 
