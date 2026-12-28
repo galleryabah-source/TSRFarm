@@ -15,6 +15,9 @@ LOCK_PID=""
 LOCK_LOG="$(mktemp)"
 
 cleanup() {
+  if [[ -n "$LOCK_BACKEND_PID" ]]; then
+    "${PSQL[@]}" -q -c "SELECT pg_terminate_backend($LOCK_BACKEND_PID)" >/dev/null 2>&1 || true
+  fi
   if [[ -n "$LOCK_PID" ]] && kill -0 "$LOCK_PID" 2>/dev/null; then
     kill -TERM "$LOCK_PID" 2>/dev/null || true
     wait "$LOCK_PID" 2>/dev/null || true
