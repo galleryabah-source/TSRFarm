@@ -83,7 +83,10 @@ export async function registerPlantAnalysisEvidenceRoutes(app: FastifyInstance, 
           latest.diagnosis_method AS "diagnosisMethod", latest.candidate_causes AS "candidateCauses",
           latest.evidence_summary AS "evidenceSummary", latest.confidence,
           latest.uncertainty_notes AS "uncertaintyNotes", latest.reviewed_at AS "reviewedAt",
-          latest.created_at AS "assessmentCreatedAt"
+          latest.created_at AS "assessmentCreatedAt",
+          CASE WHEN latest.id IS NULL THEN 'not_assessed'
+            WHEN latest.reviewed_at IS NULL THEN 'unreviewed'
+            ELSE 'reviewed' END AS "assessmentReviewStatus"
         FROM plant_health_cases ph
         LEFT JOIN LATERAL (
           SELECT a.id, a.assessment_kind, a.diagnosis_method, a.candidate_causes,
@@ -138,6 +141,8 @@ export async function registerPlantAnalysisEvidenceRoutes(app: FastifyInstance, 
       const stageMissingCount = observationsResult.rows.filter((row: { recordedGrowthStageId: string | null }) => row.recordedGrowthStageId === null).length;
       const invalidSoilCount = soilResult.rows.reduce((sum: number, sample: { results: Array<{ resultQuality: string }> }) =>
         sum + sample.results.filter(result => result.resultQuality === "invalid").length, 0);
+      const assessmentsPendingReview = casesResult.rows.filter((row: { assessmentReviewStatus: string }) =>
+        row.assessmentReviewStatus === "unreviewed").length;
 
       return {
         body: {
@@ -166,6 +171,7 @@ export async function registerPlantAnalysisEvidenceRoutes(app: FastifyInstance, 
               observationsWithoutRecordedStage: stageMissingCount,
               mediaIncluded: mediaResult.rows.length,
               plantHealthCasesIncluded: casesResult.rows.length,
+              assessmentsPendingReview,
               soilSamplesIncluded: soilResult.rows.length,
               invalidSoilResults: invalidSoilCount,
               status: stageMissingCount > 0 || invalidSoilCount > 0 ? "warnings" : "assembled"
@@ -174,7 +180,8 @@ export async function registerPlantAnalysisEvidenceRoutes(app: FastifyInstance, 
               ...(stageMissingCount ? ["Sebagian observasi tidak memiliki snapshot fase pertumbuhan historis; fase saat ini tidak digunakan sebagai pengganti."] : []),
               ...(!canReadPlantHealth ? ["Data kasus kesehatan tanaman disembunyikan oleh kebijakan peran."] : []),
               ...(!canReadSoil ? ["Data laboratorium tanah disembunyikan oleh kebijakan peran."] : []),
-              "Tidak ada diagnosis, probabilitas terkalibrasi, rekomendasi tindakan, atau perubahan data yang dihasilkan.",
+              ...(assessmentsPendingReview ? ["Penilaian yang belum direview ditandai unreviewed dan tidak boleh diperlakukan sebagai diagnosis terkonfirmasi."] : []),
+              "Tidak ada diagnosis baru, probabilitas terkalibrasi, rekomendasi tindakan, atau perubahan data yang dihasilkan.",
               "Tidak ada panggilan AI, cuaca eksternal, GIS tile, MQTT, atau layanan jaringan lain.",
               "Riwayat eksekusi pada snapshot ini hanya mencakup follow-up yang terhubung ke kasus; tugas perawatan umum belum digabungkan.",
               "Metadata media tidak memuat storage bucket maupun storage path privat."
