@@ -1,0 +1,117 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { evaluateDifferentialRules, type AnalysisEvidence, type DifferentialRule, type RuleEvaluationContext } from "../src/plant-analysis/differential-evaluator.js";
+
+const context: RuleEvaluationContext = {
+  cropId: "rice", varietyId: "ir64", historicalStageId: "tillering",
+  regionCode: "ID-JB", cultivationSystem: "open_field", asOfDate: "2026-12-28"
+};
+const evidence: AnalysisEvidence[] = [
+  { id: "obs-1", kind: "symptom", value: "leaf_spot", quality: "valid" },
+  { id: "metric-1", kind: "metric", metricCode: "leaf_lesion_pct", value: 15, unitCode: "percent", quality: "valid", observedAt: "2026-12-27T08:00:00Z" }
+];
+function rule(overrides: Partial<DifferentialRule> = {}): DifferentialRule {
+  return {
+    ruleId: "rule-1", ruleCode: "RICE-LEAF-SPOT-01", causeCode: "CAUSE-LEAF-SPOT",
+    causeCategory: "pathogen", label: "Leaf spot differential", cropId: "rice",
+    varietyId: null, historicalStageId: null, regionCode: null, cultivationSystem: null,
+    effectiveFrom: "2026-01-01", effectiveUntil: null,
+    requiredConditions: [{ conditionId: "required-symptom", operator: "exists", evidenceKind: "symptom" }],
+    supportingConditions: [{ conditionId: "support-symptom", operator: "equals", evidenceKind: "symptom", value: "leaf_spot" }],
+    contradictingConditions: [],
+    evidenceStrengthWhenSatisfied: "moderate", sourceClaimIds: ["claim-1"],
+    ...overrides
+  };
+}
+function run(rules: DifferentialRule[], rows = evidence) {
+  return evaluateDifferentialRules({ context, evidence: rows, rules, engineVersion: "a3-test-1", ruleSetVersion: "fixture-1" });
+}
+
+test("same evidence and rules produce deterministic output independent of input order", () => {
+  const a = run([rule()]);
+  const b = run([rule()], [...evidence].reverse());
+  assert.deepEqual(a, b);
+});
+
+test("valid required and supporting evidence yields a supported differential", () => {
+  const result = run([rule()]);
+  assert.equal(result.analysisStatus, "differential_available");
+  assert.equal(result.candidates[0].status, "supported");
+  assert.deepEqual(result.candidates[0].evidenceFor, ["obs-1"]);
+});
+
+test("missing required evidence abstains instead of inventing a negative finding", () => {
+  const result = run([rule()], []);
+  assert.equal(result.analysisStatus, "insufficient_evidence");
+  assert.equal(result.ruleEvaluations[0].state, "insufficient_evidence");
+  assert.ok(result.abstentionReasons.includes("INSUFFICIENT_EVIDENCE"));
+});
+
+test("stale or invalid evidence cannot satisfy a required condition", () => {
+  const result = run([rule()], [{ ...evidence[0], quality: "stale" }]);
+  assert.equal(result.ruleEvaluations[0].state, "insufficient_evidence");
+  assert.ok(result.ruleEvaluations[0].reasonCodes.includes("EVIDENCE_QUALITY_NOT_VALID"));
+});
+
+test("explicit contradicting evidence marks candidate contradicted and retains evidence", () => {
+  const result = run([rule({
+    contradictingConditions: [{ conditionId: "contradiction", operator: "equals", evidenceKind: "symptom", value: "not_leaf_spot" }]
+  })]);
+  assert.equal(result.candidates[0].status, "contradicted");
+  assert.deepEqual(result.candidates[0].evidenceAgainst, ["obs-1"]);
+});
+
+test("support from one rule and contradiction from another rule for same cause yields conflict", () => {
+  const result = run([
+    rule(),
+    rule({
+      ruleId: "rule-2", ruleCode: "RICE-LEAF-SPOT-02",
+      requiredConditions: [],
+      supportingConditions: [],
+      contradictingConditions: [{ conditionId: "contradiction", operator: "exists", evidenceKind: "symptom" }]
+    })
+  ]);
+  assert.equal(result.analysisStatus, "conflicted");
+  assert.equal(result.candidates[0].status, "conflicted");
+});
+
+test("crop, historical stage and region mismatch are not applicable", () => {
+  const result = run([rule({ cropId: "maize", historicalStageId: "flowering", regionCode: "ID-AC" })]);
+  assert.equal(result.ruleEvaluations[0].state, "not_applicable");
+  assert.ok(result.ruleEvaluations[0].reasonCodes.includes("CROP_SCOPE_MISMATCH"));
+  assert.ok(result.ruleEvaluations[0].reasonCodes.includes("STAGE_SCOPE_MISMATCH"));
+  assert.ok(result.ruleEvaluations[0].reasonCodes.includes("REGION_SCOPE_MISMATCH"));
+});
+
+test("numeric conditions require the canonical unit", () => {
+  const result = run([rule({
+    supportingConditions: [{ conditionId: "numeric", operator: "numeric_gte", evidenceKind: "metric", metricCode: "leaf_lesion_pct", min: 10, canonicalUnit: "percent" }]
+  })]);
+  assert.equal(result.ruleEvaluations[0].state, "supported");
+  const incompatible = run([rule({
+    supportingConditions: [{ conditionId: "numeric", operator: "numeric_gte", evidenceKind: "metric", metricCode: "leaf_lesion_pct", min: 10, canonicalUnit: "percent" }]
+  })], [{ ...evidence[1], unitCode: "fraction" }, evidence[0]]);
+  assert.equal(incompatible.ruleEvaluations[0].state, "insufficient_evidence");
+});
+
+test("numeric condition below threshold does not support candidate", () => {
+  const result = run([rule({
+    supportingConditions: [{ conditionId: "numeric", operator: "numeric_gte", evidenceKind: "metric", metricCode: "leaf_lesion_pct", min: 20, canonicalUnit: "percent" }]
+  })]);
+  assert.equal(result.ruleEvaluations[0].state, "insufficient_evidence");
+});
+
+test("future or expired rules are excluded by explicit as-of date", () => {
+  const result = run([rule({ effectiveFrom: "2027-01-01" })]);
+  assert.equal(result.analysisStatus, "not_applicable");
+  assert.ok(result.abstentionReasons.includes("RULE_NOT_YET_EFFECTIVE"));
+});
+
+test("no rule set returns explicit no-rules status", () => {
+  const result = run([]);
+  assert.equal(result.analysisStatus, "no_rules_available");
+});
+
+test("invalid as-of date is rejected", () => {
+  assert.throws(() => run([rule()], [{ ...evidence[0] }].map(x => x),), /asOfDate/);
+});
