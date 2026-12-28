@@ -11,9 +11,11 @@ export type AdvisoryPolicyIssue =
   | "A5_VALIDATION_MISSING_OR_INVALID"
   | "A4_REVIEW_MISSING"
   | "A4_REVIEW_HASH_MISMATCH"
+  | "A4_REVIEW_HASH_INVALID"
   | "A4_REVIEW_DECISION_NOT_ELIGIBLE"
   | "A4_CANDIDATE_NOT_IN_RUN"
   | "A4_EVIDENCE_NOT_IN_SELECTED_CANDIDATE"
+  | "A4_CANDIDATE_NOT_ADVISABLE"
   | "RISK_CLASS_UNKNOWN"
   | "RISK_CLASS_NOT_ENABLED"
   | "ACTION_NOT_ALLOWED_FOR_RISK"
@@ -53,6 +55,7 @@ type Run = {
 type Review = {
   id: string;
   reviewedResultSha256: string;
+  reviewSha256: string;
   decision:
     | "differential_accepted"
     | "differential_rejected"
@@ -103,6 +106,7 @@ export function evaluateAdvisoryPolicy(args: {
   if (!review) {
     issues.push("A4_REVIEW_MISSING");
   } else {
+    if (!SHA256.test(review.reviewSha256)) issues.push("A4_REVIEW_HASH_INVALID");
     if (review.reviewedResultSha256 !== run.resultSha256) issues.push("A4_REVIEW_HASH_MISMATCH");
     if (!["differential_accepted", "more_evidence_required", "escalated_for_expert"].includes(review.decision)) {
       issues.push("A4_REVIEW_DECISION_NOT_ELIGIBLE");
@@ -147,6 +151,9 @@ export function evaluateAdvisoryPolicy(args: {
     ]));
     if (review.evidenceIds.some(id => !allowedEvidence.has(id))) {
       issues.push("A4_EVIDENCE_NOT_IN_SELECTED_CANDIDATE");
+    }
+    if (selected.some(candidate => candidate.status === "contradicted")) {
+      issues.push("A4_CANDIDATE_NOT_ADVISABLE");
     }
     if (selected.some(candidate => candidate.status === "conflicted") &&
         action !== "request_expert_or_lab_review" &&
