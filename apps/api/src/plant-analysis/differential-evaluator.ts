@@ -129,8 +129,14 @@ function applicable(rule: DifferentialRule, context: RuleEvaluationContext): str
     const reason = dimensionMatch(expected, actual, unknown, mismatch);
     if (reason) reasons.push(reason);
   }
-  if (rule.effectiveFrom && context.asOfDate < rule.effectiveFrom) reasons.push("RULE_NOT_YET_EFFECTIVE");
-  if (rule.effectiveUntil && context.asOfDate > rule.effectiveUntil) reasons.push("RULE_EXPIRED");
+  if ((rule.effectiveFrom !== null && !validDate(rule.effectiveFrom)) ||
+      (rule.effectiveUntil !== null && !validDate(rule.effectiveUntil)) ||
+      (rule.effectiveFrom !== null && rule.effectiveUntil !== null && rule.effectiveUntil < rule.effectiveFrom)) {
+    reasons.push("RULE_VALIDITY_INVALID");
+  } else {
+    if (rule.effectiveFrom && context.asOfDate < rule.effectiveFrom) reasons.push("RULE_NOT_YET_EFFECTIVE");
+    if (rule.effectiveUntil && context.asOfDate > rule.effectiveUntil) reasons.push("RULE_EXPIRED");
+  }
   return reasons;
 }
 function conditionEvidence(evidence: AnalysisEvidence[], condition: RuleCondition): AnalysisEvidence[] {
@@ -141,13 +147,15 @@ function evaluateCondition(evidence: AnalysisEvidence[], condition: RuleConditio
   const invalidConfig =
     !condition.conditionId || !condition.evidenceKind ||
     ((condition.operator === "equals" || condition.operator === "not_equals") && condition.value === undefined) ||
-    (condition.operator === "in" && !condition.values) ||
-    (condition.operator === "numeric_gte" && typeof condition.min !== "number") ||
-    (condition.operator === "numeric_lte" && typeof condition.max !== "number") ||
+    (condition.operator === "in" && (!Array.isArray(condition.values) || condition.values.length === 0)) ||
+    (condition.operator === "numeric_gte" && (typeof condition.min !== "number" || !Number.isFinite(condition.min))) ||
+    (condition.operator === "numeric_lte" && (typeof condition.max !== "number" || !Number.isFinite(condition.max))) ||
     (condition.operator === "numeric_between" &&
-      (typeof condition.min !== "number" || typeof condition.max !== "number" || condition.min > condition.max)) ||
+      (typeof condition.min !== "number" || !Number.isFinite(condition.min) ||
+       typeof condition.max !== "number" || !Number.isFinite(condition.max) || condition.min > condition.max)) ||
     (condition.operator === "count_gte" && (!Number.isInteger(condition.count) || (condition.count ?? 0) < 1)) ||
-    (condition.operator === "age_days_lte" && (condition.maxAgeDays === undefined || condition.maxAgeDays < 0));
+    (condition.operator === "age_days_lte" &&
+      (condition.maxAgeDays === undefined || !Number.isFinite(condition.maxAgeDays) || condition.maxAgeDays < 0));
   if (invalidConfig) return {
     conditionId: condition.conditionId,
     state: "unknown",
@@ -196,7 +204,7 @@ function evaluateCondition(evidence: AnalysisEvidence[], condition: RuleConditio
       return row.value >= condition.min && row.value <= condition.max ? "true" : "false";
     }
     if (condition.operator === "age_days_lte") {
-      if (condition.maxAgeDays === undefined || condition.maxAgeDays < 0 || !row.observedAt) return null;
+      if (condition.maxAgeDays === undefined || !Number.isFinite(condition.maxAgeDays) || condition.maxAgeDays < 0 || !row.observedAt) return null;
       const observed = new Date(row.observedAt);
       if (Number.isNaN(observed.valueOf())) return null;
       const asOf = new Date(`${asOfDate}T23:59:59.999Z`);
@@ -263,6 +271,20 @@ export function evaluateDifferentialRules(args: {
 }): DifferentialResult {
   const { context, evidence, rules, engineVersion, ruleSetVersion } = args;
   if (!validDate(context.asOfDate)) throw new Error("asOfDate must be a valid ISO calendar date");
+  const unique = (values: string[]) => new Set(values).size === values.length;
+  if (!engineVersion.trim() || !ruleSetVersion.trim()) throw new Error("engineVersion and ruleSetVersion are required");
+  if (!unique(rules.map(rule => rule.ruleId)) || !unique(rules.map(rule => rule.ruleCode))) {
+    throw new Error("rule IDs and rule codes must be unique");
+  }
+  if (!unique(evidence.map(item => item.id))) throw new Error("evidence IDs must be unique");
+  for (const rule of rules) {
+    const conditionIds = [
+      ...rule.requiredConditions,
+      ...rule.supportingConditions,
+      ...rule.contradictingConditions
+    ].map(condition => condition.conditionId);
+    if (!unique(conditionIds)) throw new Error(`condition IDs must be unique within rule ${rule.ruleId}`);
+  }
   const stableRules = [...rules].sort((a, b) => a.ruleCode.localeCompare(b.ruleCode) || a.ruleId.localeCompare(b.ruleId));
   const stableEvidence = [...evidence].sort((a, b) => a.id.localeCompare(b.id));
   const ruleEvaluations = stableRules.map(rule => evaluateRule(rule, context, stableEvidence));
