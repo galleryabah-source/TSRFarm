@@ -6,8 +6,8 @@ This runbook prepares an isolated Cloudflare Workers staging deployment. It does
 
 Current deployment targets:
 - Web: Next.js 15 through the Cloudflare OpenNext adapter.
-- API: Fastify through Cloudflare Workers' Node.js HTTP server bridge.
-- PostgreSQL: a dedicated TSRFARM Supabase project, reached from the API Worker through Cloudflare Hyperdrive.
+- API: Cloudflare Worker edge proxy plus a Cloudflare Container running the existing Node.js 22 + Fastify Docker image.
+- PostgreSQL: a dedicated TSRFARM Supabase project, reached from the API Container through its private server-side `DATABASE_URL` connection string. The scheduled weather Worker uses a separate Hyperdrive binding.
 - Weather/CIME worker: a separate scheduled Worker or a private container runtime; the existing long-running Node process is not deployed directly to a request-driven Worker.
 
 The placeholder Hyperdrive IDs in `apps/api/wrangler.jsonc` and `apps/api/weather-worker.wrangler.jsonc` are local-preview-only. Replace them with actual staging Hyperdrive IDs before any remote preview or deployment. Never use a placeholder for a real deploy.
@@ -26,11 +26,11 @@ CI runs `npm run cf:build` and `wrangler deploy --dry-run`. This validates the W
 
 ## API preview
 
-The API Worker uses `httpServerHandler` with the existing Fastify server and Hyperdrive's `connectionString`. It requires Node.js compatibility and `pg >= 8.16.3` (the API dependency is declared at `^8.16.3`; the current lock resolves `8.23.1`). The web adapter is pinned to `@opennextjs/cloudflare 1.21.2` and Next.js `15.5.31` to satisfy its peer range.
+Fastify cannot run directly inside Workers: its `find-my-way` router uses dynamic code generation (`new Function`), which the Workers runtime blocks. A local runtime smoke test reproduced the failure. The API therefore runs in the existing Docker image inside a Cloudflare Container; the Worker only proxies requests after the container passes `/healthz`. The web adapter is pinned to `@opennextjs/cloudflare 1.21.2` and Next.js `15.5.31` to satisfy its peer range.
 
 The API Worker uses a `pg.Pool` with `maxUses: 1` so checked-out client sockets are not reused across separate Worker request checkouts; Hyperdrive owns upstream pooling. Validate this behavior with concurrent request and transaction tests before staging acceptance.
 
-Hyperdrive is available on Cloudflare Workers Free with a documented allowance of 100,000 database statements per day; exceeding the daily limit blocks further statements until reset. Workers Paid currently starts at USD 5/month and increases the included usage. Do not upgrade plans or enable billable services without explicit approval. See [Hyperdrive pricing](https://developers.cloudflare.com/hyperdrive/platform/pricing/).
+Hyperdrive is available on Cloudflare Workers Free with a documented allowance of 100,000 database statements per day; exceeding the daily limit blocks further statements until reset. Cloudflare Containers are not available on Free: they require Workers Paid (minimum USD 5/month) and bill active CPU, memory and disk beyond included usage. The published Workers Paid container allowance is 25 GiB-hours memory, 375 vCPU-minutes and 200 GB-hours disk per month; a `basic` 1 GiB instance consumes 1 GiB-hour for each active hour, so an always-on API will exceed the included memory allotment. Containers also do not currently provide built-in autoscaling. Do not upgrade plans or enable billable services without explicit approval. See [Hyperdrive pricing](https://developers.cloudflare.com/hyperdrive/platform/pricing/) and [Containers pricing](https://developers.cloudflare.com/containers/platform/pricing/).
 
 Before remote preview:
 
@@ -38,19 +38,20 @@ Before remote preview:
 2. Create a dedicated TSRFARM staging PostgreSQL project. Do not reuse any other application's Supabase project.
 3. Apply reviewed migrations only to that staging database.
 4. Provision a least-privilege API runtime login and verify RLS with two tenants.
-5. Create a Hyperdrive configuration pointing to that staging database.
-6. Replace the placeholder Hyperdrive ID in `apps/api/wrangler.jsonc`.
-7. Set server-only secrets using Wrangler secret management: `AUTH_ISSUER`, `AUTH_AUDIENCE`, `AUTH_JWKS_URL`, `SUPABASE_URL`, and `SUPABASE_SERVICE_ROLE_KEY` only if a server route actually requires it.
-8. Set the exact issuer, audience and JWKS URL from the staging Supabase Auth project; verify against a real access token.
-9. Run local Worker preview against a disposable database before any remote staging deployment.
+5. Set the dedicated staging `DATABASE_URL` and `DATABASE_SSL=true` as Wrangler secrets; use the Supabase pooler endpoint if direct database connectivity is not IPv4-compatible.
+6. Set server-only secrets using Wrangler secret management: `AUTH_ISSUER`, `AUTH_AUDIENCE`, `AUTH_JWKS_URL`, `SUPABASE_URL`, and `SUPABASE_SERVICE_ROLE_KEY` only if a server route actually requires it.
+7. Set the exact issuer, audience and JWKS URL from the staging Supabase Auth project; verify against a real access token.
+8. Run local Worker + Container preview against a disposable database before any remote staging deployment.
+9. Create a separate Hyperdrive configuration for `WEATHER_HYPERDRIVE` using the dedicated `weather_ingestion_runtime` login; replace the placeholder ID in `apps/api/weather-worker.wrangler.jsonc` before running the scheduled weather worker remotely.
 
 Do not place credentials in Git, `.dev.vars.example`, browser variables, build logs or CI artifacts.
 
 ## API compatibility gates
 
-- Fastify server integration through `cloudflare:node` must pass Worker runtime tests.
-- PostgreSQL transactions, `SET LOCAL app.tenant_id`, RLS and composite-FK checks must pass through Hyperdrive.
-- The rate limiter currently lives in process memory. Cloudflare Workers isolates are distributed; production requires Cloudflare edge rate-limiting rules or a shared rate-limit service. Do not treat the in-process limiter as a global limit.
+- Container image build, Worker-to-Container startup, `/healthz`, graceful stop, restart and cold-start behavior must pass.
+- PostgreSQL transactions, `SET LOCAL app.tenant_id`, RLS and composite-FK checks must pass against the dedicated Supabase staging project.
+- The API Container has a single staging instance; production must use a tested fixed instance pool and explicit request routing/health strategy because Containers do not currently autoscale.
+- The rate limiter currently lives in process memory. The Fastify API runs inside a Container, but production must still configure Cloudflare edge rate-limiting rules or a shared rate-limit service. Do not treat one container's in-process limiter as a global limit.
 - Health checks must distinguish process health from PostgreSQL readiness.
 - Worker concurrency and Hyperdrive connection limits must be tested.
 
