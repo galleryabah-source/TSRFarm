@@ -9,6 +9,12 @@ CREATE TABLE plant_analysis_runs (
   evidence_snapshot_id uuid NOT NULL,
   run_contract_version text NOT NULL
     CHECK (run_contract_version='plant-analysis-run-v1'),
+  snapshot_schema_version text NOT NULL
+    CHECK (snapshot_schema_version='plant-analysis-evidence-snapshot-v1'),
+  snapshot_assembler_version text NOT NULL
+    CHECK (snapshot_assembler_version='a1-differential-input-v1'),
+  a2_contract_version text NOT NULL
+    CHECK (a2_contract_version='a2-applicability-v1'),
   as_of_date date NOT NULL,
   engine_version text NOT NULL CHECK (length(btrim(engine_version)) BETWEEN 1 AND 80),
   analysis_status text NOT NULL CHECK (analysis_status IN (
@@ -79,6 +85,9 @@ BEGIN
      OR NEW.result_document->>'cycleId' IS DISTINCT FROM NEW.planting_cycle_id::text
      OR NEW.result_document->>'snapshotId' IS DISTINCT FROM NEW.evidence_snapshot_id::text
      OR NEW.result_document->>'snapshotSha256' IS DISTINCT FROM NEW.snapshot_sha256
+     OR NEW.result_document->>'snapshotSchemaVersion' IS DISTINCT FROM NEW.snapshot_schema_version
+     OR NEW.result_document->>'snapshotAssemblerVersion' IS DISTINCT FROM NEW.snapshot_assembler_version
+     OR NEW.result_document->>'a2ContractVersion' IS DISTINCT FROM NEW.a2_contract_version
      OR NEW.result_document->>'asOfDate' IS DISTINCT FROM NEW.as_of_date::text
      OR NEW.result_document->>'engineVersion' IS DISTINCT FROM NEW.engine_version
      OR NEW.result_document->>'analysisStatus' IS DISTINCT FROM NEW.analysis_status
