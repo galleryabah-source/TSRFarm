@@ -133,7 +133,8 @@ for migration in \
   0053_plot_boundary_revision.sql \
   0054_plot_boundary_mutation_receipts.sql \
   0055_revoke_runtime_hard_delete.sql \
-  0056_tenant_scope_bootstrap_session_items.sql; do
+  0056_tenant_scope_bootstrap_session_items.sql \
+  0057_durable_weather_evidence_store.sql; do
   psql_file "database/migrations/$migration"
 done
 
