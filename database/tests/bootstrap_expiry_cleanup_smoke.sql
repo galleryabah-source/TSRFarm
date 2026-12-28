@@ -41,6 +41,10 @@ BEGIN
     RAISE EXCEPTION 'bootstrap cleanup worker or API runtime has excessive/missing privileges';
   END IF;
 
+  IF has_schema_privilege('bootstrap_cleanup_owner','tsrfarm','CREATE') THEN
+    RAISE EXCEPTION 'Cleanup function owner must not retain schema CREATE privilege';
+  END IF;
+
   IF (SELECT r.rolname
       FROM pg_proc p
       JOIN pg_roles r ON r.oid=p.proowner
