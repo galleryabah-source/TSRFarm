@@ -202,6 +202,8 @@ test("cultivation lifecycle enforces crop ownership, transitions, observations a
         assert.equal(evidenceSnapshot.headers["cache-control"], "no-store");
         assert.equal(evidenceSnapshot.json().data.snapshot.assemblerVersion, "a1-readonly-v1");
         assert.equal(evidenceSnapshot.json().data.context.cycleId, cycleId);
+        assert.equal("currentStageId" in evidenceSnapshot.json().data.context, false,
+          "snapshot context must not expose mutable cycle stage as historical evidence");
         assert.deepEqual(evidenceSnapshot.json().data.observations, []);
         assert.deepEqual(evidenceSnapshot.json().data.media, []);
         assert.deepEqual(evidenceSnapshot.json().data.plantHealthCases, []);
