@@ -80,14 +80,14 @@ function asCondition(value: unknown): RuleCondition {
       throw new Error("RULE_DOCUMENT_INVALID");
     }
     if (typeof item.value === "number" && !Number.isFinite(item.value)) throw new Error("RULE_DOCUMENT_INVALID");
-    result.value = item.value as RuleCondition["value"];
+    result.value = item.value as NonNullable<RuleCondition["value"]>;
   }
   if (item.values !== undefined) {
     if (!Array.isArray(item.values) || item.values.some(value =>
       value !== null && !["string", "number", "boolean"].includes(typeof value) ||
       typeof value === "number" && !Number.isFinite(value)
     )) throw new Error("RULE_DOCUMENT_INVALID");
-    result.values = item.values as RuleCondition["values"];
+    result.values = item.values as NonNullable<RuleCondition["values"]>;
   }
   for (const key of ["min", "max", "count", "maxAgeDays"] as const) {
     const value = item[key];
