@@ -277,6 +277,9 @@ jobs:
       - name: Validate scheduled weather CIME Worker bundle without uploading
         run: npx --yes wrangler@4.177.0 deploy --dry-run --config weather-worker.wrangler.jsonc
 
+      - name: Validate scheduled bootstrap cleanup Worker bundle without uploading
+        run: npx --yes wrangler@4.177.0 deploy --dry-run --config bootstrap-cleanup.wrangler.jsonc
+
       - name: Prepare isolated local Worker variables
         run: cp .dev.vars.example .dev.vars
 
