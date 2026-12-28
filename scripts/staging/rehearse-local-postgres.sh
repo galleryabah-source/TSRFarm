@@ -137,7 +137,8 @@ for migration in \
   0057_plant_analysis_immutable_advisory_ledger.sql \
   0058_plant_analysis_advisory_followup_evaluations.sql \
   0059_plant_analysis_advisory_followup_links.sql \
-  0060_plant_analysis_advisory_followup_revisions.sql; do
+  0060_plant_analysis_advisory_followup_revisions.sql \
+  0061_plant_analysis_advisory_followup_evidence_provenance.sql; do
   psql_file "database/migrations/$migration"
 done
 
@@ -174,7 +175,8 @@ for test_file in \
   plant_analysis_review_ledger_smoke.sql \
   plant_analysis_advisory_ledger_smoke.sql \
   plant_analysis_advisory_followup_smoke.sql \
-  plant_analysis_advisory_followup_revision_smoke.sql; do
+  plant_analysis_advisory_followup_revision_smoke.sql \
+  plant_analysis_advisory_followup_evidence_provenance_smoke.sql; do
   psql_file "database/tests/$test_file"
 done
 psql_file "database/tests/issuer_aware_identity_smoke.sql"
