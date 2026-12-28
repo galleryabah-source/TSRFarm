@@ -55,7 +55,8 @@ CREATE TABLE plant_analysis_advisories (
     OR
     (risk_class='R1' AND action IN (
       'request_observation','request_measurement','request_expert_or_lab_review'
-    ) AND status='awaiting_acknowledgement' AND cardinality(candidate_codes)>0)
+    ) AND status='awaiting_acknowledgement'
+      AND (cardinality(candidate_codes)>0 OR action='request_expert_or_lab_review'))
     OR
     (risk_class='R4' AND action='escalate_to_competent_authority'
       AND status='awaiting_acknowledgement')
