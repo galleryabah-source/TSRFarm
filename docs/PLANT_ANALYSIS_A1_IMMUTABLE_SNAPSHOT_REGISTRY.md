@@ -34,7 +34,7 @@ Request:
 - `clientMutationId`: UUID, unique per tenant and planting cycle.
 - `asOfDate`: required valid ISO calendar date.
 
-The route reads the cycle, bounded observations/metrics and structured health-case attributes through the checked-out tenant transaction client. It canonicalizes object-key order and calculates SHA-256 over the complete document excluding server capture time. A successful first capture returns 201. A retry with the same idempotency key and identical content returns the original ID with `replayed=true`. Reusing the key for a different content hash or as-of date returns 409.
+The route reads the cycle, bounded observations/metrics and structured health-case attributes through the checked-out tenant transaction client under REPEATABLE READ, so all source queries observe one PostgreSQL transaction snapshot. It canonicalizes object-key order and calculates SHA-256 over the complete document excluding server capture time. A successful first capture returns 201. A retry with the same idempotency key and identical content returns the original ID with `replayed=true`. Reusing the key for a different content hash or as-of date returns 409.
 
 `GET /api/v1/tenants/:tenantId/planting-cycles/:cycleId/plant-analysis/evidence-snapshots/:snapshotId`
 
@@ -57,7 +57,7 @@ If any source exceeds its limit, capture returns 422 and stores no row. The API 
 
 - Composite foreign key `(tenant_id, planting_cycle_id)` binds the snapshot to a cycle in the same tenant.
 - Composite foreign key `(tenant_id, captured_by_membership_id)` binds capture provenance to a membership in the same tenant.
-- Forced row-level security uses transaction-local `app.tenant_id`; missing context fails closed.
+- Forced row-level security uses transaction-local `app.tenant_id`; missing context fails closed. Capture uses REPEATABLE READ to prevent cycle, observation, metric and case rows from being assembled across different committed database states.
 - Runtime role receives SELECT and INSERT only. UPDATE, DELETE, TRUNCATE, REFERENCES and TRIGGER are revoked.
 - Database trigger rejects every UPDATE and DELETE and validates tenant/cycle/as-of/schema identity inside the JSON document.
 - Per-cycle idempotency uniqueness prevents duplicate snapshots from retries.
