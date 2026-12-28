@@ -75,10 +75,10 @@ async function failClaim(
   claim: ClaimedWeatherLocation,
   error: unknown,
   retryable = true
-): Promise<void> {
+): Promise<string | null> {
   const metadata = errorMetadata(error);
-  await client.query(
-    "SELECT tsrfarm.cime_fail_weather_location($1,$2,$3,$4,$5)",
+  const result = await client.query<{ status: string | null }>(
+    "SELECT tsrfarm.cime_fail_weather_location($1,$2,$3,$4,$5) AS status",
     [
       claim.queue_id,
       claim.lease_generation,
@@ -87,9 +87,11 @@ async function failClaim(
       retryable
     ]
   );
+  return result.rows[0]?.status ?? null;
 }
 
 async function processClaim(claim: ClaimedWeatherLocation): Promise<void> {
+  const startedAt = Date.now();
   const client = await pool.connect();
   let transactionOpen = false;
   try {
@@ -116,8 +118,8 @@ async function processClaim(claim: ClaimedWeatherLocation): Promise<void> {
         Number(row.location_revision) !== Number(claim.location_revision)) {
       await client.query("ROLLBACK");
       transactionOpen = false;
-      await client.query(
-        "SELECT tsrfarm.cime_fail_weather_location($1,$2,$3,$4,false)",
+      const failure = await client.query<{ status: string | null }>(
+        "SELECT tsrfarm.cime_fail_weather_location($1,$2,$3,$4,false) AS status",
         [
           claim.queue_id,
           claim.lease_generation,
@@ -127,6 +129,12 @@ async function processClaim(claim: ClaimedWeatherLocation): Promise<void> {
             : "Weather location revision changed after this queue item was created."
         ]
       );
+      console.info(JSON.stringify({
+        event: "weather_ingestion_claim_superseded",
+        queueId: claim.queue_id,
+        attempt: claim.attempt,
+        queueStatus: failure.rows[0]?.status ?? "lease_rejected"
+      }));
       return;
     }
 
@@ -182,16 +190,38 @@ async function processClaim(claim: ClaimedWeatherLocation): Promise<void> {
         console.warn(JSON.stringify({
           event: "weather_lease_ack_rejected",
           queueId: claim.queue_id,
-          leaseGeneration: claim.lease_generation
+          leaseGeneration: claim.lease_generation,
+          durationMs: Date.now() - startedAt
+        }));
+      } else {
+        console.info(JSON.stringify({
+          event: "weather_ingestion_succeeded",
+          queueId: claim.queue_id,
+          tenantId: claim.tenant_id,
+          locationId: claim.location_id,
+          locationRevision: claim.location_revision,
+          attempt: claim.attempt,
+          durationMs: Date.now() - startedAt,
+          nextRefreshSeconds: refreshSeconds
         }));
       }
     } else {
-      await failClaim(client, claim, {
+      const queueStatus = await failClaim(client, claim, {
         code: weather.status === "invalid_response"
           ? "WEATHER_PROVIDER_INVALID_RESPONSE"
           : "WEATHER_PROVIDER_UNAVAILABLE",
         message: weather.reason || "Provider did not return fresh weather."
       });
+      console.warn(JSON.stringify({
+        event: "weather_ingestion_provider_not_fresh",
+        queueId: claim.queue_id,
+        tenantId: claim.tenant_id,
+        locationId: claim.location_id,
+        status: weather.status,
+        queueStatus: queueStatus ?? "lease_rejected",
+        attempt: claim.attempt,
+        durationMs: Date.now() - startedAt
+      }));
     }
   } catch (error) {
     if (transactionOpen) await client.query("ROLLBACK").catch(() => undefined);
@@ -203,7 +233,13 @@ async function processClaim(claim: ClaimedWeatherLocation): Promise<void> {
       return;
     }
     try {
-      await failClaim(client, claim, error);
+      const queueStatus = await failClaim(client, claim, error);
+      console.error(JSON.stringify({
+        event: "weather_ingestion_retry_recorded",
+        queueId: claim.queue_id,
+        queueStatus: queueStatus ?? "lease_rejected",
+        attempt: claim.attempt
+      }));
     } catch (leaseError) {
       console.error(JSON.stringify({
         event: "weather_lease_failure_recording_failed",
@@ -216,6 +252,8 @@ async function processClaim(claim: ClaimedWeatherLocation): Promise<void> {
       queueId: claim.queue_id,
       tenantId: claim.tenant_id,
       locationId: claim.location_id,
+      attempt: claim.attempt,
+      durationMs: Date.now() - startedAt,
       error: errorMetadata(error)
     }));
   } finally {
@@ -254,6 +292,14 @@ async function run(): Promise<void> {
       if (claims.length === 0) {
         await wait(pollMs);
       } else {
+        console.info(JSON.stringify({
+          event: "weather_queue_claimed",
+          count: claims.length,
+          oldestLeaseUntil: claims.reduce<string | null>((oldest, claim) => {
+            const value = new Date(claim.lease_until).toISOString();
+            return oldest === null || value < oldest ? value : oldest;
+          }, null)
+        }));
         for (const claim of claims) {
           if (stopping) break;
           await processClaim(claim);
