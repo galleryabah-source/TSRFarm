@@ -525,7 +525,13 @@ test("cultivation lifecycle enforces crop ownership, transitions, observations a
     assert.equal(differentialWithCanonicalMetric.statusCode, 200);
     assert.equal(differentialWithCanonicalMetric.json().data.inputQuality.metricCount, 1);
     assert.equal(differentialWithCanonicalMetric.json().data.inputQuality.evidenceCount, 1);
-    assert.equal(differentialWithCanonicalMetric.json().data.inputQuality.historicalStagesEvaluated, 1);
+    assert.equal(differentialWithCanonicalMetric.json().data.inputQuality.historicalStagesEvaluated, 2,
+      "A3 must keep pre-stage and recorded-stage observations in separate historical evaluations");
+    assert.deepEqual(
+      differentialWithCanonicalMetric.json().data.stageEvaluations
+        .map((item: { historicalStageId: string | null }) => item.historicalStageId),
+      [null, "30000000-0000-4000-8000-000000000001"]
+    );
     assert.equal(differentialWithCanonicalMetric.json().data.analysisStatus, "no_rules_available");
     const backdatedWithoutStage=await app.inject({
       method:"POST",url:`/api/v1/tenants/${tenantId}/planting-cycles/${cycleId}/observations`,headers,
