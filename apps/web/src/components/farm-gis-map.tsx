@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { Map as MapLibreMap, GeoJSONSource, MapMouseEvent } from "maplibre-gl";
 import { formatWeatherTimestamp } from "@/lib/weather-time.mjs";
+import { isValidMapCoordinate } from "@/lib/farm-gis-geometry.mjs";
 
 type Boundary = { type: "MultiPolygon"; coordinates: number[][][][] };
 type Plot = { id: string; name: string; boundary?: Boundary | null; boundaryRevision?: number | string };
@@ -36,7 +37,7 @@ function weatherFeature(
   center: Props["center"],
   weather: WeatherMapContext | null | undefined
 ): GeoJSON.Feature<GeoJSON.Point> | GeoJSON.FeatureCollection<GeoJSON.Point> {
-  if (!center || !weather) return { type: "FeatureCollection", features: [] };
+  if (!center || !isValidMapCoordinate(center.latitude, center.longitude) || !weather) return { type: "FeatureCollection", features: [] };
   return {
     type: "Feature",
     properties: {
@@ -136,8 +137,9 @@ export function FarmGisMap({ plots, selectedPlotId, center, weatherContext, onSe
       map = new Map({
         container: containerRef.current,
         style: STYLE_URL,
-        center: centerRef.current ? [centerRef.current.longitude, centerRef.current.latitude] : [118, -2],
-        zoom: centerRef.current ? 14 : 4.7,
+        center: centerRef.current && isValidMapCoordinate(centerRef.current.latitude, centerRef.current.longitude)
+          ? [centerRef.current.longitude, centerRef.current.latitude] : [118, -2],
+        zoom: centerRef.current && isValidMapCoordinate(centerRef.current.latitude, centerRef.current.longitude) ? 14 : 4.7,
         cooperativeGestures: true
       });
       mapRef.current = map;
@@ -161,7 +163,7 @@ export function FarmGisMap({ plots, selectedPlotId, center, weatherContext, onSe
         });
         map.addSource("tsrfarm-farm-center", {
           type: "geojson",
-          data: centerRef.current
+          data: centerRef.current && isValidMapCoordinate(centerRef.current.latitude, centerRef.current.longitude)
             ? { type: "Feature", properties: { label: "Pusat kebun" }, geometry: { type: "Point", coordinates: [centerRef.current.longitude, centerRef.current.latitude] } }
             : { type: "FeatureCollection", features: [] }
         });
@@ -247,7 +249,7 @@ export function FarmGisMap({ plots, selectedPlotId, center, weatherContext, onSe
     const source = map.getSource("tsrfarm-plots") as GeoJSONSource | undefined;
     source?.setData(geojson);
     const centerSource = map.getSource("tsrfarm-farm-center") as GeoJSONSource | undefined;
-    centerSource?.setData(center
+    centerSource?.setData(center && isValidMapCoordinate(center.latitude, center.longitude)
       ? { type: "Feature", properties: { label: "Pusat kebun" }, geometry: { type: "Point", coordinates: [center.longitude, center.latitude] } }
       : { type: "FeatureCollection", features: [] });
     const weatherSource = map.getSource("tsrfarm-weather-context") as GeoJSONSource | undefined;
@@ -268,7 +270,7 @@ export function FarmGisMap({ plots, selectedPlotId, center, weatherContext, onSe
 
   useEffect(() => {
     const map = mapRef.current;
-    if (map && center && !boundsFor(plots)) {
+    if (map && center && isValidMapCoordinate(center.latitude, center.longitude) && !boundsFor(plots)) {
       map.flyTo({ center: [center.longitude, center.latitude], zoom: 14, duration: 500 });
     }
   }, [center, plots]);
