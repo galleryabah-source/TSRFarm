@@ -171,7 +171,8 @@ jobs:
         run: psql -v ON_ERROR_STOP=1 -f database/tests/offline_sync_schema_smoke.sql
 
       - name: Run bootstrap quota and lifecycle schema checks
-        run: psql -v ON_ERROR_STOP=1 -f database/tests/bootstrap_quota_lifecycle_smoke.sql
+        run: |
+          psql -v ON_ERROR_STOP=1 -f database/tests/bootstrap_quota_lifecycle_smoke.sql
           psql -v ON_ERROR_STOP=1 -f database/tests/bootstrap_expiry_cleanup_smoke.sql
 
       - name: Run tenant RLS smoke tests
