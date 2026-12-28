@@ -583,17 +583,20 @@ export async function registerPlantAnalysisRunLedgerRoutes(
         }>(`
           INSERT INTO plant_analysis_runs (
             tenant_id,planting_cycle_id,evidence_snapshot_id,run_contract_version,
+            snapshot_schema_version,snapshot_assembler_version,a2_contract_version,
             as_of_date,engine_version,analysis_status,client_mutation_id,
             snapshot_sha256,input_sha256,a2_result_sha256,rule_set_manifest_sha256,
             result_sha256,a2_result_document,rule_set_manifest,result_document,
             created_by_membership_id
           ) VALUES (
-            $1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14::jsonb,$15::jsonb,$16::jsonb,$17
+            $1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,
+            $17::jsonb,$18::jsonb,$19::jsonb,$20
           )
           ON CONFLICT (tenant_id,planting_cycle_id,client_mutation_id) DO NOTHING
           RETURNING id,input_sha256 AS "inputSha256",result_sha256 AS "resultSha256",created_at AS "createdAt"
         `,[
           actor.tenantId,snapshot.cycleId,snapshotRow.id,RUN_CONTRACT_VERSION,
+          snapshotRow.schemaVersion,snapshotRow.assemblerVersion,A2_CONTRACT_VERSION,
           snapshot.asOfDate,A3_ENGINE_VERSION,analysisStatus,req.body.clientMutationId,
           snapshotRow.contentSha256,inputSha256,a2ResultSha256,ruleSetManifestSha256,
           resultSha256,a2ResultJson,ruleSetManifestJson,
