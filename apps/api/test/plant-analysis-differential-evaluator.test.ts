@@ -138,3 +138,40 @@ test("malformed rule condition fails closed as unknown", () => {
   assert.equal(result.ruleEvaluations[0].state, "insufficient_evidence");
   assert.ok(result.ruleEvaluations[0].reasonCodes.includes("RULE_CONDITION_INVALID"));
 });
+
+
+test("non-finite numeric thresholds fail closed", () => {
+  const result = run([rule({
+    supportingConditions: [{ conditionId: "numeric-nan", operator: "numeric_gte", evidenceKind: "metric", min: Number.NaN, canonicalUnit: "percent" }]
+  })]);
+  assert.equal(result.ruleEvaluations[0].state, "insufficient_evidence");
+  assert.ok(result.ruleEvaluations[0].reasonCodes.includes("RULE_CONDITION_INVALID"));
+});
+
+test("invalid or reversed rule validity intervals are not applicable", () => {
+  const invalidDate = run([rule({ effectiveFrom: "2026-02-30" })]);
+  assert.equal(invalidDate.ruleEvaluations[0].state, "not_applicable");
+  assert.ok(invalidDate.ruleEvaluations[0].reasonCodes.includes("RULE_VALIDITY_INVALID"));
+  const reversed = run([rule({ effectiveFrom: "2026-12-01", effectiveUntil: "2026-01-01" })]);
+  assert.equal(reversed.ruleEvaluations[0].state, "not_applicable");
+  assert.ok(reversed.ruleEvaluations[0].reasonCodes.includes("RULE_VALIDITY_INVALID"));
+});
+
+test("duplicate evidence IDs are rejected before evaluation", () => {
+  assert.throws(() => run([rule()], [evidence[0], { ...evidence[0], value: "different" }]), /evidence IDs must be unique/);
+});
+
+test("duplicate rule and condition IDs are rejected before evaluation", () => {
+  assert.throws(() => run([rule(), rule()]), /rule IDs and rule codes must be unique/);
+  assert.throws(() => run([rule({
+    supportingConditions: [{ conditionId: "required-symptom", operator: "exists", evidenceKind: "symptom" }]
+  })]), /condition IDs must be unique/);
+});
+
+test("empty in-list is invalid rather than an always-false rule", () => {
+  const result = run([rule({
+    supportingConditions: [{ conditionId: "empty-in", operator: "in", evidenceKind: "symptom", values: [] }]
+  })]);
+  assert.equal(result.ruleEvaluations[0].state, "insufficient_evidence");
+  assert.ok(result.ruleEvaluations[0].reasonCodes.includes("RULE_CONDITION_INVALID"));
+});
