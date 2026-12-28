@@ -281,6 +281,103 @@ test("cultivation lifecycle enforces crop ownership, transitions, observations a
     assert.equal(reviewHistory.json().data.length, 1);
     assert.equal(reviewHistory.json().data[0].reviewSha256, agronomistReview.json().data.reviewSha256);
 
+    const advisoryPayload={
+      clientMutationId:"f7000000-0000-4000-8000-000000000001",
+      reviewId:agronomistReview.json().data.id,
+      action:"request_expert_or_lab_review",
+      candidateCodes:[],
+      evidenceIds:[]
+    };
+    const deniedAdvisory=await snapshotRegistryApp.inject({
+      method:"POST",
+      url:`/api/v1/tenants/${tenantId}/planting-cycles/${cycleId}/plant-analysis/runs/${analysisRunId}/advisories`,
+      headers:{authorization:`Bearer ${roleTokens.agronomist}`},
+      payload:{...advisoryPayload,clientMutationId:"f7000000-0000-4000-8000-000000000003",action:"explain_evidence"}
+    });
+    assert.equal(deniedAdvisory.statusCode,422);
+    assert.equal(deniedAdvisory.json().error.code,"ADVISORY_POLICY_DENIED");
+
+    const agronomistAdvisory=await snapshotRegistryApp.inject({
+      method:"POST",
+      url:`/api/v1/tenants/${tenantId}/planting-cycles/${cycleId}/plant-analysis/runs/${analysisRunId}/advisories`,
+      headers:{authorization:`Bearer ${roleTokens.agronomist}`},
+      payload:advisoryPayload
+    });
+    assert.equal(agronomistAdvisory.statusCode,201);
+    assert.equal(agronomistAdvisory.json().data.riskClass,"R1");
+    assert.equal(agronomistAdvisory.json().data.action,"request_expert_or_lab_review");
+    assert.equal(agronomistAdvisory.json().data.status,"awaiting_acknowledgement");
+    assert.match(agronomistAdvisory.json().data.advisorySha256,/^[0-9a-f]{64}$/);
+
+    const freeTextInstructionIgnored=await snapshotRegistryApp.inject({
+      method:"POST",
+      url:`/api/v1/tenants/${tenantId}/planting-cycles/${cycleId}/plant-analysis/runs/${analysisRunId}/advisories`,
+      headers:{authorization:`Bearer ${roleTokens.agronomist}`},
+      payload:{...advisoryPayload,instruction:"Gunakan pestisida dosis tertentu"}
+    });
+    assert.equal(freeTextInstructionIgnored.statusCode,200);
+    assert.equal(freeTextInstructionIgnored.json().data.replayed,true);
+
+    const advisoryReplay=await snapshotRegistryApp.inject({
+      method:"POST",
+      url:`/api/v1/tenants/${tenantId}/planting-cycles/${cycleId}/plant-analysis/runs/${analysisRunId}/advisories`,
+      headers:{authorization:`Bearer ${roleTokens.agronomist}`},
+      payload:advisoryPayload
+    });
+    assert.equal(advisoryReplay.statusCode,200);
+    assert.equal(advisoryReplay.json().data.replayed,true);
+    assert.equal(advisoryReplay.json().data.id,agronomistAdvisory.json().data.id);
+
+    const ownerAcknowledgement=await snapshotRegistryApp.inject({
+      method:"POST",
+      url:`/api/v1/tenants/${tenantId}/planting-cycles/${cycleId}/plant-analysis/runs/${analysisRunId}/advisories/${agronomistAdvisory.json().data.id}/acknowledge`,
+      headers,
+      payload:{clientMutationId:"f8000000-0000-4000-8000-000000000001"}
+    });
+    assert.equal(ownerAcknowledgement.statusCode,201);
+    const acknowledgementReplay=await snapshotRegistryApp.inject({
+      method:"POST",
+      url:`/api/v1/tenants/${tenantId}/planting-cycles/${cycleId}/plant-analysis/runs/${analysisRunId}/advisories/${agronomistAdvisory.json().data.id}/acknowledge`,
+      headers,
+      payload:{clientMutationId:"f8000000-0000-4000-8000-000000000001"}
+    });
+    assert.equal(acknowledgementReplay.statusCode,200);
+    assert.equal(acknowledgementReplay.json().data.replayed,true);
+
+    const advisoryHistory=await snapshotRegistryApp.inject({
+      method:"GET",
+      url:`/api/v1/tenants/${tenantId}/planting-cycles/${cycleId}/plant-analysis/runs/${analysisRunId}/advisories`,
+      headers
+    });
+    assert.equal(advisoryHistory.statusCode,200);
+    assert.equal(advisoryHistory.json().data.length,1);
+    assert.equal(advisoryHistory.json().data[0].status,"acknowledged");
+    assert.equal(advisoryHistory.json().data[0].reviewSha256,agronomistReview.json().data.reviewSha256);
+    assert.equal(advisoryHistory.json().data[0].events.length,2);
+
+    const viewerCannotCreateAdvisory=await snapshotRegistryApp.inject({
+      method:"POST",
+      url:`/api/v1/tenants/${tenantId}/planting-cycles/${cycleId}/plant-analysis/runs/${analysisRunId}/advisories`,
+      headers:{authorization:`Bearer ${viewerToken}`},
+      payload:{...advisoryPayload,clientMutationId:"f7000000-0000-4000-8000-000000000002"}
+    });
+    assert.equal(viewerCannotCreateAdvisory.statusCode,403);
+
+    const viewerCannotAcknowledge=await snapshotRegistryApp.inject({
+      method:"POST",
+      url:`/api/v1/tenants/${tenantId}/planting-cycles/${cycleId}/plant-analysis/runs/${analysisRunId}/advisories/${agronomistAdvisory.json().data.id}/acknowledge`,
+      headers:{authorization:`Bearer ${viewerToken}`},
+      payload:{clientMutationId:"f8000000-0000-4000-8000-000000000002"}
+    });
+    assert.equal(viewerCannotAcknowledge.statusCode,403);
+
+    const crossTenantAdvisoryHistory=await snapshotRegistryApp.inject({
+      method:"GET",
+      url:`/api/v1/tenants/${tenantId}/planting-cycles/${betaCycleId}/plant-analysis/runs/${analysisRunId}/advisories`,
+      headers
+    });
+    assert.equal(crossTenantAdvisoryHistory.statusCode,404);
+
     const crossTenantReviewHistory = await snapshotRegistryApp.inject({
       method: "GET",
       url: `/api/v1/tenants/${tenantId}/planting-cycles/${betaCycleId}/plant-analysis/runs/${analysisRunId}/reviews`,
@@ -456,7 +553,7 @@ test("cultivation lifecycle enforces crop ownership, transitions, observations a
     // Exercise tenant read access for all six roles and snapshot-capture authorization
     // for the three roles holding plant_health:assess.
     const snapshotSideEffectsBefore = await tenantQuery(
-      "SELECT (SELECT count(*)::int FROM audit_logs WHERE tenant_id=$1) AS audits, (SELECT count(*)::int FROM plant_health_assessments WHERE tenant_id=$1) AS assessments, (SELECT count(*)::int FROM care_tasks WHERE tenant_id=$1) AS careTasks, (SELECT count(*)::int FROM plant_analysis_evidence_snapshots WHERE tenant_id=$1) AS snapshots, (SELECT count(*)::int FROM plant_analysis_runs WHERE tenant_id=$1) AS runs, (SELECT count(*)::int FROM plant_analysis_reviews WHERE tenant_id=$1) AS reviews",
+      "SELECT (SELECT count(*)::int FROM audit_logs WHERE tenant_id=$1) AS audits, (SELECT count(*)::int FROM plant_health_assessments WHERE tenant_id=$1) AS assessments, (SELECT count(*)::int FROM care_tasks WHERE tenant_id=$1) AS careTasks, (SELECT count(*)::int FROM plant_analysis_evidence_snapshots WHERE tenant_id=$1) AS snapshots, (SELECT count(*)::int FROM plant_analysis_runs WHERE tenant_id=$1) AS runs, (SELECT count(*)::int FROM plant_analysis_reviews WHERE tenant_id=$1) AS reviews, (SELECT count(*)::int FROM plant_analysis_advisories WHERE tenant_id=$1) AS advisories, (SELECT count(*)::int FROM plant_analysis_advisory_events WHERE tenant_id=$1) AS advisoryEvents",
       [tenantId]
     );
     const readMatrixApp = buildApp(pool);
@@ -567,7 +664,7 @@ test("cultivation lifecycle enforces crop ownership, transitions, observations a
       await readMatrixApp.close();
     }
     const snapshotSideEffectsAfter = await tenantQuery(
-      "SELECT (SELECT count(*)::int FROM audit_logs WHERE tenant_id=$1) AS audits, (SELECT count(*)::int FROM plant_health_assessments WHERE tenant_id=$1) AS assessments, (SELECT count(*)::int FROM care_tasks WHERE tenant_id=$1) AS careTasks, (SELECT count(*)::int FROM plant_analysis_evidence_snapshots WHERE tenant_id=$1) AS snapshots, (SELECT count(*)::int FROM plant_analysis_runs WHERE tenant_id=$1) AS runs, (SELECT count(*)::int FROM plant_analysis_reviews WHERE tenant_id=$1) AS reviews",
+      "SELECT (SELECT count(*)::int FROM audit_logs WHERE tenant_id=$1) AS audits, (SELECT count(*)::int FROM plant_health_assessments WHERE tenant_id=$1) AS assessments, (SELECT count(*)::int FROM care_tasks WHERE tenant_id=$1) AS careTasks, (SELECT count(*)::int FROM plant_analysis_evidence_snapshots WHERE tenant_id=$1) AS snapshots, (SELECT count(*)::int FROM plant_analysis_runs WHERE tenant_id=$1) AS runs, (SELECT count(*)::int FROM plant_analysis_reviews WHERE tenant_id=$1) AS reviews, (SELECT count(*)::int FROM plant_analysis_advisories WHERE tenant_id=$1) AS advisories, (SELECT count(*)::int FROM plant_analysis_advisory_events WHERE tenant_id=$1) AS advisoryEvents",
       [tenantId]
     );
     assert.equal(snapshotSideEffectsAfter.rows[0].audits, snapshotSideEffectsBefore.rows[0].audits);
@@ -579,6 +676,10 @@ test("cultivation lifecycle enforces crop ownership, transitions, observations a
       "read-only role matrix must not create analysis runs");
     assert.equal(snapshotSideEffectsAfter.rows[0].reviews, snapshotSideEffectsBefore.rows[0].reviews,
       "role matrix must not append human reviews");
+    assert.equal(snapshotSideEffectsAfter.rows[0].advisories, snapshotSideEffectsBefore.rows[0].advisories,
+      "role matrix must not create A6 advisories");
+    assert.equal(snapshotSideEffectsAfter.rows[0].advisoryEvents, snapshotSideEffectsBefore.rows[0].advisoryEvents,
+      "role matrix must not append A6 advisory events");
     assert.equal(roleSnapshotCaptureCount, 3);
 
     const viewerCannotChangeCycleStatus = await app.inject({
