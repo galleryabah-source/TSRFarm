@@ -43,10 +43,10 @@ async function failClaim(
   claim: ClaimedWeatherLocation,
   error: unknown,
   retryable = true
-): Promise<void> {
+): Promise<string | null> {
   const metadata = errorMetadata(error);
-  await client.query(
-    "SELECT tsrfarm.cime_fail_weather_location($1,$2,$3,$4,$5)",
+  const result = await client.query<{ status: string | null }>(
+    "SELECT tsrfarm.cime_fail_weather_location($1,$2,$3,$4,$5) AS status",
     [
       claim.queue_id,
       claim.lease_generation,
@@ -55,6 +55,7 @@ async function failClaim(
       retryable
     ]
   );
+  return result.rows[0]?.status ?? null;
 }
 
 async function processClaim(pool: Pool, claim: ClaimedWeatherLocation, refreshSeconds: number, signal?: AbortSignal): Promise<boolean> {
@@ -88,12 +89,18 @@ async function processClaim(pool: Pool, claim: ClaimedWeatherLocation, refreshSe
         Number(row.location_revision) !== Number(claim.location_revision)) {
       await client.query("ROLLBACK");
       transactionOpen = false;
-      await failClaim(client, claim, {
+      const failureStatus = await failClaim(client, claim, {
         code: !row || !row.is_active ? "WEATHER_LOCATION_INACTIVE" : "WEATHER_LOCATION_REVISION_SUPERSEDED",
         message: !row || !row.is_active
           ? "Weather location is missing or inactive; ingestion is not retryable."
           : "Weather location revision changed after this queue item was created."
       }, false);
+      console.info(JSON.stringify({
+        event: "weather_ingestion_claim_superseded",
+        queueId: claim.queue_id,
+        attempt: claim.attempt,
+        queueStatus: failureStatus ?? "lease_rejected"
+      }));
       return true;
     }
 
@@ -186,7 +193,7 @@ async function processClaim(pool: Pool, claim: ClaimedWeatherLocation, refreshSe
         }));
       }
     } else {
-      await failClaim(client, claim, {
+      const queueStatus = await failClaim(client, claim, {
         code: weather.status === "invalid_response"
           ? "WEATHER_PROVIDER_INVALID_RESPONSE"
           : "WEATHER_PROVIDER_UNAVAILABLE",
@@ -198,6 +205,7 @@ async function processClaim(pool: Pool, claim: ClaimedWeatherLocation, refreshSe
         tenantId: claim.tenant_id,
         locationId: claim.location_id,
         status: weather.status,
+        queueStatus: queueStatus ?? "lease_rejected",
         attempt: claim.attempt,
         durationMs: Date.now() - startedAt
       }));
@@ -210,7 +218,16 @@ async function processClaim(pool: Pool, claim: ClaimedWeatherLocation, refreshSe
       return false;
     }
     try {
-      await failClaim(client, claim, error);
+      const queueStatus = await failClaim(client, claim, error);
+      console.warn(JSON.stringify({
+        event: "weather_ingestion_retry_recorded",
+        queueId: claim.queue_id,
+        tenantId: claim.tenant_id,
+        locationId: claim.location_id,
+        attempt: claim.attempt,
+        queueStatus: queueStatus ?? "lease_rejected",
+        durationMs: Date.now() - startedAt
+      }));
     } catch (leaseError) {
       console.error(JSON.stringify({
         event: "weather_lease_failure_recording_failed",
