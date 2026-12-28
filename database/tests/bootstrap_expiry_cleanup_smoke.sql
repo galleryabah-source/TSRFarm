@@ -23,9 +23,13 @@ BEGIN
        'bootstrap_cleanup_worker',
        'tsrfarm.cleanup_expired_bootstrap_sessions(integer)', 'EXECUTE'
      )
-     OR has_function_privilege(
-       'PUBLIC',
-       'tsrfarm.cleanup_expired_bootstrap_sessions(integer)', 'EXECUTE'
+     OR EXISTS (
+       SELECT 1
+       FROM pg_proc p
+       CROSS JOIN LATERAL aclexplode(COALESCE(p.proacl,acldefault('f',p.proowner))) acl
+       WHERE p.oid='tsrfarm.cleanup_expired_bootstrap_sessions(integer)'::regprocedure
+         AND acl.grantee=0
+         AND acl.privilege_type='EXECUTE'
      )
      OR has_table_privilege('bootstrap_cleanup_worker','tsrfarm.sync_bootstrap_sessions','DELETE')
      OR has_table_privilege('bootstrap_cleanup_worker','tsrfarm.sync_bootstrap_sessions','SELECT')
@@ -48,7 +52,7 @@ BEGIN
   INSERT INTO tsrfarm.sync_bootstrap_sessions(
     tenant_id,cursor_watermark,item_count,payload_bytes,created_at,expires_at
   ) VALUES (
-    v_tenant_id,0,2,48,now()-interval '2 days',now()-interval '1 day'
+    v_tenant_id,0,1,48,now()-interval '2 days',now()-interval '1 day'
   ) RETURNING id INTO v_expired_session_id;
 
   INSERT INTO tsrfarm.sync_bootstrap_items(
@@ -75,7 +79,7 @@ BEGIN
   PERFORM set_config('role','none',true);
 
   IF v_result.sessions_deleted <> 1
-     OR v_result.items_deleted <> 2
+     OR v_result.items_deleted <> 1
      OR v_result.payload_bytes_reclaimed <> 48 THEN
     RAISE EXCEPTION 'bootstrap cleanup returned unexpected accounting: %', row_to_json(v_result);
   END IF;
