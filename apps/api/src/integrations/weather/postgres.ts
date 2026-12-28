@@ -257,7 +257,9 @@ export async function recordWeatherProviderFailure(
      ON CONFLICT (tenant_id, location_id, provider_code)
      DO UPDATE SET location_revision=EXCLUDED.location_revision,
        latitude=EXCLUDED.latitude, longitude=EXCLUDED.longitude,
-       state=CASE WHEN weather_provider_status.last_success_at IS NULL
+       state=CASE
+         WHEN weather_provider_status.last_success_at IS NULL
+           OR weather_provider_status.location_revision <> EXCLUDED.location_revision
          THEN 'unavailable' ELSE 'degraded' END,
        last_attempt_at=clock_timestamp(),
        consecutive_failures=weather_provider_status.consecutive_failures + 1,
