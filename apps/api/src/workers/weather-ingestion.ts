@@ -55,12 +55,11 @@ async function run(): Promise<void> {
   }
 }
 
-const shutdown = async (signal: string) => {
+const shutdown = (signal: string) => {
   if (stopping) return;
   stopping = true;
   console.info(JSON.stringify({ event: "weather_worker_stopping", signal }));
   // Unacknowledged leases expire and are reclaimed by CIME.
-  await pool.end();
 };
 
 process.once("SIGINT", () => void shutdown("SIGINT"));
