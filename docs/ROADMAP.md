@@ -281,3 +281,11 @@ Review records persist reviewer membership, role, rationale, selected candidate/
 - Unknown risk, invalid/missing A5, missing/mismatched A4, invalid hashes, candidate/evidence mismatch and contradicted candidates fail closed.
 - Added unit coverage for accepted paths, denied risk/action combinations, provenance mismatch and expert escalation.
 - No advisory endpoint, advisory persistence, care-task creation, treatment advice or execution is activated yet. Next slice: immutable advisory/revision/approval ledger and tenant-scoped server API.
+
+### A6 Immutable Advisory Ledger Schema — 2026-12-28
+
+- Migration 0057 adds immutable tenant-scoped advisory records bound to exact A3 run and A4 review identities/hashes.
+- Database guard requires successful A5 validation, eligible A4 decision, exact candidate/evidence subset, active agronomist author and the R0/R1/R4 action allowlist.
+- Separate append-only lifecycle event history enforces active tenant actors, event-type uniqueness, creation-first ordering and terminal transition guards.
+- Forced RLS, composite tenant foreign keys and runtime SELECT/INSERT-only grants are included.
+- Schema CI and disposable PostgreSQL runners are updated in lockstep. Advisory API and client acknowledgement remain a separate next implementation slice; no task/treatment execution is enabled.
