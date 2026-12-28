@@ -832,6 +832,7 @@ BEGIN
         'guard_plant_analysis_advisory_followup_evaluation',
         'guard_plant_analysis_advisory_followup_link',
         'guard_plant_analysis_advisory_followup_evaluation_link'
+        ,'guard_plant_analysis_advisory_followup_evaluation_revision'
       )
   LOOP
     audited_count := audited_count + 1;
@@ -894,8 +895,8 @@ BEGIN
     END IF;
   END LOOP;
 
-  IF audited_count <> 26 THEN
-    RAISE EXCEPTION 'Expected twenty-six audited trigger/identity/CIME/costing functions, found %', audited_count;
+  IF audited_count <> 27 THEN
+    RAISE EXCEPTION 'Expected twenty-seven audited trigger/identity/CIME/costing functions, found %', audited_count;
   END IF;
 
   -- Enumerate every SECURITY DEFINER function in the application schema, including the fenced cancellation acknowledgement.
@@ -1041,7 +1042,7 @@ BEGIN
     RAISE EXCEPTION 'Restricted runtime role and CI login must inherit required identity lock EXECUTE';
   END IF;
 
-  -- The schema contains exactly thirty-three reviewed application functions.
+  -- The schema contains exactly thirty-four reviewed application functions.
   -- This includes costing and plant-analysis immutable snapshot/run/review/advisory/follow-up trigger functions.
   -- PostgreSQL grants EXECUTE to PUBLIC by default; migrations revoke that
   -- default. Runtime may execute only the two approved identity-lock entry points.
@@ -1050,7 +1051,7 @@ BEGIN
     FROM pg_proc p
     JOIN pg_namespace n ON n.oid = p.pronamespace
     WHERE n.nspname = 'tsrfarm'
-  ) <> 33 THEN
+  ) <> 34 THEN
     RAISE EXCEPTION 'Unexpected application function inventory; review every new tsrfarm function';
   END IF;
 

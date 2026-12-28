@@ -8,7 +8,7 @@ type LinkBody={clientMutationId:string;observationId:string;contextNote?:string}
 type EvaluationBody={
  clientMutationId:string;followupLinkId:string;baselineObservationId:string;
  outcome:"improved"|"unchanged"|"worsened"|"mixed"|"inconclusive";
- summary:string;uncertaintyNotes?:string;
+ summary:string;uncertaintyNotes?:string;supersedesEvaluationId?:string;revisionReason?:string;
 };
 const uuid={type:"string",format:"uuid"};
 const paramsSchema={type:"object",required:["tenantId","cycleId","runId","advisoryId"],additionalProperties:false,
@@ -18,7 +18,8 @@ const linkBodySchema={type:"object",required:["clientMutationId","observationId"
 const evaluationBodySchema={type:"object",required:["clientMutationId","followupLinkId","baselineObservationId","outcome","summary"],additionalProperties:false,
  properties:{clientMutationId:uuid,followupLinkId:uuid,baselineObservationId:uuid,
  outcome:{type:"string",enum:["improved","unchanged","worsened","mixed","inconclusive"]},
- summary:{type:"string",minLength:3,maxLength:4000},uncertaintyNotes:{type:"string",maxLength:2000}}};
+ summary:{type:"string",minLength:3,maxLength:4000},uncertaintyNotes:{type:"string",maxLength:2000},
+ supersedesEvaluationId:uuid,revisionReason:{type:"string",minLength:10,maxLength:1000}}};
 const fail=(statusCode:number,code:string,message:string)=>({statusCode,body:{error:{code,message}}});
 function canonicalize(value:unknown):unknown{
  if(Array.isArray(value))return value.map(canonicalize);
@@ -171,7 +172,9 @@ export async function registerPlantAnalysisAdvisoryFollowupRoutes(app:FastifyIns
     return fail(409,"A7_FOLLOWUP_CHRONOLOGY_INVALID","Observasi tindak lanjut harus lebih baru daripada baseline.");
    const payload={advisoryId:req.params.advisoryId,followupLinkId:req.body.followupLinkId,
     baselineObservationId:req.body.baselineObservationId,outcome:req.body.outcome,
-    summary:req.body.summary.trim(),uncertaintyNotes:req.body.uncertaintyNotes?.trim()||null};
+    summary:req.body.summary.trim(),uncertaintyNotes:req.body.uncertaintyNotes?.trim()||null,
+    supersedesEvaluationId:req.body.supersedesEvaluationId??null,
+    revisionReason:req.body.revisionReason?.trim()||null};
    const requestHash=sha256(canonicalJson(payload));
    const prior=await client.query<{id:string;requestHash:string}>(
     `SELECT id,request_hash AS "requestHash" FROM plant_analysis_advisory_followup_evaluations
@@ -182,44 +185,96 @@ export async function registerPlantAnalysisAdvisoryFollowupRoutes(app:FastifyIns
     const replay=await client.query(
      `SELECT id,advisory_id AS "advisoryId",followup_observation_id AS "followupObservationId",
        baseline_observation_id AS "baselineObservationId",outcome,summary,uncertainty_notes AS "uncertaintyNotes",
-       metric_comparisons AS "metricComparisons",evaluated_at AS "evaluatedAt"
+       metric_comparisons AS "metricComparisons",evaluated_at AS "evaluatedAt",
+       revision_no AS "revisionNo",supersedes_evaluation_id AS "supersedesEvaluationId",
+       revision_reason AS "revisionReason"
       FROM plant_analysis_advisory_followup_evaluations WHERE tenant_id=$1 AND id=$2`,
      [actor.tenantId,prior.rows[0].id]);
     return{body:{data:replay.rows[0],replayed:true}};
    }
-   const duplicate=await client.query(
-    `SELECT id FROM plant_analysis_advisory_followup_evaluations
-     WHERE tenant_id=$1 AND advisory_id=$2 AND followup_observation_id=$3`,
+   const latest=await client.query<{id:string;revisionNo:number}>(
+    `SELECT id,revision_no AS "revisionNo"
+     FROM plant_analysis_advisory_followup_evaluations
+     WHERE tenant_id=$1 AND advisory_id=$2 AND followup_observation_id=$3
+     ORDER BY revision_no DESC LIMIT 1`,
     [actor.tenantId,req.params.advisoryId,linkRow.observationId]);
-   if(duplicate.rows[0])return fail(409,"A7_FOLLOWUP_ALREADY_EVALUATED","Observasi tindak lanjut ini sudah memiliki evaluasi untuk advisory tersebut.");
+   const latestRevision=latest.rows[0];
+   let revisionNo=1;
+   if(!latestRevision){
+    if(payload.supersedesEvaluationId!==null||payload.revisionReason!==null)
+     return fail(409,"A8_INITIAL_REVISION_INVALID","Evaluasi awal tidak boleh menyupersesi revisi lain.");
+   }else{
+    if(payload.supersedesEvaluationId!==latestRevision.id||!payload.revisionReason)
+     return fail(409,"A8_REVISION_CHAIN_CONFLICT","Koreksi harus menyupersesi revisi terakhir dan menyertakan alasan.");
+    revisionNo=latestRevision.revisionNo+1;
+   }
    const metrics=await client.query(
-    `SELECT cm.id AS "metricId",cm.code AS "metricCode",cm.name AS "metricName",
-      cm.canonical_unit AS "canonicalUnit",bm.numeric_value::text AS "baselineValue",
-      fm.numeric_value::text AS "followupValue",(fm.numeric_value-bm.numeric_value)::text AS delta,
-      CASE WHEN fm.numeric_value>bm.numeric_value THEN 'increased'
-           WHEN fm.numeric_value<bm.numeric_value THEN 'decreased' ELSE 'unchanged' END AS change,
-      COALESCE(bm.unit,cm.canonical_unit) AS unit,'observe_only'::text AS interpretation
-     FROM observation_metrics bm
-     JOIN observation_metrics fm ON fm.tenant_id=bm.tenant_id AND fm.crop_metric_id=bm.crop_metric_id
-     JOIN crop_metrics cm ON cm.id=bm.crop_metric_id
-     WHERE bm.tenant_id=$1 AND bm.observation_id=$2 AND fm.observation_id=$3
-       AND cm.value_type='number' AND bm.numeric_value IS NOT NULL AND fm.numeric_value IS NOT NULL
-       AND COALESCE(bm.unit,cm.canonical_unit)=COALESCE(fm.unit,cm.canonical_unit)
-       AND (cm.canonical_unit IS NULL OR (COALESCE(bm.unit,cm.canonical_unit)=cm.canonical_unit
-         AND COALESCE(fm.unit,cm.canonical_unit)=cm.canonical_unit))
+    `WITH metric_ids AS (
+       SELECT crop_metric_id FROM observation_metrics
+       WHERE tenant_id=$1 AND observation_id=$2
+       UNION
+       SELECT crop_metric_id FROM observation_metrics
+       WHERE tenant_id=$1 AND observation_id=$3
+     )
+     SELECT cm.id AS "metricId",cm.code AS "metricCode",cm.name AS "metricName",
+       cm.canonical_unit AS "canonicalUnit",
+       bm.id AS "baselineMetricRecordId",fm.id AS "followupMetricRecordId",
+       bm.numeric_value::text AS "baselineValue",fm.numeric_value::text AS "followupValue",
+       CASE
+         WHEN bm.id IS NULL THEN 'missing_baseline'
+         WHEN fm.id IS NULL THEN 'missing_followup'
+         WHEN COALESCE(bm.unit,cm.canonical_unit) IS DISTINCT FROM COALESCE(fm.unit,cm.canonical_unit)
+           THEN 'unit_mismatch'
+         WHEN cm.canonical_unit IS NOT NULL AND (
+           COALESCE(bm.unit,cm.canonical_unit)<>cm.canonical_unit
+           OR COALESCE(fm.unit,cm.canonical_unit)<>cm.canonical_unit
+         ) THEN 'non_canonical_unit'
+         WHEN bm.numeric_value IS NULL OR fm.numeric_value IS NULL THEN 'non_numeric'
+         ELSE 'comparable'
+       END AS "comparisonStatus",
+       CASE WHEN bm.id IS NOT NULL AND fm.id IS NOT NULL
+         AND COALESCE(bm.unit,cm.canonical_unit)=COALESCE(fm.unit,cm.canonical_unit)
+         AND (cm.canonical_unit IS NULL OR (
+           COALESCE(bm.unit,cm.canonical_unit)=cm.canonical_unit
+           AND COALESCE(fm.unit,cm.canonical_unit)=cm.canonical_unit
+         ))
+         AND bm.numeric_value IS NOT NULL AND fm.numeric_value IS NOT NULL
+         THEN (fm.numeric_value-bm.numeric_value)::text ELSE NULL END AS delta,
+       CASE WHEN bm.id IS NULL OR fm.id IS NULL
+         OR COALESCE(bm.unit,cm.canonical_unit) IS DISTINCT FROM COALESCE(fm.unit,cm.canonical_unit)
+         OR (cm.canonical_unit IS NOT NULL AND (
+           COALESCE(bm.unit,cm.canonical_unit)<>cm.canonical_unit
+           OR COALESCE(fm.unit,cm.canonical_unit)<>cm.canonical_unit
+         ))
+         OR bm.numeric_value IS NULL OR fm.numeric_value IS NULL THEN 'unknown'
+         WHEN fm.numeric_value>bm.numeric_value THEN 'increased'
+         WHEN fm.numeric_value<bm.numeric_value THEN 'decreased'
+         ELSE 'unchanged'
+       END AS change,
+       COALESCE(bm.unit,fm.unit,cm.canonical_unit) AS unit,
+       'observe_only'::text AS interpretation
+     FROM metric_ids ids
+     JOIN crop_metrics cm ON cm.id=ids.crop_metric_id
+     LEFT JOIN observation_metrics bm
+       ON bm.tenant_id=$1 AND bm.observation_id=$2 AND bm.crop_metric_id=cm.id
+     LEFT JOIN observation_metrics fm
+       ON fm.tenant_id=$1 AND fm.observation_id=$3 AND fm.crop_metric_id=cm.id
      ORDER BY cm.code,cm.id`,
     [actor.tenantId,req.body.baselineObservationId,linkRow.observationId]);
    const inserted=await client.query(
     `INSERT INTO plant_analysis_advisory_followup_evaluations(
       tenant_id,planting_cycle_id,advisory_id,analysis_run_id,baseline_observation_id,followup_observation_id,
-      outcome,summary,uncertainty_notes,metric_comparisons,evaluated_by_membership_id,client_mutation_id,request_hash,followup_link_id
-     ) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10::jsonb,$11,$12,$13,$14)
+      outcome,summary,uncertainty_notes,metric_comparisons,evaluated_by_membership_id,client_mutation_id,request_hash,followup_link_id,
+      revision_no,supersedes_evaluation_id,revision_reason
+     ) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10::jsonb,$11,$12,$13,$14,$15,$16,$17)
      RETURNING id,advisory_id AS "advisoryId",followup_observation_id AS "followupObservationId",
+       revision_no AS "revisionNo",supersedes_evaluation_id AS "supersedesEvaluationId",revision_reason AS "revisionReason",
        baseline_observation_id AS "baselineObservationId",outcome,summary,uncertainty_notes AS "uncertaintyNotes",
        metric_comparisons AS "metricComparisons",evaluated_at AS "evaluatedAt"`,
     [actor.tenantId,req.params.cycleId,req.params.advisoryId,linkRow.runId,req.body.baselineObservationId,
      linkRow.observationId,payload.outcome,payload.summary,payload.uncertaintyNotes,JSON.stringify(metrics.rows),
-     actor.membershipId,req.body.clientMutationId,requestHash,linkRow.id]);
+     actor.membershipId,req.body.clientMutationId,requestHash,linkRow.id,revisionNo,
+     payload.supersedesEvaluationId,payload.revisionReason]);
    return{statusCode:201,body:{data:inserted.rows[0],replayed:false}};
   })
  );
@@ -231,10 +286,12 @@ export async function registerPlantAnalysisAdvisoryFollowupRoutes(app:FastifyIns
     `SELECT id,followup_link_id AS "followupLinkId",baseline_observation_id AS "baselineObservationId",
       followup_observation_id AS "followupObservationId",outcome,summary,
       uncertainty_notes AS "uncertaintyNotes",metric_comparisons AS "metricComparisons",
-      evaluated_by_membership_id AS "evaluatedByMembershipId",evaluated_at AS "evaluatedAt"
+      evaluated_by_membership_id AS "evaluatedByMembershipId",evaluated_at AS "evaluatedAt",
+      revision_no AS "revisionNo",supersedes_evaluation_id AS "supersedesEvaluationId",
+      revision_reason AS "revisionReason"
      FROM plant_analysis_advisory_followup_evaluations
      WHERE tenant_id=$1 AND planting_cycle_id=$2 AND advisory_id=$3 AND analysis_run_id=$4
-     ORDER BY evaluated_at DESC,id DESC LIMIT 100`,
+     ORDER BY followup_observation_id,revision_no ASC,id ASC LIMIT 100`,
     [actor.tenantId,req.params.cycleId,req.params.advisoryId,req.params.runId]);
    return{body:{data:rows.rows}};
   })
