@@ -347,7 +347,7 @@ export async function registerPlantAnalysisSnapshotRegistryRoutes(
             snapshot_document AS document,observation_count AS "observationCount",
             metric_count AS "metricCount",plant_health_case_count AS "plantHealthCaseCount",
             evidence_count AS "evidenceCount",historical_stage_count AS "historicalStageCount",
-            captured_by_membership_id AS "capturedByMembershipId",captured_at AS "capturedAt"
+            captured_at AS "capturedAt"
           FROM plant_analysis_evidence_snapshots
           WHERE tenant_id=$1 AND planting_cycle_id=$2 AND id=$3
         `,[actor.tenantId,req.params.cycleId,req.params.snapshotId]);
