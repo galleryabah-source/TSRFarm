@@ -67,13 +67,6 @@ export async function registerPlantAnalysisAdvisoryFollowupRoutes(app:FastifyIns
    const payload={advisoryId:req.params.advisoryId,observationId:req.body.observationId,
     contextNote:req.body.contextNote?.trim()||null};
    const requestHash=sha256(canonicalJson(payload));
-   // Serialize the tenant-scoped idempotency key before its first lookup.
-   // This also protects reuse of one key across different advisory/follow-up
-   // pairs, which the per-pair A8 revision lock cannot serialize by itself.
-   await client.query(
-    `SELECT pg_advisory_xact_lock(hashtextextended($1,0))`,
-    [`idempotency:${actor.tenantId}:${req.body.clientMutationId}`]
-   );
    const prior=await client.query<{id:string;requestHash:string;observationId:string}>(
     `SELECT id,request_hash AS "requestHash",observation_id AS "observationId"
      FROM plant_analysis_advisory_followup_links
@@ -183,6 +176,12 @@ export async function registerPlantAnalysisAdvisoryFollowupRoutes(app:FastifyIns
     supersedesEvaluationId:req.body.supersedesEvaluationId??null,
     revisionReason:req.body.revisionReason?.trim()||null};
    const requestHash=sha256(canonicalJson(payload));
+   // Serialize the tenant-scoped evaluation idempotency key before its first
+   // lookup, including when the same key races across different follow-up pairs.
+   await client.query(
+    `SELECT pg_advisory_xact_lock(hashtextextended($1,0))`,
+    [`idempotency:${actor.tenantId}:${req.body.clientMutationId}`]
+   );
    const prior=await client.query<{id:string;requestHash:string}>(
     `SELECT id,request_hash AS "requestHash" FROM plant_analysis_advisory_followup_evaluations
      WHERE tenant_id=$1 AND client_mutation_id=$2`,
