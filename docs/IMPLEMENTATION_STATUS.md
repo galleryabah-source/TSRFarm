@@ -137,3 +137,11 @@ This section supersedes older branch/PR/CI references above where they conflict.
   - [API checks](https://github.com/galleryabah-source/TSRFarm/actions/runs/50457619280)
   - [Database checks](https://github.com/galleryabah-source/TSRFarm/actions/runs/50457619395)
   - [Disposable staging rehearsal](https://github.com/galleryabah-source/TSRFarm/actions/runs/50457619281)
+
+## Bootstrap snapshot cleanup and capacity benchmark — 2026-12-28
+
+On isolated branch `feature/bootstrap-expiry-cleanup`, migration `0057_bootstrap_expiry_cleanup_worker.sql` adds a dedicated NOLOGIN/NOBYPASSRLS cleanup owner and worker capability. The SECURITY DEFINER function is dry-run by default, batch-bounded (1–500), and constrained by RLS to expired sessions only. PostgreSQL's required row-lock privilege is limited to `UPDATE(id)`; expiry/payload fields are not updateable. The worker receives function EXECUTE only; `app_runtime` has no hard-delete privilege.
+
+A separate scheduled Worker is committed disabled and dry-run by default. It emits aggregate metrics only. A real CI LOGIN smoke verifies session_user/current_user, no direct table access, and function-only execution. No remote Cron, Hyperdrive, destructive cleanup or production database has been activated.
+
+A disposable TEMP-table benchmark measures bootstrap preflight aggregation, snapshot-item materialization, logical JSON payload bytes and temporary relation size at 1k/10k/50k synthetic records across six entity families. It never accesses tenant data and does not enforce quotas. Capacity limits remain unapproved pending measured results and owner review.
