@@ -288,6 +288,23 @@ test("cultivation lifecycle enforces crop ownership, transitions, observations a
       candidateCodes:[],
       evidenceIds:[]
     };
+    const deniedAdvisory=await snapshotRegistryApp.inject({
+      method:"POST",
+      url:`/api/v1/tenants/${tenantId}/planting-cycles/${cycleId}/plant-analysis/runs/${analysisRunId}/advisories`,
+      headers:{authorization:`Bearer ${roleTokens.agronomist}`},
+      payload:{...advisoryPayload,clientMutationId:"f7000000-0000-4000-8000-000000000003",action:"explain_evidence"}
+    });
+    assert.equal(deniedAdvisory.statusCode,422);
+    assert.equal(deniedAdvisory.json().error.code,"ADVISORY_POLICY_DENIED");
+
+    const freeTextInstructionRejected=await snapshotRegistryApp.inject({
+      method:"POST",
+      url:`/api/v1/tenants/${tenantId}/planting-cycles/${cycleId}/plant-analysis/runs/${analysisRunId}/advisories`,
+      headers:{authorization:`Bearer ${roleTokens.agronomist}`},
+      payload:{...advisoryPayload,clientMutationId:"f7000000-0000-4000-8000-000000000004",instruction:"Gunakan pestisida dosis tertentu"}
+    });
+    assert.equal(freeTextInstructionRejected.statusCode,400);
+
     const agronomistAdvisory=await snapshotRegistryApp.inject({
       method:"POST",
       url:`/api/v1/tenants/${tenantId}/planting-cycles/${cycleId}/plant-analysis/runs/${analysisRunId}/advisories`,
