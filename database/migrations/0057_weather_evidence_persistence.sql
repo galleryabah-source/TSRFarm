@@ -4,6 +4,10 @@
 BEGIN;
 SET LOCAL search_path TO tsrfarm, public;
 
+-- Make the farm/plot pairing referenceable as one tenant-scoped key.
+CREATE UNIQUE INDEX uq_plots_tenant_farm_plot
+  ON plots(tenant_id, farm_id, id);
+
 CREATE TABLE weather_locations (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   tenant_id uuid NOT NULL,
@@ -28,8 +32,8 @@ CREATE TABLE weather_locations (
   UNIQUE (tenant_id, location_code),
   FOREIGN KEY (tenant_id, farm_id)
     REFERENCES farms(tenant_id, id) ON DELETE RESTRICT,
-  FOREIGN KEY (tenant_id, plot_id)
-    REFERENCES plots(tenant_id, id) ON DELETE RESTRICT,
+  FOREIGN KEY (tenant_id, farm_id, plot_id)
+    REFERENCES plots(tenant_id, farm_id, id) ON DELETE RESTRICT,
   FOREIGN KEY (tenant_id, created_by_membership_id)
     REFERENCES tenant_memberships(tenant_id, id) ON DELETE RESTRICT,
   CHECK (plot_id IS NOT NULL OR coordinate_source <> 'plot_centroid'),
