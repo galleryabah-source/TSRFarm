@@ -206,8 +206,54 @@ BEGIN
     RAISE EXCEPTION 'RLS must fail closed without tenant context; visible farms %',
       visible_farms;
   END IF;
+
+  IF (SELECT count(*) FROM tsrfarm.plant_analysis_evidence_snapshots) <> 0 THEN
+    RAISE EXCEPTION 'Snapshot registry RLS must fail closed without tenant context';
+  END IF;
 END;
 $runtime_identity$;
+
+DO $snapshot_registry_privileges$
+BEGIN
+  IF NOT has_table_privilege(current_user,'tsrfarm.plant_analysis_evidence_snapshots','SELECT')
+     OR NOT has_table_privilege(current_user,'tsrfarm.plant_analysis_evidence_snapshots','INSERT')
+     OR has_table_privilege(current_user,'tsrfarm.plant_analysis_evidence_snapshots','UPDATE')
+     OR has_table_privilege(current_user,'tsrfarm.plant_analysis_evidence_snapshots','DELETE')
+     OR has_table_privilege(current_user,'tsrfarm.plant_analysis_evidence_snapshots','TRUNCATE')
+     OR has_table_privilege(current_user,'tsrfarm.plant_analysis_evidence_snapshots','REFERENCES')
+     OR has_table_privilege(current_user,'tsrfarm.plant_analysis_evidence_snapshots','TRIGGER') THEN
+    RAISE EXCEPTION 'Snapshot registry runtime grants must be SELECT/INSERT only';
+  END IF;
+  BEGIN
+    INSERT INTO tsrfarm.plant_analysis_evidence_snapshots (
+      tenant_id,planting_cycle_id,as_of_date,client_mutation_id,content_sha256,
+      snapshot_document,observation_count,metric_count,plant_health_case_count,
+      evidence_count,historical_stage_count,captured_by_membership_id
+    ) VALUES (
+      'e1100000-0000-4000-8000-000000000001',
+      'e2100000-0000-4000-8000-000000000001',DATE '2026-12-28',
+      'e3100000-0000-4000-8000-000000000001',repeat('e',64),
+      jsonb_build_object('schemaVersion','plant-analysis-evidence-snapshot-v1',
+        'assemblerVersion','a1-differential-input-v1',
+        'tenantId','e1100000-0000-4000-8000-000000000001',
+        'cycleId','e2100000-0000-4000-8000-000000000001','asOfDate','2026-12-28'),
+      0,0,0,0,0,'e4100000-0000-4000-8000-000000000001'
+    );
+    RAISE EXCEPTION 'Snapshot registry insert unexpectedly bypassed tenant context';
+  EXCEPTION WHEN insufficient_privilege THEN NULL;
+  END;
+  BEGIN
+    UPDATE tsrfarm.plant_analysis_evidence_snapshots SET evidence_count=1 WHERE false;
+    RAISE EXCEPTION 'Snapshot registry update unexpectedly succeeded';
+  EXCEPTION WHEN insufficient_privilege THEN NULL;
+  END;
+  BEGIN
+    DELETE FROM tsrfarm.plant_analysis_evidence_snapshots WHERE false;
+    RAISE EXCEPTION 'Snapshot registry delete unexpectedly succeeded';
+  EXCEPTION WHEN insufficient_privilege THEN NULL;
+  END;
+END;
+$snapshot_registry_privileges$;
 
 DO $platform_privileges$
 DECLARE
