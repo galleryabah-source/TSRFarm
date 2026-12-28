@@ -281,6 +281,84 @@ test("cultivation lifecycle enforces crop ownership, transitions, observations a
     assert.equal(reviewHistory.json().data.length, 1);
     assert.equal(reviewHistory.json().data[0].reviewSha256, agronomistReview.json().data.reviewSha256);
 
+    const advisoryPayload={
+      clientMutationId:"f7000000-0000-4000-8000-000000000001",
+      reviewId:agronomistReview.json().data.id,
+      action:"request_expert_or_lab_review",
+      candidateCodes:[],
+      evidenceIds:[]
+    };
+    const agronomistAdvisory=await snapshotRegistryApp.inject({
+      method:"POST",
+      url:`/api/v1/tenants/${tenantId}/planting-cycles/${cycleId}/plant-analysis/runs/${analysisRunId}/advisories`,
+      headers:{authorization:`Bearer ${roleTokens.agronomist}`},
+      payload:advisoryPayload
+    });
+    assert.equal(agronomistAdvisory.statusCode,201);
+    assert.equal(agronomistAdvisory.json().data.riskClass,"R1");
+    assert.equal(agronomistAdvisory.json().data.action,"request_expert_or_lab_review");
+    assert.equal(agronomistAdvisory.json().data.status,"awaiting_acknowledgement");
+    assert.match(agronomistAdvisory.json().data.advisorySha256,/^[0-9a-f]{64}$/);
+
+    const advisoryReplay=await snapshotRegistryApp.inject({
+      method:"POST",
+      url:`/api/v1/tenants/${tenantId}/planting-cycles/${cycleId}/plant-analysis/runs/${analysisRunId}/advisories`,
+      headers:{authorization:`Bearer ${roleTokens.agronomist}`},
+      payload:advisoryPayload
+    });
+    assert.equal(advisoryReplay.statusCode,200);
+    assert.equal(advisoryReplay.json().data.replayed,true);
+    assert.equal(advisoryReplay.json().data.id,agronomistAdvisory.json().data.id);
+
+    const ownerAcknowledgement=await snapshotRegistryApp.inject({
+      method:"POST",
+      url:`/api/v1/tenants/${tenantId}/planting-cycles/${cycleId}/plant-analysis/runs/${analysisRunId}/advisories/${agronomistAdvisory.json().data.id}/acknowledge`,
+      headers,
+      payload:{clientMutationId:"f8000000-0000-4000-8000-000000000001"}
+    });
+    assert.equal(ownerAcknowledgement.statusCode,201);
+    const acknowledgementReplay=await snapshotRegistryApp.inject({
+      method:"POST",
+      url:`/api/v1/tenants/${tenantId}/planting-cycles/${cycleId}/plant-analysis/runs/${analysisRunId}/advisories/${agronomistAdvisory.json().data.id}/acknowledge`,
+      headers,
+      payload:{clientMutationId:"f8000000-0000-4000-8000-000000000001"}
+    });
+    assert.equal(acknowledgementReplay.statusCode,200);
+    assert.equal(acknowledgementReplay.json().data.replayed,true);
+
+    const advisoryHistory=await snapshotRegistryApp.inject({
+      method:"GET",
+      url:`/api/v1/tenants/${tenantId}/planting-cycles/${cycleId}/plant-analysis/runs/${analysisRunId}/advisories`,
+      headers
+    });
+    assert.equal(advisoryHistory.statusCode,200);
+    assert.equal(advisoryHistory.json().data.length,1);
+    assert.equal(advisoryHistory.json().data[0].status,"acknowledged");
+    assert.equal(advisoryHistory.json().data[0].events.length,2);
+
+    const viewerCannotCreateAdvisory=await snapshotRegistryApp.inject({
+      method:"POST",
+      url:`/api/v1/tenants/${tenantId}/planting-cycles/${cycleId}/plant-analysis/runs/${analysisRunId}/advisories`,
+      headers:{authorization:`Bearer ${viewerToken}`},
+      payload:{...advisoryPayload,clientMutationId:"f7000000-0000-4000-8000-000000000002"}
+    });
+    assert.equal(viewerCannotCreateAdvisory.statusCode,403);
+
+    const viewerCannotAcknowledge=await snapshotRegistryApp.inject({
+      method:"POST",
+      url:`/api/v1/tenants/${tenantId}/planting-cycles/${cycleId}/plant-analysis/runs/${analysisRunId}/advisories/${agronomistAdvisory.json().data.id}/acknowledge`,
+      headers:{authorization:`Bearer ${viewerToken}`},
+      payload:{clientMutationId:"f8000000-0000-4000-8000-000000000002"}
+    });
+    assert.equal(viewerCannotAcknowledge.statusCode,403);
+
+    const crossTenantAdvisoryHistory=await snapshotRegistryApp.inject({
+      method:"GET",
+      url:`/api/v1/tenants/${tenantId}/planting-cycles/${betaCycleId}/plant-analysis/runs/${analysisRunId}/advisories`,
+      headers
+    });
+    assert.equal(crossTenantAdvisoryHistory.statusCode,404);
+
     const crossTenantReviewHistory = await snapshotRegistryApp.inject({
       method: "GET",
       url: `/api/v1/tenants/${tenantId}/planting-cycles/${betaCycleId}/plant-analysis/runs/${analysisRunId}/reviews`,
