@@ -98,19 +98,20 @@ test("weather PostgreSQL persistence is idempotent, tenant-scoped and bound to i
 
     await recordWeatherProviderFailure(
       client, tenantId, location, membershipId, "provider_unavailable",
-      "CI simulates a temporary provider outage"
+      "CI simulates a temporary provider outage", 180, 3
     );
     const failedAttempt = await client.query<{
-      status: string; last_error_code: string | null; created_by_membership_id: string;
-      next_attempt_at: Date | null;
+      status: string; attempt_count: number; last_error_code: string | null;
+      created_by_membership_id: string; next_attempt_at: Date | null;
     }>(
-      `SELECT status,last_error_code,created_by_membership_id,next_attempt_at
+      `SELECT status,attempt_count,last_error_code,created_by_membership_id,next_attempt_at
        FROM weather_ingestion_runs
        WHERE tenant_id=$1 AND location_id=$2 AND status='failed'
        ORDER BY created_at DESC LIMIT 1`,
       [tenantId, location.id]
     );
     assert.equal(failedAttempt.rows[0]?.status, "failed");
+    assert.equal(failedAttempt.rows[0]?.attempt_count, 3);
     assert.equal(failedAttempt.rows[0]?.last_error_code, "provider_unavailable");
     assert.equal(failedAttempt.rows[0]?.created_by_membership_id, membershipId);
     assert.ok(failedAttempt.rows[0]?.next_attempt_at);
