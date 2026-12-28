@@ -91,6 +91,19 @@ test("requires reviewed candidates and evidence to belong to the exact run",()=>
   assert.ok(missingEvidence.issues.includes("A4_EVIDENCE_NOT_IN_SELECTED_CANDIDATE"));
 });
 
+test("R4 authority escalation remains available when a differential candidate is contradicted",()=>{
+  const contradictedRun={...run,result:{...run.result,stageEvaluations:[{result:{candidates:[
+    {causeCode:"LEAF-SPOT",status:"contradicted" as const,evidenceFor:[],evidenceAgainst:["obs-2"]}
+  ]}}]}};
+  const result=evaluate({
+    run:contradictedRun,
+    review:{...review,decision:"escalated_for_expert" as const,evidenceIds:["obs-2"]},
+    riskClass:"R4",
+    action:"escalate_to_competent_authority"
+  });
+  assert.equal(result.eligible,true);
+});
+
 test("blocks contradicted candidates from advisory eligibility",()=>{
   const contradictedRun={...run,result:{...run.result,stageEvaluations:[{result:{candidates:[
     {causeCode:"LEAF-SPOT",status:"contradicted",evidenceFor:[],evidenceAgainst:["obs-2"]}
