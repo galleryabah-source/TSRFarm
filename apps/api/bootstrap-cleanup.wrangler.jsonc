@@ -1,0 +1,21 @@
+{
+  "$schema": "./node_modules/wrangler/config-schema.json",
+  "name": "tsrfarm-bootstrap-cleanup-staging",
+  "main": "src/workers/bootstrap-cleanup-scheduled.ts",
+  "compatibility_date": "2026-12-28",
+  "compatibility_flags": ["nodejs_compat"],
+  "workers_dev": false,
+  "upload_source_maps": true,
+  "observability": {
+    "enabled": true
+  },
+  "triggers": {
+    "crons": ["*/15 * * * *"]
+  },
+  "hyperdrive": [
+    {
+      "binding": "BOOTSTRAP_HYPERDRIVE",
+      "id": "00000000000000000000000000000000"
+    }
+  ]
+}
