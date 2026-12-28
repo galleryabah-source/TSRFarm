@@ -21,12 +21,6 @@ function boundedBatchSize(value: string | undefined): number {
 
 export default {
   scheduled(_controller: unknown, env: Env, context: ScheduledContext): void {
-    const connectionString = env.BOOTSTRAP_HYPERDRIVE?.connectionString;
-    if (!connectionString) {
-      throw new Error("BOOTSTRAP_HYPERDRIVE binding is required.");
-    }
-
-    const batchSize = boundedBatchSize(env.BOOTSTRAP_CLEANUP_BATCH_SIZE);
     const enabled = env.BOOTSTRAP_CLEANUP_ENABLED === "true";
     const dryRun = env.BOOTSTRAP_CLEANUP_DRY_RUN !== "false";
     if (env.BOOTSTRAP_CLEANUP_ENABLED !== undefined && !["true", "false"].includes(env.BOOTSTRAP_CLEANUP_ENABLED)) {
@@ -35,6 +29,8 @@ export default {
     if (env.BOOTSTRAP_CLEANUP_DRY_RUN !== undefined && !["true", "false"].includes(env.BOOTSTRAP_CLEANUP_DRY_RUN)) {
       throw new Error("BOOTSTRAP_CLEANUP_DRY_RUN_MUST_BE_BOOLEAN");
     }
+
+    const batchSize = boundedBatchSize(env.BOOTSTRAP_CLEANUP_BATCH_SIZE);
     if (!enabled) {
       console.info(JSON.stringify({
         event: "bootstrap_cleanup_disabled",
@@ -42,6 +38,11 @@ export default {
         batchSize
       }));
       return;
+    }
+
+    const connectionString = env.BOOTSTRAP_HYPERDRIVE?.connectionString;
+    if (!connectionString) {
+      throw new Error("BOOTSTRAP_HYPERDRIVE binding is required when cleanup is enabled.");
     }
 
     const pool = new Pool({
@@ -58,9 +59,10 @@ export default {
     context.waitUntil((async () => {
       try {
         const result = await pool.query<{
-          sessions_deleted: number;
-          items_deleted: string;
-          payload_bytes_reclaimed: string;
+          dry_run: boolean;
+          sessions_affected: number;
+          items_affected: string;
+          payload_bytes_affected: string;
           oldest_expired_age_seconds: string;
         }>(
           "SELECT * FROM tsrfarm.cleanup_expired_bootstrap_sessions($1,$2)",
