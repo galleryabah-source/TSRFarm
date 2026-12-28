@@ -210,6 +210,9 @@ export async function registerPlantAnalysisAdvisoryFollowupRoutes(app:FastifyIns
      return fail(409,"A8_REVISION_CHAIN_CONFLICT","Koreksi harus menyupersesi revisi terakhir dan menyertakan alasan.");
     revisionNo=latestRevision.revisionNo+1;
    }
+   const evidenceSchemaVersion="a9-evidence-provenance-v1";
+   const baselineObservedAt=new Date(baseline.rows[0].observedAt).toISOString();
+   const followupObservedAt=new Date(linkRow.observedAt).toISOString();
    const metrics=await client.query(
     `WITH metric_ids AS (
        SELECT crop_metric_id FROM observation_metrics
@@ -254,8 +257,8 @@ export async function registerPlantAnalysisAdvisoryFollowupRoutes(app:FastifyIns
          ELSE 'unchanged'
        END AS change,
        COALESCE(bm.unit,fm.unit,cm.canonical_unit) AS unit,
-       $4::timestamptz AS "baselineObservedAt",
-       $5::timestamptz AS "followupObservedAt",
+       $4::text AS "baselineObservedAt",
+       $5::text AS "followupObservedAt",
        'observe_only'::text AS interpretation
      FROM metric_ids ids
      JOIN crop_metrics cm ON cm.id=ids.crop_metric_id
@@ -266,9 +269,6 @@ export async function registerPlantAnalysisAdvisoryFollowupRoutes(app:FastifyIns
      ORDER BY cm.code,cm.id`,
     [actor.tenantId,req.body.baselineObservationId,linkRow.observationId,
      baseline.rows[0].observedAt,linkRow.observedAt]);
-   const evidenceSchemaVersion="a9-evidence-provenance-v1";
-   const baselineObservedAt=new Date(baseline.rows[0].observedAt).toISOString();
-   const followupObservedAt=new Date(linkRow.observedAt).toISOString();
    const evidenceHash=sha256(canonicalJson({
     schemaVersion:evidenceSchemaVersion,
     baselineObservationId:req.body.baselineObservationId,
