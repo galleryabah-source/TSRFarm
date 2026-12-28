@@ -276,8 +276,8 @@ test("cultivation lifecycle enforces crop ownership, transitions, observations a
       [tenantId]
     );
     const readMatrixApp = buildApp(pool);
+    let roleSnapshotCaptureCount = 0;
     try {
-      let roleSnapshotCaptureCount = 0;
       for (const [role, roleToken] of Object.entries(roleTokens)) {
         const roleHeaders = { authorization: `Bearer ${roleToken}` };
         const cycleCollection = await readMatrixApp.inject({
