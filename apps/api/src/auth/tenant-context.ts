@@ -5,6 +5,7 @@ import { isOidcConfigured, verifyAccessToken } from "../auth/oidc.js";
 export type TenantPermission = "farm:read" | "farm:write" | "plot:read" | "plot:write" | "plot:archive" | "cycle:read" | "cycle:write" | "observation:read" | "observation:write" | "care_task:read" | "care_task:write" | "care_task:complete" | "care_task:assess" | "treatment:read" | "treatment:write" | "harvest:read" | "harvest:write" | "ledger:read" | "ledger:write" | "costing:manage" | "sync:push" | "sync:pull" | "device:manage" | "plant_health:read" | "plant_health:write" | "plant_health:assess" | "soil_health:read" | "soil_health:write" | "soil_health:interpret";
 export type TenantActor = { userId: string; membershipId: string; tenantId: string; role: string };
 export type TenantResult = { statusCode?: number; body: unknown };
+export type TenantTransactionOptions = { isolationLevel?: "REPEATABLE READ" | "SERIALIZABLE" };
 
 const ROLE_PERMISSIONS: Record<string, ReadonlySet<TenantPermission>> = {
   owner: new Set(["farm:read", "farm:write", "plot:read", "plot:write", "plot:archive", "cycle:read", "cycle:write", "observation:read", "observation:write",   "care_task:read", "care_task:write", "care_task:complete", "care_task:assess", "treatment:read", "treatment:write", "harvest:read", "harvest:write", "ledger:read", "ledger:write", "costing:manage", "sync:push", "sync:pull", "device:manage", "plant_health:read", "plant_health:write", "plant_health:assess", "soil_health:read", "soil_health:write", "soil_health:interpret"]),
@@ -32,7 +33,8 @@ export async function withTenantContext(
   pool: Pool,
   tenantId: string,
   permission: TenantPermission,
-  work: (client: PoolClient, actor: TenantActor) => Promise<TenantResult>
+  work: (client: PoolClient, actor: TenantActor) => Promise<TenantResult>,
+  options: TenantTransactionOptions = {}
 ): Promise<FastifyReply> {
   reply.header("Cache-Control", "no-store");
   reply.header("Pragma", "no-cache");
@@ -57,6 +59,11 @@ export async function withTenantContext(
   try {
     await client.query("BEGIN");
     transactionOpen = true;
+    if (options.isolationLevel === "REPEATABLE READ") {
+      await client.query("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ");
+    } else if (options.isolationLevel === "SERIALIZABLE") {
+      await client.query("SET TRANSACTION ISOLATION LEVEL SERIALIZABLE");
+    }
     await client.query("SELECT set_config('app.auth_issuer', $1, true)", [identity.issuer]);
     await client.query("SELECT set_config('app.auth_subject', $1, true)", [identity.subject]);
 

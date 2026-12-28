@@ -206,8 +206,55 @@ BEGIN
     RAISE EXCEPTION 'RLS must fail closed without tenant context; visible farms %',
       visible_farms;
   END IF;
+
+  IF (SELECT count(*) FROM tsrfarm.plant_analysis_evidence_snapshots) <> 0 THEN
+    RAISE EXCEPTION 'Snapshot registry RLS must fail closed without tenant context';
+  END IF;
 END;
 $runtime_identity$;
+
+DO $snapshot_registry_privileges$
+BEGIN
+  IF NOT has_table_privilege(current_user,'tsrfarm.plant_analysis_evidence_snapshots','SELECT')
+     OR NOT has_table_privilege(current_user,'tsrfarm.plant_analysis_evidence_snapshots','INSERT')
+     OR has_table_privilege(current_user,'tsrfarm.plant_analysis_evidence_snapshots','UPDATE')
+     OR has_table_privilege(current_user,'tsrfarm.plant_analysis_evidence_snapshots','DELETE')
+     OR has_table_privilege(current_user,'tsrfarm.plant_analysis_evidence_snapshots','TRUNCATE')
+     OR has_table_privilege(current_user,'tsrfarm.plant_analysis_evidence_snapshots','REFERENCES')
+     OR has_table_privilege(current_user,'tsrfarm.plant_analysis_evidence_snapshots','TRIGGER') THEN
+    RAISE EXCEPTION 'Snapshot registry runtime grants must be SELECT/INSERT only';
+  END IF;
+  BEGIN
+    INSERT INTO tsrfarm.plant_analysis_evidence_snapshots (
+      tenant_id,planting_cycle_id,as_of_date,client_mutation_id,content_sha256,
+      snapshot_document,observation_count,metric_count,plant_health_case_count,
+      evidence_count,historical_stage_count,captured_by_membership_id,schema_version,assembler_version
+    ) VALUES (
+      'e1100000-0000-4000-8000-000000000001',
+      'e2100000-0000-4000-8000-000000000001',DATE '2026-12-28',
+      'e3100000-0000-4000-8000-000000000001',repeat('e',64),
+      jsonb_build_object('schemaVersion','plant-analysis-evidence-snapshot-v1',
+        'assemblerVersion','a1-differential-input-v1',
+        'tenantId','e1100000-0000-4000-8000-000000000001',
+        'cycleId','e2100000-0000-4000-8000-000000000001','asOfDate','2026-12-28'),
+      0,0,0,0,0,'e4100000-0000-4000-8000-000000000001',
+      'plant-analysis-evidence-snapshot-v1','a1-differential-input-v1'
+    );
+    RAISE EXCEPTION 'Snapshot registry insert unexpectedly bypassed tenant context';
+  EXCEPTION WHEN insufficient_privilege THEN NULL;
+  END;
+  BEGIN
+    UPDATE tsrfarm.plant_analysis_evidence_snapshots SET evidence_count=1 WHERE false;
+    RAISE EXCEPTION 'Snapshot registry update unexpectedly succeeded';
+  EXCEPTION WHEN insufficient_privilege THEN NULL;
+  END;
+  BEGIN
+    DELETE FROM tsrfarm.plant_analysis_evidence_snapshots WHERE false;
+    RAISE EXCEPTION 'Snapshot registry delete unexpectedly succeeded';
+  EXCEPTION WHEN insufficient_privilege THEN NULL;
+  END;
+END;
+$snapshot_registry_privileges$;
 
 DO $platform_privileges$
 DECLARE
@@ -538,7 +585,7 @@ DECLARE
     'sync_device_credentials', 'sync_device_enrollment_challenges',
     'crops', 'crop_varieties', 'growth_stages', 'crop_metrics', 'crop_metric_interpretations',
     'published_crop_encyclopedia', 'approved_agronomy_evidence', 'approved_plant_health_evidence',
-    'published_plant_analysis_rule_sets'
+    'published_plant_analysis_rule_sets', 'plant_analysis_evidence_snapshots'
   ];
 BEGIN
   -- Check effective privileges, including inherited grants and PUBLIC, rather
@@ -682,7 +729,8 @@ BEGIN
         'cime_fail_outbox_event',
         'prevent_approved_costing_policy_mutation',
         'prevent_approved_costing_rule_mutation',
-        'guard_costing_run_snapshot_immutability'
+        'guard_costing_run_snapshot_immutability',
+        'guard_plant_analysis_evidence_snapshot_immutability'
       )
   LOOP
     audited_count := audited_count + 1;
@@ -745,8 +793,8 @@ BEGIN
     END IF;
   END LOOP;
 
-  IF audited_count <> 17 THEN
-    RAISE EXCEPTION 'Expected seventeen audited trigger/identity/CIME/costing functions, found %', audited_count;
+  IF audited_count <> 18 THEN
+    RAISE EXCEPTION 'Expected eighteen audited trigger/identity/CIME/costing functions, found %', audited_count;
   END IF;
 
   -- Enumerate every SECURITY DEFINER function in the application schema, including the fenced cancellation acknowledgement.
@@ -892,8 +940,8 @@ BEGIN
     RAISE EXCEPTION 'Restricted runtime role and CI login must inherit required identity lock EXECUTE';
   END IF;
 
-  -- The schema contains exactly twenty-four reviewed application functions.
-  -- This includes costing decision evidence and costing run snapshot trigger functions.
+  -- The schema contains exactly twenty-five reviewed application functions.
+  -- This includes costing and plant-analysis immutable snapshot trigger functions.
   -- PostgreSQL grants EXECUTE to PUBLIC by default; migrations revoke that
   -- default. Runtime may execute only the two approved identity-lock entry points.
   IF (
@@ -901,7 +949,7 @@ BEGIN
     FROM pg_proc p
     JOIN pg_namespace n ON n.oid = p.pronamespace
     WHERE n.nspname = 'tsrfarm'
-  ) <> 24 THEN
+  ) <> 25 THEN
     RAISE EXCEPTION 'Unexpected application function inventory; review every new tsrfarm function';
   END IF;
 

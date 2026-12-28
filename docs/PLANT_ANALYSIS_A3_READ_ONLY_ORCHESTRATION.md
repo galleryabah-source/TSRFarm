@@ -7,7 +7,7 @@
 
 ## 1. Composition
 
-The endpoint composes three server-owned stages in one tenant-scoped PostgreSQL transaction:
+The endpoint composes three server-owned stages in one tenant-scoped PostgreSQL REPEATABLE READ transaction:
 
 1. A1: a bounded differential-input projection of canonical observation metrics and structured plant-health-case attributes for the requested cycle; this is not the complete A1 snapshot response.
 2. A2: exact applicability matching against `approved_plant_health_evidence`, evaluated separately for each recorded historical observation stage.

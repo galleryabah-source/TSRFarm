@@ -132,6 +132,68 @@ test("cultivation lifecycle enforces crop ownership, transitions, observations a
     assert.match(noRuleDifferential.json().data.provenance.evidenceSnapshot.fingerprint, /^[0-9a-f]{64}$/);
     assert.match(noRuleDifferential.json().data.provenance.evaluationFingerprint, /^[0-9a-f]{64}$/);
 
+    const snapshotRegistryApp = buildApp(pool);
+    try {
+    const capturedSnapshot = await snapshotRegistryApp.inject({
+      method: "POST",
+      url: `/api/v1/tenants/${tenantId}/planting-cycles/${cycleId}/plant-analysis/evidence-snapshots`,
+      headers,
+      payload: {
+        clientMutationId: "e5000000-0000-4000-8000-000000000001",
+        asOfDate: "2026-12-28"
+      }
+    });
+    assert.equal(capturedSnapshot.statusCode, 201);
+    assert.equal(capturedSnapshot.json().data.replayed, false);
+    assert.equal(capturedSnapshot.json().data.schemaVersion, "plant-analysis-evidence-snapshot-v1");
+    assert.equal(capturedSnapshot.json().data.assemblerVersion, "a1-differential-input-v1");
+    assert.match(capturedSnapshot.json().data.contentSha256, /^[0-9a-f]{64}$/);
+    const snapshotId = capturedSnapshot.json().data.id as string;
+
+    const snapshotDetail = await snapshotRegistryApp.inject({
+      method: "GET",
+      url: `/api/v1/tenants/${tenantId}/planting-cycles/${cycleId}/plant-analysis/evidence-snapshots/${snapshotId}`,
+      headers
+    });
+    assert.equal(snapshotDetail.statusCode, 200);
+    assert.equal(snapshotDetail.json().data.contentSha256, capturedSnapshot.json().data.contentSha256);
+    assert.equal(snapshotDetail.json().data.document.cycleId, cycleId);
+    assert.equal(snapshotDetail.json().data.document.asOfDate, "2026-12-28");
+
+    const snapshotReplay = await snapshotRegistryApp.inject({
+      method: "POST",
+      url: `/api/v1/tenants/${tenantId}/planting-cycles/${cycleId}/plant-analysis/evidence-snapshots`,
+      headers,
+      payload: {
+        clientMutationId: "e5000000-0000-4000-8000-000000000001",
+        asOfDate: "2026-12-28"
+      }
+    });
+    assert.equal(snapshotReplay.statusCode, 200);
+    assert.equal(snapshotReplay.json().data.replayed, true);
+    assert.equal(snapshotReplay.json().data.id, snapshotId);
+
+    const snapshotIdempotencyConflict = await snapshotRegistryApp.inject({
+      method: "POST",
+      url: `/api/v1/tenants/${tenantId}/planting-cycles/${cycleId}/plant-analysis/evidence-snapshots`,
+      headers,
+      payload: {
+        clientMutationId: "e5000000-0000-4000-8000-000000000001",
+        asOfDate: "2026-12-27"
+      }
+    });
+    assert.equal(snapshotIdempotencyConflict.statusCode, 409);
+
+    const crossTenantSnapshotDetail = await snapshotRegistryApp.inject({
+      method: "GET",
+      url: `/api/v1/tenants/${tenantId}/planting-cycles/${betaCycleId}/plant-analysis/evidence-snapshots/${snapshotId}`,
+      headers
+    });
+    assert.equal(crossTenantSnapshotDetail.statusCode, 404);
+    } finally {
+      await snapshotRegistryApp.close();
+    }
+
     const invalidDifferentialDate = await app.inject({
       method: "GET",
       url: `/api/v1/tenants/${tenantId}/planting-cycles/${cycleId}/plant-analysis/differential?asOfDate=2026-02-30`,
@@ -212,13 +274,14 @@ test("cultivation lifecycle enforces crop ownership, transitions, observations a
     assert.equal(viewerCycleList.statusCode, 200);
     assert.ok(viewerCycleList.json().data.some((cycle: { id: string }) => cycle.id === cycleId));
 
-    // cycle:read and observation:read are intentionally available to all six
-    // tenant roles. Exercise every read endpoint with isolated rate-limit state.
+    // Exercise tenant read access for all six roles and snapshot-capture authorization
+    // for the three roles holding plant_health:assess.
     const snapshotSideEffectsBefore = await tenantQuery(
-      "SELECT (SELECT count(*)::int FROM audit_logs WHERE tenant_id=$1) AS audits, (SELECT count(*)::int FROM plant_health_assessments WHERE tenant_id=$1) AS assessments, (SELECT count(*)::int FROM care_tasks WHERE tenant_id=$1) AS careTasks",
+      "SELECT (SELECT count(*)::int FROM audit_logs WHERE tenant_id=$1) AS audits, (SELECT count(*)::int FROM plant_health_assessments WHERE tenant_id=$1) AS assessments, (SELECT count(*)::int FROM care_tasks WHERE tenant_id=$1) AS careTasks, (SELECT count(*)::int FROM plant_analysis_evidence_snapshots WHERE tenant_id=$1) AS snapshots",
       [tenantId]
     );
     const readMatrixApp = buildApp(pool);
+    let roleSnapshotCaptureCount = 0;
     try {
       for (const [role, roleToken] of Object.entries(roleTokens)) {
         const roleHeaders = { authorization: `Bearer ${roleToken}` };
@@ -270,6 +333,23 @@ test("cultivation lifecycle enforces crop ownership, transitions, observations a
         assert.equal(differential.json().data.provenance.evidenceSnapshot.persistence,
           "request_time_fingerprint_not_persisted");
 
+        const roleSnapshotCapture = await readMatrixApp.inject({
+          method: "POST",
+          url: `/api/v1/tenants/${tenantId}/planting-cycles/${cycleId}/plant-analysis/evidence-snapshots`,
+          headers: roleHeaders,
+          payload: {
+            clientMutationId: `e6000000-0000-4000-8000-${String(Object.keys(roleTokens).indexOf(role)+1).padStart(12,"0")}`,
+            asOfDate: "2026-12-28"
+          }
+        });
+        const canCaptureSnapshot = ["owner","admin","agronomist"].includes(role);
+        assert.equal(roleSnapshotCapture.statusCode, canCaptureSnapshot ? 201 : 403,
+          `${role} plant-health assess permission for immutable snapshot capture`);
+        if (canCaptureSnapshot) {
+          roleSnapshotCaptureCount += 1;
+          assert.equal(roleSnapshotCapture.json().data.replayed, false);
+        }
+
         assert.equal(JSON.stringify(evidenceSnapshot.json()).includes("storage_path"), false);
         assert.equal(JSON.stringify(evidenceSnapshot.json()).includes("storage_bucket"), false);
 
@@ -308,11 +388,15 @@ test("cultivation lifecycle enforces crop ownership, transitions, observations a
       await readMatrixApp.close();
     }
     const snapshotSideEffectsAfter = await tenantQuery(
-      "SELECT (SELECT count(*)::int FROM audit_logs WHERE tenant_id=$1) AS audits, (SELECT count(*)::int FROM plant_health_assessments WHERE tenant_id=$1) AS assessments, (SELECT count(*)::int FROM care_tasks WHERE tenant_id=$1) AS careTasks",
+      "SELECT (SELECT count(*)::int FROM audit_logs WHERE tenant_id=$1) AS audits, (SELECT count(*)::int FROM plant_health_assessments WHERE tenant_id=$1) AS assessments, (SELECT count(*)::int FROM care_tasks WHERE tenant_id=$1) AS careTasks, (SELECT count(*)::int FROM plant_analysis_evidence_snapshots WHERE tenant_id=$1) AS snapshots",
       [tenantId]
     );
-    assert.deepEqual(snapshotSideEffectsAfter.rows[0], snapshotSideEffectsBefore.rows[0],
-      "read-only plant-analysis snapshots must not create audit, assessment or care-task records");
+    assert.equal(snapshotSideEffectsAfter.rows[0].audits, snapshotSideEffectsBefore.rows[0].audits);
+    assert.equal(snapshotSideEffectsAfter.rows[0].assessments, snapshotSideEffectsBefore.rows[0].assessments);
+    assert.equal(snapshotSideEffectsAfter.rows[0].careTasks, snapshotSideEffectsBefore.rows[0].careTasks);
+    assert.equal(snapshotSideEffectsAfter.rows[0].snapshots, snapshotSideEffectsBefore.rows[0].snapshots + roleSnapshotCaptureCount,
+      "only plant_health:assess roles may append immutable evidence snapshots");
+    assert.equal(roleSnapshotCaptureCount, 3);
 
     const viewerCannotChangeCycleStatus = await app.inject({
       method: "POST",
