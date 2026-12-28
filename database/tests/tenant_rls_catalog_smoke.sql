@@ -36,7 +36,8 @@ BEGIN
       ('sync_devices'),
       ('sync_device_credentials'),
       ('sync_device_enrollment_challenges'),
-      ('plant_analysis_evidence_snapshots')
+      ('plant_analysis_evidence_snapshots'),
+      ('plant_analysis_runs')
     ) AS expected(table_name)
   LOOP
     IF NOT EXISTS (
