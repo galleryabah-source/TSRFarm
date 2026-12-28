@@ -105,18 +105,14 @@ BEGIN
       USING candidates c
       WHERE s.id = c.id
         AND s.expires_at <= clock_timestamp()
-      RETURNING s.item_count, s.payload_bytes
+      RETURNING s.item_count, s.payload_bytes, s.expires_at
     )
     SELECT
       false,
       count(*)::integer,
       COALESCE(sum(d.item_count), 0)::bigint,
       COALESCE(sum(d.payload_bytes), 0)::bigint,
-      COALESCE((
-        SELECT floor(extract(epoch FROM (clock_timestamp() - min(s.expires_at))))::bigint
-        FROM tsrfarm.sync_bootstrap_sessions s
-        WHERE s.expires_at <= clock_timestamp()
-      ), 0)::bigint
+      COALESCE(floor(extract(epoch FROM (clock_timestamp() - min(d.expires_at))))::bigint, 0)::bigint
     FROM deleted d;
   END IF;
 END;
