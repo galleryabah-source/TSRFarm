@@ -10,6 +10,7 @@ set -Eeuo pipefail
 PSQL=(psql -X -v ON_ERROR_STOP=1 -h "$PGHOST" -p "$PGPORT" -U "$PGUSER" -d "$PGDATABASE")
 TENANT_ID=""
 SESSION_ID=""
+LOCK_APP=""
 LOCK_PID=""
 LOCK_LOG="$(mktemp)"
 
@@ -27,10 +28,11 @@ trap cleanup EXIT INT TERM
 
 TENANT_ID="$("${PSQL[@]}" -Atq -c "INSERT INTO tsrfarm.tenants(name,slug) VALUES ('Bootstrap cleanup concurrency smoke','bootstrap-cleanup-concurrency-' || replace(gen_random_uuid()::text,'-','')) RETURNING id")"
 SESSION_ID="$("${PSQL[@]}" -Atq -c "INSERT INTO tsrfarm.sync_bootstrap_sessions(tenant_id,cursor_watermark,item_count,payload_bytes,created_at,expires_at) VALUES ('$TENANT_ID',0,0,0,now()-interval '2 days',now()-interval '1 day') RETURNING id")"
+LOCK_APP="tsrfarm-cleanup-lock-${SESSION_ID:0:8}"
 
 # Session A holds the candidate row lock. The marker is emitted only after
 # SELECT FOR UPDATE has completed, so the second worker probe is deterministic.
-PGOPTIONS="-c search_path=tsrfarm" "${PSQL[@]}" >"$LOCK_LOG" 2>&1 <<SQL &
+PGAPPNAME="$LOCK_APP" PGOPTIONS="-c search_path=tsrfarm" "${PSQL[@]}" >"$LOCK_LOG" 2>&1 <<SQL &
 BEGIN;
 SELECT id FROM tsrfarm.sync_bootstrap_sessions WHERE id='$SESSION_ID' FOR UPDATE;
 \echo LOCK_HELD
@@ -54,9 +56,10 @@ grep -q 'LOCK_HELD' "$LOCK_LOG" || { cat "$LOCK_LOG" >&2; echo "Timed out waitin
 SKIPPED="$(PGOPTIONS="-c role=bootstrap_cleanup_worker -c search_path=tsrfarm" "${PSQL[@]}" -Atq -c "SELECT sessions_affected FROM tsrfarm.cleanup_expired_bootstrap_sessions(10,false)")"
 [[ "$SKIPPED" == "0" ]] || { echo "Expected concurrent worker to skip locked row; got $SKIPPED." >&2; exit 1; }
 
-# Simulate worker/process interruption: closing the lock-holder connection
-# rolls back its transaction and releases the row lock without deleting data.
-kill -TERM "$LOCK_PID" 2>/dev/null || true
+# Simulate interruption at the PostgreSQL transaction boundary. Terminate
+# the backend itself so the server rolls back immediately and releases its row lock.
+TERMINATED="$("${PSQL[@]}" -Atq -c "SELECT count(*) FROM pg_stat_activity WHERE application_name='$LOCK_APP' AND pid <> pg_backend_pid() AND pg_terminate_backend(pid)")"
+[[ "$TERMINATED" == "1" ]] || { echo "Expected to terminate exactly one lock-holder backend; got $TERMINATED." >&2; exit 1; }
 wait "$LOCK_PID" 2>/dev/null || true
 LOCK_PID=""
 
