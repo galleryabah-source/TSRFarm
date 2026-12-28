@@ -51,7 +51,7 @@ No client-supplied evidence, A2 result, rule document, engine version or source 
 - Published rule revisions: maximum 100.
 - A2 provenance JSON: API cap 1.8 MB; database hard ceiling 2 MiB.
 - Rule-set manifest JSON: API cap 450 KB; database hard ceiling 512 KiB.
-- Result JSON: API cap 3.8 MB; database hard ceiling 4 MiB.
+- Result JSON: API cap 3.7 MB; database hard ceiling 4 MiB.
 
 If knowledge inputs are truncated, the run is persisted only as `insufficient_evidence` with `KNOWLEDGE_INPUT_TRUNCATED`; no partial candidates are returned. If serialized provenance exceeds a storage bound, the request returns 422 and no run row is stored.
 
