@@ -66,6 +66,14 @@ BEGIN
   END IF;
 
   IF NOT EXISTS (
+    SELECT 1 FROM pg_attribute
+    WHERE attrelid='tsrfarm.plant_analysis_advisories'::regclass
+      AND attname='review_sha256' AND NOT attisdropped
+  ) THEN
+    RAISE EXCEPTION 'A6 advisory must bind the exact A4 review hash';
+  END IF;
+
+  IF NOT EXISTS (
     SELECT 1 FROM pg_constraint
     WHERE conrelid='tsrfarm.plant_analysis_advisory_events'::regclass
       AND contype='u'
