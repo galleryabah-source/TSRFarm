@@ -75,6 +75,61 @@ export async function registerPlantAnalysisEvidenceRoutes(app: FastifyInstance, 
       `, [actor.tenantId, req.params.cycleId, observationIds]) : { rows: [] };
 
       const canReadPlantHealth = roleCan(actor.role, "plant_health:read");
+      const knowledgeMatchesResult = canReadPlantHealth && observationIds.length ? await client.query(`
+        SELECT
+          o.id AS "observationId",
+          o.observed_at AS "observedAt",
+          o.growth_stage_id AS "recordedGrowthStageId",
+          e.claim_id AS "claimId",
+          e.topic_code AS "topicCode",
+          e.domain,
+          e.claim_type AS "claimType",
+          e.statement,
+          e.evidence_class AS "evidenceClass",
+          e.risk_class AS "riskClass",
+          e.value_numeric AS "valueNumeric",
+          e.range_min AS "rangeMin",
+          e.range_max AS "rangeMax",
+          e.value_text AS "valueText",
+          e.unit_code AS "unitCode",
+          e.crop_variety_id AS "cropVarietyId",
+          e.growth_stage_id AS "growthStageId",
+          e.country_code AS "countryCode",
+          e.region_code AS "regionCode",
+          e.cultivation_system AS "cultivationSystem",
+          e.soil_context AS "soilContext",
+          e.applicability,
+          e.claim_review_level AS "claimReviewLevel",
+          e.revision_review_level AS "revisionReviewLevel",
+          e.supporting_sources AS "supportingSources",
+          e.contradicting_sources AS "contradictingSources",
+          e.contextual_sources AS "contextualSources"
+        FROM observations o
+        JOIN approved_plant_health_knowledge_evidence e
+          ON e.crop_id=$1
+         AND (e.crop_variety_id IS NULL OR e.crop_variety_id=$2)
+         AND (e.growth_stage_id IS NULL OR e.growth_stage_id=o.growth_stage_id)
+         AND (e.country_code IS NULL OR e.country_code=$3)
+         AND e.region_code IS NULL
+         AND (e.cultivation_system IS NULL OR lower(e.cultivation_system)=lower($4))
+         AND (e.soil_context IS NULL OR lower(e.soil_context)=lower($5))
+         AND e.climate_context IS NULL
+         AND e.applicability='{}'::jsonb
+        WHERE o.tenant_id=$6 AND o.planting_cycle_id=$7
+          AND o.id=ANY($8::uuid[])
+        ORDER BY o.observed_at DESC, o.id, e.risk_class, e.topic_code, e.claim_id
+        LIMIT 1000
+      `, [
+        context.cropId,
+        context.varietyId,
+        context.countryCode,
+        context.cultivationSystem,
+        context.soilType,
+        actor.tenantId,
+        req.params.cycleId,
+        observationIds
+      ]) : { rows: [] };
+
       const casesResult = canReadPlantHealth ? await client.query(`
         SELECT ph.id, ph.case_status AS status, ph.severity, ph.affected_plant_part AS "affectedPlantPart",
           ph.symptom_summary AS "symptomSummary", ph.symptom_details AS "symptomDetails",
@@ -160,10 +215,14 @@ export async function registerPlantAnalysisEvidenceRoutes(app: FastifyInstance, 
             plantHealthCases: casesResult.rows,
             soilEvidence: soilResult.rows,
             executionHistory: followupsResult.rows,
+            knowledgeMatches: knowledgeMatchesResult.rows,
             knowledgeAvailability: {
-              plantHealthProjection: "not_implemented",
-              matchedClaims: null,
-              note: "Proyeksi pengetahuan kesehatan tanaman belum tersedia; klaim agronomi tidak diasumsikan cocok."
+              plantHealthProjection: "available",
+              matchPolicy: "exact_known_dimensions_only",
+              matchedClaims: knowledgeMatchesResult.rows.length,
+              observationsWithMatches: new Set(knowledgeMatchesResult.rows.map((row: { observationId: string }) => row.observationId)).size,
+              observationsWithoutMatches: Math.max(0, observationCount - new Set(knowledgeMatchesResult.rows.map((row: { observationId: string }) => row.observationId)).size),
+              note: "Hanya klaim terpublikasi dan direview yang cocok pada dimensi konteks yang tersedia secara eksplisit yang disertakan."
             },
             qualityLedger: {
               observationsIncluded: observationCount,
@@ -184,7 +243,10 @@ export async function registerPlantAnalysisEvidenceRoutes(app: FastifyInstance, 
               "Tidak ada diagnosis baru, probabilitas terkalibrasi, rekomendasi tindakan, atau perubahan data yang dihasilkan.",
               "Tidak ada panggilan AI, cuaca eksternal, GIS tile, MQTT, atau layanan jaringan lain.",
               "Riwayat eksekusi pada snapshot ini hanya mencakup follow-up yang terhubung ke kasus; tugas perawatan umum belum digabungkan.",
-              "Metadata media tidak memuat storage bucket maupun storage path privat."
+              "Metadata media tidak memuat storage bucket maupun storage path privat.",
+              "Klaim dengan region_code, climate_context atau applicability terstruktur ditahan dari pencocokan sampai registri konteks kanonis tersedia; tidak ada inferensi wilayah atau iklim.",
+              "Pencocokan soil_context dan cultivation_system memakai kesamaan teks ternormalisasi, bukan pemetaan sinonim agronomi.",
+              "Klaim yang cocok adalah evidence candidate, bukan diagnosis, penyebab terkonfirmasi atau rekomendasi tindakan."
             ]
           }
         }
