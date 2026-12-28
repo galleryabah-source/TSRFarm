@@ -1,0 +1,4 @@
+# Copy to .dev.vars for local Wrangler preview. Use a dedicated TSRFARM staging project.
+NEXT_PUBLIC_SUPABASE_URL=https://your-dedicated-tsrfarm-project.supabase.co
+NEXT_PUBLIC_SUPABASE_ANON_KEY=replace-with-staging-publishable-key
+TSRFARM_API_URL=http://127.0.0.1:8080
