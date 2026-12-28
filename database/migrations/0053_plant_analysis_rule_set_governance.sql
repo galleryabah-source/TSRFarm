@@ -596,12 +596,12 @@ CREATE FUNCTION prevent_plant_analysis_rule_lifecycle_event_mutation()
 RETURNS trigger
 LANGUAGE plpgsql
 SET search_path = pg_catalog, tsrfarm, pg_temp
-AS $
+AS $lifecycle_guard$
 BEGIN
   RAISE EXCEPTION 'plant-analysis rule lifecycle events are append-only'
     USING ERRCODE='55000';
 END;
-$;
+$lifecycle_guard$;
 CREATE TRIGGER plant_analysis_rule_lifecycle_events_append_only
   BEFORE UPDATE OR DELETE ON plant_analysis_rule_lifecycle_events
   FOR EACH ROW EXECUTE FUNCTION prevent_plant_analysis_rule_lifecycle_event_mutation();
