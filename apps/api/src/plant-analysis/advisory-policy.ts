@@ -131,7 +131,6 @@ export function evaluateAdvisoryPolicy(args: {
       issues.push("ACTION_NOT_ALLOWED_FOR_REVIEW");
     }
     if (review.decision === "escalated_for_expert" &&
-        action !== "request_expert_or_lab_review" &&
         action !== "escalate_to_competent_authority") {
       issues.push("ACTION_NOT_ALLOWED_FOR_REVIEW");
     }
@@ -152,7 +151,8 @@ export function evaluateAdvisoryPolicy(args: {
     if (review.evidenceIds.some(id => !allowedEvidence.has(id))) {
       issues.push("A4_EVIDENCE_NOT_IN_SELECTED_CANDIDATE");
     }
-    if (selected.some(candidate => candidate.status === "contradicted")) {
+    if (selected.some(candidate => candidate.status === "contradicted") &&
+        action !== "escalate_to_competent_authority") {
       issues.push("A4_CANDIDATE_NOT_ADVISABLE");
     }
     if (selected.some(candidate => candidate.status === "conflicted") &&

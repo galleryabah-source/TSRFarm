@@ -69,6 +69,15 @@ test("permits R4 escalation only when A4 review escalated the case",()=>{
   assert.ok(blocked.issues.includes("ACTION_NOT_ALLOWED_FOR_REVIEW"));
 });
 
+test("R4 escalated review cannot be downgraded to an ordinary expert-request action",()=>{
+  const result=evaluate({
+    review:{...review,decision:"escalated_for_expert" as const},
+    riskClass:"R1",
+    action:"request_expert_or_lab_review"
+  });
+  assert.ok(result.issues.includes("ACTION_NOT_ALLOWED_FOR_REVIEW"));
+});
+
 test("blocks action and review-decision mismatches",()=>{
   const result=evaluate({action:"request_expert_or_lab_review"});
   assert.ok(result.issues.includes("ACTION_NOT_ALLOWED_FOR_RISK"));
@@ -80,6 +89,19 @@ test("requires reviewed candidates and evidence to belong to the exact run",()=>
   assert.ok(missingCandidate.issues.includes("A4_CANDIDATE_NOT_IN_RUN"));
   const missingEvidence=evaluate({review:{...review,evidenceIds:["not-in-candidate"]}});
   assert.ok(missingEvidence.issues.includes("A4_EVIDENCE_NOT_IN_SELECTED_CANDIDATE"));
+});
+
+test("R4 authority escalation remains available when a differential candidate is contradicted",()=>{
+  const contradictedRun={...run,result:{...run.result,stageEvaluations:[{result:{candidates:[
+    {causeCode:"LEAF-SPOT",status:"contradicted" as const,evidenceFor:[],evidenceAgainst:["obs-2"]}
+  ]}}]}};
+  const result=evaluate({
+    run:contradictedRun,
+    review:{...review,decision:"escalated_for_expert" as const,evidenceIds:["obs-2"]},
+    riskClass:"R4",
+    action:"escalate_to_competent_authority"
+  });
+  assert.equal(result.eligible,true);
 });
 
 test("blocks contradicted candidates from advisory eligibility",()=>{

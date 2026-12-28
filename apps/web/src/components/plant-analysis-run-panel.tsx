@@ -2,6 +2,7 @@
 
 import { useCallback,useEffect,useMemo,useState } from "react";
 import { createSupabaseBrowserClient } from "@/lib/supabase/client";
+import { PlantAnalysisAdvisoryPanel } from "./plant-analysis-advisory-panel";
 
 type Envelope<T> = { data:T; error?:{code?:string;message?:string} };
 type RunSummary = {
@@ -391,6 +392,7 @@ export function PlantAnalysisRunPanel({
             ?"pembuat analysis run tidak boleh meninjau run miliknya sendiri."
             :"peran reviewer tidak memenuhi persyaratan."}</p>}
       </div>
+      <PlantAnalysisAdvisoryPanel tenantId={tenantId} cycleId={cycleId} runId={selectedRun.id} role={role} review={reviews[0]??null}/>
       <p className="plant-analysis-run-disclaimer">Hasil ini adalah dukungan keputusan berbasis bukti, bukan diagnosis final. Review agronomi bukan persetujuan treatment dan tidak membuat perubahan otomatis pada data tanaman.</p>
     </div>}
   </section>;
