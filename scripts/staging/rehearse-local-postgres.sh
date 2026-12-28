@@ -142,6 +142,11 @@ for migration in \
   psql_file "database/migrations/$migration"
 done
 
+printf '\n[4.5/8] Verifying the real bootstrap cleanup worker LOGIN\n'
+psql_file "database/tests/prepare_bootstrap_cleanup_worker_login.sql"
+docker exec -e PGPASSWORD=ci-only-not-for-production -e PGOPTIONS="-c role=bootstrap_cleanup_worker -c search_path=tsrfarm" "$CONTAINER_NAME" \
+  psql -X -v ON_ERROR_STOP=1 -h 127.0.0.1 -U bootstrap_cleanup_ci -d "$DB_NAME" < "$ROOT_DIR/database/tests/bootstrap_cleanup_worker_login_smoke.sql"
+
 printf '\n[5/8] Running database, RLS, runtime-role and schema-isolation checks\n'
 for test_file in \
   observation_media_assets_smoke.sql \
