@@ -20,7 +20,11 @@ ALTER ROLE bootstrap_cleanup_worker NOLOGIN NOSUPERUSER NOBYPASSRLS NOCREATEDB N
 
 GRANT USAGE ON SCHEMA tsrfarm TO bootstrap_cleanup_owner, bootstrap_cleanup_worker;
 GRANT CREATE ON SCHEMA tsrfarm TO bootstrap_cleanup_owner;
-GRANT SELECT, DELETE ON TABLE tsrfarm.sync_bootstrap_sessions TO bootstrap_cleanup_owner;
+GRANT DELETE ON TABLE tsrfarm.sync_bootstrap_sessions TO bootstrap_cleanup_owner;
+-- Read only the four columns required for candidate ordering, accounting and
+-- expiry checks; identity and tenant metadata remain inaccessible to the owner.
+GRANT SELECT (id,item_count,payload_bytes,expires_at)
+  ON TABLE tsrfarm.sync_bootstrap_sessions TO bootstrap_cleanup_owner;
 -- PostgreSQL requires UPDATE privilege for SELECT ... FOR UPDATE; grant it only
 -- on the immutable primary-key column used by the bounded candidate lock.
 GRANT UPDATE(id) ON TABLE tsrfarm.sync_bootstrap_sessions TO bootstrap_cleanup_owner;
