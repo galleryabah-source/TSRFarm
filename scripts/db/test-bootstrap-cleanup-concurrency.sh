@@ -10,7 +10,7 @@ set -Eeuo pipefail
 PSQL=(psql -X -v ON_ERROR_STOP=1 -h "$PGHOST" -p "$PGPORT" -U "$PGUSER" -d "$PGDATABASE")
 TENANT_ID=""
 SESSION_ID=""
-LOCK_APP=""
+LOCK_BACKEND_PID=""
 LOCK_PID=""
 LOCK_LOG="$(mktemp)"
 
@@ -28,21 +28,19 @@ trap cleanup EXIT INT TERM
 
 TENANT_ID="$("${PSQL[@]}" -Atq -c "INSERT INTO tsrfarm.tenants(name,slug) VALUES ('Bootstrap cleanup concurrency smoke','bootstrap-cleanup-concurrency-' || replace(gen_random_uuid()::text,'-','')) RETURNING id")"
 SESSION_ID="$("${PSQL[@]}" -Atq -c "INSERT INTO tsrfarm.sync_bootstrap_sessions(tenant_id,cursor_watermark,item_count,payload_bytes,created_at,expires_at) VALUES ('$TENANT_ID',0,0,0,now()-interval '2 days',now()-interval '1 day') RETURNING id")"
-LOCK_APP="tsrfarm-cleanup-lock-${SESSION_ID:0:8}"
-
 # Session A holds the candidate row lock. The marker is emitted only after
 # SELECT FOR UPDATE has completed, so the second worker probe is deterministic.
-PGAPPNAME="$LOCK_APP" PGOPTIONS="-c search_path=tsrfarm" "${PSQL[@]}" >"$LOCK_LOG" 2>&1 <<SQL &
+PGOPTIONS="-c search_path=tsrfarm" "${PSQL[@]}" >"$LOCK_LOG" 2>&1 <<SQL &
 BEGIN;
 SELECT id FROM tsrfarm.sync_bootstrap_sessions WHERE id='$SESSION_ID' FOR UPDATE;
-\echo LOCK_HELD
+SELECT 'LOCK_HELD:' || pg_backend_pid();
 SELECT pg_sleep(30);
 COMMIT;
 SQL
 LOCK_PID=$!
 
 for attempt in $(seq 1 100); do
-  if grep -q 'LOCK_HELD' "$LOCK_LOG"; then break; fi
+  if grep -q 'LOCK_HELD:' "$LOCK_LOG"; then break; fi
   if ! kill -0 "$LOCK_PID" 2>/dev/null; then
     cat "$LOCK_LOG" >&2
     echo "Lock-holder transaction exited before acquiring the row lock." >&2
@@ -50,7 +48,9 @@ for attempt in $(seq 1 100); do
   fi
   sleep 0.1
 done
-grep -q 'LOCK_HELD' "$LOCK_LOG" || { cat "$LOCK_LOG" >&2; echo "Timed out waiting for row lock." >&2; exit 1; }
+grep -q 'LOCK_HELD:' "$LOCK_LOG" || { cat "$LOCK_LOG" >&2; echo "Timed out waiting for row lock." >&2; exit 1; }
+LOCK_BACKEND_PID="$(grep -oE 'LOCK_HELD:[0-9]+' "$LOCK_LOG" | tail -n1 | cut -d: -f2)"
+[[ "$LOCK_BACKEND_PID" =~ ^[0-9]+$ ]] || { echo "Could not parse PostgreSQL lock-holder PID." >&2; exit 1; }
 
 # A concurrent cleanup worker must skip the locked row and report zero.
 SKIPPED="$(PGOPTIONS="-c role=bootstrap_cleanup_worker -c search_path=tsrfarm" "${PSQL[@]}" -Atq -c "SELECT sessions_affected FROM tsrfarm.cleanup_expired_bootstrap_sessions(10,false)")"
@@ -58,8 +58,8 @@ SKIPPED="$(PGOPTIONS="-c role=bootstrap_cleanup_worker -c search_path=tsrfarm" "
 
 # Simulate interruption at the PostgreSQL transaction boundary. Terminate
 # the backend itself so the server rolls back immediately and releases its row lock.
-TERMINATED="$("${PSQL[@]}" -Atq -c "SELECT count(*) FROM pg_stat_activity WHERE application_name='$LOCK_APP' AND pid <> pg_backend_pid() AND pg_terminate_backend(pid)")"
-[[ "$TERMINATED" == "1" ]] || { echo "Expected to terminate exactly one lock-holder backend; got $TERMINATED." >&2; exit 1; }
+TERMINATED="$("${PSQL[@]}" -Atq -c "SELECT pg_terminate_backend($LOCK_BACKEND_PID)")"
+[[ "$TERMINATED" == "t" ]] || { echo "Expected PostgreSQL to terminate lock-holder PID $LOCK_BACKEND_PID; got $TERMINATED." >&2; exit 1; }
 wait "$LOCK_PID" 2>/dev/null || true
 LOCK_PID=""
 
