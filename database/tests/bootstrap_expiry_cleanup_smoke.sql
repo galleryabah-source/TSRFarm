@@ -116,7 +116,8 @@ BEGIN
   IF v_result.dry_run
      OR v_result.sessions_affected <> 1
      OR v_result.items_affected <> 1
-     OR v_result.payload_bytes_affected <> 48 THEN
+     OR v_result.payload_bytes_affected <> 48
+     OR v_result.oldest_expired_age_seconds <= 0 THEN
     RAISE EXCEPTION 'bootstrap cleanup returned unexpected accounting: %', row_to_json(v_result);
   END IF;
 
