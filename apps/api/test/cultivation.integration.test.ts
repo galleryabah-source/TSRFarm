@@ -334,6 +334,7 @@ test("cultivation lifecycle enforces crop ownership, transitions, observations a
     assert.equal(advisoryHistory.statusCode,200);
     assert.equal(advisoryHistory.json().data.length,1);
     assert.equal(advisoryHistory.json().data[0].status,"acknowledged");
+    assert.equal(advisoryHistory.json().data[0].reviewSha256,agronomistReview.json().data.reviewSha256);
     assert.equal(advisoryHistory.json().data[0].events.length,2);
 
     const viewerCannotCreateAdvisory=await snapshotRegistryApp.inject({
