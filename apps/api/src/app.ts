@@ -24,10 +24,10 @@ import { registerDeviceRoutes } from "./routes/devices.js";
 import { registerBootstrapRoutes } from "./routes/bootstrap.js";
 import { ProcessLocalRateLimiter, rateLimitPolicy } from "./security-controls.js";
 
-export function buildApp(pool: Pool): FastifyInstance {
+export function buildApp(pool: Pool, options: { logger?: boolean } = {}): FastifyInstance {
   const limiter = new ProcessLocalRateLimiter();
   const app = Fastify({
-    logger: process.env.NODE_ENV !== "test" ? {
+    logger: options.logger ?? (process.env.NODE_ENV !== "test" ? {
       redact: {
         paths: [
           "req.headers.authorization",
@@ -42,7 +42,7 @@ export function buildApp(pool: Pool): FastifyInstance {
         ],
         censor: "[REDACTED]"
       }
-    } : false,
+    } : false),
     bodyLimit: 1_048_576,
     requestTimeout: 10_000,
     requestIdHeader: false,
