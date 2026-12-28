@@ -37,7 +37,7 @@ Do not upgrade plans or enable billable services without explicit approval. See 
 
 Before remote preview:
 
-1. Copy `apps/api/.dev.vars.example` to `apps/api/.dev.vars` for local-only Auth/storage placeholders. Separately export `CLOUDFLARE_HYPERDRIVE_LOCAL_CONNECTION_STRING_HYPERDRIVE` `CLOUDFLARE_HYPERDRIVE_LOCAL_CONNECTION_STRING_WEATHER_HYPERDRIVE`, and `CLOUDFLARE_HYPERDRIVE_LOCAL_CONNECTION_STRING_BOOTSTRAP_HYPERDRIVE` in the shell for Wrangler local database emulation. The committed example contains placeholders, not credentials.
+1. Copy `apps/api/.dev.vars.example` to `apps/api/.dev.vars` for local-only Auth/storage placeholders. Separately export `CLOUDFLARE_HYPERDRIVE_LOCAL_CONNECTION_STRING_HYPERDRIVE` and `CLOUDFLARE_HYPERDRIVE_LOCAL_CONNECTION_STRING_WEATHER_HYPERDRIVE` in the shell for Wrangler local database emulation. The committed example contains placeholders, not credentials.
 2. Create a dedicated TSRFARM staging PostgreSQL project. Do not reuse any other application's Supabase project.
 3. Apply reviewed migrations only to that staging database.
 4. Provision a least-privilege API runtime login and verify RLS with two tenants.
@@ -46,7 +46,6 @@ Before remote preview:
 7. Set the exact issuer, audience and JWKS URL from the staging Supabase Auth project; verify against a real access token.
 8. Run local Worker + Container preview against a disposable database before any remote staging deployment.
 9. Create a separate Hyperdrive configuration for `WEATHER_HYPERDRIVE` using the dedicated `weather_ingestion_runtime` login; replace the placeholder ID in `apps/api/weather-worker.wrangler.jsonc` before running the scheduled weather worker remotely.
-10. Create a separate Hyperdrive configuration for `BOOTSTRAP_HYPERDRIVE` using a dedicated LOGIN principal that is granted membership in `bootstrap_cleanup_worker`; the role itself is NOLOGIN/NOBYPASSRLS. The connection options set `role=bootstrap_cleanup_worker`, which receives EXECUTE on one SECURITY DEFINER cleanup function and no direct table access. Replace the placeholder ID in `apps/api/bootstrap-cleanup.wrangler.jsonc` only after reviewing the dedicated login and retention policy.
 
 Do not place credentials in Git, `.dev.vars.example`, browser variables, build logs or CI artifacts.
 
@@ -60,8 +59,6 @@ Do not place credentials in Git, `.dev.vars.example`, browser variables, build l
 - Worker concurrency and Hyperdrive connection limits must be tested.
 
 ## CIME and weather
-
-A separate bootstrap cleanup scheduled Worker (`src/workers/bootstrap-cleanup-scheduled.ts`) runs every 15 minutes with a maximum 100-session default batch (database function allows 1–500). It deletes only sessions whose persisted `expires_at` has passed; completed and invalidated sessions remain retained until that same expiry. Its config is deliberately `BOOTSTRAP_CLEANUP_ENABLED=false` and `BOOTSTRAP_CLEANUP_DRY_RUN=true`: deployment or Cron activation does not delete data. It first reports eligible session/item/byte counts. Actual deletion requires an explicit configuration change to enable the worker and disable dry-run after retention approval, plus a dedicated Hyperdrive login assigned to `bootstrap_cleanup_worker`. The database function owner is NOLOGIN/NOBYPASSRLS and has only SELECT/DELETE on bootstrap sessions with RLS policies restricted to expired rows for SELECT, row locking and DELETE, with only UPDATE(id) for PostgreSQL row-lock acquisition; API runtime has no DELETE grant. CI verifies dry-run, bounded deletion, cascade behavior, and the active-session safety boundary.
 
 The current `start:weather-worker` remains available for a private Node.js process. A separate bounded scheduled Worker entrypoint (`src/workers/weather-ingestion-scheduled.ts`) now calls the shared `runWeatherIngestionBatch` core once per Cron Trigger (every five minutes, default batch size one). It uses a separate `WEATHER_HYPERDRIVE` binding and must authenticate as `weather_ingestion_runtime` plus `cime_monitor_worker`. The worker must retain lease fencing, retries, dead-letter handling, tenant RLS and lease expiry. CI validates the scheduled Worker bundle without uploading it; live Cron execution and failure/reclaim soak tests remain staging gates.
 
