@@ -380,7 +380,8 @@ export function FarmManagement({ tenantId, role }: { tenantId:string; role:strin
                 <span>{decisionEvidence.weather.current.windSpeedKmh===null?"—":`${decisionEvidence.weather.current.windSpeedKmh} km/j`} angin</span>
               </div>}
               {decisionEvidence.weather.daily.length>0&&<ul>{decisionEvidence.weather.daily.map(day=><li key={day.date}>{day.date}: {day.temperatureMinC??"—"}–{day.temperatureMaxC??"—"}°C · hujan {day.precipitationSumMm??"—"} mm</li>)}</ul>}
-              {decisionEvidence.weather.fetchedAt&&<small className="muted">Diambil: {new Date(decisionEvidence.weather.fetchedAt).toLocaleString("id-ID",{timeZone:"Asia/Jakarta"})} WIB</small>}
+              {decisionEvidence.weather.current?.observedAt&&<small className="muted">Waktu data penyedia: {decisionEvidence.weather.current.observedAt}{decisionEvidence.weather.timezone? ` (${decisionEvidence.weather.timezone})`:""}</small>}
+              {decisionEvidence.weather.fetchedAt&&<small className="muted">Diambil: {new Date(decisionEvidence.weather.fetchedAt).toLocaleString("id-ID",{timeZone:decisionEvidence.weather.timezone??"Asia/Jakarta",timeZoneName:"short"})}</small>}
               {decisionEvidence.weather.reason&&<p className="muted">{decisionEvidence.weather.reason}</p>}
               <small className="muted">{decisionEvidence.weather.attribution}</small>
             </div>
