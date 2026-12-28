@@ -257,6 +257,19 @@ test("cultivation lifecycle enforces crop ownership, transitions, observations a
         assert.equal(knowledgeMatches.json().data.coverage.status, "no_eligible_knowledge");
         assert.deepEqual(knowledgeMatches.json().data.evaluations[0].result.matchedClaims, []);
         assert.equal(knowledgeMatches.json().data.limitations.some((item: string) => item.includes("Kode wilayah kanonis")), true);
+
+        const differential = await readMatrixApp.inject({
+          method: "GET",
+          url: `/api/v1/tenants/${tenantId}/planting-cycles/${cycleId}/plant-analysis/differential?asOfDate=2026-12-28`,
+          headers: roleHeaders
+        });
+        assert.equal(differential.statusCode, 200, `${role} plant-analysis differential read`);
+        assert.equal(differential.json().data.contractVersion, "a3-readonly-v1");
+        assert.equal(differential.json().data.analysisStatus, "no_rules_available");
+        assert.equal(differential.headers["cache-control"], "no-store");
+        assert.equal(differential.json().data.provenance.evidenceSnapshot.persistence,
+          "request_time_fingerprint_not_persisted");
+
         assert.equal(JSON.stringify(evidenceSnapshot.json()).includes("storage_path"), false);
         assert.equal(JSON.stringify(evidenceSnapshot.json()).includes("storage_bucket"), false);
 
