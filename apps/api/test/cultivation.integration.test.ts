@@ -355,6 +355,77 @@ test("cultivation lifecycle enforces crop ownership, transitions, observations a
     assert.equal(advisoryHistory.json().data[0].reviewSha256,agronomistReview.json().data.reviewSha256);
     assert.equal(advisoryHistory.json().data[0].events.length,2);
 
+    const ownerCompletion=await snapshotRegistryApp.inject({
+      method:"POST",
+      url:`/api/v1/tenants/${tenantId}/planting-cycles/${cycleId}/plant-analysis/runs/${analysisRunId}/advisories/${agronomistAdvisory.json().data.id}/complete`,
+      headers,
+      payload:{clientMutationId:"f9000000-0000-4000-8000-000000000001",rationale:"Permintaan pemeriksaan ahli telah diteruskan dan dicatat untuk tindak lanjut."}
+    });
+    assert.equal(ownerCompletion.statusCode,201);
+    const completionReplay=await snapshotRegistryApp.inject({
+      method:"POST",
+      url:`/api/v1/tenants/${tenantId}/planting-cycles/${cycleId}/plant-analysis/runs/${analysisRunId}/advisories/${agronomistAdvisory.json().data.id}/complete`,
+      headers,
+      payload:{clientMutationId:"f9000000-0000-4000-8000-000000000001",rationale:"Permintaan pemeriksaan ahli telah diteruskan dan dicatat untuk tindak lanjut."}
+    });
+    assert.equal(completionReplay.statusCode,200);
+    assert.equal(completionReplay.json().data.replayed,true);
+
+    const completionHistory=await snapshotRegistryApp.inject({
+      method:"GET",
+      url:`/api/v1/tenants/${tenantId}/planting-cycles/${cycleId}/plant-analysis/runs/${analysisRunId}/advisories`,
+      headers
+    });
+    assert.equal(completionHistory.json().data[0].status,"completed");
+    assert.equal(completionHistory.json().data[0].events.length,3);
+
+    const withdrawalAfterCompletion=await snapshotRegistryApp.inject({
+      method:"POST",
+      url:`/api/v1/tenants/${tenantId}/planting-cycles/${cycleId}/plant-analysis/runs/${analysisRunId}/advisories/${agronomistAdvisory.json().data.id}/withdraw`,
+      headers,
+      payload:{clientMutationId:"fa000000-0000-4000-8000-000000000001",rationale:"Penarikan setelah penyelesaian tidak diperbolehkan karena status sudah terminal."}
+    });
+    assert.equal(withdrawalAfterCompletion.statusCode,409);
+
+    const secondAdvisory=await snapshotRegistryApp.inject({
+      method:"POST",
+      url:`/api/v1/tenants/${tenantId}/planting-cycles/${cycleId}/plant-analysis/runs/${analysisRunId}/advisories`,
+      headers:{authorization:`Bearer ${roleTokens.agronomist}`},
+      payload:{...advisoryPayload,clientMutationId:"f7000000-0000-4000-8000-000000000005"}
+    });
+    assert.equal(secondAdvisory.statusCode,201);
+    const ownerWithdrawal=await snapshotRegistryApp.inject({
+      method:"POST",
+      url:`/api/v1/tenants/${tenantId}/planting-cycles/${cycleId}/plant-analysis/runs/${analysisRunId}/advisories/${secondAdvisory.json().data.id}/withdraw`,
+      headers,
+      payload:{clientMutationId:"fa000000-0000-4000-8000-000000000002",rationale:"Permintaan pemeriksaan dibatalkan oleh pengelola tenant setelah koordinasi lapangan."}
+    });
+    assert.equal(ownerWithdrawal.statusCode,201);
+    const withdrawalReplay=await snapshotRegistryApp.inject({
+      method:"POST",
+      url:`/api/v1/tenants/${tenantId}/planting-cycles/${cycleId}/plant-analysis/runs/${analysisRunId}/advisories/${secondAdvisory.json().data.id}/withdraw`,
+      headers,
+      payload:{clientMutationId:"fa000000-0000-4000-8000-000000000002",rationale:"Permintaan pemeriksaan dibatalkan oleh pengelola tenant setelah koordinasi lapangan."}
+    });
+    assert.equal(withdrawalReplay.statusCode,200);
+    assert.equal(withdrawalReplay.json().data.replayed,true);
+
+    const viewerCannotComplete=await snapshotRegistryApp.inject({
+      method:"POST",
+      url:`/api/v1/tenants/${tenantId}/planting-cycles/${cycleId}/plant-analysis/runs/${analysisRunId}/advisories/${agronomistAdvisory.json().data.id}/complete`,
+      headers:{authorization:`Bearer ${viewerToken}`},
+      payload:{clientMutationId:"f9000000-0000-4000-8000-000000000002",rationale:"Viewer tidak memiliki kewenangan menyelesaikan advisory."}
+    });
+    assert.equal(viewerCannotComplete.statusCode,403);
+
+    const viewerCannotWithdraw=await snapshotRegistryApp.inject({
+      method:"POST",
+      url:`/api/v1/tenants/${tenantId}/planting-cycles/${cycleId}/plant-analysis/runs/${analysisRunId}/advisories/${secondAdvisory.json().data.id}/withdraw`,
+      headers:{authorization:`Bearer ${viewerToken}`},
+      payload:{clientMutationId:"fa000000-0000-4000-8000-000000000003",rationale:"Viewer tidak memiliki kewenangan menarik advisory."}
+    });
+    assert.equal(viewerCannotWithdraw.statusCode,403);
+
     const viewerCannotCreateAdvisory=await snapshotRegistryApp.inject({
       method:"POST",
       url:`/api/v1/tenants/${tenantId}/planting-cycles/${cycleId}/plant-analysis/runs/${analysisRunId}/advisories`,
