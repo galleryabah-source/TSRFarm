@@ -775,6 +775,7 @@ test("agricultural operations enforce role, assignment, cycle integrity and offl
         });
         assert.equal(createdForRole.statusCode,201,`care template write must be allowed for ${role}`);
       }
+      const careTemplateAuditBeforeDenied=await readCareAuthorizationAuditEvidence();
       for(const [role,token] of [["field_worker",fieldWorkerToken],["viewer",viewerToken]] as const){
         const denied=await careReadWriteRoleApp.inject({
           method:"POST",url:`/api/v1/tenants/${tenantId}/care-templates`,headers:headers(token),
@@ -792,6 +793,8 @@ test("agricultural operations enforce role, assignment, cycle integrity and offl
       assert.equal(templatesAfterDeniedWrites.json().data.some((item:{name:string})=>
         item.name==="Denied Role Template field_worker"||item.name==="Denied Role Template viewer"),false,
         "denied care-template writes must not publish or persist templates");
+      assert.deepEqual(await readCareAuthorizationAuditEvidence(),careTemplateAuditBeforeDenied,
+        "denied care-template creation must not append audit events");
 
       // Applying an already-applied version is a safe no-op for every
       // authorized writer; unauthorized roles are rejected before execution.
@@ -804,6 +807,7 @@ test("agricultural operations enforce role, assignment, cycle integrity and offl
         assert.equal(applied.statusCode,200,`template application must be allowed for ${role}`);
         assert.equal(applied.json().data.createdCount,0);
       }
+      const careApplyAuditBeforeDenied=await readCareAuthorizationAuditEvidence();
       for(const [role,token] of [["field_worker",fieldWorkerToken],["viewer",viewerToken]] as const){
         const denied=await careReadWriteRoleApp.inject({
           method:"POST",url:applyTemplateUrl,headers:headers(token),payload:{templateVersionId}
@@ -818,6 +822,8 @@ test("agricultural operations enforce role, assignment, cycle integrity and offl
       assert.equal(tasksAfterDeniedTemplateApply.json().data.filter((item:{title:string})=>
         item.title==="Water after planting"||item.title==="Inspect rice seedlings").length,2,
         "unauthorized template application must not create additional care tasks");
+      assert.deepEqual(await readCareAuthorizationAuditEvidence(),careApplyAuditBeforeDenied,
+        "denied template application must not append audit events");
       const foreignApply=await careReadWriteRoleApp.inject({
         method:"POST",
         url:`/api/v1/tenants/${betaTenantId}/planting-cycles/${cycleId}/care-tasks/apply-template`,
@@ -1023,6 +1029,25 @@ test("agricultural operations enforce role, assignment, cycle integrity and offl
       assignedMembershipId:"10000000-0000-4000-8000-000000000116"
     };
     const taskUrl=`/api/v1/tenants/${tenantId}/planting-cycles/${cycleId}/care-tasks`;
+    const readCareAuthorizationAuditEvidence=async()=>{
+      const client=await pool.connect();
+      try{
+        await client.query("BEGIN");
+        await client.query("SELECT set_config('app.tenant_id',$1,true)",[tenantId]);
+        const result=await client.query(
+          `SELECT action,count(*)::integer AS count FROM audit_logs
+           WHERE tenant_id=$1 AND action IN (
+             'care_task.created','care_task.assignment_changed',
+             'care_template.published','care_template.applied'
+           ) GROUP BY action ORDER BY action`,[tenantId]
+        );
+        await client.query("COMMIT");
+        return result.rows;
+      }finally{
+        await client.query("ROLLBACK").catch(()=>undefined);
+        client.release();
+      }
+    };
     const taskCreated=await app.inject({method:"POST",url:taskUrl,headers:headers(ownerToken),payload:taskPayload});
     assert.equal(taskCreated.statusCode,201);
     const taskId=taskCreated.json().data.id as string;
@@ -1041,6 +1066,7 @@ test("agricultural operations enforce role, assignment, cycle integrity and offl
         assert.equal(replay.json().replayed,true);
         assert.equal(replay.json().data.id,taskId);
       }
+      const careTaskAuditBeforeDenied=await readCareAuthorizationAuditEvidence();
       for(const [role,token,mutationId] of [
         ["field_worker",fieldWorkerToken,"40000000-0000-4000-8000-000000000031"],
         ["viewer",viewerToken,"40000000-0000-4000-8000-000000000032"]
@@ -1058,6 +1084,8 @@ test("agricultural operations enforce role, assignment, cycle integrity and offl
       assert.equal(afterDeniedCareTaskCreates.json().data.some((item:{title:string})=>
         item.title==="Denied care task by field_worker"||item.title==="Denied care task by viewer"),false,
         "denied care-task creation must not persist either unauthorized task");
+      assert.deepEqual(await readCareAuthorizationAuditEvidence(),careTaskAuditBeforeDenied,
+        "denied care-task creation must not append audit events");
       for(const [role,token] of [
         ["owner",ownerToken],["admin",adminToken],["farm_manager",farmManagerToken],
         ["agronomist",agronomistToken],["field_worker",fieldWorkerToken],["viewer",viewerToken]
@@ -1386,6 +1414,7 @@ test("agricultural operations enforce role, assignment, cycle integrity and offl
       });
       assert.equal(assignmentRoleTask.statusCode,201);
       const assignmentRoleTaskId=assignmentRoleTask.json().data.id as string;
+      const assignmentAuditBeforeDenied=await readCareAuthorizationAuditEvidence();
       for(const [role,token] of [["field_worker",fieldWorkerToken],["viewer",viewerToken]] as const){
         const denied=await careLifecycleRoleApp.inject({
           method:"PATCH",url:`/api/v1/tenants/${tenantId}/care-tasks/${assignmentRoleTaskId}/assignment`,
@@ -1399,6 +1428,8 @@ test("agricultural operations enforce role, assignment, cycle integrity and offl
       assert.equal(assignmentAfterDenials.statusCode,200);
       assert.equal(assignmentAfterDenials.json().data.find((item:{id:string})=>item.id===assignmentRoleTaskId).assignedMembershipId,null,
         "denied assignment attempts must leave the task unassigned");
+      assert.deepEqual(await readCareAuthorizationAuditEvidence(),assignmentAuditBeforeDenied,
+        "denied assignment attempts must not append audit events");
       for(const [role,token,assignedMembershipId] of [
         ["admin",adminToken,"10000000-0000-4000-8000-000000000116"],
         ["farm_manager",farmManagerToken,"10000000-0000-4000-8000-000000000115"],
