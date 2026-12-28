@@ -89,6 +89,7 @@ type RuleManifestEntry = {
 
 const RUN_CONTRACT_VERSION = "plant-analysis-run-v1";
 const A3_ENGINE_VERSION = "a3-engine-v1";
+const A2_CONTRACT_VERSION = "a2-applicability-v1";
 const CLAIM_LIMIT = 200;
 const A2_DOCUMENT_BYTE_LIMIT = 1_800_000;
 const RULE_MANIFEST_BYTE_LIMIT = 450_000;
@@ -522,7 +523,10 @@ export async function registerPlantAnalysisRunLedgerRoutes(
           cycleId:snapshot.cycleId,
           snapshotId:snapshotRow.id,
           snapshotSha256:snapshotRow.contentSha256,
+          snapshotSchemaVersion:snapshotRow.schemaVersion,
+          snapshotAssemblerVersion:snapshotRow.assemblerVersion,
           asOfDate:snapshot.asOfDate,
+          a2ContractVersion:A2_CONTRACT_VERSION,
           engineVersion:A3_ENGINE_VERSION,
           a2ResultSha256,
           ruleSetManifestSha256
@@ -533,7 +537,10 @@ export async function registerPlantAnalysisRunLedgerRoutes(
           cycleId:snapshot.cycleId,
           snapshotId:snapshotRow.id,
           snapshotSha256:snapshotRow.contentSha256,
+          snapshotSchemaVersion:snapshotRow.schemaVersion,
+          snapshotAssemblerVersion:snapshotRow.assemblerVersion,
           asOfDate:snapshot.asOfDate,
+          a2ContractVersion:A2_CONTRACT_VERSION,
           engineVersion:A3_ENGINE_VERSION,
           analysisStatus,
           inputSha256,
