@@ -134,7 +134,8 @@ for migration in \
   0054_plot_boundary_mutation_receipts.sql \
   0055_revoke_runtime_hard_delete.sql \
   0056_tenant_scope_bootstrap_session_items.sql \
-  0057_weather_evidence_persistence.sql; do
+  0057_weather_evidence_persistence.sql \
+  0058_weather_location_revision_provenance.sql; do
   psql_file "database/migrations/$migration"
 done
 
