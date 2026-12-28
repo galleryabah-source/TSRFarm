@@ -10,7 +10,7 @@ Current deployment targets:
 - PostgreSQL: a dedicated TSRFARM Supabase project, reached from the API Worker through Cloudflare Hyperdrive.
 - Weather/CIME worker: a separate scheduled Worker or a private container runtime; the existing long-running Node process is not deployed directly to a request-driven Worker.
 
-The placeholder Hyperdrive ID in `apps/api/wrangler.jsonc` is local-preview-only. Replace it with an actual staging Hyperdrive ID before any remote preview or deployment. Never use the placeholder for a real deploy.
+The placeholder Hyperdrive IDs in `apps/api/wrangler.jsonc` and `apps/api/weather-worker.wrangler.jsonc` are local-preview-only. Replace them with actual staging Hyperdrive IDs before any remote preview or deployment. Never use a placeholder for a real deploy.
 
 ## Web preview
 
@@ -26,9 +26,11 @@ CI runs `npm run cf:build` and `wrangler deploy --dry-run`. This validates the W
 
 ## API preview
 
-The API Worker uses `httpServerHandler` with the existing Fastify server and Hyperdrive's `connectionString`. It requires Node.js compatibility and `pg >= 8.16.3`.
+The API Worker uses `httpServerHandler` with the existing Fastify server and Hyperdrive's `connectionString`. It requires Node.js compatibility and `pg >= 8.16.3` (the API dependency is declared at `^8.16.3`; the current lock resolves `8.23.1`). The web adapter is pinned to `@opennextjs/cloudflare 1.21.2` and Next.js `15.5.31` to satisfy its peer range.
 
 The API Worker uses a `pg.Pool` with `maxUses: 1` so checked-out client sockets are not reused across separate Worker request checkouts; Hyperdrive owns upstream pooling. Validate this behavior with concurrent request and transaction tests before staging acceptance.
+
+Hyperdrive is available on Cloudflare Workers Free with a documented allowance of 100,000 database statements per day; exceeding the daily limit blocks further statements until reset. Workers Paid currently starts at USD 5/month and increases the included usage. Do not upgrade plans or enable billable services without explicit approval. See [Hyperdrive pricing](https://developers.cloudflare.com/hyperdrive/platform/pricing/).
 
 Before remote preview:
 
@@ -53,7 +55,7 @@ Do not place credentials in Git, `.dev.vars.example`, browser variables, build l
 
 ## CIME and weather
 
-The current `start:weather-worker` is a long-running Node.js polling process. It must not be started as a normal request-driven Worker. Before staging, convert it to a bounded scheduled batch handler (Cron Trigger) or deploy it as a separately managed private container. The worker must retain lease fencing, retries, dead-letter handling, tenant RLS and graceful lease expiry.
+The current `start:weather-worker` remains available for a private Node.js process. A separate bounded scheduled Worker entrypoint (`src/workers/weather-ingestion-scheduled.ts`) now calls the shared `runWeatherIngestionBatch` core once per Cron Trigger (every five minutes, default batch size one). It uses a separate `WEATHER_HYPERDRIVE` binding and must authenticate as `weather_ingestion_runtime` plus `cime_monitor_worker`. The worker must retain lease fencing, retries, dead-letter handling, tenant RLS and lease expiry. CI validates the scheduled Worker bundle without uploading it; live Cron execution and failure/reclaim soak tests remain staging gates.
 
 ## Production gate
 
