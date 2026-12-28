@@ -25,7 +25,7 @@ See:
 - The Open-Meteo adapter retains a bounded process cache, while draft PR #222 connects the authorized decision-support route to durable PostgreSQL snapshots and last-known fallback.
 - Draft migrations 0057/0058 add tenant-scoped locations, provider observations, forecast runs/periods, ingestion attempts and provider health; evidence is frozen to its coordinate revision.
 - The API path persists normalized provider data when available and reads a PostgreSQL snapshot as `stale` when the provider fails, with a 24-hour maximum age.
-- Draft migration 0059 adds a restricted CIME queue with `SKIP LOCKED` claiming, lease-generation fencing, retry backoff and dead-letter handling.
+- Draft migration 0059 adds a forced-RLS CIME queue (only the SECURITY DEFINER control owner policy can access it) with `SKIP LOCKED` claiming, lease-generation fencing, retry backoff and dead-letter handling.
 - A separate worker entrypoint processes the queue using a dedicated `weather_ingestion_runtime` role plus the CIME function-only capability. It has no HTTP listener and no access to general farm tables.
 - [Weather Worker Operations](WEATHER_WORKER_OPERATIONS.md) documents the least-privilege principal and private-container execution model.
 - These changes remain unmerged and undeployed; production history is not populated until the reviewed migrations are approved and deployed.
