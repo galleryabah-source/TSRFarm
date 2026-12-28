@@ -34,18 +34,21 @@ const pool = new Pool({
   options: "-c search_path=tsrfarm"
 });
 
-let stopping = false;
+const shutdownController = new AbortController();
+const shutdownSignal = shutdownController.signal;
 function wait(ms: number): Promise<void> {
   return new Promise(resolve => setTimeout(resolve, ms));
 }
 
 async function run(): Promise<void> {
   console.info(JSON.stringify({ event: "weather_worker_started", ...options, pollMs }));
-  while (!stopping) {
+  console.info(JSON.stringify({ event: "weather_worker_started", ...options, pollMs }));
+  while (!shutdownSignal.aborted) {
     try {
-      const result = await runWeatherIngestionBatch(pool, options);
-      if (result.claimed === 0) await wait(pollMs);
+      const result = await runWeatherIngestionBatch(pool, options, shutdownSignal);
+      if (result.claimed === 0 && !shutdownSignal.aborted) await wait(pollMs);
     } catch (error) {
+      if (shutdownSignal.aborted) break;
       console.error(JSON.stringify({
         event: "weather_worker_batch_failed",
         error: error instanceof Error ? error.message.slice(0, 1000) : "Unknown worker error"
@@ -56,10 +59,10 @@ async function run(): Promise<void> {
 }
 
 const shutdown = (signal: string) => {
-  if (stopping) return;
-  stopping = true;
+  if (shutdownSignal.aborted) return;
   console.info(JSON.stringify({ event: "weather_worker_stopping", signal }));
-  // Unacknowledged leases expire and are reclaimed by CIME.
+  // Abort provider I/O; the core leaves any interrupted lease unacknowledged.
+  shutdownController.abort(new Error(`WEATHER_WORKER_SHUTDOWN_${signal}`));
 };
 
 process.once("SIGINT", () => void shutdown("SIGINT"));
