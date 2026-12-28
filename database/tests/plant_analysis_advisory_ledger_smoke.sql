@@ -64,6 +64,22 @@ BEGIN
   ) THEN
     RAISE EXCEPTION 'A6 risk class must be constrained to the enabled allowlist';
   END IF;
+
+  IF NOT EXISTS (
+    SELECT 1 FROM pg_constraint
+    WHERE conrelid='tsrfarm.plant_analysis_advisory_events'::regclass
+      AND contype='u'
+      AND conkey=ARRAY[
+        (SELECT attnum FROM pg_attribute
+         WHERE attrelid='tsrfarm.plant_analysis_advisory_events'::regclass AND attname='tenant_id'),
+        (SELECT attnum FROM pg_attribute
+         WHERE attrelid='tsrfarm.plant_analysis_advisory_events'::regclass AND attname='advisory_id'),
+        (SELECT attnum FROM pg_attribute
+         WHERE attrelid='tsrfarm.plant_analysis_advisory_events'::regclass AND attname='event_type')
+      ]::smallint[]
+  ) THEN
+    RAISE EXCEPTION 'A6 event type must be unique per advisory';
+  END IF;
 END;
 $advisory_ledger_catalog$;
 
