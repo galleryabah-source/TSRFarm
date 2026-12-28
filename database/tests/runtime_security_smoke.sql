@@ -918,7 +918,8 @@ BEGIN
   -- The schema contains exactly twenty-two reviewed application and CIME functions.
   -- This includes costing decision evidence, costing snapshot triggers and weather CIME functions.
   -- PostgreSQL grants EXECUTE to PUBLIC by default; migrations revoke that
-  -- default. Runtime may execute only the two approved identity-lock entry points.
+  -- default. The CI runtime login may execute only the two identity-lock entry
+  -- points; app_runtime's separate weather enqueue capability is checked above.
   IF (
     SELECT count(*)
     FROM pg_proc p
