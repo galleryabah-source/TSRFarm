@@ -27,9 +27,10 @@ Using two independent PostgreSQL connections:
 
 1. Create two valid post-advisory observations in the same tenant/cycle.
 2. Submit concurrent follow-up link requests with the same tenant mutation key but different observation IDs/payloads.
-3. Exactly one request returns HTTP 201; the other returns HTTP 409 `A7_IDEMPOTENCY_CONFLICT`.
-4. No unique-key database error is exposed as HTTP 500.
-5. Existing same-observation locking, cross-tenant checks and idempotent replay remain unchanged.
+3. Exactly one changed-payload request returns HTTP 201; the other returns HTTP 409 `A7_IDEMPOTENCY_CONFLICT`.
+4. Two identical concurrent requests for one new link return one HTTP 201 and one HTTP 200 replay with the same immutable link ID.
+5. No unique-key database error is exposed as HTTP 500.
+6. Existing same-observation locking, cross-tenant checks and idempotent replay remain unchanged.
 
 ## Safety
 
