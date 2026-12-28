@@ -275,7 +275,7 @@ export async function registerPlantAnalysisDifferentialRoutes(
           stageLimitExceeded;
         const boundedEvidence = evidence.slice(0, EVIDENCE_LIMIT);
         const evidenceSnapshotFingerprint = fingerprint({
-          assemblerVersion: "a1-readonly-v1",
+          assemblerVersion: "a1-differential-input-v1",
           cycle,
           observations,
           cases,
@@ -427,7 +427,7 @@ export async function registerPlantAnalysisDifferentialRoutes(
               analysisStatus,
               provenance: {
                 evidenceSnapshot: {
-                  assemblerVersion: "a1-readonly-v1",
+                  assemblerVersion: "a1-differential-input-v1",
                   fingerprint: evidenceSnapshotFingerprint,
                   persistence: "request_time_fingerprint_not_persisted"
                 },
