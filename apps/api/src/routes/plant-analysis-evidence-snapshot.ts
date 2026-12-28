@@ -27,8 +27,7 @@ export async function registerPlantAnalysisEvidenceRoutes(app: FastifyInstance, 
           pc.crop_id AS "cropId", c.code AS "cropCode", c.name AS "cropName",
           c.scientific_name AS "scientificName", pc.variety_id AS "varietyId",
           cv.code AS "varietyCode", cv.name AS "varietyName",
-          pc.current_stage_id AS "currentStageId", current_stage.code AS "currentStageCode",
-          current_stage.name AS "currentStageName", pc.cultivation_method AS "cultivationMethod",
+          pc.cultivation_method AS "cultivationMethod",
           p.id AS "plotId", p.name AS "plotName", p.cultivation_system AS "cultivationSystem",
           p.soil_type AS "soilType", p.irrigation_type AS "irrigationType",
           f.id AS "farmId", f.name AS "farmName", f.timezone AS "farmTimezone",
@@ -39,7 +38,6 @@ export async function registerPlantAnalysisEvidenceRoutes(app: FastifyInstance, 
         JOIN farms f ON f.tenant_id=p.tenant_id AND f.id=p.farm_id
         JOIN crops c ON c.id=pc.crop_id
         LEFT JOIN crop_varieties cv ON cv.id=pc.variety_id AND cv.crop_id=pc.crop_id
-        LEFT JOIN growth_stages current_stage ON current_stage.id=pc.current_stage_id AND current_stage.crop_id=pc.crop_id
         WHERE pc.tenant_id=$1 AND pc.id=$2
       `, [actor.tenantId, req.params.cycleId]);
       const context = cycleResult.rows[0];
