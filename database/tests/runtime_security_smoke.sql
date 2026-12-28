@@ -1003,8 +1003,8 @@ BEGIN
     RAISE EXCEPTION 'Restricted runtime role and CI login must inherit required identity lock EXECUTE';
   END IF;
 
-  -- The schema contains exactly twenty-seven reviewed application functions.
-  -- This includes costing and plant-analysis immutable snapshot/run/review trigger functions.
+  -- The schema contains exactly twenty-nine reviewed application functions.
+  -- This includes costing and plant-analysis immutable snapshot/run/review/advisory trigger functions.
   -- PostgreSQL grants EXECUTE to PUBLIC by default; migrations revoke that
   -- default. Runtime may execute only the two approved identity-lock entry points.
   IF (
@@ -1012,7 +1012,7 @@ BEGIN
     FROM pg_proc p
     JOIN pg_namespace n ON n.oid = p.pronamespace
     WHERE n.nspname = 'tsrfarm'
-  ) <> 27 THEN
+  ) <> 29 THEN
     RAISE EXCEPTION 'Unexpected application function inventory; review every new tsrfarm function';
   END IF;
 
