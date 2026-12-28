@@ -29,8 +29,27 @@ ALTER TABLE weather_observation_snapshots
   ADD CONSTRAINT weather_observation_longitude_valid
     CHECK (longitude BETWEEN -180 AND 180);
 
-ALTER TABLE weather_observation_snapshots
-  DROP CONSTRAINT weather_observation_snapshots_tenant_id_location_id_provider_code_provider_product_provider_observed_at_payload_sha256_key;
+DO $weather_observation_dedupe$
+DECLARE target_constraint text;
+BEGIN
+  SELECT c.conname INTO target_constraint
+  FROM pg_constraint c
+  WHERE c.conrelid='tsrfarm.weather_observation_snapshots'::regclass
+    AND c.contype='u'
+    AND (
+      SELECT array_agg(a.attname::text ORDER BY key.ordinality)
+      FROM unnest(c.conkey) WITH ORDINALITY AS key(attnum,ordinality)
+      JOIN pg_attribute a ON a.attrelid=c.conrelid AND a.attnum=key.attnum
+    ) = ARRAY[
+      'tenant_id','location_id','provider_code','provider_product',
+      'provider_observed_at','payload_sha256'
+    ]::text[];
+  IF target_constraint IS NULL THEN
+    RAISE EXCEPTION 'Original weather observation deduplication constraint was not found';
+  END IF;
+  EXECUTE format('ALTER TABLE tsrfarm.weather_observation_snapshots DROP CONSTRAINT %I',target_constraint);
+END;
+$weather_observation_dedupe$;
 ALTER TABLE weather_observation_snapshots
   ADD CONSTRAINT weather_observation_snapshots_revision_dedupe
   UNIQUE (
@@ -62,8 +81,26 @@ ALTER TABLE weather_forecast_runs
   ADD CONSTRAINT weather_forecast_longitude_valid
     CHECK (longitude BETWEEN -180 AND 180);
 
-ALTER TABLE weather_forecast_runs
-  DROP CONSTRAINT weather_forecast_runs_tenant_id_location_id_provider_code_provider_run_at_payload_sha256_key;
+DO $weather_forecast_dedupe$
+DECLARE target_constraint text;
+BEGIN
+  SELECT c.conname INTO target_constraint
+  FROM pg_constraint c
+  WHERE c.conrelid='tsrfarm.weather_forecast_runs'::regclass
+    AND c.contype='u'
+    AND (
+      SELECT array_agg(a.attname::text ORDER BY key.ordinality)
+      FROM unnest(c.conkey) WITH ORDINALITY AS key(attnum,ordinality)
+      JOIN pg_attribute a ON a.attrelid=c.conrelid AND a.attnum=key.attnum
+    ) = ARRAY[
+      'tenant_id','location_id','provider_code','provider_run_at','payload_sha256'
+    ]::text[];
+  IF target_constraint IS NULL THEN
+    RAISE EXCEPTION 'Original weather forecast deduplication constraint was not found';
+  END IF;
+  EXECUTE format('ALTER TABLE tsrfarm.weather_forecast_runs DROP CONSTRAINT %I',target_constraint);
+END;
+$weather_forecast_dedupe$;
 ALTER TABLE weather_forecast_runs
   ADD CONSTRAINT weather_forecast_runs_revision_dedupe
   UNIQUE (
