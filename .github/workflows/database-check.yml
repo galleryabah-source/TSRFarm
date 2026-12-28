@@ -173,6 +173,7 @@ jobs:
         run: |
           psql -v ON_ERROR_STOP=1 -f database/tests/prepare_bootstrap_cleanup_worker_login.sql
           PGPASSWORD=ci-only-not-for-production PGOPTIONS="-c role=bootstrap_cleanup_worker -c search_path=tsrfarm" psql -h "$PGHOST" -p "$PGPORT" -U bootstrap_cleanup_ci -d "$PGDATABASE" -v ON_ERROR_STOP=1 -f database/tests/bootstrap_cleanup_worker_login_smoke.sql
+          PGHOST="$PGHOST" PGPORT="$PGPORT" PGUSER="$PGUSER" PGPASSWORD="$PGPASSWORD" PGDATABASE="$PGDATABASE" bash scripts/db/test-bootstrap-cleanup-concurrency.sh
 
       - name: Benchmark disposable bootstrap snapshot capacity
         run: psql -v ON_ERROR_STOP=1 -f database/tests/bootstrap_capacity_benchmark.sql
