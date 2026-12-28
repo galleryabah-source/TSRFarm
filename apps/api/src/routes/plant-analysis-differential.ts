@@ -330,7 +330,8 @@ export async function registerPlantAnalysisDifferentialRoutes(
           const a2Summary = {
             fingerprint: a2Fingerprint,
             coverage: a2.coverage,
-            matchedClaims: a2.matchedClaims
+            matchedClaims: a2.matchedClaims,
+            excludedClaims: a2.excludedClaims
           };
           if (inputTruncated) {
             const result = emptyResult("insufficient_evidence", "INPUT_TRUNCATED");
@@ -368,12 +369,14 @@ export async function registerPlantAnalysisDifferentialRoutes(
           });
           if (ruleSetRows.length === 0) {
             result = { ...result, abstentionReasons: sortedUnique([...result.abstentionReasons,"NO_PUBLISHED_RULES"]) };
-          } else if (stageRules.length === 0 && a2.matchedClaims.length === 0) {
-            result = { ...result, abstentionReasons: sortedUnique([...result.abstentionReasons,"A2_NO_APPLICABLE_SOURCE"]) };
+          } else if (stageRules.length === 0) {
+            const reason = a2.matchedClaims.length === 0
+              ? "A2_NO_APPLICABLE_SOURCE" : "A2_RULE_SOURCE_NOT_APPLICABLE";
+            result = { ...result, abstentionReasons: sortedUnique([...result.abstentionReasons,reason]) };
           }
           return {
             historicalStageId,
-            a2: { fingerprint: a2Fingerprint, coverage: a2.coverage, matchedClaims: a2.matchedClaims },
+            a2: a2Summary,
             result
           };
         });
