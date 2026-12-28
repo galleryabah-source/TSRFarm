@@ -13,7 +13,7 @@ This is the per-method/path policy ledger for the current registered API invento
 | 3 | GET | `/api/v1/identity/me` | `oidc_identity` | — | verified OIDC identity and active local user; membership discovery before tenant selection | `identity.ts` |
 | 4 | GET | `/api/v1/tenants/:tenantId/command-center` | `tenant_permission` | `farm:read` | finance/inventory require ledger:read; care alerts require care_task:read | `command-center.ts` |
 | 5 | GET | `/api/v1/tenants/:tenantId/analytics/overview` | `tenant_permission` | `analytics:read` | financial aggregate additionally requires ledger:read | `analytics.ts` |
-| 6 | GET | `/api/v1/tenants/:tenantId/analytics/trends` | `tenant_permission` | `analytics:read` | financial aggregate additionally requires ledger:read | `analytics.ts` |
+| 6 | GET | `/api/v1/tenants/:tenantId/analytics/trends` | `tenant_permission` | `analytics:read` | operational observation, treatment and harvest-event trends only; no ledger aggregate | `analytics.ts` |
 | 7 | GET | `/api/v1/tenants/:tenantId/farm-inputs` | `tenant_permission` | `ledger:read` | tenant-owned item/cycle relationship; atomic inventory/ledger writes | `farm-inputs.ts` |
 | 8 | POST | `/api/v1/tenants/:tenantId/farm-inputs` | `tenant_permission` | `ledger:write` | tenant-owned item/cycle relationship; atomic inventory/ledger writes | `farm-inputs.ts` |
 | 9 | GET | `/api/v1/tenants/:tenantId/farm-inputs/:itemId/movements` | `tenant_permission` | `ledger:read` | tenant-owned item/cycle relationship; atomic inventory/ledger writes | `farm-inputs.ts` |
@@ -55,8 +55,8 @@ This is the per-method/path policy ledger for the current registered API invento
 | 45 | PATCH | `/api/v1/tenants/:tenantId/care-tasks/:taskId/assignment` | `tenant_permission` | `care_task:write` | assignee active tenant membership | `operations.ts` |
 | 46 | POST | `/api/v1/tenants/:tenantId/care-tasks/:taskId/start` | `tenant_permission` | `care_task:complete` | task lifecycle; field worker must be assignee | `operations.ts` |
 | 47 | POST | `/api/v1/tenants/:tenantId/care-tasks/:taskId/complete` | `tenant_permission` | `care_task:complete` | task lifecycle; field worker must be assignee | `operations.ts` |
-| 48 | GET | `/api/v1/tenants/:tenantId/planting-cycles/:cycleId/care-tasks/:taskId/outcome-evaluations` | `tenant_permission_plus_role_guard` | `care_task:read` | POST restricted to owner/admin/agronomist; completed task; append-only | `care-outcomes.ts` |
-| 49 | POST | `/api/v1/tenants/:tenantId/planting-cycles/:cycleId/care-tasks/:taskId/outcome-evaluations` | `tenant_permission_plus_role_guard` | `care_task:assess` | POST restricted to owner/admin/agronomist; completed task; append-only | `care-outcomes.ts` |
+| 48 | GET | `/api/v1/tenants/:tenantId/planting-cycles/:cycleId/care-tasks/:taskId/outcome-evaluations` | `tenant_permission` | `care_task:read` | task ownership; read-only append-only evaluation history | `care-outcomes.ts` |
+| 49 | POST | `/api/v1/tenants/:tenantId/planting-cycles/:cycleId/care-tasks/:taskId/outcome-evaluations` | `tenant_permission` | `care_task:assess` | role-permission matrix; completed task; canonical observation linkage; append-only | `care-outcomes.ts` |
 | 50 | POST | `/api/v1/tenants/:tenantId/care-tasks/:taskId/cancel` | `tenant_permission` | `care_task:write` | reason required; activity/audit atomic; terminal state | `operations.ts` |
 | 51 | GET | `/api/v1/tenants/:tenantId/care-tasks/:taskId/activities` | `tenant_permission` | `care_task:read` | task tenant boundary; append-only activity history | `operations.ts` |
 | 52 | GET | `/api/v1/tenants/:tenantId/care-tasks/:taskId/media` | `tenant_permission` | `care_task:read` | task and media tenant ownership; signed URL short-lived | `care-task-media.ts` |
@@ -76,7 +76,7 @@ This is the per-method/path policy ledger for the current registered API invento
 | 66 | POST | `/api/v1/tenants/:tenantId/planting-cycles/:cycleId/stock-lots/:lotId/sales` | `tenant_permission` | `ledger:write` | lot lock; oversell rejected; sale, stock movement and ledger atomic | `operations.ts` |
 | 67 | GET | `/api/v1/tenants/:tenantId/planting-cycles/:cycleId/plant-health-cases` | `tenant_permission` | `plant_health:read` | source observation must match tenant/cycle | `plant-health.ts` |
 | 68 | POST | `/api/v1/tenants/:tenantId/planting-cycles/:cycleId/plant-health-cases` | `tenant_permission` | `plant_health:write` | source observation must match tenant/cycle | `plant-health.ts` |
-| 69 | GET | `/api/v1/tenants/:tenantId/planting-cycles/:cycleId/plant-health-cases/:caseId/assessments` | `tenant_permission_conditional` | `plant_health:write or plant_health:assess` | expert_review selects plant_health:assess; diagnosis and role restrictions | `plant-health.ts` |
+| 69 | GET | `/api/v1/tenants/:tenantId/planting-cycles/:cycleId/plant-health-cases/:caseId/assessments` | `tenant_permission` | `plant_health:read` | read-only assessment history; diagnosis/role restrictions apply to POST | `plant-health.ts` |
 | 70 | POST | `/api/v1/tenants/:tenantId/planting-cycles/:cycleId/plant-health-cases/:caseId/assessments` | `tenant_permission_conditional` | `plant_health:write or plant_health:assess` | expert_review selects plant_health:assess; diagnosis and role restrictions | `plant-health.ts` |
 | 71 | PATCH | `/api/v1/tenants/:tenantId/planting-cycles/:cycleId/plant-health-cases/:caseId/status` | `tenant_permission_plus_role_guard` | `plant_health:write` | resolution owner/admin/agronomist; valid transition and summary | `plant-health.ts` |
 | 72 | GET | `/api/v1/tenants/:tenantId/planting-cycles/:cycleId/plant-health-cases/:caseId/followups` | `tenant_permission` | `plant_health:read` | open case; canonical observation; same-case treatment; append-only/idempotent | `plant-health.ts` |
@@ -86,17 +86,17 @@ This is the per-method/path policy ledger for the current registered API invento
 | 76 | GET | `/api/v1/tenants/:tenantId/plots/:plotId/soil-samples/:sampleId/results` | `tenant_permission` | `soil_health:read` | sample and parent plot tenant relationship | `soil-health.ts` |
 | 77 | POST | `/api/v1/tenants/:tenantId/plots/:plotId/soil-samples/:sampleId/results` | `tenant_permission` | `soil_health:interpret` | sample and parent plot tenant relationship | `soil-health.ts` |
 | 78 | GET | `/api/v1/tenants/:tenantId/plots/:plotId/soil-samples/:sampleId/interpretation-context` | `tenant_permission` | `soil_health:interpret` | sample and parent plot tenant relationship | `soil-health.ts` |
-| 79 | GET | `/api/v1/tenants/:tenantId/sync/devices` | `tenant_permission_plus_role_guard` | `device:manage` | owner/admin only; device tenant ownership | `devices.ts` |
+| 79 | GET | `/api/v1/tenants/:tenantId/sync/devices` | `tenant_permission` | `device:manage` | role-permission matrix limits device:manage to owner/admin; device tenant ownership | `devices.ts` |
 | 80 | POST | `/api/v1/tenants/:tenantId/sync/devices` | `tenant_permission_plus_role_guard` | `device:manage` | owner/admin only; device tenant ownership | `devices.ts` |
 | 81 | POST | `/api/v1/tenants/:tenantId/sync/devices/:deviceId/enrollment/reissue` | `tenant_permission_plus_role_guard` | `device:manage` | owner/admin only; device tenant ownership | `devices.ts` |
 | 82 | POST | `/api/v1/tenants/:tenantId/sync/devices/:deviceId/activate` | `tenant_permission_plus_role_guard` | `device:manage` | owner/admin only; device tenant ownership | `devices.ts` |
 | 83 | POST | `/api/v1/tenants/:tenantId/sync/devices/:deviceId/credentials/rotate` | `tenant_permission_plus_role_guard` | `device:manage` | owner/admin only; device tenant ownership | `devices.ts` |
-| 84 | PATCH | `/api/v1/tenants/:tenantId/sync/devices/:deviceId/assignment` | `tenant_permission` | `care_task:write` | assignee active tenant membership | `operations.ts` |
+| 84 | PATCH | `/api/v1/tenants/:tenantId/sync/devices/:deviceId/assignment` | `tenant_permission_plus_role_guard` | `device:manage` | owner/admin only; assigned membership must belong to the same tenant | `devices.ts` |
 | 85 | POST | `/api/v1/tenants/:tenantId/sync/devices/:deviceId/revoke` | `tenant_permission_plus_role_guard` | `device:manage` | owner/admin only; device tenant ownership | `devices.ts` |
 | 86 | POST | `/api/v1/tenants/:tenantId/sync/batches` | `tenant_permission_plus_device` | `sync:push` | active device credential bound to tenant/membership | `sync.ts` |
 | 87 | GET | `/api/v1/tenants/:tenantId/sync/changes` | `tenant_permission_plus_device` | `sync:pull` | active device credential bound to tenant/membership | `sync.ts` |
 | 88 | POST | `/api/v1/tenants/:tenantId/sync/bootstrap` | `tenant_permission_plus_device` | `sync:pull` | active device credential; session bound to device | `bootstrap.ts` |
-| 89 | POST | `/api/v1/tenants/:tenantId/sync/bootstrap/:sessionId/complete` | `tenant_permission` | `care_task:complete` | task lifecycle; field worker must be assignee | `operations.ts` |
+| 89 | POST | `/api/v1/tenants/:tenantId/sync/bootstrap/:sessionId/complete` | `tenant_permission_plus_device` | `sync:pull` | active device credential; session must belong to the verified creating device; idempotent completion | `bootstrap.ts` |
 | 90 | POST | `/api/v1/tenants/:tenantId/sync/bootstrap/:sessionId/invalidate` | `tenant_permission_plus_role_guard` | `device:manage` | owner/admin recovery; no device credential required | `bootstrap.ts` |
 | 91 | GET | `/api/v1/tenants/:tenantId/sync/bootstrap/:sessionId/items` | `tenant_permission_plus_device` | `sync:pull` | session and verified creating device match | `bootstrap.ts` |
 

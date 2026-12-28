@@ -37,10 +37,12 @@ test("production costing policy API enforces tenant scope, owner/admin authority
     .setIssuer(issuer).setAudience("tsrfarm-api")
     .setSubject(subject).setIssuedAt().setExpirationTime("5m").sign(privateKey);
 
-  const [ownerToken, adminToken, farmManagerToken, viewerToken, betaOwnerToken] = await Promise.all([
+  const [ownerToken, adminToken, farmManagerToken, agronomistToken, fieldWorkerToken, viewerToken, betaOwnerToken] = await Promise.all([
     tokenFor("ci|alpha-owner"),
     tokenFor("ci|alpha-admin"),
     tokenFor("ci|alpha-farm-manager"),
+    tokenFor("ci|alpha-agronomist"),
+    tokenFor("ci|alpha-field-worker"),
     tokenFor("ci|alpha-viewer"),
     tokenFor("ci|beta-owner")
   ]);
@@ -77,6 +79,76 @@ test("production costing policy API enforces tenant scope, owner/admin authority
     policyId = created.json().data.id as string;
     assert.equal(created.json().data.status, "draft");
 
+    const collectionUrl=`/api/v1/tenants/${tenantId}/production-costing-policies`;
+    const policyReadRoles=[
+      ["owner",ownerToken],["admin",adminToken],["farm_manager",farmManagerToken],
+      ["agronomist",agronomistToken],["viewer",viewerToken]
+    ] as const;
+    for(const [role,token] of policyReadRoles){
+      const collectionRead=await app.inject({
+        method:"GET",url:collectionUrl,headers:{authorization:`Bearer ${token}`}
+      });
+      assert.equal(collectionRead.statusCode,200,`${role} must read costing-policy collection`);
+      assert.ok(collectionRead.json().data.some((policy:{id:string})=>policy.id===policyId),
+        `${role} must see the policy belonging to the active tenant`);
+    }
+    const fieldWorkerCollectionDenied=await app.inject({
+      method:"GET",url:collectionUrl,headers:{authorization:`Bearer ${fieldWorkerToken}`}
+    });
+    assert.equal(fieldWorkerCollectionDenied.statusCode,403);
+
+    const betaCollection=await app.inject({
+      method:"GET",url:`/api/v1/tenants/${betaTenantId}/production-costing-policies`,
+      headers:{authorization:`Bearer ${betaOwnerToken}`}
+    });
+    assert.equal(betaCollection.statusCode,200);
+    assert.equal(betaCollection.json().data.some((policy:{id:string})=>policy.id===policyId),false,
+      "Beta costing-policy collection must not disclose Alpha policy IDs");
+
+    const adminCreatedPolicy=await app.inject({
+      method:"POST",url:collectionUrl,
+      headers:{authorization:`Bearer ${adminToken}`},
+      payload:{
+        policyCode:"CI-COSTING-ADMIN-POLICY",version:1,
+        name:"Admin-created costing policy",currency:"IDR",effectiveFrom:"2026-01-01"
+      }
+    });
+    assert.equal(adminCreatedPolicy.statusCode,201,
+      "admin with costing:manage must create a policy");
+    assert.equal(adminCreatedPolicy.json().data.status,"draft");
+
+    const policyIdsBeforeDeniedCreate=(await app.inject({
+      method:"GET",url:collectionUrl,headers:{authorization:`Bearer ${ownerToken}`}
+    })).json().data.map((policy:{id:string})=>policy.id).sort();
+    const deniedCreateRoles=[
+      ["farm_manager",farmManagerToken],["agronomist",agronomistToken],
+      ["field_worker",fieldWorkerToken],["viewer",viewerToken]
+    ] as const;
+    for(const [role,token] of deniedCreateRoles){
+      const deniedPolicyCreate=await app.inject({
+        method:"POST",url:collectionUrl,headers:{authorization:`Bearer ${token}`},
+        payload:{
+          policyCode:`CI-COSTING-DENIED-${role.toUpperCase()}`,version:1,
+          name:"Unauthorized costing policy",currency:"IDR",effectiveFrom:"2026-01-01"
+        }
+      });
+      assert.equal(deniedPolicyCreate.statusCode,403,
+        `${role} must not create a costing policy`);
+    }
+    const betaCreateInAlpha=await app.inject({
+      method:"POST",url:collectionUrl,headers:{authorization:`Bearer ${betaOwnerToken}`},
+      payload:{
+        policyCode:"CI-BETA-IN-ALPHA",version:1,name:"Cross-tenant costing policy",
+        currency:"IDR",effectiveFrom:"2026-01-01"
+      }
+    });
+    assert.equal(betaCreateInAlpha.statusCode,403);
+    const policyIdsAfterDeniedCreate=(await app.inject({
+      method:"GET",url:collectionUrl,headers:{authorization:`Bearer ${ownerToken}`}
+    })).json().data.map((policy:{id:string})=>policy.id).sort();
+    assert.deepEqual(policyIdsAfterDeniedCreate,policyIdsBeforeDeniedCreate,
+      "denied costing-policy creation must not persist policy rows");
+
     const initialReadiness = await app.inject({
       method: "GET",
       url: `/api/v1/tenants/${tenantId}/production-costing-policies/${policyId}/readiness`,
@@ -87,6 +159,26 @@ test("production costing policy API enforces tenant scope, owner/admin authority
     assert.equal(initialReadiness.json().data.hppEnabled, false);
     assert.ok(initialReadiness.json().data.blockers.includes("OWNER_DECISION_EVIDENCE_NOT_REGISTERED"));
     assert.ok(initialReadiness.json().data.blockers.includes("COSTING_RUN_INTEGRITY_NOT_IMPLEMENTED"));
+
+    const readinessReadRoles=[
+      ["owner",ownerToken],["admin",adminToken],["farm_manager",farmManagerToken],
+      ["agronomist",agronomistToken],["viewer",viewerToken]
+    ] as const;
+    for(const [role,token] of readinessReadRoles){
+      const roleReadiness=await app.inject({
+        method:"GET",
+        url:`/api/v1/tenants/${tenantId}/production-costing-policies/${policyId}/readiness`,
+        headers:{authorization:`Bearer ${token}`}
+      });
+      assert.equal(roleReadiness.statusCode,200,`${role} must read costing readiness`);
+      assert.equal(roleReadiness.json().data.status,"blocked");
+    }
+    const fieldWorkerReadinessDenied=await app.inject({
+      method:"GET",
+      url:`/api/v1/tenants/${tenantId}/production-costing-policies/${policyId}/readiness`,
+      headers:{authorization:`Bearer ${fieldWorkerToken}`}
+    });
+    assert.equal(fieldWorkerReadinessDenied.statusCode,403);
 
     const foreignReadiness = await app.inject({
       method: "GET",
@@ -148,6 +240,54 @@ test("production costing policy API enforces tenant scope, owner/admin authority
     assert.equal(rule.statusCode, 201);
     assert.equal(rule.json().data.allocationMethod, "direct_source");
 
+    const adminPolicyId=adminCreatedPolicy.json().data.id as string;
+    const adminRuleCreated=await app.inject({
+      method:"POST",
+      url:`/api/v1/tenants/${tenantId}/production-costing-policies/${adminPolicyId}/rules`,
+      headers:{authorization:`Bearer ${adminToken}`},
+      payload:{
+        costCategory:"packaging",allocationMethod:"direct_source",
+        denominatorSource:"none",ruleConfig:{evidence:"admin_costing_rule"}
+      }
+    });
+    assert.equal(adminRuleCreated.statusCode,201,
+      "admin with costing:manage must create a rule on a draft policy");
+
+    const rulesBeforeDeniedWrites=await app.inject({
+      method:"GET",url:`/api/v1/tenants/${tenantId}/production-costing-policies/${policyId}`,
+      headers:{authorization:`Bearer ${viewerToken}`}
+    });
+    assert.equal(rulesBeforeDeniedWrites.statusCode,200);
+    assert.equal(rulesBeforeDeniedWrites.json().data.rules.length,1);
+    const deniedRuleRoles=[
+      ["farm_manager",farmManagerToken],["agronomist",agronomistToken],
+      ["field_worker",fieldWorkerToken],["viewer",viewerToken]
+    ] as const;
+    for(const [role,token] of deniedRuleRoles){
+      const deniedRuleWrite=await app.inject({
+        method:"POST",
+        url:`/api/v1/tenants/${tenantId}/production-costing-policies/${policyId}/rules`,
+        headers:{authorization:`Bearer ${token}`},
+        payload:{costCategory:`denied-${role}`,allocationMethod:"direct_source"}
+      });
+      assert.equal(deniedRuleWrite.statusCode,403,
+        `${role} must not mutate costing policy rules`);
+    }
+    const betaCrossTenantRule=await app.inject({
+      method:"POST",
+      url:`/api/v1/tenants/${betaTenantId}/production-costing-policies/${policyId}/rules`,
+      headers:{authorization:`Bearer ${betaOwnerToken}`},
+      payload:{costCategory:"cross-tenant",allocationMethod:"direct_source"}
+    });
+    assert.equal(betaCrossTenantRule.statusCode,404);
+    const rulesAfterDeniedWrites=await app.inject({
+      method:"GET",url:`/api/v1/tenants/${tenantId}/production-costing-policies/${policyId}`,
+      headers:{authorization:`Bearer ${viewerToken}`}
+    });
+    assert.equal(rulesAfterDeniedWrites.statusCode,200);
+    assert.equal(rulesAfterDeniedWrites.json().data.rules.length,1,
+      "denied and cross-tenant rule writes must not persist policy rules");
+
     const duplicateRule = await app.inject({
       method: "POST",
       url: `/api/v1/tenants/${tenantId}/production-costing-policies/${policyId}/rules`,
@@ -156,6 +296,21 @@ test("production costing policy API enforces tenant scope, owner/admin authority
     });
     assert.equal(duplicateRule.statusCode, 409);
     assert.equal(duplicateRule.json().error.code, "COSTING_CATEGORY_RULE_EXISTS");
+
+    for(const [role,token] of policyReadRoles){
+      const roleDetailRead=await app.inject({
+        method:"GET",url:`/api/v1/tenants/${tenantId}/production-costing-policies/${policyId}`,
+        headers:{authorization:`Bearer ${token}`}
+      });
+      assert.equal(roleDetailRead.statusCode,200,`${role} must read the tenant-owned costing policy`);
+      assert.equal(roleDetailRead.json().data.id,policyId);
+      assert.equal(roleDetailRead.json().data.rules.length,1);
+    }
+    const fieldWorkerDetailDenied=await app.inject({
+      method:"GET",url:`/api/v1/tenants/${tenantId}/production-costing-policies/${policyId}`,
+      headers:{authorization:`Bearer ${fieldWorkerToken}`}
+    });
+    assert.equal(fieldWorkerDetailDenied.statusCode,403);
 
     const viewerRead = await app.inject({
       method: "GET",
@@ -178,6 +333,30 @@ test("production costing policy API enforces tenant scope, owner/admin authority
       headers: { authorization: `Bearer ${farmManagerToken}` }
     });
     assert.equal(deniedApproval.statusCode, 403);
+    for(const [role,token] of [
+      ["agronomist",agronomistToken],["field_worker",fieldWorkerToken],["viewer",viewerToken]
+    ] as const){
+      const roleApprovalDenied=await app.inject({
+        method:"POST",
+        url:`/api/v1/tenants/${tenantId}/production-costing-policies/${policyId}/approve`,
+        headers:{authorization:`Bearer ${token}`}
+      });
+      assert.equal(roleApprovalDenied.statusCode,403,
+        `${role} must not approve a costing policy`);
+    }
+    const betaCrossTenantApproval=await app.inject({
+      method:"POST",
+      url:`/api/v1/tenants/${betaTenantId}/production-costing-policies/${policyId}/approve`,
+      headers:{authorization:`Bearer ${betaOwnerToken}`}
+    });
+    assert.equal(betaCrossTenantApproval.statusCode,404);
+    const policyBeforeAuthorizedApproval=await app.inject({
+      method:"GET",url:`/api/v1/tenants/${tenantId}/production-costing-policies/${policyId}`,
+      headers:{authorization:`Bearer ${viewerToken}`}
+    });
+    assert.equal(policyBeforeAuthorizedApproval.statusCode,200);
+    assert.equal(policyBeforeAuthorizedApproval.json().data.status,"draft",
+      "denied and cross-tenant approval attempts must leave the policy in draft state");
 
     const approved = await app.inject({
       method: "POST",
@@ -187,6 +366,29 @@ test("production costing policy API enforces tenant scope, owner/admin authority
     assert.equal(approved.statusCode, 200);
     assert.equal(approved.json().data.status, "approved");
 
+    const ownerApprovalPolicy=await app.inject({
+      method:"POST",url:collectionUrl,headers:{authorization:`Bearer ${ownerToken}`},
+      payload:{
+        policyCode:"CI-COSTING-OWNER-APPROVAL",version:1,
+        name:"Owner approval positive fixture",currency:"IDR",effectiveFrom:"2026-01-01"
+      }
+    });
+    assert.equal(ownerApprovalPolicy.statusCode,201);
+    const ownerApprovalPolicyId=ownerApprovalPolicy.json().data.id as string;
+    const ownerApprovalRule=await app.inject({
+      method:"POST",
+      url:`/api/v1/tenants/${tenantId}/production-costing-policies/${ownerApprovalPolicyId}/rules`,
+      headers:{authorization:`Bearer ${ownerToken}`},
+      payload:{costCategory:"seed",allocationMethod:"direct_source",denominatorSource:"none"}
+    });
+    assert.equal(ownerApprovalRule.statusCode,201);
+    const ownerApproval=await app.inject({
+      method:"POST",
+      url:`/api/v1/tenants/${tenantId}/production-costing-policies/${ownerApprovalPolicyId}/approve`,
+      headers:{authorization:`Bearer ${ownerToken}`}
+    });
+    assert.equal(ownerApproval.statusCode,200);
+    assert.equal(ownerApproval.json().data.status,"approved");
 
     const adminOwnerEvidenceDenied = await app.inject({
       method: "POST",
@@ -218,6 +420,56 @@ test("production costing policy API enforces tenant scope, owner/admin authority
     assert.equal(accountingEvidenceClosed.statusCode, 409);
     assert.equal(accountingEvidenceClosed.json().error.code, "ACCOUNTING_REVIEW_AUTHORITY_UNCONFIGURED");
 
+    const evidenceBeforeDeniedWrites=await app.inject({
+      method:"GET",
+      url:`/api/v1/tenants/${tenantId}/production-costing-policies/${policyId}/decision-evidence`,
+      headers:{authorization:`Bearer ${viewerToken}`}
+    });
+    assert.equal(evidenceBeforeDeniedWrites.statusCode,200);
+    assert.equal(evidenceBeforeDeniedWrites.json().data.length,0,
+      "failed accounting-authority checks and denied owner-decision attempts must not persist evidence");
+    const deniedDecisionRoles=[
+      ["farm_manager",farmManagerToken],["agronomist",agronomistToken],
+      ["field_worker",fieldWorkerToken],["viewer",viewerToken]
+    ] as const;
+    for(const [role,token] of deniedDecisionRoles){
+      const deniedDecision=await app.inject({
+        method:"POST",
+        url:`/api/v1/tenants/${tenantId}/production-costing-policies/${policyId}/decision-evidence`,
+        headers:{authorization:`Bearer ${token}`},
+        payload:{
+          evidenceKind:"owner_decision",decision:"approved",
+          matrixRevision:"costing-matrix-v1",
+          evidenceReference:`document:denied-owner-decision-${role}`,
+          decisionNote:"Role must not register tenant-owner decision",
+          decidedAt:"2026-12-24T00:00:00.000Z"
+        }
+      });
+      assert.equal(deniedDecision.statusCode,403,
+        `${role} must not register owner decision evidence`);
+    }
+    const betaCrossTenantDecision=await app.inject({
+      method:"POST",
+      url:`/api/v1/tenants/${betaTenantId}/production-costing-policies/${policyId}/decision-evidence`,
+      headers:{authorization:`Bearer ${betaOwnerToken}`},
+      payload:{
+        evidenceKind:"owner_decision",decision:"approved",
+        matrixRevision:"costing-matrix-v1",
+        evidenceReference:"document:beta-cross-tenant-attempt",
+        decisionNote:"Beta must not decide Alpha policy",
+        decidedAt:"2026-12-24T00:00:00.000Z"
+      }
+    });
+    assert.equal(betaCrossTenantDecision.statusCode,404);
+    const evidenceAfterDeniedWrites=await app.inject({
+      method:"GET",
+      url:`/api/v1/tenants/${tenantId}/production-costing-policies/${policyId}/decision-evidence`,
+      headers:{authorization:`Bearer ${viewerToken}`}
+    });
+    assert.equal(evidenceAfterDeniedWrites.statusCode,200);
+    assert.equal(evidenceAfterDeniedWrites.json().data.length,0,
+      "denied and cross-tenant decision writes must leave evidence unchanged");
+
     const ownerEvidence = await app.inject({
       method: "POST",
       url: `/api/v1/tenants/${tenantId}/production-costing-policies/${policyId}/decision-evidence`,
@@ -240,6 +492,22 @@ test("production costing policy API enforces tenant scope, owner/admin authority
     });
     assert.equal(evidenceRead.statusCode, 200);
     assert.equal(evidenceRead.json().data.length, 1);
+
+    for(const [role,token] of readinessReadRoles){
+      const roleEvidenceRead=await app.inject({
+        method:"GET",
+        url:`/api/v1/tenants/${tenantId}/production-costing-policies/${policyId}/decision-evidence`,
+        headers:{authorization:`Bearer ${token}`}
+      });
+      assert.equal(roleEvidenceRead.statusCode,200,`${role} must read decision evidence`);
+      assert.equal(roleEvidenceRead.json().data.length,1);
+    }
+    const fieldWorkerEvidenceDenied=await app.inject({
+      method:"GET",
+      url:`/api/v1/tenants/${tenantId}/production-costing-policies/${policyId}/decision-evidence`,
+      headers:{authorization:`Bearer ${fieldWorkerToken}`}
+    });
+    assert.equal(fieldWorkerEvidenceDenied.statusCode,403);
 
     const readinessAfterOwnerDecision = await app.inject({
       method: "GET",

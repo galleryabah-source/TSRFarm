@@ -329,6 +329,24 @@ test("tenant farm and plot API enforces membership, role permissions and RLS wit
       await adminPool.query("DROP FUNCTION IF EXISTS public.ci_raise_sensitive_error()");
     }
 
+    // A failed request must also release transaction-local tenant and identity
+    // context before the one-connection pool is reused by another request.
+    const pooledContextAfterFailure = await pool.query<{
+      tenant_id: string | null;
+      auth_issuer: string | null;
+      auth_subject: string | null;
+    }>(
+      `SELECT
+         NULLIF(current_setting('app.tenant_id', true), '') AS tenant_id,
+         NULLIF(current_setting('app.auth_issuer', true), '') AS auth_issuer,
+         NULLIF(current_setting('app.auth_subject', true), '') AS auth_subject`
+    );
+    assert.deepEqual(pooledContextAfterFailure.rows[0], {
+      tenant_id: null,
+      auth_issuer: null,
+      auth_subject: null
+    }, "failed request must not leak transaction-local tenant or identity context into the pooled connection");
+
     const fixturePlot = await adminPool.query<{ farm_id: string }>(
       "SELECT farm_id FROM tsrfarm.plots WHERE tenant_id=$1 AND id=$2",
       [alphaTenant, alphaFixturePlotId]
