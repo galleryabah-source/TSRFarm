@@ -209,3 +209,12 @@ Cycle performance now groups recorded costs by their operational source: farm-in
 ### Farm Portfolio Profitability
 
 The tenant command center now presents ledger-backed profitability per planting cycle and currency. It includes total cost, realized revenue, net profit, ledger entry count, and recorded cost-source traceability (linked vs unlinked entries and amounts). It deliberately does not allocate cycle-level costs to individual harvests or output units. The endpoint preserves `ledger:read` gating and is tested against the canonical cycle performance read model.
+
+
+### Current integration boundary and remaining weather/GIS work
+
+The current API adapter retrieves Open-Meteo current conditions and a three-day forecast from the tenant farm's coordinates/timezone, with provider attribution, a bounded timeout and a ten-minute process-local cache. The cycle decision-support response marks missing coordinates and provider failures explicitly. This is a live contextual read, **not yet a durable weather archive**: the current adapter does not persist provider snapshots to PostgreSQL.
+
+The next weather data-engine slice must add an explicit refresh command or durable scheduled ingestion path (not a side-effecting GET), append-only tenant-scoped PostgreSQL snapshots, provider/location/timezone/unit provenance, observation-versus-forecast distinction, freshness/expiry, idempotent ingestion, and role/RLS tests. It must never write forecasts into canonical farm observations or block ordinary farm CRUD when Open-Meteo is unavailable.
+
+The current GIS component uses MapLibre and renders canonical plot boundaries; PostGIS stores valid WGS84 MultiPolygon boundaries with revision/conflict controls. Map style/tiles are external presentation dependencies and can fail independently. Remaining acceptance work includes a clear unavailable/offline map state, verification that coordinates and plot records remain usable without map tiles, and regression coverage for stale/conflicting boundary edits. A basemap outage must never delete or invalidate canonical spatial data.
