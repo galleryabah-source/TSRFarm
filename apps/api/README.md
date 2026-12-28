@@ -135,3 +135,9 @@ Local preview requires Docker and a disposable PostgreSQL database:
 4. Verify `GET /healthz`; verify `GET /readyz` only when the local database is available.
 
 The CI workflow runs Worker/Container dry-runs and a local `/healthz` smoke test. It does not upload an image or deploy a Worker. Cloudflare Containers require Workers Paid; no paid-plan upgrade or remote deployment is authorized by this configuration.
+
+## Bootstrap snapshot cleanup
+
+Expired bootstrap snapshots are cleaned by a separate scheduled Worker, not by API request handlers. The database cleanup capability is restricted to sessions whose `expires_at` has passed; it never deletes an unexpired session and relies on the existing FK cascade for items.
+
+The scheduled Worker is disabled by default (`BOOTSTRAP_CLEANUP_ENABLED=false`) and defaults to dry-run (`BOOTSTRAP_CLEANUP_DRY_RUN=true`). It emits aggregate eligibility metrics without logging snapshot contents. Actual deletion requires an explicit retention approval, a dedicated Hyperdrive login granted membership in `bootstrap_cleanup_worker`, and both an enabled worker and `BOOTSTRAP_CLEANUP_DRY_RUN=false`. The worker role has function EXECUTE only; it has no direct table access. Numeric tenant quotas remain unapproved and are not enforced.
