@@ -278,19 +278,29 @@ export async function recordWeatherProviderFailure(
   await client.query(
     `INSERT INTO weather_provider_status(
        tenant_id, location_id, provider_code, location_revision, latitude, longitude,
-       state, last_attempt_at, consecutive_failures, last_error_code,
-       last_error_summary, updated_at
+       state, last_attempt_at, last_success_at, consecutive_failures,
+       next_attempt_at, last_error_code, last_error_summary, updated_at
      )
-     VALUES ($1,$2,$3,$4,$5,$6,'unavailable',clock_timestamp(),1,$7,$8,clock_timestamp())
+     VALUES (
+       $1,$2,$3,$4,$5,$6,'unavailable',clock_timestamp(),NULL,1,
+       clock_timestamp() + interval '10 minutes',$7,$8,clock_timestamp()
+     )
      ON CONFLICT (tenant_id, location_id, provider_code)
-     DO UPDATE SET location_revision=EXCLUDED.location_revision,
-       latitude=EXCLUDED.latitude, longitude=EXCLUDED.longitude,
+     DO UPDATE SET
        state=CASE
          WHEN weather_provider_status.last_success_at IS NULL
            OR weather_provider_status.location_revision <> EXCLUDED.location_revision
          THEN 'unavailable' ELSE 'degraded' END,
+       last_success_at=CASE
+         WHEN weather_provider_status.location_revision <> EXCLUDED.location_revision
+         THEN NULL ELSE weather_provider_status.last_success_at END,
+       location_revision=EXCLUDED.location_revision,
+       latitude=EXCLUDED.latitude, longitude=EXCLUDED.longitude,
        last_attempt_at=clock_timestamp(),
-       consecutive_failures=weather_provider_status.consecutive_failures + 1,
+       consecutive_failures=CASE
+         WHEN weather_provider_status.location_revision <> EXCLUDED.location_revision
+         THEN 1 ELSE weather_provider_status.consecutive_failures + 1 END,
+       next_attempt_at=clock_timestamp() + interval '10 minutes',
        last_error_code=EXCLUDED.last_error_code,
        last_error_summary=EXCLUDED.last_error_summary,
        updated_at=clock_timestamp()`,
