@@ -216,3 +216,8 @@ The next A2 slice is implemented in draft branch `feature/plant-analysis-a2-appl
 ### Plant Analysis Engine A3 contract update
 
 The A3 deterministic differential-diagnosis contract is drafted in [PLANT_ANALYSIS_A3_DIFFERENTIAL_DIAGNOSIS.md](./PLANT_ANALYSIS_A3_DIFFERENTIAL_DIAGNOSIS.md) on a separate feature branch. It defines an allowlisted structured rule format, three-valued condition evaluation (`true`/`false`/`unknown`), stable cause/reason codes, evidence-for/evidence-against links, explicit abstention and deterministic output ordering. It prohibits fuzzy inference, uncalibrated probability, automatic confirmation, treatment advice and canonical mutation. Next implementation gate is a narrow, agronomist-reviewed rule fixture set, followed by a pure evaluator with deterministic replay tests. No schema migration or user-facing diagnosis activation is included.
+
+
+### Plant Analysis Engine A3 pure evaluator update
+
+A pure, read-only A3 rule evaluator is implemented in draft PR #235, building on the A3 contract in PR #234. It evaluates allowlisted structured conditions with three-valued logic, checks exact context/date applicability, requires canonical units for numeric comparisons, rejects stale/invalid/unverified evidence as satisfying proof, and emits stable candidate states with evidence-for/evidence-against and abstention reasons. Unit tests cover deterministic replay, missing/stale evidence, contradiction, scope/date mismatch, unit incompatibility and rule conflict. Only synthetic fixtures are used; no crop-specific agronomic rule pack is published. Exact-head CI is pending.
