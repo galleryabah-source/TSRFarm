@@ -189,11 +189,10 @@ test("cultivation lifecycle enforces crop ownership, transitions, observations a
       url: `/api/v1/tenants/${tenantId}/planting-cycles/${betaCycleId}/plant-analysis/evidence-snapshots/${snapshotId}`,
       headers
     });
+    assert.equal(crossTenantSnapshotDetail.statusCode, 404);
     } finally {
       await snapshotRegistryApp.close();
     }
-
-    assert.equal(crossTenantSnapshotDetail.statusCode, 404);
 
     const invalidDifferentialDate = await app.inject({
       method: "GET",
