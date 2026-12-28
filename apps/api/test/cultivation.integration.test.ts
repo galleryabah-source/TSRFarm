@@ -608,6 +608,47 @@ test("cultivation lifecycle enforces crop ownership, transitions, observations a
     assert.equal(a8Correction.json().data.evidenceHash,a7Evaluation.json().data.evidenceHash);
     assert.equal(a8Correction.json().data.evidenceSchemaVersion,"a9-evidence-provenance-v1");
 
+    // A12: two independent PostgreSQL connections race to supersede the same
+    // latest revision. Exactly one may append revision 3; the loser must get a
+    // deterministic 409 instead of a generic database 500.
+    const concurrencyPool=new Pool({connectionString:databaseUrl,max:4});
+    const concurrencyApp=buildApp(concurrencyPool);
+    try{
+      const concurrentPayloads=[
+        {
+          ...a7EvaluationPayload,
+          clientMutationId:"a1200000-0000-4000-8000-000000000001",
+          outcome:"mixed" as const,
+          summary:"Concurrent revision candidate A after agronomist review.",
+          supersedesEvaluationId:a8Correction.json().data.id,
+          revisionReason:"Concurrent correction serialized by the lifecycle lock."
+        },
+        {
+          ...a7EvaluationPayload,
+          clientMutationId:"a1200000-0000-4000-8000-000000000002",
+          outcome:"unchanged" as const,
+          summary:"Concurrent revision candidate B after agronomist review.",
+          supersedesEvaluationId:a8Correction.json().data.id,
+          revisionReason:"Concurrent correction serialized by the lifecycle lock."
+        }
+      ];
+      const concurrentResults=await Promise.all(concurrentPayloads.map(payload=>concurrencyApp.inject({
+        method:"POST",
+        url:`/api/v1/tenants/${tenantId}/planting-cycles/${a7CycleId}/plant-analysis/runs/${a7RunId}/advisories/${a7AdvisoryId}/followup-evaluations`,
+        headers:{authorization:`Bearer ${roleTokens.agronomist}`},
+        payload
+      })));
+      assert.deepEqual(concurrentResults.map(result=>result.statusCode).sort(),[201,409]);
+      const conflict=concurrentResults.find(result=>result.statusCode===409);
+      assert.equal(conflict?.json().error.code,"A8_REVISION_CHAIN_CONFLICT");
+      const accepted=concurrentResults.find(result=>result.statusCode===201);
+      assert.equal(accepted?.json().data.revisionNo,3);
+      assert.equal(accepted?.json().data.supersedesEvaluationId,a8Correction.json().data.id);
+    }finally{
+      await concurrencyApp.close();
+      await concurrencyPool.end();
+    }
+
     const staleA8Correction=await snapshotRegistryApp.inject({
       method:"POST",url:`/api/v1/tenants/${tenantId}/planting-cycles/${a7CycleId}/plant-analysis/runs/${a7RunId}/advisories/${a7AdvisoryId}/followup-evaluations`,
       headers:{authorization:`Bearer ${roleTokens.agronomist}`},
