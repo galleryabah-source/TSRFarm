@@ -102,6 +102,9 @@ BEGIN
      OR NEW.review_document->>'analysisRunId' IS DISTINCT FROM NEW.analysis_run_id::text
      OR NEW.review_document->>'reviewedResultSha256' IS DISTINCT FROM NEW.reviewed_result_sha256
      OR NEW.review_document->>'decision' IS DISTINCT FROM NEW.decision
+     OR NEW.review_document->>'rationale' IS DISTINCT FROM NEW.rationale
+     OR NEW.review_document->'candidateCodes' IS DISTINCT FROM to_jsonb(NEW.candidate_codes)
+     OR NEW.review_document->'evidenceIds' IS DISTINCT FROM to_jsonb(NEW.evidence_ids)
      OR NEW.review_document->>'reviewSha256' IS DISTINCT FROM NEW.review_sha256
      OR NEW.review_document->>'reviewerMembershipId' IS DISTINCT FROM NEW.reviewer_membership_id::text
      OR NEW.review_document->>'reviewerRole' IS DISTINCT FROM NEW.reviewer_role THEN
