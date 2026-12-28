@@ -1,0 +1,836 @@
+{
+  "schemaVersion": 1,
+  "generatedFrom": "docs/ROUTE_AUTHORIZATION_MANIFEST_2026-12-24.md",
+  "inventoryCount": 91,
+  "acceptanceStatus": "OPEN",
+  "contractPurpose": "Machine-readable reviewed policy inventory; this file does not prove effective runtime handler policy.",
+  "policyKinds": [
+    "public",
+    "oidc_identity",
+    "tenant_permission",
+    "tenant_permission_plus_role_guard",
+    "tenant_permission_plus_device",
+    "tenant_permission_conditional"
+  ],
+  "routes": [
+    {
+      "number": 1,
+      "method": "GET",
+      "path": "/api/v1/crops",
+      "policyKind": "public",
+      "permission": null,
+      "additionalGuard": "published encyclopedia view only",
+      "sourceModule": "crops.ts"
+    },
+    {
+      "number": 2,
+      "method": "GET",
+      "path": "/api/v1/crops/:code",
+      "policyKind": "public",
+      "permission": null,
+      "additionalGuard": "published encyclopedia view only",
+      "sourceModule": "crops.ts"
+    },
+    {
+      "number": 3,
+      "method": "GET",
+      "path": "/api/v1/identity/me",
+      "policyKind": "oidc_identity",
+      "permission": null,
+      "additionalGuard": "verified OIDC identity and active local user; membership discovery before tenant selection",
+      "sourceModule": "identity.ts"
+    },
+    {
+      "number": 4,
+      "method": "GET",
+      "path": "/api/v1/tenants/:tenantId/command-center",
+      "policyKind": "tenant_permission",
+      "permission": "farm:read",
+      "additionalGuard": "finance/inventory require ledger:read; care alerts require care_task:read",
+      "sourceModule": "command-center.ts"
+    },
+    {
+      "number": 5,
+      "method": "GET",
+      "path": "/api/v1/tenants/:tenantId/analytics/overview",
+      "policyKind": "tenant_permission",
+      "permission": "analytics:read",
+      "additionalGuard": "financial aggregate additionally requires ledger:read",
+      "sourceModule": "analytics.ts"
+    },
+    {
+      "number": 6,
+      "method": "GET",
+      "path": "/api/v1/tenants/:tenantId/analytics/trends",
+      "policyKind": "tenant_permission",
+      "permission": "analytics:read",
+      "additionalGuard": "financial aggregate additionally requires ledger:read",
+      "sourceModule": "analytics.ts"
+    },
+    {
+      "number": 7,
+      "method": "GET",
+      "path": "/api/v1/tenants/:tenantId/farm-inputs",
+      "policyKind": "tenant_permission",
+      "permission": "ledger:read",
+      "additionalGuard": "tenant-owned item/cycle relationship; atomic inventory/ledger writes",
+      "sourceModule": "farm-inputs.ts"
+    },
+    {
+      "number": 8,
+      "method": "POST",
+      "path": "/api/v1/tenants/:tenantId/farm-inputs",
+      "policyKind": "tenant_permission",
+      "permission": "ledger:write",
+      "additionalGuard": "tenant-owned item/cycle relationship; atomic inventory/ledger writes",
+      "sourceModule": "farm-inputs.ts"
+    },
+    {
+      "number": 9,
+      "method": "GET",
+      "path": "/api/v1/tenants/:tenantId/farm-inputs/:itemId/movements",
+      "policyKind": "tenant_permission",
+      "permission": "ledger:read",
+      "additionalGuard": "tenant-owned item/cycle relationship; atomic inventory/ledger writes",
+      "sourceModule": "farm-inputs.ts"
+    },
+    {
+      "number": 10,
+      "method": "POST",
+      "path": "/api/v1/tenants/:tenantId/farm-inputs/:itemId/receipts",
+      "policyKind": "tenant_permission",
+      "permission": "ledger:write",
+      "additionalGuard": "tenant-owned item/cycle relationship; atomic inventory/ledger writes",
+      "sourceModule": "farm-inputs.ts"
+    },
+    {
+      "number": 11,
+      "method": "POST",
+      "path": "/api/v1/tenants/:tenantId/planting-cycles/:cycleId/farm-inputs/:itemId/consumptions",
+      "policyKind": "tenant_permission",
+      "permission": "ledger:write",
+      "additionalGuard": "tenant-owned item/cycle relationship; atomic inventory/ledger writes",
+      "sourceModule": "farm-inputs.ts"
+    },
+    {
+      "number": 12,
+      "method": "GET",
+      "path": "/api/v1/tenants/:tenantId/production-costing-policies",
+      "policyKind": "tenant_permission",
+      "permission": "ledger:read",
+      "additionalGuard": "policy state/version/approval transition validation",
+      "sourceModule": "production-costing-policies.ts"
+    },
+    {
+      "number": 13,
+      "method": "GET",
+      "path": "/api/v1/tenants/:tenantId/production-costing-policies/:policyId",
+      "policyKind": "tenant_permission",
+      "permission": "ledger:read",
+      "additionalGuard": "policy state/version/approval transition validation",
+      "sourceModule": "production-costing-policies.ts"
+    },
+    {
+      "number": 14,
+      "method": "GET",
+      "path": "/api/v1/tenants/:tenantId/production-costing-policies/:policyId/readiness",
+      "policyKind": "tenant_permission",
+      "permission": "ledger:read",
+      "additionalGuard": "policy state/version/approval transition validation",
+      "sourceModule": "production-costing-policies.ts"
+    },
+    {
+      "number": 15,
+      "method": "GET",
+      "path": "/api/v1/tenants/:tenantId/production-costing-policies/:policyId/decision-evidence",
+      "policyKind": "tenant_permission",
+      "permission": "ledger:read",
+      "additionalGuard": "policy state/version/approval transition validation",
+      "sourceModule": "production-costing-policies.ts"
+    },
+    {
+      "number": 16,
+      "method": "POST",
+      "path": "/api/v1/tenants/:tenantId/production-costing-policies/:policyId/decision-evidence",
+      "policyKind": "tenant_permission",
+      "permission": "costing:manage",
+      "additionalGuard": "policy state/version/approval transition validation",
+      "sourceModule": "production-costing-policies.ts"
+    },
+    {
+      "number": 17,
+      "method": "POST",
+      "path": "/api/v1/tenants/:tenantId/production-costing-policies",
+      "policyKind": "tenant_permission",
+      "permission": "costing:manage",
+      "additionalGuard": "policy state/version/approval transition validation",
+      "sourceModule": "production-costing-policies.ts"
+    },
+    {
+      "number": 18,
+      "method": "POST",
+      "path": "/api/v1/tenants/:tenantId/production-costing-policies/:policyId/rules",
+      "policyKind": "tenant_permission",
+      "permission": "costing:manage",
+      "additionalGuard": "policy state/version/approval transition validation",
+      "sourceModule": "production-costing-policies.ts"
+    },
+    {
+      "number": 19,
+      "method": "POST",
+      "path": "/api/v1/tenants/:tenantId/production-costing-policies/:policyId/approve",
+      "policyKind": "tenant_permission",
+      "permission": "costing:manage",
+      "additionalGuard": "policy state/version/approval transition validation",
+      "sourceModule": "production-costing-policies.ts"
+    },
+    {
+      "number": 20,
+      "method": "GET",
+      "path": "/api/v1/tenants/:tenantId/farms",
+      "policyKind": "tenant_permission",
+      "permission": "farm:read",
+      "additionalGuard": "create assigns actor tenant server-side",
+      "sourceModule": "tenants.ts"
+    },
+    {
+      "number": 21,
+      "method": "POST",
+      "path": "/api/v1/tenants/:tenantId/farms",
+      "policyKind": "tenant_permission",
+      "permission": "farm:write",
+      "additionalGuard": "create assigns actor tenant server-side",
+      "sourceModule": "tenants.ts"
+    },
+    {
+      "number": 22,
+      "method": "PATCH",
+      "path": "/api/v1/tenants/:tenantId/farms/:farmId",
+      "policyKind": "tenant_permission",
+      "permission": "farm:write",
+      "additionalGuard": "farm ID scoped to actor tenant",
+      "sourceModule": "tenants.ts"
+    },
+    {
+      "number": 23,
+      "method": "GET",
+      "path": "/api/v1/tenants/:tenantId/farms/:farmId/plots",
+      "policyKind": "tenant_permission",
+      "permission": "plot:read",
+      "additionalGuard": "parent farm and plot tenant relationship",
+      "sourceModule": "tenants.ts"
+    },
+    {
+      "number": 24,
+      "method": "POST",
+      "path": "/api/v1/tenants/:tenantId/farms/:farmId/plots",
+      "policyKind": "tenant_permission",
+      "permission": "plot:write",
+      "additionalGuard": "parent farm and plot tenant relationship",
+      "sourceModule": "tenants.ts"
+    },
+    {
+      "number": 25,
+      "method": "PATCH",
+      "path": "/api/v1/tenants/:tenantId/farms/:farmId/plots/:plotId",
+      "policyKind": "tenant_permission",
+      "permission": "plot:write",
+      "additionalGuard": "parent farm and plot tenant relationship",
+      "sourceModule": "tenants.ts"
+    },
+    {
+      "number": 26,
+      "method": "POST",
+      "path": "/api/v1/tenants/:tenantId/farms/:farmId/plots/:plotId/archive",
+      "policyKind": "tenant_permission",
+      "permission": "plot:archive",
+      "additionalGuard": "parent farm and plot tenant relationship",
+      "sourceModule": "tenants.ts"
+    },
+    {
+      "number": 27,
+      "method": "GET",
+      "path": "/api/v1/tenants/:tenantId/plots/:plotId/planting-cycles",
+      "policyKind": "tenant_permission",
+      "permission": "cycle:read",
+      "additionalGuard": "plot/crop/variety relation validated",
+      "sourceModule": "cultivation.ts"
+    },
+    {
+      "number": 28,
+      "method": "POST",
+      "path": "/api/v1/tenants/:tenantId/plots/:plotId/planting-cycles",
+      "policyKind": "tenant_permission",
+      "permission": "cycle:write",
+      "additionalGuard": "plot/crop/variety relation validated",
+      "sourceModule": "cultivation.ts"
+    },
+    {
+      "number": 29,
+      "method": "POST",
+      "path": "/api/v1/tenants/:tenantId/planting-cycles/:cycleId/stage",
+      "policyKind": "tenant_permission",
+      "permission": "cycle:write",
+      "additionalGuard": "cycle locked; lifecycle/stage transition validated",
+      "sourceModule": "cultivation.ts"
+    },
+    {
+      "number": 30,
+      "method": "POST",
+      "path": "/api/v1/tenants/:tenantId/planting-cycles/:cycleId/status",
+      "policyKind": "tenant_permission",
+      "permission": "cycle:write",
+      "additionalGuard": "cycle locked; lifecycle/stage transition validated",
+      "sourceModule": "cultivation.ts"
+    },
+    {
+      "number": 31,
+      "method": "GET",
+      "path": "/api/v1/tenants/:tenantId/planting-cycles/:cycleId/observations",
+      "policyKind": "tenant_permission",
+      "permission": "observation:read",
+      "additionalGuard": "cycle ownership; mutation idempotency; media bound to canonical observation",
+      "sourceModule": "cultivation.ts"
+    },
+    {
+      "number": 32,
+      "method": "POST",
+      "path": "/api/v1/tenants/:tenantId/planting-cycles/:cycleId/observations",
+      "policyKind": "tenant_permission",
+      "permission": "observation:write",
+      "additionalGuard": "cycle ownership; mutation idempotency; media bound to canonical observation",
+      "sourceModule": "cultivation.ts"
+    },
+    {
+      "number": 33,
+      "method": "POST",
+      "path": "/api/v1/tenants/:tenantId/planting-cycles/:cycleId/observations/:clientMutationId/media",
+      "policyKind": "tenant_permission",
+      "permission": "observation:write",
+      "additionalGuard": "cycle ownership; mutation idempotency; media bound to canonical observation",
+      "sourceModule": "cultivation.ts"
+    },
+    {
+      "number": 34,
+      "method": "GET",
+      "path": "/api/v1/tenants/:tenantId/planting-cycles/:cycleId/field-guide",
+      "policyKind": "tenant_permission",
+      "permission": "cycle:read",
+      "additionalGuard": "cycle tenant boundary; read-only projection",
+      "sourceModule": "cultivation/recovery"
+    },
+    {
+      "number": 35,
+      "method": "GET",
+      "path": "/api/v1/tenants/:tenantId/planting-cycles/:cycleId/events",
+      "policyKind": "tenant_permission",
+      "permission": "cycle:read",
+      "additionalGuard": "cycle tenant boundary; read-only projection",
+      "sourceModule": "cultivation/recovery"
+    },
+    {
+      "number": 36,
+      "method": "GET",
+      "path": "/api/v1/tenants/:tenantId/planting-cycles/:cycleId/recovery-timeline",
+      "policyKind": "tenant_permission",
+      "permission": "cycle:read",
+      "additionalGuard": "cycle tenant boundary; read-only projection",
+      "sourceModule": "cultivation/recovery"
+    },
+    {
+      "number": 37,
+      "method": "GET",
+      "path": "/api/v1/tenants/:tenantId/planting-cycles/:cycleId/recovery-intelligence",
+      "policyKind": "tenant_permission",
+      "permission": "cycle:read",
+      "additionalGuard": "cycle tenant boundary; read-only projection",
+      "sourceModule": "cultivation/recovery"
+    },
+    {
+      "number": 38,
+      "method": "GET",
+      "path": "/api/v1/tenants/:tenantId/planting-cycles/:cycleId/decision-support-evidence",
+      "policyKind": "tenant_permission_plus_role_guard",
+      "permission": "plant_health:read",
+      "additionalGuard": "also roleCan(soil_health:interpret) and roleCan(cycle:read)",
+      "sourceModule": "decision-support-evidence.ts"
+    },
+    {
+      "number": 39,
+      "method": "GET",
+      "path": "/api/v1/tenants/:tenantId/planting-cycles/:cycleId/care-tasks",
+      "policyKind": "tenant_permission",
+      "permission": "care_task:read",
+      "additionalGuard": "cycle/assignee/source observation tenant and cycle match",
+      "sourceModule": "operations.ts"
+    },
+    {
+      "number": 40,
+      "method": "POST",
+      "path": "/api/v1/tenants/:tenantId/planting-cycles/:cycleId/care-tasks",
+      "policyKind": "tenant_permission",
+      "permission": "care_task:write",
+      "additionalGuard": "cycle/assignee/source observation tenant and cycle match",
+      "sourceModule": "operations.ts"
+    },
+    {
+      "number": 41,
+      "method": "GET",
+      "path": "/api/v1/tenants/:tenantId/care-calendar",
+      "policyKind": "tenant_permission",
+      "permission": "care_task:read",
+      "additionalGuard": "tenant-scoped joins; Jakarta date range bounded",
+      "sourceModule": "care-calendar.ts"
+    },
+    {
+      "number": 42,
+      "method": "GET",
+      "path": "/api/v1/tenants/:tenantId/care-templates",
+      "policyKind": "tenant_permission",
+      "permission": "care_task:read",
+      "additionalGuard": "tenant-owned template and published version",
+      "sourceModule": "care-templates.ts"
+    },
+    {
+      "number": 43,
+      "method": "POST",
+      "path": "/api/v1/tenants/:tenantId/care-templates",
+      "policyKind": "tenant_permission",
+      "permission": "care_task:write",
+      "additionalGuard": "tenant-owned template and published version",
+      "sourceModule": "care-templates.ts"
+    },
+    {
+      "number": 44,
+      "method": "POST",
+      "path": "/api/v1/tenants/:tenantId/planting-cycles/:cycleId/care-tasks/apply-template",
+      "policyKind": "tenant_permission",
+      "permission": "care_task:write",
+      "additionalGuard": "cycle/crop match; published template version; idempotent",
+      "sourceModule": "care-templates.ts"
+    },
+    {
+      "number": 45,
+      "method": "PATCH",
+      "path": "/api/v1/tenants/:tenantId/care-tasks/:taskId/assignment",
+      "policyKind": "tenant_permission",
+      "permission": "care_task:write",
+      "additionalGuard": "assignee active tenant membership",
+      "sourceModule": "operations.ts"
+    },
+    {
+      "number": 46,
+      "method": "POST",
+      "path": "/api/v1/tenants/:tenantId/care-tasks/:taskId/start",
+      "policyKind": "tenant_permission",
+      "permission": "care_task:complete",
+      "additionalGuard": "task lifecycle; field worker must be assignee",
+      "sourceModule": "operations.ts"
+    },
+    {
+      "number": 47,
+      "method": "POST",
+      "path": "/api/v1/tenants/:tenantId/care-tasks/:taskId/complete",
+      "policyKind": "tenant_permission",
+      "permission": "care_task:complete",
+      "additionalGuard": "task lifecycle; field worker must be assignee",
+      "sourceModule": "operations.ts"
+    },
+    {
+      "number": 48,
+      "method": "GET",
+      "path": "/api/v1/tenants/:tenantId/planting-cycles/:cycleId/care-tasks/:taskId/outcome-evaluations",
+      "policyKind": "tenant_permission_plus_role_guard",
+      "permission": "care_task:read",
+      "additionalGuard": "POST restricted to owner/admin/agronomist; completed task; append-only",
+      "sourceModule": "care-outcomes.ts"
+    },
+    {
+      "number": 49,
+      "method": "POST",
+      "path": "/api/v1/tenants/:tenantId/planting-cycles/:cycleId/care-tasks/:taskId/outcome-evaluations",
+      "policyKind": "tenant_permission_plus_role_guard",
+      "permission": "care_task:assess",
+      "additionalGuard": "POST restricted to owner/admin/agronomist; completed task; append-only",
+      "sourceModule": "care-outcomes.ts"
+    },
+    {
+      "number": 50,
+      "method": "POST",
+      "path": "/api/v1/tenants/:tenantId/care-tasks/:taskId/cancel",
+      "policyKind": "tenant_permission",
+      "permission": "care_task:write",
+      "additionalGuard": "reason required; activity/audit atomic; terminal state",
+      "sourceModule": "operations.ts"
+    },
+    {
+      "number": 51,
+      "method": "GET",
+      "path": "/api/v1/tenants/:tenantId/care-tasks/:taskId/activities",
+      "policyKind": "tenant_permission",
+      "permission": "care_task:read",
+      "additionalGuard": "task tenant boundary; append-only activity history",
+      "sourceModule": "operations.ts"
+    },
+    {
+      "number": 52,
+      "method": "GET",
+      "path": "/api/v1/tenants/:tenantId/care-tasks/:taskId/media",
+      "policyKind": "tenant_permission",
+      "permission": "care_task:read",
+      "additionalGuard": "task and media tenant ownership; signed URL short-lived",
+      "sourceModule": "care-task-media.ts"
+    },
+    {
+      "number": 53,
+      "method": "POST",
+      "path": "/api/v1/tenants/:tenantId/care-tasks/:taskId/media/upload-intents",
+      "policyKind": "tenant_permission",
+      "permission": "care_task:complete",
+      "additionalGuard": "field worker assignment; upload intent expiry/ownership; storage object validation",
+      "sourceModule": "care-task-media.ts"
+    },
+    {
+      "number": 54,
+      "method": "POST",
+      "path": "/api/v1/tenants/:tenantId/care-tasks/:taskId/media/:assetId/confirm",
+      "policyKind": "tenant_permission",
+      "permission": "care_task:complete",
+      "additionalGuard": "field worker assignment; upload intent expiry/ownership; storage object validation",
+      "sourceModule": "care-task-media.ts"
+    },
+    {
+      "number": 55,
+      "method": "GET",
+      "path": "/api/v1/tenants/:tenantId/planting-cycles/:cycleId/treatments",
+      "policyKind": "tenant_permission",
+      "permission": "treatment:read",
+      "additionalGuard": "same-cycle task relation; append-only/idempotent",
+      "sourceModule": "operations.ts"
+    },
+    {
+      "number": 56,
+      "method": "POST",
+      "path": "/api/v1/tenants/:tenantId/planting-cycles/:cycleId/treatments",
+      "policyKind": "tenant_permission",
+      "permission": "treatment:write",
+      "additionalGuard": "same-cycle task relation; append-only/idempotent",
+      "sourceModule": "operations.ts"
+    },
+    {
+      "number": 57,
+      "method": "GET",
+      "path": "/api/v1/tenants/:tenantId/planting-cycles/:cycleId/harvests",
+      "policyKind": "tenant_permission",
+      "permission": "harvest:read",
+      "additionalGuard": "cycle lifecycle and quantity validation",
+      "sourceModule": "operations.ts"
+    },
+    {
+      "number": 58,
+      "method": "POST",
+      "path": "/api/v1/tenants/:tenantId/planting-cycles/:cycleId/harvests",
+      "policyKind": "tenant_permission",
+      "permission": "harvest:write",
+      "additionalGuard": "cycle lifecycle and quantity validation",
+      "sourceModule": "operations.ts"
+    },
+    {
+      "number": 59,
+      "method": "GET",
+      "path": "/api/v1/tenants/:tenantId/planting-cycles/:cycleId/ledger",
+      "policyKind": "tenant_permission",
+      "permission": "ledger:read",
+      "additionalGuard": "source resource same cycle; append-only/idempotent",
+      "sourceModule": "operations.ts"
+    },
+    {
+      "number": 60,
+      "method": "POST",
+      "path": "/api/v1/tenants/:tenantId/planting-cycles/:cycleId/ledger",
+      "policyKind": "tenant_permission",
+      "permission": "ledger:write",
+      "additionalGuard": "source resource same cycle; append-only/idempotent",
+      "sourceModule": "operations.ts"
+    },
+    {
+      "number": 61,
+      "method": "GET",
+      "path": "/api/v1/tenants/:tenantId/planting-cycles/:cycleId/economics",
+      "policyKind": "tenant_permission",
+      "permission": "ledger:read",
+      "additionalGuard": "currency-separated aggregate",
+      "sourceModule": "operations.ts"
+    },
+    {
+      "number": 62,
+      "method": "GET",
+      "path": "/api/v1/tenants/:tenantId/planting-cycles/:cycleId/performance",
+      "policyKind": "tenant_permission",
+      "permission": "cycle:read",
+      "additionalGuard": "finance and stock aggregate additionally require ledger:read",
+      "sourceModule": "operations.ts"
+    },
+    {
+      "number": 63,
+      "method": "POST",
+      "path": "/api/v1/tenants/:tenantId/planting-cycles/:cycleId/harvests/:harvestId/stock-lot",
+      "policyKind": "tenant_permission",
+      "permission": "harvest:write",
+      "additionalGuard": "harvest lock; one lot; receipt movement and audit atomic",
+      "sourceModule": "operations.ts"
+    },
+    {
+      "number": 64,
+      "method": "GET",
+      "path": "/api/v1/tenants/:tenantId/planting-cycles/:cycleId/stock-lots",
+      "policyKind": "tenant_permission",
+      "permission": "harvest:read",
+      "additionalGuard": "tenant/cycle-scoped lots",
+      "sourceModule": "operations.ts"
+    },
+    {
+      "number": 65,
+      "method": "GET",
+      "path": "/api/v1/tenants/:tenantId/planting-cycles/:cycleId/stock-lots/:lotId/sales",
+      "policyKind": "tenant_permission",
+      "permission": "ledger:read",
+      "additionalGuard": "lot lock; oversell rejected; sale, stock movement and ledger atomic",
+      "sourceModule": "operations.ts"
+    },
+    {
+      "number": 66,
+      "method": "POST",
+      "path": "/api/v1/tenants/:tenantId/planting-cycles/:cycleId/stock-lots/:lotId/sales",
+      "policyKind": "tenant_permission",
+      "permission": "ledger:write",
+      "additionalGuard": "lot lock; oversell rejected; sale, stock movement and ledger atomic",
+      "sourceModule": "operations.ts"
+    },
+    {
+      "number": 67,
+      "method": "GET",
+      "path": "/api/v1/tenants/:tenantId/planting-cycles/:cycleId/plant-health-cases",
+      "policyKind": "tenant_permission",
+      "permission": "plant_health:read",
+      "additionalGuard": "source observation must match tenant/cycle",
+      "sourceModule": "plant-health.ts"
+    },
+    {
+      "number": 68,
+      "method": "POST",
+      "path": "/api/v1/tenants/:tenantId/planting-cycles/:cycleId/plant-health-cases",
+      "policyKind": "tenant_permission",
+      "permission": "plant_health:write",
+      "additionalGuard": "source observation must match tenant/cycle",
+      "sourceModule": "plant-health.ts"
+    },
+    {
+      "number": 69,
+      "method": "GET",
+      "path": "/api/v1/tenants/:tenantId/planting-cycles/:cycleId/plant-health-cases/:caseId/assessments",
+      "policyKind": "tenant_permission_conditional",
+      "permission": "plant_health:write or plant_health:assess",
+      "additionalGuard": "expert_review selects plant_health:assess; diagnosis and role restrictions",
+      "sourceModule": "plant-health.ts"
+    },
+    {
+      "number": 70,
+      "method": "POST",
+      "path": "/api/v1/tenants/:tenantId/planting-cycles/:cycleId/plant-health-cases/:caseId/assessments",
+      "policyKind": "tenant_permission_conditional",
+      "permission": "plant_health:write or plant_health:assess",
+      "additionalGuard": "expert_review selects plant_health:assess; diagnosis and role restrictions",
+      "sourceModule": "plant-health.ts"
+    },
+    {
+      "number": 71,
+      "method": "PATCH",
+      "path": "/api/v1/tenants/:tenantId/planting-cycles/:cycleId/plant-health-cases/:caseId/status",
+      "policyKind": "tenant_permission_plus_role_guard",
+      "permission": "plant_health:write",
+      "additionalGuard": "resolution owner/admin/agronomist; valid transition and summary",
+      "sourceModule": "plant-health.ts"
+    },
+    {
+      "number": 72,
+      "method": "GET",
+      "path": "/api/v1/tenants/:tenantId/planting-cycles/:cycleId/plant-health-cases/:caseId/followups",
+      "policyKind": "tenant_permission",
+      "permission": "plant_health:read",
+      "additionalGuard": "open case; canonical observation; same-case treatment; append-only/idempotent",
+      "sourceModule": "plant-health.ts"
+    },
+    {
+      "number": 73,
+      "method": "POST",
+      "path": "/api/v1/tenants/:tenantId/planting-cycles/:cycleId/plant-health-cases/:caseId/followups",
+      "policyKind": "tenant_permission",
+      "permission": "plant_health:write",
+      "additionalGuard": "open case; canonical observation; same-case treatment; append-only/idempotent",
+      "sourceModule": "plant-health.ts"
+    },
+    {
+      "number": 74,
+      "method": "GET",
+      "path": "/api/v1/tenants/:tenantId/plots/:plotId/soil-samples",
+      "policyKind": "tenant_permission",
+      "permission": "soil_health:read",
+      "additionalGuard": "sample and parent plot tenant relationship",
+      "sourceModule": "soil-health.ts"
+    },
+    {
+      "number": 75,
+      "method": "POST",
+      "path": "/api/v1/tenants/:tenantId/plots/:plotId/soil-samples",
+      "policyKind": "tenant_permission",
+      "permission": "soil_health:write",
+      "additionalGuard": "sample and parent plot tenant relationship",
+      "sourceModule": "soil-health.ts"
+    },
+    {
+      "number": 76,
+      "method": "GET",
+      "path": "/api/v1/tenants/:tenantId/plots/:plotId/soil-samples/:sampleId/results",
+      "policyKind": "tenant_permission",
+      "permission": "soil_health:read",
+      "additionalGuard": "sample and parent plot tenant relationship",
+      "sourceModule": "soil-health.ts"
+    },
+    {
+      "number": 77,
+      "method": "POST",
+      "path": "/api/v1/tenants/:tenantId/plots/:plotId/soil-samples/:sampleId/results",
+      "policyKind": "tenant_permission",
+      "permission": "soil_health:interpret",
+      "additionalGuard": "sample and parent plot tenant relationship",
+      "sourceModule": "soil-health.ts"
+    },
+    {
+      "number": 78,
+      "method": "GET",
+      "path": "/api/v1/tenants/:tenantId/plots/:plotId/soil-samples/:sampleId/interpretation-context",
+      "policyKind": "tenant_permission",
+      "permission": "soil_health:interpret",
+      "additionalGuard": "sample and parent plot tenant relationship",
+      "sourceModule": "soil-health.ts"
+    },
+    {
+      "number": 79,
+      "method": "GET",
+      "path": "/api/v1/tenants/:tenantId/sync/devices",
+      "policyKind": "tenant_permission_plus_role_guard",
+      "permission": "device:manage",
+      "additionalGuard": "owner/admin only; device tenant ownership",
+      "sourceModule": "devices.ts"
+    },
+    {
+      "number": 80,
+      "method": "POST",
+      "path": "/api/v1/tenants/:tenantId/sync/devices",
+      "policyKind": "tenant_permission_plus_role_guard",
+      "permission": "device:manage",
+      "additionalGuard": "owner/admin only; device tenant ownership",
+      "sourceModule": "devices.ts"
+    },
+    {
+      "number": 81,
+      "method": "POST",
+      "path": "/api/v1/tenants/:tenantId/sync/devices/:deviceId/enrollment/reissue",
+      "policyKind": "tenant_permission_plus_role_guard",
+      "permission": "device:manage",
+      "additionalGuard": "owner/admin only; device tenant ownership",
+      "sourceModule": "devices.ts"
+    },
+    {
+      "number": 82,
+      "method": "POST",
+      "path": "/api/v1/tenants/:tenantId/sync/devices/:deviceId/activate",
+      "policyKind": "tenant_permission_plus_role_guard",
+      "permission": "device:manage",
+      "additionalGuard": "owner/admin only; device tenant ownership",
+      "sourceModule": "devices.ts"
+    },
+    {
+      "number": 83,
+      "method": "POST",
+      "path": "/api/v1/tenants/:tenantId/sync/devices/:deviceId/credentials/rotate",
+      "policyKind": "tenant_permission_plus_role_guard",
+      "permission": "device:manage",
+      "additionalGuard": "owner/admin only; device tenant ownership",
+      "sourceModule": "devices.ts"
+    },
+    {
+      "number": 84,
+      "method": "PATCH",
+      "path": "/api/v1/tenants/:tenantId/sync/devices/:deviceId/assignment",
+      "policyKind": "tenant_permission",
+      "permission": "care_task:write",
+      "additionalGuard": "assignee active tenant membership",
+      "sourceModule": "operations.ts"
+    },
+    {
+      "number": 85,
+      "method": "POST",
+      "path": "/api/v1/tenants/:tenantId/sync/devices/:deviceId/revoke",
+      "policyKind": "tenant_permission_plus_role_guard",
+      "permission": "device:manage",
+      "additionalGuard": "owner/admin only; device tenant ownership",
+      "sourceModule": "devices.ts"
+    },
+    {
+      "number": 86,
+      "method": "POST",
+      "path": "/api/v1/tenants/:tenantId/sync/batches",
+      "policyKind": "tenant_permission_plus_device",
+      "permission": "sync:push",
+      "additionalGuard": "active device credential bound to tenant/membership",
+      "sourceModule": "sync.ts"
+    },
+    {
+      "number": 87,
+      "method": "GET",
+      "path": "/api/v1/tenants/:tenantId/sync/changes",
+      "policyKind": "tenant_permission_plus_device",
+      "permission": "sync:pull",
+      "additionalGuard": "active device credential bound to tenant/membership",
+      "sourceModule": "sync.ts"
+    },
+    {
+      "number": 88,
+      "method": "POST",
+      "path": "/api/v1/tenants/:tenantId/sync/bootstrap",
+      "policyKind": "tenant_permission_plus_device",
+      "permission": "sync:pull",
+      "additionalGuard": "active device credential; session bound to device",
+      "sourceModule": "bootstrap.ts"
+    },
+    {
+      "number": 89,
+      "method": "POST",
+      "path": "/api/v1/tenants/:tenantId/sync/bootstrap/:sessionId/complete",
+      "policyKind": "tenant_permission",
+      "permission": "care_task:complete",
+      "additionalGuard": "task lifecycle; field worker must be assignee",
+      "sourceModule": "operations.ts"
+    },
+    {
+      "number": 90,
+      "method": "POST",
+      "path": "/api/v1/tenants/:tenantId/sync/bootstrap/:sessionId/invalidate",
+      "policyKind": "tenant_permission_plus_role_guard",
+      "permission": "device:manage",
+      "additionalGuard": "owner/admin recovery; no device credential required",
+      "sourceModule": "bootstrap.ts"
+    },
+    {
+      "number": 91,
+      "method": "GET",
+      "path": "/api/v1/tenants/:tenantId/sync/bootstrap/:sessionId/items",
+      "policyKind": "tenant_permission_plus_device",
+      "permission": "sync:pull",
+      "additionalGuard": "session and verified creating device match",
+      "sourceModule": "bootstrap.ts"
+    }
+  ]
+}
