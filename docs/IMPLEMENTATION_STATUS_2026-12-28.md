@@ -98,3 +98,9 @@ This section records a staging deployment proof-of-concept on draft PR #223. It 
 - Configure Cloudflare edge rate limits; the API's in-process limiter is not a global distributed limit.
 - Verify real Supabase Auth issuer/audience/JWKS, two-tenant RLS, private Storage authorization, API/Container restart, Cron lease recovery, worker soak, backup/restore and production observability.
 - Production deployment remains blocked pending these checks and explicit owner approval.
+
+## Bootstrap snapshot cleanup — 2026-12-28
+
+Migration 0061 adds a narrowly scoped cleanup capability for expired bootstrap sessions. A NOLOGIN/NOBYPASSRLS function owner can select and delete only sessions whose expires_at has passed under RLS; the worker role receives EXECUTE only and app_runtime receives no DELETE privilege. The function defaults to dry-run and caps each batch at 500.
+
+A separate scheduled Worker runs every 15 minutes, default batch 100, but is configured disabled and dry-run by default. It emits aggregate eligibility/deletion metrics only. It does not delete completed or invalidated sessions before their existing expiry and does not implement proposed tenant quotas. Remote Cron, Hyperdrive and destructive execution remain blocked pending dedicated staging and explicit owner approval.
