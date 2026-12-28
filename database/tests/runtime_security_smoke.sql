@@ -873,6 +873,24 @@ BEGIN
       COALESCE(p.proacl, acldefault('f', p.proowner))
     ) acl
     WHERE n.nspname = 'tsrfarm'
+      AND p.proname = 'cleanup_expired_bootstrap_sessions'
+      AND acl.grantee NOT IN (
+        p.proowner,
+        (SELECT oid FROM pg_roles WHERE rolname = 'bootstrap_cleanup_worker')
+      )
+      AND acl.privilege_type = 'EXECUTE'
+  ) THEN
+    RAISE EXCEPTION 'Bootstrap cleanup SECURITY DEFINER function exposes EXECUTE outside its worker capability';
+  END IF;
+
+  IF EXISTS (
+    SELECT 1
+    FROM pg_proc p
+    JOIN pg_namespace n ON n.oid = p.pronamespace
+    CROSS JOIN LATERAL aclexplode(
+      COALESCE(p.proacl, acldefault('f', p.proowner))
+    ) acl
+    WHERE n.nspname = 'tsrfarm'
       AND p.proname IN (
         'cime_claim_monitor_jobs', 'cime_monitor_heartbeat',
         'cime_monitor_complete', 'cime_monitor_fail',
@@ -905,7 +923,7 @@ BEGIN
     RAISE EXCEPTION 'Restricted runtime role and CI login must inherit required identity lock EXECUTE';
   END IF;
 
-  -- The schema contains exactly eighteen reviewed application functions.
+  -- The schema contains exactly nineteen reviewed application functions, including the cleanup capability.
   -- This includes costing decision evidence and costing run snapshot trigger functions.
   -- PostgreSQL grants EXECUTE to PUBLIC by default; migrations revoke that
   -- default. Runtime may execute only the two approved identity-lock entry points.
@@ -914,7 +932,7 @@ BEGIN
     FROM pg_proc p
     JOIN pg_namespace n ON n.oid = p.pronamespace
     WHERE n.nspname = 'tsrfarm'
-  ) <> 18 THEN
+  ) <> 19 THEN
     RAISE EXCEPTION 'Unexpected application function inventory; review every new tsrfarm function';
   END IF;
 
