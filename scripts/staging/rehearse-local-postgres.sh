@@ -176,7 +176,8 @@ for test_file in \
   plant_analysis_advisory_ledger_smoke.sql \
   plant_analysis_advisory_followup_smoke.sql \
   plant_analysis_advisory_followup_revision_smoke.sql \
-  plant_analysis_advisory_followup_evidence_provenance_smoke.sql; do
+  plant_analysis_advisory_followup_evidence_provenance_smoke.sql \
+  plant_analysis_lifecycle_integrity_smoke.sql; do
   psql_file "database/tests/$test_file"
 done
 psql_file "database/tests/issuer_aware_identity_smoke.sql"
