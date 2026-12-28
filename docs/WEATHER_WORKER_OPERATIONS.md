@@ -27,6 +27,7 @@ Migration `0059_weather_cime_scheduler.sql` creates two NOLOGIN capability roles
 
 - `weather_ingestion_runtime`: SELECT on weather locations; SELECT/INSERT on immutable provider snapshots and forecast runs; INSERT on forecast periods and ingestion receipts; SELECT/INSERT/UPDATE on provider health. It has no access to farms, memberships, the scheduler queue or general application tables.
 - `cime_monitor_worker`: EXECUTE only on weather queue claim/ack/fail functions; no direct queue-table access.
+- The queue itself has ENABLE + FORCE RLS and a control-owner-only policy. The queue owner is reachable only through fixed-search-path SECURITY DEFINER functions.
 
 Provision a dedicated LOGIN principal outside migrations and keep its password in the secret manager:
 
