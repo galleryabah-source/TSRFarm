@@ -177,6 +177,8 @@ jobs:
           psql -v ON_ERROR_STOP=1 -f database/migrations/0059_weather_cime_scheduler.sql
           psql -v ON_ERROR_STOP=1 -f database/migrations/0060_weather_location_revision_lock.sql
           psql -v ON_ERROR_STOP=1 -f database/migrations/0061_bootstrap_expiry_cleanup_worker.sql
+          psql -v ON_ERROR_STOP=1 -f database/tests/prepare_bootstrap_cleanup_worker_login.sql
+          PGPASSWORD=ci-only-not-for-production PGOPTIONS="-c role=bootstrap_cleanup_worker -c search_path=tsrfarm" psql -h "$PGHOST" -p "$PGPORT" -U bootstrap_cleanup_ci -d "$PGDATABASE" -v ON_ERROR_STOP=1 -f database/tests/bootstrap_cleanup_worker_login_smoke.sql
           psql -v ON_ERROR_STOP=1 -f database/tests/production_costing_policy_smoke.sql
           psql -v ON_ERROR_STOP=1 -f database/tests/costing_decision_evidence_smoke.sql
           psql -v ON_ERROR_STOP=1 -f database/tests/costing_run_snapshot_registry_smoke.sql
