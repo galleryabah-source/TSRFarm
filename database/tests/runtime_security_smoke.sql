@@ -935,7 +935,7 @@ BEGIN
        'app_runtime',
        'tsrfarm.weather_lock_location_revision(uuid,uuid)', 'EXECUTE'
      )
-     OR has_function_privilege(
+     OR NOT has_function_privilege(
        'app_runtime_ci',
        'tsrfarm.weather_lock_location_revision(uuid,uuid)', 'EXECUTE'
      )
