@@ -314,3 +314,12 @@ Review records persist reviewer membership, role, rationale, selected candidate/
 - Approved crop/variety/historical-stage metric interpretation is required before directional labels; otherwise metric deltas remain neutral and observe-only.
 - No causal treatment efficacy, diagnosis confirmation, dosage, automated care task or IoT execution.
 - Next gate: schema migration, tenant/RLS constraints, API and integration tests; no runtime activation before exact-head CI and agronomy review.
+
+### A7 Follow-up Runtime — 2026-12-28
+
+- Added migration 0059 for an idempotent, append-only advisory-to-observation follow-up link ledger.
+- Added server routes to link and list follow-up observations and to create/list agronomist-reviewed descriptive evaluations.
+- Baseline must exist in the exact A1 snapshot; follow-up must be later than advisory creation and baseline.
+- Metric comparisons are canonical-unit, neutral measurements tagged `observe_only`; no agronomic direction or causal treatment effect is inferred.
+- Integration tests cover A1 baseline linkage, post-advisory observation, follow-up idempotency, metric delta neutrality, evaluation replay and viewer denial.
+- Exact-head API, database/RLS and disposable staging checks remain mandatory.

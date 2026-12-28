@@ -332,6 +332,23 @@ BEGIN
 END;
 $analysis_a7_followup_ledger_privileges$;
 
+DO $analysis_a7_followup_link_privileges$
+BEGIN
+  IF (SELECT count(*) FROM tsrfarm.plant_analysis_advisory_followup_links)<>0 THEN
+    RAISE EXCEPTION 'A7 follow-up link ledger RLS must fail closed without tenant context';
+  END IF;
+  IF NOT has_table_privilege(current_user,'tsrfarm.plant_analysis_advisory_followup_links','SELECT')
+     OR NOT has_table_privilege(current_user,'tsrfarm.plant_analysis_advisory_followup_links','INSERT')
+     OR has_table_privilege(current_user,'tsrfarm.plant_analysis_advisory_followup_links','UPDATE')
+     OR has_table_privilege(current_user,'tsrfarm.plant_analysis_advisory_followup_links','DELETE')
+     OR has_table_privilege(current_user,'tsrfarm.plant_analysis_advisory_followup_links','TRUNCATE')
+     OR has_table_privilege(current_user,'tsrfarm.plant_analysis_advisory_followup_links','REFERENCES')
+     OR has_table_privilege(current_user,'tsrfarm.plant_analysis_advisory_followup_links','TRIGGER') THEN
+    RAISE EXCEPTION 'A7 follow-up link runtime grants must be SELECT/INSERT only';
+  END IF;
+END;
+$analysis_a7_followup_link_privileges$;
+
 DO $platform_privileges$
 DECLARE
   table_name text;
@@ -661,7 +678,7 @@ DECLARE
     'sync_device_credentials', 'sync_device_enrollment_challenges',
     'crops', 'crop_varieties', 'growth_stages', 'crop_metrics', 'crop_metric_interpretations',
     'published_crop_encyclopedia', 'approved_agronomy_evidence', 'approved_plant_health_evidence',
-    'published_plant_analysis_rule_sets', 'plant_analysis_evidence_snapshots', 'plant_analysis_runs', 'plant_analysis_reviews', 'plant_analysis_advisories', 'plant_analysis_advisory_events', 'plant_analysis_advisory_followup_evaluations'
+    'published_plant_analysis_rule_sets', 'plant_analysis_evidence_snapshots', 'plant_analysis_runs', 'plant_analysis_reviews', 'plant_analysis_advisories', 'plant_analysis_advisory_events', 'plant_analysis_advisory_followup_evaluations', 'plant_analysis_advisory_followup_links'
   ];
 BEGIN
   -- Check effective privileges, including inherited grants and PUBLIC, rather
@@ -812,7 +829,9 @@ BEGIN
         'guard_plant_analysis_advisory_immutability',
         'guard_plant_analysis_advisory_event',
         'guard_observation_advisory_followup_link',
-        'guard_plant_analysis_advisory_followup_evaluation'
+        'guard_plant_analysis_advisory_followup_evaluation',
+        'guard_plant_analysis_advisory_followup_link',
+        'guard_plant_analysis_advisory_followup_evaluation_link'
       )
   LOOP
     audited_count := audited_count + 1;
@@ -875,8 +894,8 @@ BEGIN
     END IF;
   END LOOP;
 
-  IF audited_count <> 24 THEN
-    RAISE EXCEPTION 'Expected twenty-four audited trigger/identity/CIME/costing functions, found %', audited_count;
+  IF audited_count <> 26 THEN
+    RAISE EXCEPTION 'Expected twenty-six audited trigger/identity/CIME/costing functions, found %', audited_count;
   END IF;
 
   -- Enumerate every SECURITY DEFINER function in the application schema, including the fenced cancellation acknowledgement.
@@ -1022,7 +1041,7 @@ BEGIN
     RAISE EXCEPTION 'Restricted runtime role and CI login must inherit required identity lock EXECUTE';
   END IF;
 
-  -- The schema contains exactly thirty-one reviewed application functions.
+  -- The schema contains exactly thirty-three reviewed application functions.
   -- This includes costing and plant-analysis immutable snapshot/run/review/advisory/follow-up trigger functions.
   -- PostgreSQL grants EXECUTE to PUBLIC by default; migrations revoke that
   -- default. Runtime may execute only the two approved identity-lock entry points.
@@ -1031,7 +1050,7 @@ BEGIN
     FROM pg_proc p
     JOIN pg_namespace n ON n.oid = p.pronamespace
     WHERE n.nspname = 'tsrfarm'
-  ) <> 31 THEN
+  ) <> 33 THEN
     RAISE EXCEPTION 'Unexpected application function inventory; review every new tsrfarm function';
   END IF;
 
