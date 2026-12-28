@@ -465,6 +465,11 @@ test("cultivation lifecycle enforces crop ownership, transitions, observations a
     });
     assert.equal(a7CycleResponse.statusCode,201);
     const a7CycleId=a7CycleResponse.json().data.id as string;
+    const a7CycleActivated=await snapshotRegistryApp.inject({
+      method:"POST",url:`/api/v1/tenants/${tenantId}/planting-cycles/${a7CycleId}/status`,
+      headers,payload:{status:"active"}
+    });
+    assert.equal(a7CycleActivated.statusCode,200);
     const a7BaselineResponse=await snapshotRegistryApp.inject({
       method:"POST",url:`/api/v1/tenants/${tenantId}/planting-cycles/${a7CycleId}/observations`,headers,
       payload:{clientMutationId:"a7000000-0000-4000-8000-000000000001",observedAt:"2026-12-20T03:00:00.000Z",
