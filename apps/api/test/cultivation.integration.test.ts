@@ -213,7 +213,16 @@ test("cultivation lifecycle enforces crop ownership, transitions, observations a
       headers
     });
     assert.equal(analysisRunDetail.statusCode, 200);
-    assert.equal(analysisRunDetail.json().data.result.resultSha256, analysisRun.json().data.resultSha256);
+    assert.equal(analysisRunDetail.json().data.reviewEligibility.canReview, false);
+    assert.equal(analysisRunDetail.json().data.reviewEligibility.reason, "AGRONOMIST_ROLE_REQUIRED");
+    const agronomistRunDetail = await snapshotRegistryApp.inject({
+      method: "GET",
+      url: `/api/v1/tenants/${tenantId}/planting-cycles/${cycleId}/plant-analysis/evidence-snapshots/${snapshotId}/runs/${analysisRunId}`,
+      headers: { authorization: `Bearer ${roleTokens.agronomist}` }
+    });
+    assert.equal(agronomistRunDetail.statusCode, 200);
+    assert.equal(agronomistRunDetail.json().data.reviewEligibility.canReview, true);
+    assert.equal(analysisRunDetail.json().data.result.resultSha256, analysisRun.json().data.result.resultSha256);
     assert.equal(analysisRunDetail.json().data.result.snapshotSha256, capturedSnapshot.json().data.contentSha256);
 
     const reviewPayload = {
