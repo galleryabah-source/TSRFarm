@@ -33,7 +33,7 @@ SESSION_ID="$("${PSQL[@]}" -Atq -c "INSERT INTO tsrfarm.sync_bootstrap_sessions(
 PGOPTIONS="-c search_path=tsrfarm" "${PSQL[@]}" >"$LOCK_LOG" 2>&1 <<SQL &
 BEGIN;
 SELECT id FROM tsrfarm.sync_bootstrap_sessions WHERE id='$SESSION_ID' FOR UPDATE;
-\\echo LOCK_HELD
+\echo LOCK_HELD
 SELECT pg_sleep(30);
 COMMIT;
 SQL
