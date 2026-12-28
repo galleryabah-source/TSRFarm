@@ -268,7 +268,7 @@ Migration `0057_bootstrap_expiry_cleanup_worker.sql` creates:
 - `bootstrap_cleanup_owner` and `bootstrap_cleanup_worker` as NOLOGIN, non-superuser, NOBYPASSRLS roles.
 - A SECURITY DEFINER function owned by the restricted cleanup owner.
 - RLS policies that permit the owner to read, lock and delete only sessions whose `expires_at <= clock_timestamp()`.
-- Column-level `UPDATE(id)` only for PostgreSQL row-lock acquisition; expiry and payload fields cannot be updated by the function owner.
+- Column-level `SELECT(id,item_count,payload_bytes,expires_at)` only; tenant, creator, cursor and lifecycle metadata are not readable by the function owner. Column-level `UPDATE(id)` exists only for PostgreSQL row-lock acquisition; expiry and payload fields cannot be updated. Temporary schema CREATE used for ownership transfer is revoked before commit.
 - A single EXECUTE capability granted to the worker role; no direct table grants to the worker and no hard-delete grant to `app_runtime`.
 - A bounded batch parameter (1–500) and aggregate metrics for sessions/items/logical payload bytes and oldest expired age.
 - A dry-run mode that is the SQL function default and does not delete rows.
