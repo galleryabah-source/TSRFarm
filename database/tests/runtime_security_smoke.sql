@@ -832,6 +832,7 @@ BEGIN
         'guard_plant_analysis_advisory_followup_evaluation',
         'guard_plant_analysis_advisory_followup_link',
         'guard_plant_analysis_advisory_followup_evaluation_link'
+        ,'guard_plant_analysis_advisory_followup_evaluation_revision'
       )
   LOOP
     audited_count := audited_count + 1;
