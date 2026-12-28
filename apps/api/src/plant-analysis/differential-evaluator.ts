@@ -288,7 +288,8 @@ function evaluateRule(rule: DifferentialRule, context: RuleEvaluationContext, ev
 
   const contradicted = contradicting.some(item => item.state === "true") || required.some(item => item.state === "false");
   const requiredUnknown = required.some(item => item.state === "unknown");
-  const supported = required.every(item => item.state === "true") &&
+  // A rule without mandatory evidence cannot become supported from optional signals alone.
+  const supported = required.length > 0 && required.every(item => item.state === "true") &&
     supporting.some(item => item.state === "true");
   const state = contradicted ? "contradicted"
     : supported ? "supported"
@@ -298,7 +299,11 @@ function evaluateRule(rule: DifferentialRule, context: RuleEvaluationContext, ev
 
   return {
     ruleId: rule.ruleId, ruleCode: rule.ruleCode, causeCode: rule.causeCode, state,
-    reasonCodes: sortedUnique([...reasonCodes, ...(requiredUnknown ? ["REQUIRED_EVIDENCE_UNKNOWN"] : [])]),
+    reasonCodes: sortedUnique([
+      ...reasonCodes,
+      ...(required.length === 0 ? ["RULE_REQUIRED_CONDITIONS_MISSING"] : []),
+      ...(requiredUnknown ? ["REQUIRED_EVIDENCE_UNKNOWN"] : [])
+    ]),
     required, supporting, contradicting, evidenceFor, evidenceAgainst,
     sourceClaimIds: sortedUnique(rule.sourceClaimIds), evidenceStrength
   };
