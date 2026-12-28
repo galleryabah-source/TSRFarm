@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { Map as MapLibreMap, GeoJSONSource, MapMouseEvent } from "maplibre-gl";
-import { formatWeatherTimestamp } from "@/lib/weather-time";
+import { formatWeatherTimestamp } from "@/lib/weather-time.mjs";
 
 type Boundary = { type: "MultiPolygon"; coordinates: number[][][][] };
 type Plot = { id: string; name: string; boundary?: Boundary | null; boundaryRevision?: number | string };
