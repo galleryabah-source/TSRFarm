@@ -133,7 +133,8 @@ for migration in \
   0053_plant_analysis_rule_set_governance.sql \
   0054_plant_analysis_immutable_evidence_snapshots.sql \
   0055_plant_analysis_immutable_run_ledger.sql \
-  0056_plant_analysis_immutable_human_review_ledger.sql; do
+  0056_plant_analysis_immutable_human_review_ledger.sql\ \
+  0057_plant_analysis_immutable_advisory_ledger.sql; do
   psql_file "database/migrations/$migration"
 done
 
@@ -167,7 +168,8 @@ for test_file in \
   costing_run_snapshot_registry_smoke.sql \
   plant_analysis_evidence_snapshot_registry_smoke.sql \
   plant_analysis_run_ledger_smoke.sql \
-  plant_analysis_review_ledger_smoke.sql; do
+  plant_analysis_review_ledger_smoke.sql \
+  plant_analysis_advisory_ledger_smoke.sql; do
   psql_file "database/tests/$test_file"
 done
 psql_file "database/tests/issuer_aware_identity_smoke.sql"
