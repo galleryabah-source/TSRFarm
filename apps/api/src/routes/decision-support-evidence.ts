@@ -172,7 +172,8 @@ export async function registerAgriculturalDecisionEvidenceRoutes(
               );
             } else {
               await recordWeatherProviderFailure(
-                client, actor.tenantId, weatherLocation, weather.status, weather.reason
+                client, actor.tenantId, weatherLocation, actor.membershipId,
+                weather.status, weather.reason
               );
               const storedWeather = await readLastWeatherContext(
                 client, actor.tenantId, weatherLocation.id
