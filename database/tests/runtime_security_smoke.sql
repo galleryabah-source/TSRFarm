@@ -248,6 +248,9 @@ BEGIN
     'knowledge_topics', 'knowledge_claims', 'knowledge_claim_sources',
     'knowledge_revisions', 'knowledge_revision_claims', 'knowledge_reviews',
     'knowledge_ingestion_runs', 'knowledge_chunks',
+    'plant_analysis_rule_sets', 'plant_analysis_rule_set_revisions',
+    'plant_analysis_rule_revision_sources', 'plant_analysis_rule_reviews',
+    'plant_analysis_rule_fixtures', 'plant_analysis_rule_lifecycle_events',
     'maintenance_jobs', 'maintenance_findings', 'maintenance_approvals',
     'maintenance_audit_events'
   ] LOOP
@@ -534,7 +537,8 @@ DECLARE
     'sync_bootstrap_sessions', 'sync_bootstrap_items', 'sync_devices',
     'sync_device_credentials', 'sync_device_enrollment_challenges',
     'crops', 'crop_varieties', 'growth_stages', 'crop_metrics', 'crop_metric_interpretations',
-    'published_crop_encyclopedia', 'approved_agronomy_evidence', 'approved_plant_health_evidence'
+    'published_crop_encyclopedia', 'approved_agronomy_evidence', 'approved_plant_health_evidence',
+    'published_plant_analysis_rule_sets'
   ];
 BEGIN
   -- Check effective privileges, including inherited grants and PUBLIC, rather
@@ -784,6 +788,21 @@ BEGIN
         OR
         (p.proname = 'cime_fail_outbox_event'
           AND p.oid = 'tsrfarm.cime_fail_outbox_event(uuid,bigint,text,text,boolean)'::regprocedure)
+        OR
+        (p.proname = 'guard_plant_analysis_rule_set_identity'
+          AND p.oid = 'tsrfarm.guard_plant_analysis_rule_set_identity()'::regprocedure)
+        OR
+        (p.proname = 'guard_plant_analysis_rule_revision'
+          AND p.oid = 'tsrfarm.guard_plant_analysis_rule_revision()'::regprocedure)
+        OR
+        (p.proname = 'guard_plant_analysis_rule_review'
+          AND p.oid = 'tsrfarm.guard_plant_analysis_rule_review()'::regprocedure)
+        OR
+        (p.proname = 'guard_plant_analysis_rule_child_mutation'
+          AND p.oid = 'tsrfarm.guard_plant_analysis_rule_child_mutation()'::regprocedure)
+        OR
+        (p.proname = 'record_plant_analysis_rule_lifecycle_event'
+          AND p.oid = 'tsrfarm.record_plant_analysis_rule_lifecycle_event()'::regprocedure)
       )
   ) THEN
     RAISE EXCEPTION 'Unexpected SECURITY DEFINER function exists in tsrfarm';
@@ -793,8 +812,8 @@ BEGIN
     SELECT count(*) FROM pg_proc p
     JOIN pg_namespace n ON n.oid = p.pronamespace
     WHERE n.nspname = 'tsrfarm' AND p.prosecdef
-  ) <> 10 THEN
-    RAISE EXCEPTION 'Expected exactly ten SECURITY DEFINER functions in tsrfarm';
+  ) <> 15 THEN
+    RAISE EXCEPTION 'Expected exactly fifteen SECURITY DEFINER functions in tsrfarm';
   END IF;
 
   -- SECURITY DEFINER entry points must not be callable by PUBLIC. Only the
@@ -873,7 +892,7 @@ BEGIN
     RAISE EXCEPTION 'Restricted runtime role and CI login must inherit required identity lock EXECUTE';
   END IF;
 
-  -- The schema contains exactly eighteen reviewed application functions.
+  -- The schema contains exactly twenty-four reviewed application functions.
   -- This includes costing decision evidence and costing run snapshot trigger functions.
   -- PostgreSQL grants EXECUTE to PUBLIC by default; migrations revoke that
   -- default. Runtime may execute only the two approved identity-lock entry points.
@@ -882,7 +901,7 @@ BEGIN
     FROM pg_proc p
     JOIN pg_namespace n ON n.oid = p.pronamespace
     WHERE n.nspname = 'tsrfarm'
-  ) <> 18 THEN
+  ) <> 24 THEN
     RAISE EXCEPTION 'Unexpected application function inventory; review every new tsrfarm function';
   END IF;
 

@@ -111,6 +111,7 @@ jobs:
           psql -v ON_ERROR_STOP=1 -f database/migrations/0050_plant_health_execution_links.sql
           psql -v ON_ERROR_STOP=1 -f database/migrations/0051_plant_health_effectiveness_followups.sql
           psql -v ON_ERROR_STOP=1 -f database/migrations/0052_approved_plant_health_evidence_read_model.sql
+          psql -v ON_ERROR_STOP=1 -f database/migrations/0053_plant_analysis_rule_set_governance.sql
 
       - name: Run observation media, plant health and soil health schema checks
         run: |
@@ -120,6 +121,7 @@ jobs:
           psql -v ON_ERROR_STOP=1 -f database/tests/soil_health_samples_smoke.sql
           psql -v ON_ERROR_STOP=1 -f database/tests/approved_agronomy_evidence_smoke.sql
           psql -v ON_ERROR_STOP=1 -f database/tests/approved_plant_health_evidence_smoke.sql
+          psql -v ON_ERROR_STOP=1 -f database/tests/approved_plant_analysis_rule_sets_smoke.sql
 
       - name: Run cultivation lifecycle schema checks
         run: psql -v ON_ERROR_STOP=1 -f database/tests/cultivation_lifecycle_smoke.sql
