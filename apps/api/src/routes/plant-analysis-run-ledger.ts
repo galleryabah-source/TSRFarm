@@ -1,0 +1,693 @@
+import { createHash } from "node:crypto";
+import type { FastifyInstance } from "fastify";
+import type { Pool } from "pg";
+import { withTenantContext, type TenantResult } from "../auth/tenant-context.js";
+import {
+  matchPlantHealthClaims,
+  type ApplicabilityContext,
+  type GovernedPlantHealthClaim
+} from "../plant-analysis/applicability-matcher.js";
+import {
+  evaluateDifferentialRules,
+  type AnalysisEvidence,
+  type DifferentialResult,
+  type RuleEvaluationContext
+} from "../plant-analysis/differential-evaluator.js";
+import {
+  adaptPublishedRuleSet,
+  type PublishedRuleSetRow
+} from "../plant-analysis/published-rule-adapter.js";
+
+type Params = { tenantId: string; cycleId: string; snapshotId: string };
+type RunParams = Params & { runId: string };
+type RunBody = { clientMutationId: string };
+type SnapshotCycle = {
+  cropId: string;
+  varietyId: string | null;
+  cultivationSystem: string | null;
+  countryCode: string | null;
+};
+type SnapshotMetric = {
+  id: string;
+  metricCode: string;
+  valueType: string;
+  numericValue: number | string | null;
+  textValue: string | null;
+  booleanValue: boolean | null;
+  unit: string | null;
+  canonicalUnit: string | null;
+};
+type SnapshotObservation = {
+  id: string;
+  observedAt: string | null;
+  recordedGrowthStageId: string | null;
+  metrics: SnapshotMetric[];
+};
+type SnapshotCase = {
+  id: string;
+  severity: string;
+  affectedPlantPart: string;
+  firstObservedAt: string | null;
+};
+type SnapshotDocument = {
+  schemaVersion: string;
+  assemblerVersion: string;
+  tenantId: string;
+  cycleId: string;
+  asOfDate: string;
+  cycle: SnapshotCycle;
+  observations: SnapshotObservation[];
+  plantHealthCases: SnapshotCase[];
+  quality: {
+    observationCount: number;
+    metricCount: number;
+    plantHealthCaseCount: number;
+    evidenceCount: number;
+    historicalStageCount: number;
+  };
+};
+type SnapshotRow = {
+  id: string;
+  cycleId: string;
+  asOfDate: string;
+  contentSha256: string;
+  schemaVersion: string;
+  assemblerVersion: string;
+  document: unknown;
+};
+type RuleManifestEntry = {
+  ruleSetId: string;
+  ruleSetCode: string;
+  diagnosticDomain: string;
+  cropId: string;
+  countryCode: string;
+  regionCode: string | null;
+  cultivationSystem: string | null;
+  revisionId: string;
+  revisionNo: number;
+  engineVersion: string;
+  contentSha256: string;
+  effectiveFrom: string;
+  effectiveUntil: string | null;
+  sourceManifest: unknown;
+};
+
+const RUN_CONTRACT_VERSION = "plant-analysis-run-v1";
+const A3_ENGINE_VERSION = "a3-engine-v1";
+const A2_CONTRACT_VERSION = "a2-applicability-v1";
+const CLAIM_LIMIT = 200;
+const A2_DOCUMENT_BYTE_LIMIT = 1_800_000;
+const RULE_MANIFEST_BYTE_LIMIT = 450_000;
+const RESULT_DOCUMENT_BYTE_LIMIT = 3_700_000;
+const RULE_SET_LIMIT = 100;
+const uuid = { type: "string", format: "uuid" };
+const paramsSchema = {
+  type: "object",
+  required: ["tenantId", "cycleId", "snapshotId"],
+  additionalProperties: false,
+  properties: { tenantId: uuid, cycleId: uuid, snapshotId: uuid }
+};
+const runParamsSchema = {
+  type: "object",
+  required: ["tenantId", "cycleId", "snapshotId", "runId"],
+  additionalProperties: false,
+  properties: { tenantId: uuid, cycleId: uuid, snapshotId: uuid, runId: uuid }
+};
+const bodySchema = {
+  type: "object",
+  required: ["clientMutationId"],
+  additionalProperties: false,
+  properties: { clientMutationId: uuid }
+};
+const notFound: TenantResult = {
+  statusCode: 404,
+  body: { error: { code: "RESOURCE_NOT_FOUND", message: "Snapshot atau analysis run tidak ditemukan." } }
+};
+const idempotencyConflict: TenantResult = {
+  statusCode: 409,
+  body: { error: { code: "ANALYSIS_RUN_IDEMPOTENCY_CONFLICT", message: "clientMutationId telah digunakan untuk input analisis yang berbeda." } }
+};
+
+function record(value: unknown): Record<string, unknown> | null {
+  return value !== null && typeof value === "object" && !Array.isArray(value)
+    ? value as Record<string, unknown> : null;
+}
+function nonEmpty(value: unknown): value is string {
+  return typeof value === "string" && value.trim().length > 0;
+}
+function nullableString(value: unknown): string | null {
+  return value === null || value === undefined ? null : nonEmpty(value) ? value : null;
+}
+function validDate(value: string): boolean {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+  const parsed = new Date(`${value}T00:00:00.000Z`);
+  return Number.isFinite(parsed.valueOf()) && parsed.toISOString().slice(0,10) === value;
+}
+function canonicalize(value: unknown): unknown {
+  if (value instanceof Date) return value.toISOString();
+  if (Array.isArray(value)) return value.map(canonicalize);
+  if (value !== null && typeof value === "object") {
+    return Object.fromEntries(Object.entries(value as Record<string, unknown>)
+      .sort(([a],[b]) => a < b ? -1 : a > b ? 1 : 0)
+      .map(([key,item]) => [key,canonicalize(item)]));
+  }
+  return value;
+}
+function canonicalJson(value: unknown): string {
+  return JSON.stringify(canonicalize(value));
+}
+function sha256(value: string): string {
+  return createHash("sha256").update(value).digest("hex");
+}
+function sortedUnique(values: string[]): string[] {
+  return [...new Set(values)].sort((a,b) => a < b ? -1 : a > b ? 1 : 0);
+}
+function emptyResult(status: DifferentialResult["analysisStatus"], reason: string, asOfDate: string): DifferentialResult {
+  return {
+    engineVersion: A3_ENGINE_VERSION,
+    ruleSetVersion: "none",
+    asOfDate,
+    analysisStatus: status,
+    candidates: [],
+    ruleEvaluations: [],
+    abstentionReasons: [reason]
+  };
+}
+
+function parseSnapshotDocument(
+  value: unknown,
+  expected: { tenantId: string; cycleId: string; asOfDate: string }
+): SnapshotDocument {
+  const doc = record(value);
+  const cycle = record(doc?.cycle);
+  const quality = record(doc?.quality);
+  if (!doc || !cycle || !quality ||
+      doc.schemaVersion !== "plant-analysis-evidence-snapshot-v1" ||
+      doc.assemblerVersion !== "a1-differential-input-v1" ||
+      doc.tenantId !== expected.tenantId ||
+      doc.cycleId !== expected.cycleId ||
+      doc.asOfDate !== expected.asOfDate ||
+      !validDate(expected.asOfDate) ||
+      !nonEmpty(cycle.cropId) ||
+      !Array.isArray(doc.observations) ||
+      !Array.isArray(doc.plantHealthCases)) {
+    throw new Error("SNAPSHOT_DOCUMENT_INVALID");
+  }
+  const observations: SnapshotObservation[] = doc.observations.map(value => {
+    const item = record(value);
+    if (!item || !nonEmpty(item.id) || !Array.isArray(item.metrics)) throw new Error("SNAPSHOT_DOCUMENT_INVALID");
+    const metrics: SnapshotMetric[] = item.metrics.map(metricValue => {
+      const metric = record(metricValue);
+      if (!metric || !nonEmpty(metric.id) || !nonEmpty(metric.metricCode) ||
+          !nonEmpty(metric.valueType)) throw new Error("SNAPSHOT_DOCUMENT_INVALID");
+      return {
+        id: metric.id,
+        metricCode: metric.metricCode,
+        valueType: metric.valueType,
+        numericValue: typeof metric.numericValue === "number" || typeof metric.numericValue === "string"
+          ? metric.numericValue : null,
+        textValue: typeof metric.textValue === "string" ? metric.textValue : null,
+        booleanValue: typeof metric.booleanValue === "boolean" ? metric.booleanValue : null,
+        unit: nullableString(metric.unit),
+        canonicalUnit: nullableString(metric.canonicalUnit)
+      };
+    });
+    return {
+      id: item.id,
+      observedAt: nullableString(item.observedAt),
+      recordedGrowthStageId: nullableString(item.recordedGrowthStageId),
+      metrics
+    };
+  });
+  const plantHealthCases: SnapshotCase[] = doc.plantHealthCases.map(value => {
+    const item = record(value);
+    if (!item || !nonEmpty(item.id) || !nonEmpty(item.severity) || !nonEmpty(item.affectedPlantPart)) {
+      throw new Error("SNAPSHOT_DOCUMENT_INVALID");
+    }
+    return {
+      id: item.id,
+      severity: item.severity,
+      affectedPlantPart: item.affectedPlantPart,
+      firstObservedAt: nullableString(item.firstObservedAt)
+    };
+  });
+  return {
+    schemaVersion: doc.schemaVersion,
+    assemblerVersion: doc.assemblerVersion,
+    tenantId: doc.tenantId as string,
+    cycleId: doc.cycleId as string,
+    asOfDate: doc.asOfDate as string,
+    cycle: {
+      cropId: cycle.cropId,
+      varietyId: nullableString(cycle.varietyId),
+      cultivationSystem: nullableString(cycle.cultivationSystem),
+      countryCode: nullableString(cycle.countryCode)
+    },
+    observations,
+    plantHealthCases,
+    quality: {
+      observationCount: Number(quality.observationCount ?? observations.length),
+      metricCount: Number(quality.metricCount ?? observations.reduce((sum,item)=>sum+item.metrics.length,0)),
+      plantHealthCaseCount: Number(quality.plantHealthCaseCount ?? plantHealthCases.length),
+      evidenceCount: Number(quality.evidenceCount ?? 0),
+      historicalStageCount: Number(quality.historicalStageCount ?? 0)
+    }
+  };
+}
+
+function buildEvidence(snapshot: SnapshotDocument): AnalysisEvidence[] {
+  const evidence: AnalysisEvidence[] = [];
+  for (const observation of snapshot.observations) {
+    for (const metric of observation.metrics) {
+      let value: string | number | boolean | null = null;
+      if (metric.valueType === "number" && metric.numericValue !== null) {
+        const numeric = Number(metric.numericValue);
+        if (Number.isFinite(numeric)) value = numeric;
+      } else if (metric.valueType === "text") {
+        value = metric.textValue;
+      } else if (metric.valueType === "boolean") {
+        value = metric.booleanValue;
+      }
+      if (value === null) continue;
+      const numeric = metric.valueType === "number";
+      const canonicalUnit = numeric && metric.unit !== null &&
+        metric.canonicalUnit !== null && metric.unit === metric.canonicalUnit;
+      evidence.push({
+        id: metric.id,
+        kind: "metric",
+        metricCode: metric.metricCode,
+        value,
+        unitCode: metric.unit,
+        quality: numeric && !canonicalUnit ? "unverified" : "valid",
+        observedAt: observation.observedAt
+      });
+    }
+  }
+  for (const item of snapshot.plantHealthCases) {
+    evidence.push({
+      id: `case:${item.id}:severity`,
+      kind: "case_attribute",
+      metricCode: "severity",
+      value: item.severity,
+      quality: item.severity === "unknown" ? "unverified" : "valid",
+      observedAt: item.firstObservedAt
+    });
+    evidence.push({
+      id: `case:${item.id}:affected_plant_part`,
+      kind: "case_attribute",
+      metricCode: "affected_plant_part",
+      value: item.affectedPlantPart,
+      quality: item.affectedPlantPart === "unknown" ? "unverified" : "valid",
+      observedAt: item.firstObservedAt
+    });
+  }
+  return evidence.sort((a,b) => a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
+}
+
+export async function registerPlantAnalysisRunLedgerRoutes(
+  app: FastifyInstance,
+  pool: Pool
+): Promise<void> {
+  app.post<{ Params: Params; Body: RunBody }>(
+    "/api/v1/tenants/:tenantId/planting-cycles/:cycleId/plant-analysis/evidence-snapshots/:snapshotId/runs",
+    { schema: { params: paramsSchema, body: bodySchema } },
+    (req,reply) => withTenantContext(
+      req,reply,pool,req.params.tenantId,"plant_health:assess",
+      async (client,actor) => {
+        const snapshotResult = await client.query<SnapshotRow>(`
+          SELECT id,planting_cycle_id AS "cycleId",as_of_date::text AS "asOfDate",
+            content_sha256 AS "contentSha256",schema_version AS "schemaVersion",
+            assembler_version AS "assemblerVersion",snapshot_document AS document
+          FROM plant_analysis_evidence_snapshots
+          WHERE tenant_id=$1 AND planting_cycle_id=$2 AND id=$3
+        `,[actor.tenantId,req.params.cycleId,req.params.snapshotId]);
+        const snapshotRow = snapshotResult.rows[0];
+        if (!snapshotRow) return notFound;
+        if (snapshotRow.schemaVersion !== "plant-analysis-evidence-snapshot-v1" ||
+            snapshotRow.assemblerVersion !== "a1-differential-input-v1" ||
+            !/^[0-9a-f]{64}$/.test(snapshotRow.contentSha256)) {
+          return {
+            statusCode: 422,
+            body: { error: { code: "SNAPSHOT_CONTRACT_UNSUPPORTED", message: "Versi snapshot tidak didukung oleh engine analisis ini." } }
+          };
+        }
+
+        let snapshot: SnapshotDocument;
+        try {
+          snapshot = parseSnapshotDocument(snapshotRow.document,{
+            tenantId:actor.tenantId,cycleId:snapshotRow.cycleId,asOfDate:snapshotRow.asOfDate
+          });
+        } catch {
+          return {
+            statusCode: 422,
+            body: { error: { code: "SNAPSHOT_DOCUMENT_INVALID", message: "Dokumen snapshot tidak memenuhi kontrak A1." } }
+          };
+        }
+
+        const [claimResult,ruleSetResult] = await Promise.all([
+          client.query<GovernedPlantHealthClaim>(`
+            SELECT claim_id AS "claimId",revision_id AS "revisionId",
+              crop_id AS "cropId",crop_variety_id AS "varietyId",
+              growth_stage_id AS "growthStageId",country_code AS "countryCode",
+              region_code AS "regionCode",cultivation_system AS "cultivationSystem",
+              soil_context AS "soilContext",climate_context AS "climateContext",
+              claim_valid_from::text AS "claimValidFrom",
+              claim_valid_until::text AS "claimValidUntil",
+              effective_from::text AS "effectiveFrom",
+              effective_until::text AS "effectiveUntil",citations
+            FROM approved_plant_health_evidence
+            WHERE crop_id=$1 AND (country_code IS NULL OR country_code=$2)
+            ORDER BY claim_id,revision_no DESC,revision_id
+            LIMIT ${CLAIM_LIMIT + 1}
+          `,[snapshot.cycle.cropId,snapshot.cycle.countryCode]),
+          snapshot.cycle.countryCode ? client.query<PublishedRuleSetRow>(`
+            SELECT rule_set_id AS "ruleSetId",rule_set_code AS "ruleSetCode",
+              crop_id AS "cropId",diagnostic_domain AS "diagnosticDomain",
+              country_code AS "countryCode",region_code AS "regionCode",
+              cultivation_system AS "cultivationSystem",revision_id AS "revisionId",
+              revision_no AS "revisionNo",engine_version AS "engineVersion",
+              rules_document AS "rulesDocument",content_sha256 AS "contentSha256",
+              effective_from::text AS "effectiveFrom",effective_until::text AS "effectiveUntil",
+              source_manifest AS "sourceManifest"
+            FROM published_plant_analysis_rule_sets
+            WHERE crop_id=$1 AND country_code=$2
+              AND effective_from<=$3
+              AND (effective_until IS NULL OR effective_until>=$3)
+              AND engine_version=$4
+            ORDER BY rule_set_code,revision_no
+            LIMIT ${RULE_SET_LIMIT + 1}
+          `,[snapshot.cycle.cropId,snapshot.cycle.countryCode,snapshot.asOfDate,A3_ENGINE_VERSION])
+            : Promise.resolve({rows:[] as PublishedRuleSetRow[]})
+        ]);
+
+        const claims = claimResult.rows.slice(0,CLAIM_LIMIT);
+        const ruleSetRows = ruleSetResult.rows.slice(0,RULE_SET_LIMIT);
+        const inputTruncated = claimResult.rows.length>CLAIM_LIMIT || ruleSetResult.rows.length>RULE_SET_LIMIT;
+        const ruleSetManifest: RuleManifestEntry[] = ruleSetRows.map(row => ({
+          ruleSetId: row.ruleSetId,
+          ruleSetCode: row.ruleSetCode,
+          diagnosticDomain: row.diagnosticDomain,
+          cropId: row.cropId,
+          countryCode: row.countryCode,
+          regionCode: row.regionCode,
+          cultivationSystem: row.cultivationSystem,
+          revisionId: row.revisionId,
+          revisionNo: row.revisionNo,
+          engineVersion: row.engineVersion,
+          contentSha256: row.contentSha256,
+          effectiveFrom: row.effectiveFrom,
+          effectiveUntil: row.effectiveUntil,
+          sourceManifest: row.sourceManifest
+        }));
+        const availablePublishedRuleSetVersions = sortedUnique(ruleSetRows.map(row =>
+          `${row.ruleSetCode}@${row.revisionNo}:${row.contentSha256}`
+        ));
+
+        let adaptedRuleSets: ReturnType<typeof adaptPublishedRuleSet>[] = [];
+        let ruleDocumentInvalid = false;
+        try {
+          adaptedRuleSets = ruleSetRows.map(adaptPublishedRuleSet);
+        } catch {
+          ruleDocumentInvalid = true;
+        }
+
+        const evidence = buildEvidence(snapshot);
+        const stageMarkers = snapshot.observations.length
+          ? sortedUnique(snapshot.observations.map(item => item.recordedGrowthStageId ?? "__UNKNOWN_STAGE__"))
+            .sort((a,b) => a === "__UNKNOWN_STAGE__" ? -1 : b === "__UNKNOWN_STAGE__" ? 1 : a < b ? -1 : a > b ? 1 : 0)
+          : ["__UNKNOWN_STAGE__"];
+        const stageEvaluations = stageMarkers.map(stageMarker => {
+          const historicalStageId = stageMarker === "__UNKNOWN_STAGE__" ? null : stageMarker;
+          const applicabilityContext: ApplicabilityContext = {
+            cropId:snapshot.cycle.cropId,
+            varietyId:snapshot.cycle.varietyId,
+            historicalStageId,
+            countryCode:snapshot.cycle.countryCode,
+            regionCode:null,
+            cultivationSystem:snapshot.cycle.cultivationSystem,
+            soilContext:null,
+            climateContext:null,
+            asOfDate:snapshot.asOfDate
+          };
+          const a2 = matchPlantHealthClaims(applicabilityContext,claims);
+          const a2Fingerprint = sha256(canonicalJson({
+            contractVersion:"a2-applicability-v1",
+            context:applicabilityContext,
+            result:a2
+          }));
+          const matchedRevisionPairs = new Set(a2.matchedClaims.map(item =>
+            `${item.claimId}:${item.revisionId}`
+          ));
+          const eligibleRuleSets = adaptedRuleSets.map(item => ({
+            ...item,
+            rules:item.rules.filter(rule => {
+              const sources = item.sourceManifest.filter(source => source.ruleCode===rule.ruleCode);
+              const everySourceMatched = rule.sourceClaimIds.every(claimId =>
+                sources.some(source => source.claimId===claimId &&
+                  matchedRevisionPairs.has(`${source.claimId}:${source.knowledgeRevisionId}`))
+              );
+              const hasMatchedSupport = sources.some(source =>
+                source.relationship==="supports" &&
+                rule.sourceClaimIds.includes(source.claimId) &&
+                matchedRevisionPairs.has(`${source.claimId}:${source.knowledgeRevisionId}`)
+              );
+              return everySourceMatched && hasMatchedSupport;
+            })
+          }));
+          const stageRules = eligibleRuleSets.flatMap(item=>item.rules);
+          const a2Summary = {
+            fingerprint:a2Fingerprint,
+            coverage:a2.coverage,
+            matchedClaims:a2.matchedClaims,
+            excludedClaims:a2.excludedClaims
+          };
+          if (inputTruncated) {
+            return {
+              historicalStageId,
+              a2:a2Summary,
+              result:emptyResult("insufficient_evidence","KNOWLEDGE_INPUT_TRUNCATED",snapshot.asOfDate)
+            };
+          }
+          if (a2.coverage.hasKnowledgeConflict) {
+            return {
+              historicalStageId,
+              a2:a2Summary,
+              result:emptyResult("conflicted","KNOWLEDGE_CONFLICT",snapshot.asOfDate)
+            };
+          }
+          if (ruleDocumentInvalid) {
+            return {
+              historicalStageId,
+              a2:a2Summary,
+              result:emptyResult("insufficient_evidence","RULE_DOCUMENT_INVALID",snapshot.asOfDate)
+            };
+          }
+
+          const context:RuleEvaluationContext = {
+            cropId:snapshot.cycle.cropId,
+            varietyId:snapshot.cycle.varietyId,
+            historicalStageId,
+            regionCode:null,
+            cultivationSystem:snapshot.cycle.cultivationSystem,
+            asOfDate:snapshot.asOfDate
+          };
+          const versions = sortedUnique(eligibleRuleSets
+            .filter(item=>item.rules.length>0).map(item=>item.ruleSetVersion));
+          const ruleSetVersion = versions.length ? versions.join("|") : "none";
+          let result:DifferentialResult;
+          try {
+            result = evaluateDifferentialRules({
+              context,evidence,rules:stageRules,
+              engineVersion:A3_ENGINE_VERSION,ruleSetVersion
+            });
+          } catch {
+            result = emptyResult("insufficient_evidence","RULE_DOCUMENT_INVALID",snapshot.asOfDate);
+          }
+          if (ruleSetRows.length===0) {
+            result = {...result,abstentionReasons:sortedUnique([...result.abstentionReasons,"NO_PUBLISHED_RULES"])};
+          } else if (stageRules.length===0) {
+            const reason = a2.matchedClaims.length===0
+              ? "A2_NO_APPLICABLE_SOURCE" : "A2_RULE_SOURCE_NOT_APPLICABLE";
+            result = {...result,abstentionReasons:sortedUnique([...result.abstentionReasons,reason])};
+          }
+          return {historicalStageId,a2:a2Summary,result};
+        });
+
+        const statuses = stageEvaluations.map(item=>item.result.analysisStatus);
+        const analysisStatus:DifferentialResult["analysisStatus"] =
+          statuses.includes("conflicted") ? "conflicted"
+          : statuses.includes("insufficient_evidence") ? "insufficient_evidence"
+          : statuses.includes("differential_available") ? "differential_available"
+          : statuses.includes("not_applicable") ? "not_applicable"
+          : "no_rules_available";
+
+        const a2ResultDocument = stageEvaluations.map(item => ({
+          historicalStageId:item.historicalStageId,
+          applicability:item.a2
+        }));
+        const a2ResultSha256 = sha256(canonicalJson(a2ResultDocument));
+        const ruleSetManifestSha256 = sha256(canonicalJson(ruleSetManifest));
+        const inputSha256 = sha256(canonicalJson({
+          runContractVersion:RUN_CONTRACT_VERSION,
+          tenantId:actor.tenantId,
+          cycleId:snapshot.cycleId,
+          snapshotId:snapshotRow.id,
+          snapshotSha256:snapshotRow.contentSha256,
+          snapshotSchemaVersion:snapshotRow.schemaVersion,
+          snapshotAssemblerVersion:snapshotRow.assemblerVersion,
+          asOfDate:snapshot.asOfDate,
+          a2ContractVersion:A2_CONTRACT_VERSION,
+          engineVersion:A3_ENGINE_VERSION,
+          a2ResultSha256,
+          ruleSetManifestSha256
+        }));
+        const resultBase = {
+          schemaVersion:RUN_CONTRACT_VERSION,
+          tenantId:actor.tenantId,
+          cycleId:snapshot.cycleId,
+          snapshotId:snapshotRow.id,
+          snapshotSha256:snapshotRow.contentSha256,
+          snapshotSchemaVersion:snapshotRow.schemaVersion,
+          snapshotAssemblerVersion:snapshotRow.assemblerVersion,
+          asOfDate:snapshot.asOfDate,
+          a2ContractVersion:A2_CONTRACT_VERSION,
+          engineVersion:A3_ENGINE_VERSION,
+          analysisStatus,
+          inputSha256,
+          a2ResultSha256,
+          ruleSetManifestSha256,
+          availablePublishedRuleSetVersions,
+          stageEvaluations,
+          inputQuality:{
+            ...snapshot.quality,
+            claimsEvaluated:claims.length,
+            ruleSetsEvaluated:ruleSetRows.length,
+            knowledgeInputTruncated:inputTruncated
+          },
+          limitations:[
+            "Hasil merupakan differential draft, bukan diagnosis terkonfirmasi.",
+            "Analisis menggunakan snapshot A1 immutable; perubahan data setelah capture tidak mengubah run ini.",
+            "Kode wilayah kanonis, tanah, iklim, hasil laboratorium, cuaca, GIS dan interpretasi media belum masuk dalam konteks A2/A3.",
+            "Tidak ada AI, probabilitas terkalibrasi, pemeringkatan otomatis atau rekomendasi treatment."
+          ]
+        };
+        const resultBaseJson = canonicalJson(resultBase);
+        const a2ResultJson = canonicalJson(a2ResultDocument);
+        const ruleSetManifestJson = canonicalJson(ruleSetManifest);
+        if (Buffer.byteLength(a2ResultJson,"utf8")>A2_DOCUMENT_BYTE_LIMIT ||
+            Buffer.byteLength(ruleSetManifestJson,"utf8")>RULE_MANIFEST_BYTE_LIMIT ||
+            Buffer.byteLength(resultBaseJson,"utf8")>RESULT_DOCUMENT_BYTE_LIMIT) {
+          return {
+            statusCode:422,
+            body:{error:{
+              code:"ANALYSIS_RUN_PROVENANCE_TOO_LARGE",
+              message:"Provenance atau hasil analisis melebihi batas penyimpanan; tidak ada run parsial yang disimpan."
+            }}
+          };
+        }
+        const resultSha256 = sha256(resultBaseJson);
+        const resultDocument = {...resultBase,resultSha256};
+
+        const inserted = await client.query<{
+          id:string; inputSha256:string; resultSha256:string; createdAt:Date|string;
+        }>(`
+          INSERT INTO plant_analysis_runs (
+            tenant_id,planting_cycle_id,evidence_snapshot_id,run_contract_version,
+            snapshot_schema_version,snapshot_assembler_version,a2_contract_version,
+            as_of_date,engine_version,analysis_status,client_mutation_id,
+            snapshot_sha256,input_sha256,a2_result_sha256,rule_set_manifest_sha256,
+            result_sha256,a2_result_document,rule_set_manifest,result_document,
+            created_by_membership_id
+          ) VALUES (
+            $1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,
+            $17::jsonb,$18::jsonb,$19::jsonb,$20
+          )
+          ON CONFLICT (tenant_id,planting_cycle_id,client_mutation_id) DO NOTHING
+          RETURNING id,input_sha256 AS "inputSha256",result_sha256 AS "resultSha256",created_at AS "createdAt"
+        `,[
+          actor.tenantId,snapshot.cycleId,snapshotRow.id,RUN_CONTRACT_VERSION,
+          snapshotRow.schemaVersion,snapshotRow.assemblerVersion,A2_CONTRACT_VERSION,
+          snapshot.asOfDate,A3_ENGINE_VERSION,analysisStatus,req.body.clientMutationId,
+          snapshotRow.contentSha256,inputSha256,a2ResultSha256,ruleSetManifestSha256,
+          resultSha256,a2ResultJson,ruleSetManifestJson,
+          canonicalJson(resultDocument),actor.membershipId
+        ]);
+
+        if (inserted.rows[0]) {
+          return {
+            statusCode:201,
+            body:{data:{
+              ...inserted.rows[0],
+              a2ResultSha256,
+              ruleSetManifestSha256,
+              cycleId:snapshot.cycleId,
+              snapshotId:snapshotRow.id,
+              snapshotSha256:snapshotRow.contentSha256,
+              asOfDate:snapshot.asOfDate,
+              engineVersion:A3_ENGINE_VERSION,
+              analysisStatus,
+              replayed:false,
+              result:resultDocument
+            }}
+          };
+        }
+
+        const existing = await client.query<{
+          id:string; inputSha256:string; resultSha256:string; evidenceSnapshotId:string;
+          snapshotSha256:string; a2ResultSha256:string; ruleSetManifestSha256:string;
+          analysisStatus:string; createdAt:Date|string; result:unknown;
+        }>(`
+          SELECT id,input_sha256 AS "inputSha256",result_sha256 AS "resultSha256",
+            evidence_snapshot_id AS "evidenceSnapshotId",snapshot_sha256 AS "snapshotSha256",
+            a2_result_sha256 AS "a2ResultSha256",
+            rule_set_manifest_sha256 AS "ruleSetManifestSha256",
+            analysis_status AS "analysisStatus",created_at AS "createdAt",
+            result_document AS result
+          FROM plant_analysis_runs
+          WHERE tenant_id=$1 AND planting_cycle_id=$2 AND client_mutation_id=$3
+        `,[actor.tenantId,snapshot.cycleId,req.body.clientMutationId]);
+        const previous = existing.rows[0];
+        if (!previous || previous.inputSha256!==inputSha256 ||
+            previous.evidenceSnapshotId!==snapshotRow.id ||
+            previous.snapshotSha256!==snapshotRow.contentSha256) return idempotencyConflict;
+        return {
+          body:{data:{
+            ...previous,
+            cycleId:snapshot.cycleId,
+            asOfDate:snapshot.asOfDate,
+            engineVersion:A3_ENGINE_VERSION,
+            replayed:true,
+            result:previous.result
+          }}
+        };
+      },
+      {isolationLevel:"REPEATABLE READ"}
+    )
+  );
+
+  app.get<{Params:RunParams}>(
+    "/api/v1/tenants/:tenantId/planting-cycles/:cycleId/plant-analysis/evidence-snapshots/:snapshotId/runs/:runId",
+    {schema:{params:runParamsSchema}},
+    (req,reply)=>withTenantContext(
+      req,reply,pool,req.params.tenantId,"plant_health:read",
+      async (client,actor)=>{
+        const result=await client.query(`
+          SELECT id,planting_cycle_id AS "cycleId",evidence_snapshot_id AS "snapshotId",
+            run_contract_version AS "runContractVersion",as_of_date::text AS "asOfDate",
+            engine_version AS "engineVersion",analysis_status AS "analysisStatus",
+            snapshot_sha256 AS "snapshotSha256",input_sha256 AS "inputSha256",
+            a2_result_sha256 AS "a2ResultSha256",
+            rule_set_manifest_sha256 AS "ruleSetManifestSha256",
+            result_sha256 AS "resultSha256",a2_result_document AS "a2ResultDocument",
+            rule_set_manifest AS "ruleSetManifest",result_document AS "result",
+            created_at AS "createdAt"
+          FROM plant_analysis_runs
+          WHERE tenant_id=$1 AND planting_cycle_id=$2 AND evidence_snapshot_id=$3 AND id=$4
+        `,[actor.tenantId,req.params.cycleId,req.params.snapshotId,req.params.runId]);
+        const run=result.rows[0];
+        if(!run) return notFound;
+        return {body:{data:run}};
+      }
+    )
+  );
+}

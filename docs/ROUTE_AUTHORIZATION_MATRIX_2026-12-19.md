@@ -1,7 +1,7 @@
 # TSRFARM — Route Authorization Matrix
 
 **Snapshot:** `integration/tsrfarm-plant-health-effectiveness`, 2026-12-24  
-**Status:** 94 route patterns are registered, including A1 evidence snapshot registry, A2 governed knowledge matching and the A3 read-only differential endpoint; full route × role × method × object integration acceptance remains OPEN.  
+**Status:** 96 route patterns are registered, including A1 immutable evidence snapshots, A2 governed knowledge matching, A3 read-only differential evaluation and immutable analysis runs; full route × role × method × object integration acceptance remains OPEN.  
 **Purpose:** Enumerate every registered API route in the current API composition and bind it to its authentication, permission and object-scope requirements.
 
 This matrix is derived from route registration in `apps/api/src/app.ts` and route modules. It is not proof that every authorization branch has passing adversarial integration coverage. Update this inventory whenever a route is added, removed or changes its permission contract.
@@ -59,6 +59,8 @@ This matrix is derived from route registration in `apps/api/src/app.ts` and rout
 | GET | `/api/v1/tenants/:tenantId/planting-cycles/:cycleId/plant-analysis/differential` | OIDC + active membership | `plant_health:read` | A3 deterministic read-only composition of bounded A1 evidence, exact A2 applicability and published engine-compatible rules; tenant/cycle scoped; request-time fingerprints, no writes or diagnosis confirmation |
 | POST | `/api/v1/tenants/:tenantId/planting-cycles/:cycleId/plant-analysis/evidence-snapshots` | OIDC + active membership | `plant_health:assess` | Captures bounded server-assembled A1 differential input; idempotent clientMutationId; forced tenant RLS; immutable and append-only; no partial snapshot on truncation |
 | GET | `/api/v1/tenants/:tenantId/planting-cycles/:cycleId/plant-analysis/evidence-snapshots/:snapshotId` | OIDC + active membership | `plant_health:read` | Reads exact immutable snapshot by tenant, cycle and snapshot ID; no storage paths or cross-tenant lookup |
+| POST | `/api/v1/tenants/:tenantId/planting-cycles/:cycleId/plant-analysis/evidence-snapshots/:snapshotId/runs` | OIDC + active membership | `plant_health:assess` | Executes deterministic A2/A3 against one exact immutable snapshot; records input/result hashes, engine version and exact published rule manifest in append-only ledger |
+| GET | `/api/v1/tenants/:tenantId/planting-cycles/:cycleId/plant-analysis/evidence-snapshots/:snapshotId/runs/:runId` | OIDC + active membership | `plant_health:read` | Reads immutable run, A2 provenance, rule-set manifest and differential result by tenant/cycle/snapshot/run identity |
 | POST | `/api/v1/tenants/:tenantId/planting-cycles/:cycleId/plant-health-cases` | OIDC + active membership | `plant_health:write` | Active/planned cycle; optional source observation must belong to same tenant/cycle; idempotent |
 | GET | `/api/v1/tenants/:tenantId/planting-cycles/:cycleId/plant-health-cases/:caseId/assessments` | OIDC + active membership | `plant_health:read` | Case + cycle + actor tenant; append-only assessment history |
 | POST | `/api/v1/tenants/:tenantId/planting-cycles/:cycleId/plant-health-cases/:caseId/assessments` | OIDC + active membership | `plant_health:write`; `plant_health:assess` for expert review | Case locked in actor tenant/cycle; confirmed diagnosis requires expert review or laboratory method |
@@ -92,7 +94,7 @@ This matrix is derived from route registration in `apps/api/src/app.ts` and rout
 | POST | `/api/v1/tenants/:tenantId/sync/bootstrap/:sessionId/invalidate` | OIDC + active membership | `device:manage` + owner/admin | Session + actor tenant; administrative recovery action, independent of device credential |
 | GET | `/api/v1/tenants/:tenantId/sync/bootstrap/:sessionId/items` | OIDC + active membership + device credential | `sync:pull` | Session + tenant + verified creating device |
 
-**Exact route-registration count:** 94 API route patterns, enforced by `apps/api/test/route-inventory.test.ts`. This table is a security summary; the test is the canonical drift guard.
+**Exact route-registration count:** 96 API route patterns, enforced by `apps/api/test/route-inventory.test.ts`. This table is a security summary; the test is the canonical drift guard.
 
 ## 3. Role permission matrix
 

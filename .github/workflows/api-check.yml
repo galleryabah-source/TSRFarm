@@ -151,6 +151,8 @@ jobs:
           psql -v ON_ERROR_STOP=1 -f database/migrations/0052_approved_plant_health_evidence_read_model.sql
           psql -v ON_ERROR_STOP=1 -f database/migrations/0053_plant_analysis_rule_set_governance.sql
           psql -v ON_ERROR_STOP=1 -f database/migrations/0054_plant_analysis_immutable_evidence_snapshots.sql
+          psql -v ON_ERROR_STOP=1 -f database/migrations/0055_plant_analysis_immutable_run_ledger.sql
+          psql -v ON_ERROR_STOP=1 -f database/tests/plant_analysis_run_ledger_smoke.sql
           psql -v ON_ERROR_STOP=1 -f database/tests/plant_analysis_evidence_snapshot_registry_smoke.sql
           psql -v ON_ERROR_STOP=1 -f database/tests/production_costing_policy_smoke.sql
           psql -v ON_ERROR_STOP=1 -f database/tests/costing_decision_evidence_smoke.sql
