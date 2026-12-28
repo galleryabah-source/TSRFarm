@@ -136,7 +136,8 @@ for migration in \
   0056_tenant_scope_bootstrap_session_items.sql \
   0057_weather_evidence_persistence.sql \
   0058_weather_location_revision_provenance.sql \
-  0059_weather_cime_scheduler.sql; do
+  0059_weather_cime_scheduler.sql \
+  0060_weather_location_revision_lock.sql; do
   psql_file "database/migrations/$migration"
 done
 
