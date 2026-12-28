@@ -51,6 +51,22 @@ BEGIN
     RAISE EXCEPTION 'Forecast periods must reference forecast runs with tenant identity';
   END IF;
 
+  IF NOT EXISTS (
+    SELECT 1 FROM pg_index i
+    JOIN pg_class idx ON idx.oid=i.indexrelid
+    WHERE i.indrelid='tsrfarm.weather_locations'::regclass
+      AND idx.relname='idx_weather_locations_farm_revision_unique'
+      AND i.indisunique AND i.indisvalid
+  ) OR NOT EXISTS (
+    SELECT 1 FROM pg_index i
+    JOIN pg_class idx ON idx.oid=i.indexrelid
+    WHERE i.indrelid='tsrfarm.weather_locations'::regclass
+      AND idx.relname='idx_weather_locations_plot_revision_unique'
+      AND i.indisunique AND i.indisvalid
+  ) THEN
+    RAISE EXCEPTION 'Weather location revision idempotency indexes are missing or invalid';
+  END IF;
+
   IF has_table_privilege('app_runtime','tsrfarm.weather_forecast_runs','UPDATE')
      OR has_table_privilege('app_runtime','tsrfarm.weather_forecast_runs','DELETE') THEN
     RAISE EXCEPTION 'Runtime role must not mutate immutable weather forecast runs';
