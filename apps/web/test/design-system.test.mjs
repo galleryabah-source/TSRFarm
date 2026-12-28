@@ -117,10 +117,10 @@ test("weather timestamps distinguish provider time from retrieval time and use f
 
   assert.match(farmManagement, /Waktu data penyedia:/);
   assert.match(farmManagement, /decisionEvidence\.weather\.current\?\.observedAt/);
-  assert.match(farmManagement, /timeZone:decisionEvidence\.weather\.timezone\?\?"Asia\/Jakarta"/);
+  assert.match(farmManagement, /formatWeatherTimestamp\(decisionEvidence\.weather\.fetchedAt, decisionEvidence\.weather\.timezone\)/);
   assert.match(mapComponent, /Waktu data penyedia:/);
   assert.match(mapComponent, /weatherContext\.current\?\.observedAt/);
-  assert.match(mapComponent, /timeZone: weatherContext\.timezone \?\? "Asia\/Jakarta"/);
+  assert.match(mapComponent, /formatWeatherTimestamp\(weatherContext\.fetchedAt, weatherContext\.timezone\)/);
   assert.doesNotMatch(farmManagement, /\}\s*WIB<\/small>/);
   assert.doesNotMatch(mapComponent, /\}\s*WIB<\/small>/);
 });
