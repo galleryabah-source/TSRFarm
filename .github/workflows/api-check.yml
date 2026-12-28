@@ -176,9 +176,6 @@ jobs:
           psql -v ON_ERROR_STOP=1 -f database/migrations/0058_weather_location_revision_provenance.sql
           psql -v ON_ERROR_STOP=1 -f database/migrations/0059_weather_cime_scheduler.sql
           psql -v ON_ERROR_STOP=1 -f database/migrations/0060_weather_location_revision_lock.sql
-          psql -v ON_ERROR_STOP=1 -f database/migrations/0061_bootstrap_expiry_cleanup_worker.sql
-          psql -v ON_ERROR_STOP=1 -f database/tests/prepare_bootstrap_cleanup_worker_login.sql
-          PGPASSWORD=ci-only-not-for-production PGOPTIONS="-c role=bootstrap_cleanup_worker -c search_path=tsrfarm" psql -h "$PGHOST" -p "$PGPORT" -U bootstrap_cleanup_ci -d "$PGDATABASE" -v ON_ERROR_STOP=1 -f database/tests/bootstrap_cleanup_worker_login_smoke.sql
           psql -v ON_ERROR_STOP=1 -f database/tests/production_costing_policy_smoke.sql
           psql -v ON_ERROR_STOP=1 -f database/tests/costing_decision_evidence_smoke.sql
           psql -v ON_ERROR_STOP=1 -f database/tests/costing_run_snapshot_registry_smoke.sql
@@ -193,7 +190,6 @@ jobs:
           psql -v ON_ERROR_STOP=1 -f database/tests/weather_cime_scheduler_smoke.sql
           psql -v ON_ERROR_STOP=1 -f database/tests/soil_health_samples_smoke.sql
           psql -v ON_ERROR_STOP=1 -f database/tests/bootstrap_quota_lifecycle_smoke.sql
-          psql -v ON_ERROR_STOP=1 -f database/tests/bootstrap_expiry_cleanup_smoke.sql
           psql -v ON_ERROR_STOP=1 -f database/tests/cime_monitor_worker_smoke.sql
           psql -v ON_ERROR_STOP=1 -f database/tests/care_treatment_harvest_economics_smoke.sql
           psql -v ON_ERROR_STOP=1 -f database/tests/harvest_stock_and_sales_smoke.sql
@@ -280,9 +276,6 @@ jobs:
 
       - name: Validate scheduled weather CIME Worker bundle without uploading
         run: npx --yes wrangler@4.177.0 deploy --dry-run --config weather-worker.wrangler.jsonc
-
-      - name: Validate scheduled bootstrap cleanup Worker bundle without uploading
-        run: npx --yes wrangler@4.177.0 deploy --dry-run --config bootstrap-cleanup.wrangler.jsonc
 
       - name: Prepare isolated local Worker variables
         run: cp .dev.vars.example .dev.vars
