@@ -24,6 +24,7 @@ The evaluation POST accepts optional `supersedesEvaluationId` and `revisionReaso
 - Follow-up remains linked to the exact A6 advisory and is after advisory creation and baseline.
 - Reviewer is an active tenant agronomist.
 - Metric comparison values are server-derived, unit-compatible and explicitly `observe_only` unless a separately approved interpretation is available.
+- Missing baseline/follow-up metrics, non-numeric values and incompatible/non-canonical units remain explicit comparison records with stable status codes; they are never silently omitted or imputed.
 - Outcome labels remain human-reviewed descriptive assessments. Corrections require a reason.
 - Cross-tenant, cross-cycle and cross-advisory supersession fails closed.
 - The database is the authority for revision sequence and chain integrity; client-provided revision numbers are not accepted.
