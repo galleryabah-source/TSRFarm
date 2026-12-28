@@ -105,3 +105,19 @@ test("GIS weather context is cycle-bound, freshness-aware and explicitly togglea
   assert.match(styles, /\.farm-gis-weather-context\.state-stale/);
   assert.match(styles, /\.farm-gis-map-toolbar-actions/);
 });
+
+test("weather timestamps distinguish provider time from retrieval time and use farm timezone", async () => {
+  const [farmManagement, mapComponent] = await Promise.all([
+    readFile(join(root, "..", "src", "components", "farm-management.tsx"), "utf8"),
+    readFile(join(root, "..", "src", "components", "farm-gis-map.tsx"), "utf8")
+  ]);
+
+  assert.match(farmManagement, /Waktu data penyedia:/);
+  assert.match(farmManagement, /decisionEvidence\.weather\.current\?\.observedAt/);
+  assert.match(farmManagement, /timeZone:decisionEvidence\.weather\.timezone\?\?"Asia\/Jakarta"/);
+  assert.match(mapComponent, /Waktu data penyedia:/);
+  assert.match(mapComponent, /weatherContext\.current\?\.observedAt/);
+  assert.match(mapComponent, /timeZone: weatherContext\.timezone \?\? "Asia\/Jakarta"/);
+  assert.doesNotMatch(farmManagement, /\}\s*WIB<\/small>/);
+  assert.doesNotMatch(mapComponent, /\}\s*WIB<\/small>/);
+});
