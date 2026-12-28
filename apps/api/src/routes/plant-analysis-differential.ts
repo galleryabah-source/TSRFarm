@@ -19,7 +19,7 @@ import {
 } from "../plant-analysis/published-rule-adapter.js";
 
 type Params = { tenantId: string; cycleId: string };
-type Query = { asOfDate: string };
+type Query = { asOfDate?: unknown };
 type MetricRow = {
   id: string;
   metricCode: string;
@@ -66,9 +66,8 @@ const paramsSchema = {
 };
 const querySchema = {
   type: "object",
-  required: ["asOfDate"],
-  additionalProperties: false,
-  properties: { asOfDate: { type: "string", format: "date" } }
+  additionalProperties: true,
+  properties: { asOfDate: {} }
 };
 const notFound: TenantResult = {
   statusCode: 404,
@@ -181,7 +180,8 @@ export async function registerPlantAnalysisDifferentialRoutes(
     (req, reply) => withTenantContext(
       req, reply, pool, req.params.tenantId, "plant_health:read",
       async (client, actor) => {
-        if (!validDate(req.query.asOfDate)) return invalidDate;
+        const asOfDate = asOfDate;
+        if (typeof asOfDate !== "string" || !validDate(asOfDate)) return invalidDate;
 
         const cycleResult = await client.query<CycleRow>(`
           SELECT pc.id AS "cycleId", pc.crop_id AS "cropId", pc.variety_id AS "varietyId",
@@ -252,7 +252,7 @@ export async function registerPlantAnalysisDifferentialRoutes(
               AND engine_version=$4
             ORDER BY rule_set_code,revision_no
             LIMIT ${RULE_SET_LIMIT + 1}
-          `, [cycle.cropId,cycle.countryCode,req.query.asOfDate,A3_ENGINE_VERSION])
+          `, [cycle.cropId,cycle.countryCode,asOfDate,A3_ENGINE_VERSION])
             : Promise.resolve({ rows: [] as PublishedRuleSetRow[] })
         ]);
 
@@ -307,7 +307,7 @@ export async function registerPlantAnalysisDifferentialRoutes(
             cultivationSystem: cycle.cultivationSystem,
             soilContext: null,
             climateContext: null,
-            asOfDate: req.query.asOfDate
+            asOfDate: asOfDate
           };
           const a2 = matchPlantHealthClaims(applicabilityContext, claims);
           const a2Fingerprint = fingerprint({
@@ -343,17 +343,17 @@ export async function registerPlantAnalysisDifferentialRoutes(
           };
           if (inputTruncated) {
             const result = emptyResult("insufficient_evidence", "INPUT_TRUNCATED");
-            result.asOfDate = req.query.asOfDate;
+            result.asOfDate = asOfDate;
             return { historicalStageId, a2: a2Summary, result };
           }
           if (a2.coverage.hasKnowledgeConflict) {
             const result = emptyResult("conflicted", "KNOWLEDGE_CONFLICT");
-            result.asOfDate = req.query.asOfDate;
+            result.asOfDate = asOfDate;
             return { historicalStageId, a2: a2Summary, result };
           }
           if (ruleDocumentInvalid) {
             const result = emptyResult("insufficient_evidence", "RULE_DOCUMENT_INVALID");
-            result.asOfDate = req.query.asOfDate;
+            result.asOfDate = asOfDate;
             return { historicalStageId, a2: a2Summary, result };
           }
           const context: RuleEvaluationContext = {
@@ -362,7 +362,7 @@ export async function registerPlantAnalysisDifferentialRoutes(
             historicalStageId,
             regionCode: null,
             cultivationSystem: cycle.cultivationSystem,
-            asOfDate: req.query.asOfDate
+            asOfDate: asOfDate
           };
           const versions = sortedUnique(eligibleRuleSets
             .filter(item => item.rules.length > 0)
@@ -381,7 +381,7 @@ export async function registerPlantAnalysisDifferentialRoutes(
             // A published document that violates evaluator invariants must abstain,
             // never turn a governance defect into an unhandled 500 response.
             result = emptyResult("insufficient_evidence", "RULE_DOCUMENT_INVALID");
-            result.asOfDate = req.query.asOfDate;
+            result.asOfDate = asOfDate;
           }
           if (ruleSetRows.length === 0) {
             result = { ...result, abstentionReasons: sortedUnique([...result.abstentionReasons,"NO_PUBLISHED_RULES"]) };
@@ -418,7 +418,7 @@ export async function registerPlantAnalysisDifferentialRoutes(
           engineVersion: A3_ENGINE_VERSION,
           availablePublishedRuleSetVersions,
           ruleSetVersions: usedVersions,
-          asOfDate: req.query.asOfDate,
+          asOfDate: asOfDate,
           stageEvaluations
         });
 
@@ -427,7 +427,7 @@ export async function registerPlantAnalysisDifferentialRoutes(
             data: {
               contractVersion: "a3-readonly-v1",
               cycleId: cycle.cycleId,
-              asOfDate: req.query.asOfDate,
+              asOfDate: asOfDate,
               analysisStatus,
               provenance: {
                 evidenceSnapshot: {
