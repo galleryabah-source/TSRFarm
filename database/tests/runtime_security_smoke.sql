@@ -698,7 +698,8 @@ BEGIN
         'cime_fail_outbox_event',
         'prevent_approved_costing_policy_mutation',
         'prevent_approved_costing_rule_mutation',
-        'guard_costing_run_snapshot_immutability'
+        'guard_costing_run_snapshot_immutability',
+        'cleanup_expired_bootstrap_sessions'
       )
   LOOP
     audited_count := audited_count + 1;
@@ -724,6 +725,13 @@ BEGIN
        AND (NOT function_record.prosecdef
          OR function_record.owner_name <> 'app_identity_lock') THEN
       RAISE EXCEPTION 'Identity SECURITY DEFINER function has unsafe mode or owner: %',
+        function_record.function_signature;
+    END IF;
+
+    IF function_record.proname = 'cleanup_expired_bootstrap_sessions'
+       AND (NOT function_record.prosecdef
+         OR function_record.owner_name <> 'bootstrap_cleanup_owner') THEN
+      RAISE EXCEPTION 'Bootstrap cleanup SECURITY DEFINER function has unsafe mode or owner: %',
         function_record.function_signature;
     END IF;
 
@@ -753,7 +761,8 @@ BEGIN
          'cime_monitor_acknowledge_cancel',
          'cime_claim_outbox_events',
          'cime_ack_outbox_event',
-         'cime_fail_outbox_event'
+         'cime_fail_outbox_event',
+         'cleanup_expired_bootstrap_sessions'
        )
        AND function_record.prosecdef THEN
       RAISE EXCEPTION 'Trigger helper must not be SECURITY DEFINER: %',
@@ -761,8 +770,8 @@ BEGIN
     END IF;
   END LOOP;
 
-  IF audited_count <> 17 THEN
-    RAISE EXCEPTION 'Expected seventeen audited trigger/identity/CIME/costing functions, found %', audited_count;
+  IF audited_count <> 18 THEN
+    RAISE EXCEPTION 'Expected eighteen audited trigger/identity/CIME/costing/cleanup functions, found %', audited_count;
   END IF;
 
   -- Enumerate every SECURITY DEFINER function in the application schema, including the fenced cancellation acknowledgement.
@@ -804,6 +813,9 @@ BEGIN
         OR
         (p.proname = 'cime_fail_outbox_event'
           AND p.oid = 'tsrfarm.cime_fail_outbox_event(uuid,bigint,text,text,boolean)'::regprocedure)
+        OR
+        (p.proname = 'cleanup_expired_bootstrap_sessions'
+          AND p.oid = 'tsrfarm.cleanup_expired_bootstrap_sessions(integer,boolean)'::regprocedure)
       )
   ) THEN
     RAISE EXCEPTION 'Unexpected SECURITY DEFINER function exists in tsrfarm';
@@ -813,8 +825,8 @@ BEGIN
     SELECT count(*) FROM pg_proc p
     JOIN pg_namespace n ON n.oid = p.pronamespace
     WHERE n.nspname = 'tsrfarm' AND p.prosecdef
-  ) <> 10 THEN
-    RAISE EXCEPTION 'Expected exactly ten SECURITY DEFINER functions in tsrfarm';
+  ) <> 11 THEN
+    RAISE EXCEPTION 'Expected exactly eleven SECURITY DEFINER functions in tsrfarm';
   END IF;
 
   -- SECURITY DEFINER entry points must not be callable by PUBLIC. Only the
@@ -861,6 +873,24 @@ BEGIN
       COALESCE(p.proacl, acldefault('f', p.proowner))
     ) acl
     WHERE n.nspname = 'tsrfarm'
+      AND p.proname = 'cleanup_expired_bootstrap_sessions'
+      AND acl.grantee NOT IN (
+        p.proowner,
+        (SELECT oid FROM pg_roles WHERE rolname = 'bootstrap_cleanup_worker')
+      )
+      AND acl.privilege_type = 'EXECUTE'
+  ) THEN
+    RAISE EXCEPTION 'Bootstrap cleanup SECURITY DEFINER function exposes EXECUTE outside its worker capability';
+  END IF;
+
+  IF EXISTS (
+    SELECT 1
+    FROM pg_proc p
+    JOIN pg_namespace n ON n.oid = p.pronamespace
+    CROSS JOIN LATERAL aclexplode(
+      COALESCE(p.proacl, acldefault('f', p.proowner))
+    ) acl
+    WHERE n.nspname = 'tsrfarm'
       AND p.proname IN (
         'cime_claim_monitor_jobs', 'cime_monitor_heartbeat',
         'cime_monitor_complete', 'cime_monitor_fail',
@@ -893,7 +923,7 @@ BEGIN
     RAISE EXCEPTION 'Restricted runtime role and CI login must inherit required identity lock EXECUTE';
   END IF;
 
-  -- The schema contains exactly eighteen reviewed application functions.
+  -- The schema contains exactly nineteen reviewed application functions, including the cleanup capability.
   -- This includes costing decision evidence and costing run snapshot trigger functions.
   -- PostgreSQL grants EXECUTE to PUBLIC by default; migrations revoke that
   -- default. Runtime may execute only the two approved identity-lock entry points.
@@ -902,7 +932,7 @@ BEGIN
     FROM pg_proc p
     JOIN pg_namespace n ON n.oid = p.pronamespace
     WHERE n.nspname = 'tsrfarm'
-  ) <> 18 THEN
+  ) <> 19 THEN
     RAISE EXCEPTION 'Unexpected application function inventory; review every new tsrfarm function';
   END IF;
 

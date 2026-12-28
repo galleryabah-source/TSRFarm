@@ -137,3 +137,19 @@ This section supersedes older branch/PR/CI references above where they conflict.
   - [API checks](https://github.com/galleryabah-source/TSRFarm/actions/runs/50457619280)
   - [Database checks](https://github.com/galleryabah-source/TSRFarm/actions/runs/50457619395)
   - [Disposable staging rehearsal](https://github.com/galleryabah-source/TSRFarm/actions/runs/50457619281)
+
+## Bootstrap snapshot cleanup and capacity benchmark — 2026-12-28
+
+On isolated branch `feature/bootstrap-expiry-cleanup`, migration `0057_bootstrap_expiry_cleanup_worker.sql` adds a dedicated NOLOGIN/NOBYPASSRLS cleanup owner and worker capability. The SECURITY DEFINER function is dry-run by default, batch-bounded (1–500), and constrained by RLS to expired sessions only. PostgreSQL's required row-lock privilege is limited to `UPDATE(id)`; expiry/payload fields are not updateable. The worker receives function EXECUTE only; `app_runtime` has no hard-delete privilege.
+
+A separate scheduled Worker is committed disabled and dry-run by default. It emits aggregate metrics only. A real CI LOGIN smoke verifies session_user/current_user, no direct table access, and function-only execution. No remote Cron, Hyperdrive, destructive cleanup or production database has been activated.
+
+A disposable TEMP-table benchmark measures bootstrap preflight aggregation, snapshot-item materialization, logical JSON payload bytes and temporary relation size at 1k/10k/50k synthetic records across six entity families. It never accesses tenant data and does not enforce quotas. Capacity limits remain unapproved pending measured results and owner review.
+
+### Bootstrap cleanup concurrency and capacity evidence
+
+On head `2923c2143974a9eebd3584b0614159f42e4a089b`, the cleanup concurrency smoke passed in both Database CI and disposable staging. It held an expired snapshot row lock, verified a concurrent worker skipped it, terminated the exact PostgreSQL lock-holder backend, then verified a retry deleted exactly one session. No duplicate deletion occurred.
+
+The same staging run measured 1k/10k/50k synthetic records: preflight 2.34/18.60/92.09 ms; materialization 2.70/24.25/119.44 ms; logical JSON 1.07/10.69/53.53 MB; temporary relation 1.50/14.36/71.52 MB. Measurements remain synthetic and do not establish production quotas.
+
+Exact-head CI: [Database checks](https://github.com/galleryabah-source/TSRFarm/actions/runs/52216273528), [API checks](https://github.com/galleryabah-source/TSRFarm/actions/runs/52216273562), and [disposable staging](https://github.com/galleryabah-source/TSRFarm/actions/runs/52216273514) all PASS. Migration order parity passed across 56 migrations.

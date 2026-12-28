@@ -115,6 +115,7 @@ jobs:
           psql -v ON_ERROR_STOP=1 -f database/migrations/0054_plot_boundary_mutation_receipts.sql
           psql -v ON_ERROR_STOP=1 -f database/migrations/0055_revoke_runtime_hard_delete.sql
           psql -v ON_ERROR_STOP=1 -f database/migrations/0056_tenant_scope_bootstrap_session_items.sql
+          psql -v ON_ERROR_STOP=1 -f database/migrations/0057_bootstrap_expiry_cleanup_worker.sql
 
       - name: Run PostGIS plot boundary schema checks
         run: |
@@ -164,7 +165,18 @@ jobs:
         run: psql -v ON_ERROR_STOP=1 -f database/tests/offline_sync_schema_smoke.sql
 
       - name: Run bootstrap quota and lifecycle schema checks
-        run: psql -v ON_ERROR_STOP=1 -f database/tests/bootstrap_quota_lifecycle_smoke.sql
+        run: |
+          psql -v ON_ERROR_STOP=1 -f database/tests/bootstrap_quota_lifecycle_smoke.sql
+          psql -v ON_ERROR_STOP=1 -f database/tests/bootstrap_expiry_cleanup_smoke.sql
+
+      - name: Verify actual bootstrap cleanup worker LOGIN and dry-run capability
+        run: |
+          psql -v ON_ERROR_STOP=1 -f database/tests/prepare_bootstrap_cleanup_worker_login.sql
+          PGPASSWORD=ci-only-not-for-production PGOPTIONS="-c role=bootstrap_cleanup_worker -c search_path=tsrfarm" psql -h "$PGHOST" -p "$PGPORT" -U bootstrap_cleanup_ci -d "$PGDATABASE" -v ON_ERROR_STOP=1 -f database/tests/bootstrap_cleanup_worker_login_smoke.sql
+          PGHOST="$PGHOST" PGPORT="$PGPORT" PGUSER="$PGUSER" PGPASSWORD="$PGPASSWORD" PGDATABASE="$PGDATABASE" bash scripts/db/test-bootstrap-cleanup-concurrency.sh
+
+      - name: Benchmark disposable bootstrap snapshot capacity
+        run: psql -v ON_ERROR_STOP=1 -f database/tests/bootstrap_capacity_benchmark.sql
 
       - name: Run tenant RLS smoke tests
         run: psql -v ON_ERROR_STOP=1 -f database/tests/tenant_rls_smoke.sql
