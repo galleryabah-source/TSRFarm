@@ -166,6 +166,16 @@ export async function registerAgriculturalDecisionEvidenceRoutes(
               longitude: Number(cycle.farmLongitude),
               timezone: cycle.farmTimezone
             });
+            await client.query(
+              `SELECT tsrfarm.weather_enqueue_location(
+                 $1::uuid,$2::uuid,$3::bigint,$4::numeric,$5::numeric,$6::text,$7::uuid
+               )`,
+              [
+                actor.tenantId, weatherLocation.id, weatherLocation.locationRevision,
+                weatherLocation.latitude, weatherLocation.longitude,
+                cycle.farmTimezone || "Asia/Jakarta", actor.membershipId
+              ]
+            );
             if (weather.status === "available") {
               await persistWeatherContext(
                 client, actor.tenantId, weatherLocation, actor.membershipId, weather
