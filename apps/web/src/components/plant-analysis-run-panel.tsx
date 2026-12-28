@@ -177,8 +177,8 @@ export function PlantAnalysisRunPanel({
         `${base}/evidence-snapshots/${snapshot.data.id}/runs`,
         {method:"POST",body:JSON.stringify({clientMutationId:uid()})}
       );
-      setSelectedRun(run.data);
       await loadHistory();
+      await loadRun(run.data as RunSummary);
       setNotice("Snapshot bukti dan analysis run berhasil disimpan secara immutable.");
     }catch(e){
       setError(e instanceof Error?e.message:"Analisis gagal dijalankan.");
