@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import type { FastifyInstance } from "fastify";
-import type { Pool } from "pg";
-import { withTenantContext } from "../auth/tenant-context.js";
+import type { Pool, PoolClient } from "pg";
+import { withTenantContext, type TenantActor } from "../auth/tenant-context.js";
 import { evaluateAdvisoryPolicy, type AdvisoryAction } from "../plant-analysis/advisory-policy.js";
 
 type Params={tenantId:string;cycleId:string;runId:string};
@@ -52,6 +52,31 @@ function parseRunResult(value:unknown):{
   stageEvaluations.push({result:{candidates}});
  }
  return{evidenceValidation:{contractVersion:validation.contractVersion,valid:validation.valid},stageEvaluations};
+}
+
+async function appendLifecycleEvent(
+ client:PoolClient,actor:TenantActor,advisoryId:string,eventType:"completed"|"withdrawn",
+ clientMutationId:string,rationale:string
+):Promise<{statusCode:number;body:unknown}>{
+ const eventBase={eventType,tenantId:actor.tenantId,advisoryId,actorMembershipId:actor.membershipId,
+  actorRole:actor.role,clientMutationId,rationale:rationale.trim()};
+ const eventSha256=sha256(canonicalJson(eventBase));
+ const inserted=await client.query<{id:string}>(
+  `INSERT INTO plant_analysis_advisory_events(
+    tenant_id,advisory_id,event_type,event_document,event_sha256,actor_membership_id,actor_role
+   ) VALUES($1,$2,$3,$4::jsonb,$5,$6,$7)
+   ON CONFLICT(tenant_id,advisory_id,event_type) DO NOTHING RETURNING id`,
+  [actor.tenantId,advisoryId,eventType,canonicalJson({...eventBase,eventSha256}),eventSha256,actor.membershipId,actor.role]);
+ if(inserted.rows[0])return{statusCode:201,body:{data:{id:inserted.rows[0].id,advisoryId,eventType,replayed:false}}};
+ const existing=await client.query<{id:string;eventSha256:string}>(
+  `SELECT id,event_sha256 AS "eventSha256" FROM plant_analysis_advisory_events
+   WHERE tenant_id=$1 AND advisory_id=$2 AND event_type=$3`,
+  [actor.tenantId,advisoryId,eventType]);
+ const prior=existing.rows[0];
+ if(!prior||prior.eventSha256!==eventSha256)return{
+  statusCode:409,body:{error:{code:"ADVISORY_LIFECYCLE_CONFLICT",message:"Advisory sudah memiliki event terminal yang berbeda."}}
+ };
+ return{statusCode:200,body:{data:{id:prior.id,advisoryId,eventType,replayed:true}}};
 }
 
 export function registerPlantAnalysisAdvisoryRoutes(app:FastifyInstance,pool:Pool):void{
@@ -189,4 +214,52 @@ export function registerPlantAnalysisAdvisoryRoutes(app:FastifyInstance,pool:Poo
    return{body:{data:{id:existingEvent.id,advisoryId:advisory.id,replayed:true}}};
   })
  );
+ app.post<{Params:AdvisoryParams;Body:{clientMutationId:string;rationale:string}}>(
+  "/api/v1/tenants/:tenantId/planting-cycles/:cycleId/plant-analysis/runs/:runId/advisories/:advisoryId/complete",
+  {schema:{params:advisoryParamsSchema,body:{type:"object",required:["clientMutationId","rationale"],additionalProperties:false,properties:{
+    clientMutationId:uuid,rationale:{type:"string",minLength:30,maxLength:1000}
+  }}}},
+  (req,reply)=>withTenantContext(req,reply,pool,req.params.tenantId,"plant_health:write",async(client,actor)=>{
+   if(!["owner","admin","farm_manager","agronomist"].includes(actor.role))
+    return fail(403,"ADVISORY_LIFECYCLE_ROLE_REQUIRED","Peran tenant tidak berwenang menyelesaikan advisory.");
+   const found=await client.query<{id:string;acknowledged:boolean;terminal:boolean}>(
+    `SELECT a.id,COALESCE(bool_or(e.event_type='acknowledged'),false) AS acknowledged,
+      COALESCE(bool_or(e.event_type IN ('completed','withdrawn','expired')),false) AS terminal
+     FROM plant_analysis_advisories a
+     LEFT JOIN plant_analysis_advisory_events e ON e.tenant_id=a.tenant_id AND e.advisory_id=a.id
+     WHERE a.tenant_id=$1 AND a.planting_cycle_id=$2 AND a.analysis_run_id=$3 AND a.id=$4
+     GROUP BY a.id`,
+    [actor.tenantId,req.params.cycleId,req.params.runId,req.params.advisoryId]);
+   const advisory=found.rows[0];
+   if(!advisory)return fail(404,"RESOURCE_NOT_FOUND","Advisory tidak ditemukan.");
+   if(!advisory.acknowledged||advisory.terminal)
+    return fail(409,"ADVISORY_NOT_COMPLETABLE","Advisory harus diakui dan belum memiliki event terminal.");
+   const result=await appendLifecycleEvent(client,actor,advisory.id,"completed",req.body.clientMutationId,req.body.rationale);
+   return{statusCode:result.statusCode,body:result.body};
+  })
+ );
+
+ app.post<{Params:AdvisoryParams;Body:{clientMutationId:string;rationale:string}}>(
+  "/api/v1/tenants/:tenantId/planting-cycles/:cycleId/plant-analysis/runs/:runId/advisories/:advisoryId/withdraw",
+  {schema:{params:advisoryParamsSchema,body:{type:"object",required:["clientMutationId","rationale"],additionalProperties:false,properties:{
+    clientMutationId:uuid,rationale:{type:"string",minLength:30,maxLength:1000}
+  }}}},
+  (req,reply)=>withTenantContext(req,reply,pool,req.params.tenantId,"plant_health:write",async(client,actor)=>{
+   if(!["owner","admin","farm_manager","agronomist"].includes(actor.role))
+    return fail(403,"ADVISORY_LIFECYCLE_ROLE_REQUIRED","Peran tenant tidak berwenang menarik advisory.");
+   const found=await client.query<{id:string;terminal:boolean}>(
+    `SELECT a.id,COALESCE(bool_or(e.event_type IN ('completed','withdrawn','expired')),false) AS terminal
+     FROM plant_analysis_advisories a
+     LEFT JOIN plant_analysis_advisory_events e ON e.tenant_id=a.tenant_id AND e.advisory_id=a.id
+     WHERE a.tenant_id=$1 AND a.planting_cycle_id=$2 AND a.analysis_run_id=$3 AND a.id=$4
+     GROUP BY a.id`,
+    [actor.tenantId,req.params.cycleId,req.params.runId,req.params.advisoryId]);
+   const advisory=found.rows[0];
+   if(!advisory)return fail(404,"RESOURCE_NOT_FOUND","Advisory tidak ditemukan.");
+   if(advisory.terminal)return fail(409,"ADVISORY_ALREADY_TERMINAL","Advisory sudah berada pada status terminal.");
+   const result=await appendLifecycleEvent(client,actor,advisory.id,"withdrawn",req.body.clientMutationId,req.body.rationale);
+   return{statusCode:result.statusCode,body:result.body};
+  })
+ );
+
 }
