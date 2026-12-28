@@ -796,10 +796,19 @@ test("cultivation lifecycle enforces crop ownership, transitions, observations a
     const a8PrimaryHistory=a7EvaluationHistory.json().data.filter(
       (item:{followupObservationId:string})=>item.followupObservationId===a7FollowupObservationId
     );
-    assert.equal(a8PrimaryHistory.length,3);
-    assert.equal(a8PrimaryHistory[0].revisionNo,1);
-    assert.equal(a8PrimaryHistory[1].revisionNo,2);
-    assert.equal(a8PrimaryHistory[2].revisionNo,3);
+    const a8SecondaryHistory=a7EvaluationHistory.json().data.filter(
+      (item:{followupObservationId:string})=>item.followupObservationId===a8NoMetricFollowup.json().data.id
+    );
+    // The cross-pair race intentionally leaves the winning pair nondeterministic.
+    // Exactly one pair receives one extra revision; both chains stay contiguous.
+    assert.ok(
+      (a8PrimaryHistory.length===4&&a8SecondaryHistory.length===2)||
+      (a8PrimaryHistory.length===3&&a8SecondaryHistory.length===3)
+    );
+    for(const history of [a8PrimaryHistory,a8SecondaryHistory]){
+      assert.deepEqual(history.map((item:{revisionNo:number})=>item.revisionNo),
+        history.map((_:unknown,index:number)=>index+1));
+    }
     const viewerCannotEvaluateA7=await snapshotRegistryApp.inject({
       method:"POST",url:`/api/v1/tenants/${tenantId}/planting-cycles/${a7CycleId}/plant-analysis/runs/${a7RunId}/advisories/${a7AdvisoryId}/followup-evaluations`,
       headers:{authorization:`Bearer ${viewerToken}`},
