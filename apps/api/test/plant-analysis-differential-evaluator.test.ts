@@ -61,6 +61,16 @@ test("explicit contradicting evidence marks candidate contradicted and retains e
   assert.deepEqual(result.candidates[0].evidenceAgainst, ["obs-1"]);
 });
 
+test("a rule without required evidence cannot be supported by optional signals alone", () => {
+  const result = run([rule({
+    requiredConditions: [],
+    supportingConditions: [{ conditionId: "optional-only", operator: "exists", evidenceKind: "symptom" }]
+  })]);
+  assert.equal(result.ruleEvaluations[0].state, "insufficient_evidence");
+  assert.ok(result.ruleEvaluations[0].reasonCodes.includes("RULE_REQUIRED_CONDITIONS_MISSING"));
+  assert.equal(result.candidates[0].status, "insufficient_evidence");
+});
+
 test("support from one rule and contradiction from another rule for same cause yields conflict", () => {
   const result = run([
     rule(),
