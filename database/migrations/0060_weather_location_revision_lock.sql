@@ -4,6 +4,19 @@
 BEGIN;
 SET LOCAL search_path TO tsrfarm, public;
 
+DO $weather_location_lock_owner$
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname='weather_location_lock_owner') THEN
+    CREATE ROLE weather_location_lock_owner NOLOGIN NOSUPERUSER NOBYPASSRLS
+      NOCREATEDB NOCREATEROLE NOREPLICATION NOINHERIT;
+  END IF;
+END;
+$weather_location_lock_owner$;
+ALTER ROLE weather_location_lock_owner NOLOGIN NOSUPERUSER NOBYPASSRLS
+  NOCREATEDB NOCREATEROLE NOREPLICATION NOINHERIT;
+GRANT USAGE ON SCHEMA tsrfarm TO weather_location_lock_owner;
+GRANT SELECT ON tsrfarm.weather_locations TO weather_location_lock_owner;
+
 CREATE OR REPLACE FUNCTION tsrfarm.weather_lock_location_revision(
   p_tenant_id uuid,
   p_location_id uuid
@@ -26,9 +39,10 @@ AS $function$
   FOR SHARE
 $function$;
 
--- app_runtime already has tenant-scoped UPDATE authority on weather_locations.
--- Using it as the function owner grants no direct UPDATE privilege to the worker.
-ALTER FUNCTION tsrfarm.weather_lock_location_revision(uuid,uuid) OWNER TO app_runtime;
+-- The dedicated NOLOGIN owner has SELECT only, does not own the table and
+-- cannot bypass forced RLS. The worker receives EXECUTE, never table UPDATE.
+ALTER FUNCTION tsrfarm.weather_lock_location_revision(uuid,uuid)
+  OWNER TO weather_location_lock_owner;
 REVOKE ALL ON FUNCTION tsrfarm.weather_lock_location_revision(uuid,uuid) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION tsrfarm.weather_lock_location_revision(uuid,uuid)
   TO app_runtime, weather_ingestion_runtime;
