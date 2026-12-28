@@ -166,7 +166,7 @@ test("weather cache does not alias distinct farm coordinates within the same fou
   const fetcher: typeof fetch = async (input) => {
     calls += 1;
     const url = new URL(String(input));
-    const temperature = Number(url.searchParams.get("latitude")) < -6.81232 ? 28 : 31;
+    const temperature = Number(url.searchParams.get("latitude")) > -6.81232 ? 28 : 31;
     return new Response(JSON.stringify({
       timezone: "Asia/Jakarta",
       current: {
