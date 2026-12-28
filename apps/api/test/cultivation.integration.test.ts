@@ -516,6 +516,17 @@ test("cultivation lifecycle enforces crop ownership, transitions, observations a
     assert.equal(first.json().replayed, false);
     assert.equal(first.json().data.growthStageId, "30000000-0000-4000-8000-000000000001",
       "observation must snapshot the cycle stage at observation time");
+
+    const differentialWithCanonicalMetric = await app.inject({
+      method: "GET",
+      url: `/api/v1/tenants/${tenantId}/planting-cycles/${cycleId}/plant-analysis/differential?asOfDate=2026-12-28`,
+      headers
+    });
+    assert.equal(differentialWithCanonicalMetric.statusCode, 200);
+    assert.equal(differentialWithCanonicalMetric.json().data.inputQuality.metricCount, 1);
+    assert.equal(differentialWithCanonicalMetric.json().data.inputQuality.evidenceCount, 1);
+    assert.equal(differentialWithCanonicalMetric.json().data.inputQuality.historicalStagesEvaluated, 1);
+    assert.equal(differentialWithCanonicalMetric.json().data.analysisStatus, "no_rules_available");
     const backdatedWithoutStage=await app.inject({
       method:"POST",url:`/api/v1/tenants/${tenantId}/planting-cycles/${cycleId}/observations`,headers,
       payload:{clientMutationId:"40000000-0000-4000-8000-000000000097",
