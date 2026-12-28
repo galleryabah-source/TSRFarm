@@ -1,0 +1,22 @@
+{
+  "$schema": "./node_modules/wrangler/config-schema.json",
+  "name": "tsrfarm-weather-cime-staging",
+  "main": "src/workers/weather-ingestion-scheduled.ts",
+  "compatibility_date": "2026-12-28",
+  "compatibility_flags": ["nodejs_compat"],
+  "workers_dev": false,
+  "upload_source_maps": true,
+  "observability": {
+    "enabled": true
+  },
+  "triggers": {
+    "crons": ["*/5 * * * *"]
+  },
+  "hyperdrive": [
+    {
+      "binding": "WEATHER_HYPERDRIVE",
+      "id": "00000000000000000000000000000000",
+      "localConnectionString": "postgresql://tsrfarm_weather_local:local-only@127.0.0.1:5432/tsrfarm"
+    }
+  ]
+}
