@@ -590,3 +590,8 @@ footer { padding: 30px 0; color: #829087; font-size: 12px; }
   .plant-analysis-review-heading,.plant-analysis-review-history article>div { align-items:flex-start; flex-direction:column; }
   .plant-analysis-review-form button { width:100%; }
 }
+
+.plant-analysis-evidence-validation { display:grid; gap:5px; padding:10px 12px; border:1px solid var(--line); border-radius:8px; background:#f7faf7; }
+.plant-analysis-evidence-validation strong { font-size:12px; }
+.plant-analysis-evidence-validation small,.plant-analysis-evidence-validation li { color:var(--muted); font-size:11px; line-height:1.5; overflow-wrap:anywhere; }
+.plant-analysis-evidence-validation ul { margin:3px 0 0; padding-left:18px; }

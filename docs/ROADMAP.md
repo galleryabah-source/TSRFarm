@@ -257,3 +257,11 @@ The UI never auto-runs analysis, never treats a candidate as a confirmed diagnos
 Feature branch `feature/plant-analysis-a4-human-review-ledger` introduces an append-only review ledger bound to an exact A3 run result hash. Only active tenant agronomists have `plant_health:review`; owners/admins are not treated as agronomy reviewers by default. A run creator cannot review their own run. Review decisions are limited to differential accepted, differential rejected, more evidence required or escalated for expert. These decisions do not confirm a diagnosis or authorize treatment.
 
 Review records persist reviewer membership, role, rationale, selected candidate/evidence references, result hash, review hash, idempotency key and timestamp. Forced RLS, composite tenant foreign keys and immutable trigger apply. UI presentation and operational SOP remain separate follow-up gates. No rule content is published and no production diagnosis/treatment activation is authorized.
+
+### A4 Operating SOP and A5 Diagnosis Evidence Validation — 2026-12-28
+
+- A4 operating SOP defines active agronomist eligibility, separation of duties, review preparation, four decision meanings, conflict-of-interest handling, escalation, immutable correction events and retention/privacy approval gates. It remains draft pending product-owner and qualified agronomy-lead approval.
+- A5 introduces a pure deterministic validator that cross-checks A3 rule/candidate evidence references against canonical A1 snapshot evidence IDs and A3 source claim references against A2 matched claim IDs.
+- A5 validates candidate-to-rule cause association and evidence direction; invalid provenance fails closed and prevents partial run persistence. Successful validation metadata is stored in the immutable run result and covered by the result hash.
+- A5 is a provenance integrity gate, not scientific truth validation, diagnosis confirmation or treatment authorization.
+- Release gate: exact-head API, PostgreSQL integration, browser E2E, database/RLS and disposable PostgreSQL staging pass; product owner and qualified agronomy lead approve operating policy and crop-specific acceptance criteria.
