@@ -27,7 +27,7 @@ BEGIN
        SELECT 1
        FROM pg_proc p
        CROSS JOIN LATERAL aclexplode(COALESCE(p.proacl,acldefault('f',p.proowner))) acl
-       WHERE p.oid='tsrfarm.cleanup_expired_bootstrap_sessions(integer)'::regprocedure
+       WHERE p.oid='tsrfarm.cleanup_expired_bootstrap_sessions(integer,boolean)'::regprocedure
          AND acl.grantee=0
          AND acl.privilege_type='EXECUTE'
      )
@@ -40,7 +40,7 @@ BEGIN
   IF (SELECT r.rolname
       FROM pg_proc p
       JOIN pg_roles r ON r.oid=p.proowner
-      WHERE p.oid='tsrfarm.cleanup_expired_bootstrap_sessions(integer)'::regprocedure)
+      WHERE p.oid='tsrfarm.cleanup_expired_bootstrap_sessions(integer,boolean)'::regprocedure)
       <> 'bootstrap_cleanup_owner' THEN
     RAISE EXCEPTION 'bootstrap cleanup function owner is not the restricted capability owner';
   END IF;
