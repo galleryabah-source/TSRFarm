@@ -1,6 +1,4 @@
 # Local-only variables for Wrangler. Use a disposable local PostgreSQL database.
-CLOUDFLARE_HYPERDRIVE_LOCAL_CONNECTION_STRING_HYPERDRIVE=postgresql://tsrfarm_local:local-only@127.0.0.1:5432/tsrfarm
-CLOUDFLARE_HYPERDRIVE_LOCAL_CONNECTION_STRING_WEATHER_HYPERDRIVE=postgresql://tsrfarm_weather_local:local-only@127.0.0.1:5432/tsrfarm
 
 # Supply values from a dedicated TSRFARM staging Supabase Auth project.
 AUTH_ISSUER=https://your-dedicated-tsrfarm-project.supabase.co/auth/v1
