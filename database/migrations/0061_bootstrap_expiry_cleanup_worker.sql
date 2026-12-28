@@ -21,6 +21,9 @@ ALTER ROLE bootstrap_cleanup_worker NOLOGIN NOSUPERUSER NOBYPASSRLS NOCREATEDB N
 GRANT USAGE ON SCHEMA tsrfarm TO bootstrap_cleanup_owner, bootstrap_cleanup_worker;
 GRANT CREATE ON SCHEMA tsrfarm TO bootstrap_cleanup_owner;
 GRANT SELECT, DELETE ON TABLE tsrfarm.sync_bootstrap_sessions TO bootstrap_cleanup_owner;
+-- PostgreSQL requires UPDATE privilege for SELECT ... FOR UPDATE; grant it only
+-- on the immutable primary-key column used by the bounded candidate lock.
+GRANT UPDATE(id) ON TABLE tsrfarm.sync_bootstrap_sessions TO bootstrap_cleanup_owner;
 
 -- The function owner can see sessions solely to select expired rows. It cannot
 -- read or mutate any other tenant-owned table directly.
