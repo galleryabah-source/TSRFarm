@@ -3,6 +3,8 @@ import { Pool } from "pg";
 type Env = {
   BOOTSTRAP_HYPERDRIVE?: { connectionString: string };
   BOOTSTRAP_CLEANUP_BATCH_SIZE?: string;
+  BOOTSTRAP_CLEANUP_ENABLED?: string;
+  BOOTSTRAP_CLEANUP_DRY_RUN?: string;
 };
 
 type ScheduledContext = {
@@ -25,6 +27,23 @@ export default {
     }
 
     const batchSize = boundedBatchSize(env.BOOTSTRAP_CLEANUP_BATCH_SIZE);
+    const enabled = env.BOOTSTRAP_CLEANUP_ENABLED === "true";
+    const dryRun = env.BOOTSTRAP_CLEANUP_DRY_RUN !== "false";
+    if (env.BOOTSTRAP_CLEANUP_ENABLED !== undefined && !["true", "false"].includes(env.BOOTSTRAP_CLEANUP_ENABLED)) {
+      throw new Error("BOOTSTRAP_CLEANUP_ENABLED_MUST_BE_BOOLEAN");
+    }
+    if (env.BOOTSTRAP_CLEANUP_DRY_RUN !== undefined && !["true", "false"].includes(env.BOOTSTRAP_CLEANUP_DRY_RUN)) {
+      throw new Error("BOOTSTRAP_CLEANUP_DRY_RUN_MUST_BE_BOOLEAN");
+    }
+    if (!enabled) {
+      console.info(JSON.stringify({
+        event: "bootstrap_cleanup_disabled",
+        dryRun,
+        batchSize
+      }));
+      return;
+    }
+
     const pool = new Pool({
       connectionString,
       max: 1,
@@ -44,16 +63,18 @@ export default {
           payload_bytes_reclaimed: string;
           oldest_expired_age_seconds: string;
         }>(
-          "SELECT * FROM tsrfarm.cleanup_expired_bootstrap_sessions($1)",
-          [batchSize]
+          "SELECT * FROM tsrfarm.cleanup_expired_bootstrap_sessions($1,$2)",
+          [batchSize, dryRun]
         );
         const metrics = result.rows[0];
         console.info(JSON.stringify({
           event: "bootstrap_cleanup_batch_complete",
+          enabled,
+          dryRun: metrics?.dry_run ?? dryRun,
           batchSize,
-          sessionsDeleted: metrics?.sessions_deleted ?? 0,
-          itemsDeleted: metrics?.items_deleted ?? "0",
-          payloadBytesReclaimed: metrics?.payload_bytes_reclaimed ?? "0",
+          sessionsAffected: metrics?.sessions_affected ?? 0,
+          itemsAffected: metrics?.items_affected ?? "0",
+          payloadBytesAffected: metrics?.payload_bytes_affected ?? "0",
           oldestExpiredAgeSeconds: metrics?.oldest_expired_age_seconds ?? "0"
         }));
       } catch (error) {
