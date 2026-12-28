@@ -214,9 +214,15 @@ This workstream strengthens the existing Open-Meteo adapter, cycle-scoped decisi
 - Decision-support evidence resolves weather coordinates from the tenant-owned farm associated with the planting cycle.
 - Farm GIS uses MapLibre; plot boundaries are stored as validated WGS84 MultiPolygon geometry in PostGIS with GiST indexing, revision control and append-only mutation receipts.
 
+### Current implementation evidence (draft; not yet accepted)
+- PR [#221](https://github.com/galleryabah-source/TSRFarm/pull/221) implements tenant-scoped weather locations, immutable observations/forecast runs and periods, ingestion receipts, provider health and coordinate-revision provenance.
+- PR [#222](https://github.com/galleryabah-source/TSRFarm/pull/222) connects the decision-support endpoint to PostgreSQL stale fallback and adds a separate CIME worker, function-only queue API, forced-RLS scheduler queue, lease-generation fencing and bounded retry/dead-letter handling.
+- Worker runtime is split into a dedicated weather-table role plus CIME function capability; it has no HTTP listener and no general farm-table access.
+- These changes remain draft and unmerged. Exact-head API, PostgreSQL/RLS, browser, container and staging checks are required before gate acceptance.
+
 ### Gaps to close
-- Process-local cache is not durable and does not provide historical weather/forecast evidence after restart.
-- Weather snapshots, forecast runs, freshness semantics, ingestion retries and provider health need a canonical persistence contract.
+- Production retention/partitioning, backup/restore rehearsal and provider data lifecycle policy remain open.
+- Multi-replica worker soak, termination during fetch, lease reclaim, provider outage, coordinate change during a lease and dead-letter recovery require staging failure injection.
 - Weather context is currently point-based; plot representative-point derivation and its provenance need explicit handling.
 - GIS needs governed layer metadata, weather context visualization, timestamps, units, stale indicators and source/attribution legends.
 - Weather tiles or raster overlays must not be fabricated from point forecasts; spatial variation is displayed only when the source supports it.
@@ -227,8 +233,8 @@ This workstream strengthens the existing Open-Meteo adapter, cycle-scoped decisi
 |---|---|---|
 | WGIS-0 Audit | Provider call sites, farm/plot location resolution, MapLibre wiring, PostGIS runtime and licensing inventory | Code-path inventory and gap register |
 | WGIS-1 Weather contract | Provider-neutral response, current-vs-forecast semantics, freshness states, timestamps, units and attribution | Contract/unit tests |
-| WGIS-2 Durable weather store | Tenant-safe observation snapshots, immutable forecast runs/periods, idempotency and retention | Migration, RLS catalog, PostgreSQL integration and restore tests |
-| WGIS-3 Ingestion | Bounded background fetch, retry/backoff, provider health and last-known snapshot read path | Failure injection; core APIs remain healthy |
+| WGIS-2 Durable weather store | Tenant-safe observation snapshots, immutable forecast runs/periods, idempotency and retention | Draft implementation in #221/#222; exact-head CI plus retention and restore tests pending |
+| WGIS-3 Ingestion | Bounded background fetch, retry/backoff, provider health and last-known snapshot read path | Draft worker and CIME scheduler in #222; exact-head CI, staging failure injection and multi-replica soak pending |
 | WGIS-4 GIS layers | Farm/plot spatial context, weather panel, layer controls, legends and provenance | Browser E2E, cross-tenant and responsive tests |
 | WGIS-5 Spatial weather | Provider-supplied grids/tiles only, with resolution, valid time and uncertainty | Source contract and spatial rendering acceptance |
 | WGIS-6 Production readiness | Provider terms, attribution, rate limits, SLA, tile availability, cost and privacy review | Approved provider decision and staging evidence |
