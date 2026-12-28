@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { Map as MapLibreMap, GeoJSONSource, MapMouseEvent } from "maplibre-gl";
+import { formatWeatherTimestamp } from "@/lib/weather-time";
 
 type Boundary = { type: "MultiPolygon"; coordinates: number[][][][] };
 type Plot = { id: string; name: string; boundary?: Boundary | null; boundaryRevision?: number | string };
@@ -364,7 +365,7 @@ export function FarmGisMap({ plots, selectedPlotId, center, weatherContext, onSe
           </span>
           {weatherContext.current?.observedAt && <small>Waktu data penyedia: {weatherContext.current.observedAt}{weatherContext.timezone ? ` (${weatherContext.timezone})` : ""}</small>}
           <small>{weatherContext.fetchedAt
-            ? `Diambil ${new Date(weatherContext.fetchedAt).toLocaleString("id-ID", { dateStyle: "medium", timeStyle: "short", timeZone: weatherContext.timezone ?? "Asia/Jakarta", timeZoneName: "short" })}`
+            ? `Diambil ${formatWeatherTimestamp(weatherContext.fetchedAt, weatherContext.timezone) ?? "waktu tidak valid"}`
             : weatherContext.reason || "Waktu pengambilan belum tersedia"}</small>
           <small>{weatherContext.attribution}</small>
         </div>
