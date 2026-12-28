@@ -612,9 +612,13 @@ test("cultivation lifecycle enforces crop ownership, transitions, observations a
       method:"GET",url:`/api/v1/tenants/${tenantId}/planting-cycles/${a7CycleId}/plant-analysis/runs/${a7RunId}/advisories/${a7AdvisoryId}/followup-evaluations`,headers
     });
     assert.equal(a7EvaluationHistory.statusCode,200);
-    assert.equal(a7EvaluationHistory.json().data.length,2);
-    assert.equal(a7EvaluationHistory.json().data[0].revisionNo,1);
-    assert.equal(a7EvaluationHistory.json().data[1].revisionNo,2);
+    assert.equal(a7EvaluationHistory.json().data.length,3);
+    const a8PrimaryHistory=a7EvaluationHistory.json().data.filter(
+      (item:{followupObservationId:string})=>item.followupObservationId===a7FollowupObservationId
+    );
+    assert.equal(a8PrimaryHistory.length,2);
+    assert.equal(a8PrimaryHistory[0].revisionNo,1);
+    assert.equal(a8PrimaryHistory[1].revisionNo,2);
     const viewerCannotEvaluateA7=await snapshotRegistryApp.inject({
       method:"POST",url:`/api/v1/tenants/${tenantId}/planting-cycles/${a7CycleId}/plant-analysis/runs/${a7RunId}/advisories/${a7AdvisoryId}/followup-evaluations`,
       headers:{authorization:`Bearer ${viewerToken}`},
