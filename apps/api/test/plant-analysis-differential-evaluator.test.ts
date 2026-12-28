@@ -257,7 +257,8 @@ test("age_days_lte rejects permissively parseable but non-RFC3339 timestamps", (
     "12/28/2026 08:00:00",
     "2026-02-30T08:00:00Z",
     "2026-12-28T25:00:00Z",
-    "2026-12-28T08:00:00"
+    "2026-12-28T08:00:00",
+    "2026-12-28T08:00:00-00:00"
   ];
   for (const observedAt of malformed) {
     const result = run([rule({
