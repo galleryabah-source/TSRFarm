@@ -133,7 +133,7 @@ for migration in \
   0053_plant_analysis_rule_set_governance.sql \
   0054_plant_analysis_immutable_evidence_snapshots.sql \
   0055_plant_analysis_immutable_run_ledger.sql \
-  0056_plant_analysis_immutable_human_review_ledger.sql\ \
+  0056_plant_analysis_immutable_human_review_ledger.sql \
   0057_plant_analysis_immutable_advisory_ledger.sql; do
   psql_file "database/migrations/$migration"
 done
