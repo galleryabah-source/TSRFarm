@@ -253,8 +253,15 @@ BEGIN
     END IF;
   END IF;
 
-  IF NEW.event_type='acknowledged' AND advisory_record.status<>'awaiting_acknowledgement' THEN
-    RAISE EXCEPTION 'only an advisory awaiting acknowledgement may be acknowledged'
+  IF NEW.event_type='acknowledged' AND (
+      advisory_record.status<>'awaiting_acknowledgement'
+      OR EXISTS (
+        SELECT 1 FROM plant_analysis_advisory_events
+        WHERE tenant_id=NEW.tenant_id AND advisory_id=NEW.advisory_id
+          AND event_type IN ('completed','withdrawn','expired')
+      )
+    ) THEN
+    RAISE EXCEPTION 'only a non-terminal advisory awaiting acknowledgement may be acknowledged'
       USING ERRCODE='23514';
   END IF;
   IF NEW.event_type='completed' AND (
