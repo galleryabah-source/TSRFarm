@@ -372,8 +372,8 @@ Review records persist reviewer membership, role, rationale, selected candidate/
 ### A13 — Concurrent Evaluation Idempotency Replay — 2026-12-28
 
 - Closes the concurrent retry gap left after A12: identical requests could both miss the pre-lock idempotency lookup, then the second request could observe a newer revision and return a false stale-revision conflict.
-- Rechecks `(tenant_id, client_mutation_id)` after acquiring the same transaction-scoped revision lock and before reading the latest revision.
-- Identical canonical request hash returns the original immutable evaluation with `replayed=true`; changed payload under the same key returns HTTP 409.
-- Adds a two-connection PostgreSQL race test requiring exactly one HTTP 201 creation and one HTTP 200 replay referencing the same immutable evaluation ID/revision.
+- Serializes the tenant-scoped `client_mutation_id` before the first lookup, then rechecks it after the A8 per-pair revision lock and before reading the latest revision.
+- Identical canonical request hash returns the original immutable evaluation with `replayed=true`; changed payload under the same tenant key returns HTTP 409, including cross-pair concurrent reuse.
+- Adds two-connection PostgreSQL race tests for identical replay (one HTTP 201 plus one HTTP 200 referencing the same immutable evaluation) and cross-pair key reuse (one HTTP 201 plus one HTTP 409).
 - Preserves the A12 distinct-key correction race and database append-only trigger as final integrity authority.
 - Exact-head API, PostgreSQL integration, database/RLS and disposable staging checks required. No schema migration, production deployment or merge to main.
