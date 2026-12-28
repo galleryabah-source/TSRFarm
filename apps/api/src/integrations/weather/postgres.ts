@@ -77,6 +77,35 @@ export async function ensureWeatherLocation(
   };
 }
 
+async function assertCurrentWeatherLocation(
+  client: PoolClient,
+  tenantId: string,
+  location: WeatherLocationRecord
+): Promise<void> {
+  // Lock the active location revision while evidence/status is persisted. This
+  // prevents an in-flight provider response from overwriting state after a
+  // concurrent farm-coordinate edit has already created a newer revision.
+  const current = await client.query<{
+    location_revision: number | string;
+    latitude: number | string;
+    longitude: number | string;
+    is_active: boolean;
+  }>(
+    `SELECT location_revision, latitude, longitude, is_active
+     FROM weather_locations
+     WHERE tenant_id=$1 AND id=$2
+     FOR SHARE`,
+    [tenantId, location.id]
+  );
+  const row = current.rows[0];
+  if (!row || !row.is_active ||
+      Number(row.location_revision) !== location.locationRevision ||
+      Number(row.latitude) !== location.latitude ||
+      Number(row.longitude) !== location.longitude) {
+    throw new Error("WEATHER_LOCATION_REVISION_SUPERSEDED");
+  }
+}
+
 export async function persistWeatherContext(
   client: PoolClient,
   tenantId: string,
@@ -91,6 +120,7 @@ export async function persistWeatherContext(
     throw new Error("WEATHER_ATTEMPT_COUNT_OUT_OF_RANGE");
   }
 
+  await assertCurrentWeatherLocation(client, tenantId, location);
   const locationId = location.id;
   const timezone = weather.timezone || "Asia/Jakarta";
   const fetchedAt = weather.fetchedAt;
@@ -260,6 +290,7 @@ export async function recordWeatherProviderFailure(
   if (!Number.isInteger(attemptCount) || attemptCount < 1 || attemptCount > 20) {
     throw new Error("WEATHER_ATTEMPT_COUNT_OUT_OF_RANGE");
   }
+  await assertCurrentWeatherLocation(client, tenantId, location);
   const attemptedAt = new Date().toISOString();
   const failureSummary = (reason || "Weather provider unavailable").slice(0, 1000);
   const failureHash = sha256({
