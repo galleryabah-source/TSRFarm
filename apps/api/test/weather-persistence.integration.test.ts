@@ -54,6 +54,7 @@ test("weather PostgreSQL persistence is idempotent, tenant-scoped and bound to i
       "INSERT INTO tsrfarm.tenants(id,name,slug) VALUES ($1,$2,$3)",
       [tenantId, "Weather Persistence CI", slug]
     );
+    fixtureCreated = true;
     await adminPool.query(
       "INSERT INTO tsrfarm.app_users(id,auth_issuer,auth_subject,email) VALUES ($1,$2,$3,$4)",
       [userId, issuer, subject, `${subject}@example.test`]
@@ -66,8 +67,6 @@ test("weather PostgreSQL persistence is idempotent, tenant-scoped and bound to i
       "INSERT INTO tsrfarm.farms(id,tenant_id,name,latitude,longitude,timezone) VALUES ($1,$2,$3,-6.712345,107.112345,'Asia/Jakarta')",
       [farmId, tenantId, "Weather Persistence CI Farm"]
     );
-    fixtureCreated = true;
-
     client = await runtimePool.connect();
     await client.query("BEGIN");
     await client.query("SELECT set_config('app.tenant_id',$1,true)", [tenantId]);
