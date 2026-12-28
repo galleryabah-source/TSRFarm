@@ -731,6 +731,26 @@ test("agricultural operations enforce role, assignment, cycle integrity and offl
     });
     assert.equal(excessiveCalendarRange.statusCode,400,"calendar range is bounded to 90 days");
 
+    const readCareAuthorizationAuditEvidence=async()=>{
+      const client=await pool.connect();
+      try{
+        await client.query("BEGIN");
+        await client.query("SELECT set_config('app.tenant_id',$1,true)",[tenantId]);
+        const result=await client.query(
+          `SELECT action,count(*)::integer AS count FROM audit_logs
+           WHERE tenant_id=$1 AND action IN (
+             'care_task.created','care_task.assignment_changed',
+             'care_template.published','care_template.applied','care_task.outcome_evaluated'
+           ) GROUP BY action ORDER BY action`,[tenantId]
+        );
+        await client.query("COMMIT");
+        return result.rows;
+      }finally{
+        await client.query("ROLLBACK").catch(()=>undefined);
+        client.release();
+      }
+    };
+
     const careReadWriteRoleApp=buildApp(pool);
     try{
       // Care templates and the calendar share the care_task:read permission.
@@ -1029,25 +1049,6 @@ test("agricultural operations enforce role, assignment, cycle integrity and offl
       assignedMembershipId:"10000000-0000-4000-8000-000000000116"
     };
     const taskUrl=`/api/v1/tenants/${tenantId}/planting-cycles/${cycleId}/care-tasks`;
-    const readCareAuthorizationAuditEvidence=async()=>{
-      const client=await pool.connect();
-      try{
-        await client.query("BEGIN");
-        await client.query("SELECT set_config('app.tenant_id',$1,true)",[tenantId]);
-        const result=await client.query(
-          `SELECT action,count(*)::integer AS count FROM audit_logs
-           WHERE tenant_id=$1 AND action IN (
-             'care_task.created','care_task.assignment_changed',
-             'care_template.published','care_template.applied','care_task.outcome_evaluated'
-           ) GROUP BY action ORDER BY action`,[tenantId]
-        );
-        await client.query("COMMIT");
-        return result.rows;
-      }finally{
-        await client.query("ROLLBACK").catch(()=>undefined);
-        client.release();
-      }
-    };
     const taskCreated=await app.inject({method:"POST",url:taskUrl,headers:headers(ownerToken),payload:taskPayload});
     assert.equal(taskCreated.statusCode,201);
     const taskId=taskCreated.json().data.id as string;
