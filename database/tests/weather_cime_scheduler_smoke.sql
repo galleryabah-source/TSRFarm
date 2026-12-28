@@ -186,5 +186,37 @@ BEGIN
 END;
 $weather_retry$;
 
+-- Exhaust the retry budget and prove that the queue moves to dead-letter.
+UPDATE tsrfarm.weather_ingestion_queue
+SET attempt=max_attempts-1,available_at=clock_timestamp()
+WHERE id=current_setting('weather.test_queue_id')::uuid
+  AND status='queued';
+
+SET LOCAL ROLE cime_monitor_worker;
+SELECT queue_id AS weather_exhausted_claim_id, lease_generation AS weather_exhausted_generation
+FROM tsrfarm.cime_claim_weather_locations(1,60)
+WHERE queue_id=:'weather_queue_id'::uuid
+\\gset
+SELECT tsrfarm.cime_fail_weather_location(
+  :'weather_exhausted_claim_id'::uuid, :'weather_exhausted_generation'::bigint,
+  'CI_RETRY_BUDGET_EXHAUSTED','Disposable exhausted retry probe.',true
+) AS weather_dead_letter_status \\gset
+SELECT set_config('weather.test_dead_letter_status', :'weather_dead_letter_status', true);
+RESET ROLE;
+
+DO $weather_dead_letter$
+DECLARE v_status text; v_attempt integer; v_max_attempts integer;
+BEGIN
+  SELECT status,attempt,max_attempts INTO v_status,v_attempt,v_max_attempts
+  FROM tsrfarm.weather_ingestion_queue
+  WHERE id=current_setting('weather.test_queue_id')::uuid;
+  IF current_setting('weather.test_dead_letter_status')<>'dead_letter'
+     OR v_status<>'dead_letter' OR v_attempt<>v_max_attempts
+     OR v_max_attempts<>8 THEN
+    RAISE EXCEPTION 'Weather scheduler did not dead-letter exhausted work';
+  END IF;
+END;
+$weather_dead_letter$;
+
 ROLLBACK;
 \echo 'Weather CIME queue, tenant scope, revision supersession, function-only ACL, lease fencing and retry checks passed.'
