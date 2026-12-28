@@ -386,3 +386,8 @@ Review records persist reviewer membership, role, rationale, selected candidate/
 - Retains the canonical observation row lock and append-only link ledger.
 - Adds two-connection race tests: changed-payload cross-observation key reuse yields one HTTP 201 and one HTTP 409 `A7_IDEMPOTENCY_CONFLICT`; identical concurrent requests yield one HTTP 201 and one HTTP 200 replay with the same link ID.
 - Exact-head API, PostgreSQL integration, database/RLS and disposable staging checks required. No schema migration or production deployment.
+
+
+### A15 — Route-bound follow-up idempotency
+
+The A7 follow-up link mutation hash now binds tenant, cycle, run and advisory identity. The exact advisory-to-path relationship is validated after acquiring the tenant-scoped idempotency lock and before replay lookup. This prevents an identical body/key from replaying through a mismatched cycle or run path. PostgreSQL integration tests cover exact-path replay and wrong-cycle/wrong-run replay denial. See [A15 contract](./PLANT_ANALYSIS_A15_PATH_BOUND_IDEMPOTENCY.md).
