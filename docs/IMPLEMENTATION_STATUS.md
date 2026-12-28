@@ -145,3 +145,9 @@ On isolated branch `feature/bootstrap-expiry-cleanup`, migration `0057_bootstrap
 A separate scheduled Worker is committed disabled and dry-run by default. It emits aggregate metrics only. A real CI LOGIN smoke verifies session_user/current_user, no direct table access, and function-only execution. No remote Cron, Hyperdrive, destructive cleanup or production database has been activated.
 
 A disposable TEMP-table benchmark measures bootstrap preflight aggregation, snapshot-item materialization, logical JSON payload bytes and temporary relation size at 1k/10k/50k synthetic records across six entity families. It never accesses tenant data and does not enforce quotas. Capacity limits remain unapproved pending measured results and owner review.
+
+### Exact-head benchmark evidence
+
+At code head `bb13a59720f6b86e282d922e56eda107ee6ff4dd`, the disposable benchmark measured 1k/10k/50k records. Preflight aggregation was 2.95/23.90/117.81 ms; materialization was 2.88/24.83/121.49 ms; logical JSON payload was 1.07/10.69/53.53 MB; temporary relation size was 1.50/14.36/71.52 MB. These are synthetic CI measurements only. No quota is approved from this sample.
+
+Exact-head CI: [Database checks](https://github.com/galleryabah-source/TSRFarm/actions/runs/52213654660), [API checks](https://github.com/galleryabah-source/TSRFarm/actions/runs/52213654598), and [disposable staging](https://github.com/galleryabah-source/TSRFarm/actions/runs/52213654657) all PASS.
