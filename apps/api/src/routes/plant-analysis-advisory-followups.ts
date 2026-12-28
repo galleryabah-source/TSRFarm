@@ -33,6 +33,32 @@ const roleAllowed=(role:string)=>["owner","admin","farm_manager","agronomist"].i
 export async function registerPlantAnalysisAdvisoryFollowupRoutes(app:FastifyInstance,pool:Pool):Promise<void>{
  const base="/api/v1/tenants/:tenantId/planting-cycles/:cycleId/plant-analysis/runs/:runId/advisories/:advisoryId";
 
+ app.get<{Params:Params}>(base+"/followup-candidates",
+  {schema:{params:paramsSchema}},
+  (req,reply)=>withTenantContext(req,reply,pool,req.params.tenantId,"plant_health:read",async(client,actor)=>{
+   const advisory=await client.query<{createdAt:Date|string}>(
+    `SELECT created_at AS "createdAt" FROM plant_analysis_advisories
+     WHERE tenant_id=$1 AND planting_cycle_id=$2 AND analysis_run_id=$3 AND id=$4`,
+    [actor.tenantId,req.params.cycleId,req.params.runId,req.params.advisoryId]);
+   if(!advisory.rows[0])return fail(404,"RESOURCE_NOT_FOUND","Advisory tidak ditemukan.");
+   const rows=await client.query(
+    `SELECT o.id,o.observed_at AS "observedAt",o.source,o.summary,
+      COALESCE(jsonb_agg(jsonb_build_object(
+       'cropMetricId',om.crop_metric_id,'metricCode',cm.code,'metricName',cm.name,
+       'numericValue',om.numeric_value,'textValue',om.text_value,'booleanValue',om.boolean_value,
+       'unit',om.unit,'canonicalUnit',cm.canonical_unit
+      ) ORDER BY cm.code) FILTER(WHERE om.id IS NOT NULL),'[]'::jsonb) AS metrics
+     FROM observations o
+     LEFT JOIN observation_metrics om ON om.tenant_id=o.tenant_id AND om.observation_id=o.id
+     LEFT JOIN crop_metrics cm ON cm.id=om.crop_metric_id
+     WHERE o.tenant_id=$1 AND o.planting_cycle_id=$2
+       AND o.observed_at>$3 AND o.source_plant_analysis_advisory_id IS NULL
+     GROUP BY o.id ORDER BY o.observed_at DESC,o.id DESC LIMIT 100`,
+    [actor.tenantId,req.params.cycleId,advisory.rows[0].createdAt]);
+   return{body:{data:rows.rows}};
+  })
+ );
+
  app.post<{Params:Params;Body:LinkBody}>(base+"/followups",
   {schema:{params:paramsSchema,body:linkBodySchema}},
   (req,reply)=>withTenantContext(req,reply,pool,req.params.tenantId,"plant_health:write",async(client,actor)=>{

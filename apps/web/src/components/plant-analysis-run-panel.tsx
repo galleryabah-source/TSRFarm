@@ -392,7 +392,7 @@ export function PlantAnalysisRunPanel({
             ?"pembuat analysis run tidak boleh meninjau run miliknya sendiri."
             :"peran reviewer tidak memenuhi persyaratan."}</p>}
       </div>
-      <PlantAnalysisAdvisoryPanel tenantId={tenantId} cycleId={cycleId} runId={selectedRun.id} role={role} review={reviews[0]??null}/>
+      <PlantAnalysisAdvisoryPanel tenantId={tenantId} cycleId={cycleId} runId={selectedRun.id} snapshotId={selectedRun.snapshotId} role={role} review={reviews[0]??null}/>
       <p className="plant-analysis-run-disclaimer">Hasil ini adalah dukungan keputusan berbasis bukti, bukan diagnosis final. Review agronomi bukan persetujuan treatment dan tidak membuat perubahan otomatis pada data tanaman.</p>
     </div>}
   </section>;
