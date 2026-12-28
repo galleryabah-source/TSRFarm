@@ -726,3 +726,4 @@ footer { padding: 30px 0; color: #829087; font-size: 12px; }
 .farm-gis-map-shell .maplibregl-ctrl-group{border-radius:10px;box-shadow:0 2px 12px #142c1b18}
 .farm-gis-map-shell .maplibregl-ctrl-attrib{font-size:10px}
 @media(max-width:640px){.farm-gis-map-toolbar{align-items:flex-start;flex-direction:column}.farm-gis-draw-actions{width:100%}.farm-gis-draw-actions button{flex:1}.farm-gis-map-canvas{height:360px}}
+@media(max-width:640px){.farm-gis-weather-context{align-items:flex-start}.farm-gis-weather-legend{display:none}.farm-gis-weather-symbol{width:26px;height:26px;font-size:15px}}
