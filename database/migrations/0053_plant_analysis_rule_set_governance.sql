@@ -162,6 +162,7 @@ CREATE INDEX idx_plant_analysis_rule_lifecycle_revision
 CREATE FUNCTION guard_plant_analysis_rule_set_identity()
 RETURNS trigger
 LANGUAGE plpgsql
+SECURITY DEFINER
 SET search_path = pg_catalog, tsrfarm, pg_temp
 AS $$
 BEGIN
@@ -655,6 +656,7 @@ REVOKE ALL ON plant_analysis_rule_sets,plant_analysis_rule_set_revisions,
   plant_analysis_rule_revision_sources,plant_analysis_rule_reviews,
   plant_analysis_rule_fixtures,plant_analysis_rule_lifecycle_events
 FROM PUBLIC,anon,authenticated,app_runtime,service_role;
+GRANT USAGE ON SCHEMA tsrfarm TO app_plant_analysis_rule_reader;
 REVOKE ALL ON FUNCTION guard_plant_analysis_rule_set_identity() FROM PUBLIC;
 REVOKE ALL ON FUNCTION guard_plant_analysis_rule_revision() FROM PUBLIC;
 REVOKE ALL ON FUNCTION guard_plant_analysis_rule_review() FROM PUBLIC;
