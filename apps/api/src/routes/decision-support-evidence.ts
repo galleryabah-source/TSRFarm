@@ -158,7 +158,7 @@ export async function registerAgriculturalDecisionEvidenceRoutes(
         if (cycle.farmLatitude !== null && cycle.farmLongitude !== null) {
           await client.query("SAVEPOINT weather_evidence_optional");
           try {
-            const locationId = await ensureWeatherLocation(client, {
+            const weatherLocation = await ensureWeatherLocation(client, {
               tenantId: actor.tenantId,
               farmId: cycle.farmId,
               membershipId: actor.membershipId,
@@ -168,14 +168,14 @@ export async function registerAgriculturalDecisionEvidenceRoutes(
             });
             if (weather.status === "available") {
               await persistWeatherContext(
-                client, actor.tenantId, locationId, actor.membershipId, weather
+                client, actor.tenantId, weatherLocation, actor.membershipId, weather
               );
             } else {
               await recordWeatherProviderFailure(
-                client, actor.tenantId, locationId, weather.status, weather.reason
+                client, actor.tenantId, weatherLocation, weather.status, weather.reason
               );
               const storedWeather = await readLastWeatherContext(
-                client, actor.tenantId, locationId
+                client, actor.tenantId, weatherLocation.id
               );
               if (storedWeather) weather = storedWeather;
             }
