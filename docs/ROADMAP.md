@@ -352,3 +352,11 @@ Review records persist reviewer membership, role, rationale, selected candidate/
 - Runtime cross-tenant, cross-cycle, wrong-run, wrong-review and replay behavior remains covered by API integration tests; A10 schema smoke does not claim to audit populated tenant data.
 - Exact-head API, PostgreSQL integration, Browser E2E, database/RLS, web and disposable staging gates required.
 - No production repair, migration, deployment, diagnosis activation or treatment execution is authorized.
+
+### A11 — Plant Analysis Runtime Integrity & Security Audit — 2026-12-28
+
+- Adds adversarial PostgreSQL-backed API integration checks for A7 cross-cycle, cross-run and mismatched tenant/cycle resource bindings.
+- Verifies mismatched cycle/run requests return not-found or empty scoped history without disclosing lifecycle records.
+- Verifies changed payloads cannot reuse A7 follow-up or evaluation idempotency keys; expected response is HTTP 409.
+- Documents runtime acceptance matrix, transaction requirements, A1 snapshot membership and A8 revision serialization.
+- No production schema change or endpoint activation; exact-head CI required.
