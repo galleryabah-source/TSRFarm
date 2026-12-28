@@ -60,6 +60,7 @@ SELECT tsrfarm.weather_enqueue_location(
  1,-6.712345,107.112345,'Asia/Jakarta',
  '73000000-0000-4000-8000-000000000111'
 ) AS old_revision_queue_id \gset
+SELECT set_config('weather.test_old_queue_id', :'old_revision_queue_id', true);
 
 DO $weather_enqueue_scope$
 BEGIN
@@ -96,7 +97,7 @@ DO $weather_revision_fence$
 BEGIN
   IF NOT EXISTS (
     SELECT 1 FROM tsrfarm.weather_ingestion_queue
-    WHERE id=:'old_revision_queue_id'::uuid
+    WHERE id=current_setting('weather.test_old_queue_id')::uuid
       AND status='dead_letter'
       AND last_error_code='WEATHER_LOCATION_REVISION_SUPERSEDED'
   ) THEN
