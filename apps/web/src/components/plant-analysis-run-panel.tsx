@@ -86,9 +86,13 @@ type RunDetail = RunSummary & {
 };
 
 const uid=()=>crypto.randomUUID();
-const todayJakarta=()=>new Intl.DateTimeFormat("en-CA",{
-  timeZone:"Asia/Jakarta",year:"numeric",month:"2-digit",day:"2-digit"
-}).format(new Date());
+const todayJakarta=()=>{
+  const parts=new Intl.DateTimeFormat("en-CA",{
+    timeZone:"Asia/Jakarta",year:"numeric",month:"2-digit",day:"2-digit"
+  }).formatToParts(new Date());
+  const part=(type:string)=>parts.find(item=>item.type===type)?.value??"";
+  return `${part("year")}-${part("month")}-${part("day")}`;
+};
 const dateLabel=(value:string)=>new Date(value).toLocaleString("id-ID",{
   dateStyle:"medium",timeStyle:"short",timeZone:"Asia/Jakarta"
 });
@@ -100,10 +104,7 @@ const statusLabel=(value:string)=>{
     not_applicable:"Rule tidak berlaku untuk konteks",
     no_rules_available:"Belum ada rule diagnosis yang dipublikasikan",
     supported:"Didukung oleh bukti",
-    contradicted:"Bertentangan dengan bukti",
-    insufficient_evidence:"Bukti belum mencukupi",
-    conflicted:"Konflik bukti",
-    not_applicable:"Tidak berlaku"
+    contradicted:"Bertentangan dengan bukti"
   };
   return labels[value]??value.replaceAll("_"," ");
 };
@@ -242,7 +243,7 @@ export function PlantAnalysisRunPanel({
           <dt>A2 result SHA-256</dt><dd><code>{selectedRun.a2ResultSha256}</code></dd>
           <dt>Rule manifest SHA-256</dt><dd><code>{selectedRun.ruleSetManifestSha256}</code></dd>
           <dt>Result SHA-256</dt><dd><code>{selectedRun.resultSha256}</code></dd>
-          <dt>Kontrak</dt><dd>{selectedRun.runContractVersion} · {selectedRun.result.snapshotSchemaVersion} · {selectedRun.result.a2ContractVersion}</dd>
+          <dt>Kontrak</dt><dd>{selectedRun.runContractVersion} · {selectedRun.result.snapshotSchemaVersion} · {selectedRun.result.snapshotAssemblerVersion} · {selectedRun.result.a2ContractVersion}</dd>
         </dl>
       </div>
       <div className="plant-analysis-run-stages">
