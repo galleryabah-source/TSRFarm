@@ -39,6 +39,15 @@ CREATE POLICY sync_bootstrap_cleanup_owner_delete
   FOR DELETE TO bootstrap_cleanup_owner
   USING (expires_at <= clock_timestamp());
 
+-- SELECT ... FOR UPDATE is subject to UPDATE row-security policy as well.
+-- Keep the lock capability restricted to already-expired rows.
+DROP POLICY IF EXISTS sync_bootstrap_cleanup_owner_lock ON tsrfarm.sync_bootstrap_sessions;
+CREATE POLICY sync_bootstrap_cleanup_owner_lock
+  ON tsrfarm.sync_bootstrap_sessions
+  FOR UPDATE TO bootstrap_cleanup_owner
+  USING (expires_at <= clock_timestamp())
+  WITH CHECK (expires_at <= clock_timestamp());
+
 CREATE OR REPLACE FUNCTION tsrfarm.cleanup_expired_bootstrap_sessions(
   p_batch_size integer DEFAULT 100,
   p_dry_run boolean DEFAULT true
