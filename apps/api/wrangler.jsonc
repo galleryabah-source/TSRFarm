@@ -3,7 +3,9 @@
   "name": "tsrfarm-api-staging",
   "main": "src/worker.ts",
   "compatibility_date": "2026-12-28",
-  "compatibility_flags": ["nodejs_compat"],
+  "compatibility_flags": [
+    "nodejs_compat"
+  ],
   "workers_dev": true,
   "upload_source_maps": true,
   "observability": {
@@ -12,8 +14,7 @@
   "hyperdrive": [
     {
       "binding": "HYPERDRIVE",
-      "id": "00000000000000000000000000000000",
-      "localConnectionString": "postgresql://tsrfarm_local:local-only@127.0.0.1:5432/tsrfarm"
+      "id": "00000000000000000000000000000000"
     }
   ]
 }
