@@ -317,3 +317,10 @@ The Worker checks the kill switch before requiring a database binding and emits 
 The fixture averages approximately 1.07 KB logical JSON per item and approximately 1.43 KB of temporary relation storage per item at these scales. This is a synthetic disposable staging sample, not a production capacity guarantee or a quota recommendation. Repeat with representative payload distributions and target Supabase hardware before setting limits.
 
 Exact-head CI: [Database checks](https://github.com/galleryabah-source/TSRFarm/actions/runs/52214728494) PASS; [API checks](https://github.com/galleryabah-source/TSRFarm/actions/runs/52214728487) PASS; [disposable staging](https://github.com/galleryabah-source/TSRFarm/actions/runs/52214728745) PASS. Migration parity passed across 56 ordered migration files in API, Database CI and staging runners.
+
+
+### Concurrency and interruption-retry acceptance
+
+`scripts/db/test-bootstrap-cleanup-concurrency.sh` runs against disposable PostgreSQL only. It creates one expired fixture, opens a transaction that locks its parent session, and invokes a second cleanup worker concurrently. The second worker must return zero because `FOR UPDATE SKIP LOCKED` excludes the locked row. The lock-holder connection is then terminated before commit; PostgreSQL must roll back and release the lock. A subsequent cleanup invocation must delete exactly one expired session, and a final query must confirm that the session no longer exists.
+
+This verifies row-lock exclusion, rollback recovery and exactly-once deletion across retry. It does not simulate a Cloudflare isolate crash or network partition; those require the later scheduled-worker staging soak with a dedicated Hyperdrive login.
