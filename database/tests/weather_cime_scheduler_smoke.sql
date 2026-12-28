@@ -196,11 +196,11 @@ SET LOCAL ROLE cime_monitor_worker;
 SELECT queue_id AS weather_exhausted_claim_id, lease_generation AS weather_exhausted_generation
 FROM tsrfarm.cime_claim_weather_locations(1,60)
 WHERE queue_id=:'weather_queue_id'::uuid
-\\gset
+\gset
 SELECT tsrfarm.cime_fail_weather_location(
   :'weather_exhausted_claim_id'::uuid, :'weather_exhausted_generation'::bigint,
   'CI_RETRY_BUDGET_EXHAUSTED','Disposable exhausted retry probe.',true
-) AS weather_dead_letter_status \\gset
+) AS weather_dead_letter_status \gset
 SELECT set_config('weather.test_dead_letter_status', :'weather_dead_letter_status', true);
 RESET ROLE;
 
