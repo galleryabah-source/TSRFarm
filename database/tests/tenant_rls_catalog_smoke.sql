@@ -332,9 +332,9 @@ BEGIN
   WHERE relation_schema.nspname = 'tsrfarm'
     AND relation.relkind = 'v';
 
-  IF actual_view_count <> 2 THEN
+  IF actual_view_count <> 3 THEN
     RAISE EXCEPTION
-      'Expected exactly two reviewed tsrfarm views, found %; review every new view before allowing it',
+      'Expected exactly three reviewed tsrfarm views, found %; review every new view before allowing it',
       actual_view_count;
   END IF;
 
@@ -349,6 +349,7 @@ BEGIN
         NOT (
           (relation.relname = 'published_crop_encyclopedia' AND owner_role.rolname = 'app_encyclopedia_reader')
           OR (relation.relname = 'approved_agronomy_evidence' AND owner_role.rolname = 'app_agronomy_evidence_reader')
+          OR (relation.relname = 'approved_plant_health_evidence' AND owner_role.rolname = 'app_plant_health_evidence_reader')
         )
         OR NOT ('security_barrier=true' = ANY(coalesce(relation.reloptions, ARRAY[]::text[])))
         OR NOT ('security_invoker=false' = ANY(coalesce(relation.reloptions, ARRAY[]::text[])))
