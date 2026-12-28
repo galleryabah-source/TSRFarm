@@ -1038,7 +1038,7 @@ test("agricultural operations enforce role, assignment, cycle integrity and offl
           `SELECT action,count(*)::integer AS count FROM audit_logs
            WHERE tenant_id=$1 AND action IN (
              'care_task.created','care_task.assignment_changed',
-             'care_template.published','care_template.applied'
+             'care_template.published','care_template.applied','care_task.outcome_evaluated'
            ) GROUP BY action ORDER BY action`,[tenantId]
         );
         await client.query("COMMIT");
@@ -2316,7 +2316,7 @@ test("agricultural operations enforce role, assignment, cycle integrity and offl
       });
       assert.equal(incompleteOutcome.statusCode,409);
       assert.equal(incompleteOutcome.json().error.code,"CARE_TASK_NOT_COMPLETED");
-    }finally{await outcomeWriteApp.close();}
+    }
 
     const outcomeAdminUrl=process.env.DATABASE_URL;
     assert.ok(outcomeAdminUrl,"disposable integration database URL is required for outcome audit rollback injection");
@@ -2380,6 +2380,7 @@ test("agricultural operations enforce role, assignment, cycle integrity and offl
       await outcomeAdminPool.query(`DROP TRIGGER IF EXISTS ${outcomeFailureTrigger} ON tsrfarm.audit_logs`).catch(()=>undefined);
       await outcomeAdminPool.query(`DROP FUNCTION IF EXISTS tsrfarm.${outcomeFailureFunction}()`).catch(()=>undefined);
       await outcomeAdminPool.end();
+      await outcomeWriteApp.close();
     }
 
     const outcomeOwnerApp=buildApp(pool);
