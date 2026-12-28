@@ -18,6 +18,7 @@ import { registerCareTaskMediaRoutes } from "./routes/care-task-media.js";
 import { registerCareTemplateRoutes } from "./routes/care-templates.js";
 import { registerPlantHealthRoutes } from "./routes/plant-health.js";
 import { registerPlantAnalysisEvidenceRoutes } from "./routes/plant-analysis-evidence-snapshot.js";
+import { registerPlantAnalysisKnowledgeRoutes } from "./routes/plant-analysis-knowledge-matches.js";
 import { registerSoilHealthRoutes } from "./routes/soil-health.js";
 import { registerSyncRoutes } from "./routes/sync.js";
 import { registerDeviceRoutes } from "./routes/devices.js";
@@ -118,6 +119,7 @@ export function buildApp(pool: Pool): FastifyInstance {
   app.register(async (instance) => registerCareTemplateRoutes(instance, pool));
   app.register(async (instance) => registerPlantHealthRoutes(instance, pool));
   app.register(async (instance) => registerPlantAnalysisEvidenceRoutes(instance, pool));
+  app.register(async (instance) => registerPlantAnalysisKnowledgeRoutes(instance, pool));
   app.register(async (instance) => registerSoilHealthRoutes(instance, pool));
   app.register(async (instance) => registerSyncRoutes(instance, pool));
   app.register(async (instance) => registerDeviceRoutes(instance, pool));
