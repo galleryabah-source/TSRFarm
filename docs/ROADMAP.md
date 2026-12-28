@@ -333,3 +333,13 @@ Review records persist reviewer membership, role, rationale, selected candidate/
 - Initial evaluation remains revision 1. Corrections create new immutable revisions; historical rows are never updated or deleted.
 - Metric changes remain `observe_only`; no causal treatment efficacy inference.
 - Exact-head database/RLS, API build/unit, PostgreSQL integration, Browser E2E, Web Application Checks and disposable staging rehearsal are mandatory.
+
+### A9 — Follow-up Evaluation Evidence Provenance — 2026-12-28
+
+- Migration 0061 backfills exact baseline and follow-up observation timestamps for historical A7/A8 evaluations.
+- New evaluations persist exact canonical timestamps, explicit evidence schema version and a deterministic SHA-256 fingerprint over the evidence projection.
+- API derives all evidence values and timestamps from PostgreSQL; POST, idempotent replay and history expose the same provenance.
+- Database trigger independently verifies supplied timestamps against canonical observation rows; legacy rows are explicitly labeled and do not claim an A9 hash.
+- Metric comparisons retain source metric record IDs, values, units, explicit missing/incompatible states and observe-only interpretation.
+- Exact-head API, PostgreSQL integration, Browser E2E, Web Application Checks, database/RLS and disposable staging rehearsal are mandatory.
+- No production migration, deployment, agronomic diagnosis activation or treatment execution is authorized.

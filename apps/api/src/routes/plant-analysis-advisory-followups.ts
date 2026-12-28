@@ -187,7 +187,9 @@ export async function registerPlantAnalysisAdvisoryFollowupRoutes(app:FastifyIns
        baseline_observation_id AS "baselineObservationId",outcome,summary,uncertainty_notes AS "uncertaintyNotes",
        metric_comparisons AS "metricComparisons",evaluated_at AS "evaluatedAt",
        revision_no AS "revisionNo",supersedes_evaluation_id AS "supersedesEvaluationId",
-       revision_reason AS "revisionReason"
+       revision_reason AS "revisionReason",
+       baseline_observed_at AS "baselineObservedAt",followup_observed_at AS "followupObservedAt",
+       evidence_schema_version AS "evidenceSchemaVersion",evidence_hash AS "evidenceHash"
       FROM plant_analysis_advisory_followup_evaluations WHERE tenant_id=$1 AND id=$2`,
      [actor.tenantId,prior.rows[0].id]);
     return{body:{data:replay.rows[0],replayed:true}};
@@ -208,6 +210,9 @@ export async function registerPlantAnalysisAdvisoryFollowupRoutes(app:FastifyIns
      return fail(409,"A8_REVISION_CHAIN_CONFLICT","Koreksi harus menyupersesi revisi terakhir dan menyertakan alasan.");
     revisionNo=latestRevision.revisionNo+1;
    }
+   const evidenceSchemaVersion="a9-evidence-provenance-v1";
+   const baselineObservedAt=new Date(baseline.rows[0].observedAt).toISOString();
+   const followupObservedAt=new Date(linkRow.observedAt).toISOString();
    const metrics=await client.query(
     `WITH metric_ids AS (
        SELECT crop_metric_id FROM observation_metrics
@@ -252,6 +257,8 @@ export async function registerPlantAnalysisAdvisoryFollowupRoutes(app:FastifyIns
          ELSE 'unchanged'
        END AS change,
        COALESCE(bm.unit,fm.unit,cm.canonical_unit) AS unit,
+       $4::text AS "baselineObservedAt",
+       $5::text AS "followupObservedAt",
        'observe_only'::text AS interpretation
      FROM metric_ids ids
      JOIN crop_metrics cm ON cm.id=ids.crop_metric_id
@@ -260,21 +267,34 @@ export async function registerPlantAnalysisAdvisoryFollowupRoutes(app:FastifyIns
      LEFT JOIN observation_metrics fm
        ON fm.tenant_id=$1 AND fm.observation_id=$3 AND fm.crop_metric_id=cm.id
      ORDER BY cm.code,cm.id`,
-    [actor.tenantId,req.body.baselineObservationId,linkRow.observationId]);
+    [actor.tenantId,req.body.baselineObservationId,linkRow.observationId,
+     baseline.rows[0].observedAt,linkRow.observedAt]);
+   const evidenceHash=sha256(canonicalJson({
+    schemaVersion:evidenceSchemaVersion,
+    baselineObservationId:req.body.baselineObservationId,
+    baselineObservedAt,
+    followupObservationId:linkRow.observationId,
+    followupObservedAt,
+    metricComparisons:metrics.rows
+   }));
    const inserted=await client.query(
     `INSERT INTO plant_analysis_advisory_followup_evaluations(
       tenant_id,planting_cycle_id,advisory_id,analysis_run_id,baseline_observation_id,followup_observation_id,
       outcome,summary,uncertainty_notes,metric_comparisons,evaluated_by_membership_id,client_mutation_id,request_hash,followup_link_id,
-      revision_no,supersedes_evaluation_id,revision_reason
-     ) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10::jsonb,$11,$12,$13,$14,$15,$16,$17)
+      revision_no,supersedes_evaluation_id,revision_reason,
+      baseline_observed_at,followup_observed_at,evidence_schema_version,evidence_hash
+     ) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10::jsonb,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21)
      RETURNING id,advisory_id AS "advisoryId",followup_observation_id AS "followupObservationId",
        revision_no AS "revisionNo",supersedes_evaluation_id AS "supersedesEvaluationId",revision_reason AS "revisionReason",
        baseline_observation_id AS "baselineObservationId",outcome,summary,uncertainty_notes AS "uncertaintyNotes",
-       metric_comparisons AS "metricComparisons",evaluated_at AS "evaluatedAt"`,
+       metric_comparisons AS "metricComparisons",evaluated_at AS "evaluatedAt",
+       baseline_observed_at AS "baselineObservedAt",followup_observed_at AS "followupObservedAt",
+       evidence_schema_version AS "evidenceSchemaVersion",evidence_hash AS "evidenceHash"`,
     [actor.tenantId,req.params.cycleId,req.params.advisoryId,linkRow.runId,req.body.baselineObservationId,
      linkRow.observationId,payload.outcome,payload.summary,payload.uncertaintyNotes,JSON.stringify(metrics.rows),
      actor.membershipId,req.body.clientMutationId,requestHash,linkRow.id,revisionNo,
-     payload.supersedesEvaluationId,payload.revisionReason]);
+     payload.supersedesEvaluationId,payload.revisionReason,baselineObservedAt,followupObservedAt,
+     evidenceSchemaVersion,evidenceHash]);
    return{statusCode:201,body:{data:inserted.rows[0],replayed:false}};
   })
  );
@@ -288,7 +308,9 @@ export async function registerPlantAnalysisAdvisoryFollowupRoutes(app:FastifyIns
       uncertainty_notes AS "uncertaintyNotes",metric_comparisons AS "metricComparisons",
       evaluated_by_membership_id AS "evaluatedByMembershipId",evaluated_at AS "evaluatedAt",
       revision_no AS "revisionNo",supersedes_evaluation_id AS "supersedesEvaluationId",
-      revision_reason AS "revisionReason"
+      revision_reason AS "revisionReason",
+      baseline_observed_at AS "baselineObservedAt",followup_observed_at AS "followupObservedAt",
+      evidence_schema_version AS "evidenceSchemaVersion",evidence_hash AS "evidenceHash"
      FROM plant_analysis_advisory_followup_evaluations
      WHERE tenant_id=$1 AND planting_cycle_id=$2 AND advisory_id=$3 AND analysis_run_id=$4
      ORDER BY followup_observation_id,revision_no ASC,id ASC LIMIT 100`,

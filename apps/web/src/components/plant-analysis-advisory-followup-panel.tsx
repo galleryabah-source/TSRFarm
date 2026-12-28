@@ -13,6 +13,7 @@ type Evaluation={
  outcome:"improved"|"unchanged"|"worsened"|"mixed"|"inconclusive";summary:string;
  uncertaintyNotes?:string|null;metricComparisons:Metric[];evaluatedAt:string;revisionNo:number;
  supersedesEvaluationId?:string|null;revisionReason?:string|null;
+ baselineObservedAt:string;followupObservedAt:string;evidenceSchemaVersion:string;evidenceHash:string|null;
 };
 type SnapshotDocument={observations:Array<{id:string;observedAt:string|null;metrics:Metric[]}>};
 const uid=()=>crypto.randomUUID();
@@ -169,6 +170,8 @@ export function PlantAnalysisAdvisoryFollowupPanel({
        </div>
        {history.length>1&&<small>Riwayat: {history.map(entry=>`v${entry.revisionNo}`).join(" → ")}</small>}
        {existing.revisionReason&&<small>Alasan revisi: {existing.revisionReason}</small>}
+       <small>Baseline: {new Date(existing.baselineObservedAt).toLocaleString("id-ID",{timeZone:"Asia/Jakarta"})} · Tindak lanjut: {new Date(existing.followupObservedAt).toLocaleString("id-ID",{timeZone:"Asia/Jakarta"})}</small>
+       <small>Evidence fingerprint: {existing.evidenceHash?existing.evidenceHash.slice(0,16)+"…":"legacy record"} · {existing.evidenceSchemaVersion}</small>
       </div>}
       {canEvaluate&&baselines.length>0&&<div className="plant-analysis-a7-form">
        <strong>{existing?"Koreksi evaluasi":"Evaluasi awal"}</strong>

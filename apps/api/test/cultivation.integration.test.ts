@@ -550,6 +550,16 @@ test("cultivation lifecycle enforces crop ownership, transitions, observations a
     assert.equal(a8ComparableMetric.interpretation,"observe_only");
     assert.ok(a8ComparableMetric.baselineMetricRecordId);
     assert.ok(a8ComparableMetric.followupMetricRecordId);
+    assert.equal(a7Evaluation.json().data.evidenceSchemaVersion,"a9-evidence-provenance-v1");
+    assert.match(a7Evaluation.json().data.evidenceHash,/^[0-9a-f]{64}$/);
+    assert.equal(new Date(a7Evaluation.json().data.baselineObservedAt).toISOString(),"2026-12-20T03:00:00.000Z");
+    assert.equal(new Date(a7Evaluation.json().data.followupObservedAt).toISOString(),
+      new Date(a7FollowupObservation.json().data.observedAt).toISOString());
+    const a7EvaluationReplayEvidence=await snapshotRegistryApp.inject({
+      method:"POST",url:`/api/v1/tenants/${tenantId}/planting-cycles/${a7CycleId}/plant-analysis/runs/${a7RunId}/advisories/${a7AdvisoryId}/followup-evaluations`,
+      headers:{authorization:`Bearer ${roleTokens.agronomist}`},payload:a7EvaluationPayload
+    });
+    assert.equal(a7EvaluationReplayEvidence.json().data.evidenceHash,a7Evaluation.json().data.evidenceHash);
     const a8NoMetricFollowup=await snapshotRegistryApp.inject({
       method:"POST",url:`/api/v1/tenants/${tenantId}/planting-cycles/${a7CycleId}/observations`,headers,
       payload:{clientMutationId:"a7000000-0000-4000-8000-000000000012",
@@ -595,6 +605,8 @@ test("cultivation lifecycle enforces crop ownership, transitions, observations a
     assert.equal(a8Correction.statusCode,201);
     assert.equal(a8Correction.json().data.revisionNo,2);
     assert.equal(a8Correction.json().data.supersedesEvaluationId,a7Evaluation.json().data.id);
+    assert.equal(a8Correction.json().data.evidenceHash,a7Evaluation.json().data.evidenceHash);
+    assert.equal(a8Correction.json().data.evidenceSchemaVersion,"a9-evidence-provenance-v1");
 
     const staleA8Correction=await snapshotRegistryApp.inject({
       method:"POST",url:`/api/v1/tenants/${tenantId}/planting-cycles/${a7CycleId}/plant-analysis/runs/${a7RunId}/advisories/${a7AdvisoryId}/followup-evaluations`,
