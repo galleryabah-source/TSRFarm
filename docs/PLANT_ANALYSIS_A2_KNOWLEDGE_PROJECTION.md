@@ -54,3 +54,19 @@ The projection is an input to a later matching/rule stage. It is not itself a ca
 7. No tenant records, audit writes, diagnosis records or care tasks are created by reading the projection.
 
 No production migration or deployment is authorized by this implementation candidate.
+
+
+## A2 API context matching — implementation candidate
+
+The A1 evidence snapshot now consumes the approved projection and returns `knowledgeMatches` keyed to the observation that supplied the historical stage context. Matching is fail-closed and limited to dimensions with canonical values already present on the tenant-owned cycle:
+
+- Crop must match exactly.
+- Variety and growth stage may match exactly, or be null on the claim to represent crop-wide/stage-agnostic scope.
+- Country must match exactly when the claim specifies it.
+- Cultivation system and soil context use normalized exact text equality only.
+- Claims specifying a region code, climate context or non-empty structured applicability are withheld until canonical context registries and mapping rules exist.
+- Only claims with eligible review/source evidence in the approved projection can be returned.
+
+A claim match is an evidence candidate, not a diagnosis. A stage-specific claim never matches an observation whose historical stage snapshot is NULL. The current mutable cycle stage is not used to backfill history. The API response labels the matching policy as `exact_known_dimensions_only` and surfaces the dimensions that remain unsupported.
+
+Verification includes a PostgreSQL integration fixture proving that a published, reviewed rice claim matches an observation with the corresponding historical stage and does not match a backdated observation with no recorded stage.
