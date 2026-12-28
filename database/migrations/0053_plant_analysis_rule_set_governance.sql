@@ -45,8 +45,8 @@ CREATE TABLE plant_analysis_rule_set_revisions (
   engine_version text NOT NULL CHECK (length(trim(engine_version)) BETWEEN 1 AND 40),
   rules_document jsonb NOT NULL CHECK (
     jsonb_typeof(rules_document)='object'
-    AND jsonb_typeof(rules_document->'rules')='array'
-    AND jsonb_array_length(rules_document->'rules') > 0
+    AND CASE WHEN jsonb_typeof(rules_document->'rules')='array'
+      THEN jsonb_array_length(rules_document->'rules') > 0 ELSE false END
   ),
   content_sha256 char(64) NOT NULL CHECK (content_sha256 ~ '^[0-9a-f]{64}$'),
   risk_class text NOT NULL CHECK (risk_class IN ('low','medium','high')),
@@ -57,6 +57,7 @@ CREATE TABLE plant_analysis_rule_set_revisions (
   approved_by_user_id uuid REFERENCES app_users(id) ON DELETE RESTRICT,
   published_by_user_id uuid REFERENCES app_users(id) ON DELETE RESTRICT,
   withdrawn_by_user_id uuid REFERENCES app_users(id) ON DELETE RESTRICT,
+  superseded_by_user_id uuid REFERENCES app_users(id) ON DELETE RESTRICT,
   superseded_by_revision_id uuid REFERENCES plant_analysis_rule_set_revisions(id) ON DELETE RESTRICT,
   submitted_at timestamptz,
   approved_at timestamptz,
@@ -78,8 +79,8 @@ CREATE TABLE plant_analysis_rule_set_revisions (
     OR (published_at IS NOT NULL AND published_by_user_id IS NOT NULL)),
   CHECK (status<>'withdrawn' OR (withdrawn_at IS NOT NULL AND withdrawn_by_user_id IS NOT NULL
     AND length(trim(coalesce(lifecycle_reason,''))) >= 10)),
-  CHECK (status<>'superseded' OR (superseded_at IS NOT NULL AND superseded_by_revision_id IS NOT NULL
-    AND length(trim(coalesce(lifecycle_reason,''))) >= 10))
+  CHECK (status<>'superseded' OR (superseded_at IS NOT NULL AND superseded_by_user_id IS NOT NULL
+    AND superseded_by_revision_id IS NOT NULL AND length(trim(coalesce(lifecycle_reason,''))) >= 10))
 );
 CREATE INDEX idx_plant_analysis_rule_revision_status
   ON plant_analysis_rule_set_revisions(rule_set_id,status,effective_from,effective_until);
@@ -210,6 +211,11 @@ BEGIN
     RETURN OLD;
   END IF;
 
+  IF OLD.status<>'draft' AND NEW.status IS NOT DISTINCT FROM OLD.status THEN
+    RAISE EXCEPTION 'non-draft rule-set revisions are immutable except for an approved lifecycle transition'
+      USING ERRCODE='55000';
+  END IF;
+
   IF OLD.status<>'draft' AND (
     NEW.rule_set_id IS DISTINCT FROM OLD.rule_set_id
     OR NEW.revision_no IS DISTINCT FROM OLD.revision_no
@@ -224,6 +230,31 @@ BEGIN
   ) THEN
     RAISE EXCEPTION 'submitted rule-set revision content and scope are immutable; create a new revision'
       USING ERRCODE='55000';
+  END IF;
+
+  IF OLD.status='submitted' AND NEW.status='approved' AND (
+    NEW.submitted_by_user_id IS DISTINCT FROM OLD.submitted_by_user_id
+    OR NEW.submitted_at IS DISTINCT FROM OLD.submitted_at
+  ) THEN
+    RAISE EXCEPTION 'submission metadata is immutable after submission' USING ERRCODE='55000';
+  END IF;
+  IF OLD.status='approved' AND NEW.status='published' AND (
+    NEW.submitted_by_user_id IS DISTINCT FROM OLD.submitted_by_user_id
+    OR NEW.submitted_at IS DISTINCT FROM OLD.submitted_at
+    OR NEW.approved_by_user_id IS DISTINCT FROM OLD.approved_by_user_id
+    OR NEW.approved_at IS DISTINCT FROM OLD.approved_at
+  ) THEN
+    RAISE EXCEPTION 'submission and approval metadata are immutable after approval' USING ERRCODE='55000';
+  END IF;
+  IF OLD.status='published' AND NEW.status IN ('withdrawn','superseded') AND (
+    NEW.submitted_by_user_id IS DISTINCT FROM OLD.submitted_by_user_id
+    OR NEW.submitted_at IS DISTINCT FROM OLD.submitted_at
+    OR NEW.approved_by_user_id IS DISTINCT FROM OLD.approved_by_user_id
+    OR NEW.approved_at IS DISTINCT FROM OLD.approved_at
+    OR NEW.published_by_user_id IS DISTINCT FROM OLD.published_by_user_id
+    OR NEW.published_at IS DISTINCT FROM OLD.published_at
+  ) THEN
+    RAISE EXCEPTION 'published revision metadata is immutable' USING ERRCODE='55000';
   END IF;
 
   IF NEW.status IS DISTINCT FROM OLD.status AND NOT (
@@ -241,16 +272,16 @@ BEGIN
       RAISE EXCEPTION 'submission actor is required' USING ERRCODE='23514';
     END IF;
     NEW.submitted_at := coalesce(NEW.submitted_at,now());
-    IF jsonb_typeof(NEW.rules_document->'rules')<>'array'
-       OR jsonb_array_length(NEW.rules_document->'rules')=0 THEN
+    IF CASE WHEN jsonb_typeof(NEW.rules_document->'rules')='array'
+      THEN jsonb_array_length(NEW.rules_document->'rules')=0 ELSE true END THEN
       RAISE EXCEPTION 'submitted rule set must contain at least one rule' USING ERRCODE='23514';
     END IF;
     IF EXISTS (
       SELECT 1 FROM jsonb_array_elements(NEW.rules_document->'rules') rule
       WHERE jsonb_typeof(rule)<>'object'
         OR nullif(trim(rule->>'ruleCode'),'') IS NULL
-        OR jsonb_typeof(rule->'requiredConditions')<>'array'
-        OR jsonb_array_length(rule->'requiredConditions')=0
+        OR CASE WHEN jsonb_typeof(rule->'requiredConditions')='array'
+          THEN jsonb_array_length(rule->'requiredConditions')=0 ELSE true END
     ) THEN
       RAISE EXCEPTION 'each submitted rule requires a unique ruleCode and non-empty requiredConditions'
         USING ERRCODE='23514';
@@ -388,6 +419,7 @@ BEGIN
 
   IF OLD.status='published' AND NEW.status='superseded' THEN
     IF NEW.superseded_by_revision_id IS NULL OR NEW.superseded_by_revision_id=NEW.id
+       OR NEW.superseded_by_user_id IS NULL
        OR length(trim(coalesce(NEW.lifecycle_reason,'')))<10 THEN
       RAISE EXCEPTION 'superseding revision and reason are required' USING ERRCODE='23514';
     END IF;
@@ -453,6 +485,15 @@ BEGIN
     RAISE EXCEPTION 'source references and fixtures are immutable after rule-set submission'
       USING ERRCODE='55000';
   END IF;
+  IF TG_OP='UPDATE' THEN
+    SELECT status INTO target_status
+    FROM tsrfarm.plant_analysis_rule_set_revisions
+    WHERE id=OLD.revision_id;
+    IF target_status IS DISTINCT FROM 'draft' THEN
+      RAISE EXCEPTION 'cannot move source references or fixtures out of a submitted revision'
+        USING ERRCODE='55000';
+    END IF;
+  END IF;
   IF TG_OP='DELETE' THEN RETURN OLD; END IF;
   RETURN NEW;
 END;
@@ -481,7 +522,7 @@ BEGIN
     WHEN 'approved' THEN NEW.approved_by_user_id
     WHEN 'published' THEN NEW.published_by_user_id
     WHEN 'withdrawn' THEN NEW.withdrawn_by_user_id
-    WHEN 'superseded' THEN NEW.published_by_user_id
+    WHEN 'superseded' THEN NEW.superseded_by_user_id
     ELSE NULL END;
   IF actor_id IS NULL THEN
     RAISE EXCEPTION 'lifecycle event actor is required' USING ERRCODE='23514';
