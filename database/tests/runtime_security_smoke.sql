@@ -290,6 +290,31 @@ BEGIN
 END;
 $analysis_review_ledger_privileges$;
 
+DO $analysis_advisory_ledger_privileges$
+BEGIN
+  IF (SELECT count(*) FROM tsrfarm.plant_analysis_advisories) <> 0
+     OR (SELECT count(*) FROM tsrfarm.plant_analysis_advisory_events) <> 0 THEN
+    RAISE EXCEPTION 'A6 advisory ledgers must fail closed without tenant context';
+  END IF;
+  IF NOT has_table_privilege(current_user,'tsrfarm.plant_analysis_advisories','SELECT')
+     OR NOT has_table_privilege(current_user,'tsrfarm.plant_analysis_advisories','INSERT')
+     OR has_table_privilege(current_user,'tsrfarm.plant_analysis_advisories','UPDATE')
+     OR has_table_privilege(current_user,'tsrfarm.plant_analysis_advisories','DELETE')
+     OR has_table_privilege(current_user,'tsrfarm.plant_analysis_advisories','TRUNCATE')
+     OR has_table_privilege(current_user,'tsrfarm.plant_analysis_advisories','REFERENCES')
+     OR has_table_privilege(current_user,'tsrfarm.plant_analysis_advisories','TRIGGER')
+     OR NOT has_table_privilege(current_user,'tsrfarm.plant_analysis_advisory_events','SELECT')
+     OR NOT has_table_privilege(current_user,'tsrfarm.plant_analysis_advisory_events','INSERT')
+     OR has_table_privilege(current_user,'tsrfarm.plant_analysis_advisory_events','UPDATE')
+     OR has_table_privilege(current_user,'tsrfarm.plant_analysis_advisory_events','DELETE')
+     OR has_table_privilege(current_user,'tsrfarm.plant_analysis_advisory_events','TRUNCATE')
+     OR has_table_privilege(current_user,'tsrfarm.plant_analysis_advisory_events','REFERENCES')
+     OR has_table_privilege(current_user,'tsrfarm.plant_analysis_advisory_events','TRIGGER') THEN
+    RAISE EXCEPTION 'A6 advisory runtime grants must be SELECT/INSERT only';
+  END IF;
+END;
+$analysis_advisory_ledger_privileges$;
+
 DO $platform_privileges$
 DECLARE
   table_name text;
@@ -619,7 +644,7 @@ DECLARE
     'sync_device_credentials', 'sync_device_enrollment_challenges',
     'crops', 'crop_varieties', 'growth_stages', 'crop_metrics', 'crop_metric_interpretations',
     'published_crop_encyclopedia', 'approved_agronomy_evidence', 'approved_plant_health_evidence',
-    'published_plant_analysis_rule_sets', 'plant_analysis_evidence_snapshots', 'plant_analysis_runs', 'plant_analysis_reviews'
+    'published_plant_analysis_rule_sets', 'plant_analysis_evidence_snapshots', 'plant_analysis_runs', 'plant_analysis_reviews', 'plant_analysis_advisories', 'plant_analysis_advisory_events'
   ];
 BEGIN
   -- Check effective privileges, including inherited grants and PUBLIC, rather
@@ -766,7 +791,9 @@ BEGIN
         'guard_costing_run_snapshot_immutability',
         'guard_plant_analysis_evidence_snapshot_immutability',
         'guard_plant_analysis_run_immutability',
-        'guard_plant_analysis_review_immutability'
+        'guard_plant_analysis_review_immutability',
+        'guard_plant_analysis_advisory_immutability',
+        'guard_plant_analysis_advisory_event'
       )
   LOOP
     audited_count := audited_count + 1;
