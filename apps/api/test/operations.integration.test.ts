@@ -2397,6 +2397,15 @@ test("agricultural operations enforce role, assignment, cycle integrity and offl
       assert.equal(replayedOutcome.statusCode,200);
       assert.equal(replayedOutcome.json().replayed,true);
       assert.equal(replayedOutcome.json().data.id,evaluated.json().data.id);
+      const adminOutcomeReplay=await outcomeOwnerApp.inject({
+        method:"POST",url:outcomeUrl,headers:headers(adminToken),payload:outcomePayload
+      });
+      assert.equal(adminOutcomeReplay.statusCode,200,
+        "admin must be authorized to assess care-task outcomes");
+      assert.equal(adminOutcomeReplay.json().replayed,true,
+        "admin assessment retry must replay the owner's committed evaluation");
+      assert.equal(adminOutcomeReplay.json().data.id,evaluated.json().data.id);
+
       const changedOutcomeReplay=await outcomeOwnerApp.inject({
         method:"POST",url:outcomeUrl,headers:headers(ownerToken),
         payload:{...outcomePayload,outcome:"mixed"}
