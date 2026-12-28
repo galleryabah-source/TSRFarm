@@ -135,7 +135,14 @@ export function registerPlantAnalysisAdvisoryRoutes(app:FastifyInstance,pool:Poo
       a.policy_version AS "policyVersion",a.risk_class AS "riskClass",a.action,
       a.candidate_codes AS "candidateCodes",a.evidence_ids AS "evidenceIds",
       a.advisory_document AS "advisoryDocument",a.advisory_sha256 AS "advisorySha256",
-      a.status,a.created_at AS "createdAt",
+      CASE
+        WHEN bool_or(e.event_type='completed') THEN 'completed'
+        WHEN bool_or(e.event_type='withdrawn') THEN 'withdrawn'
+        WHEN bool_or(e.event_type='expired') THEN 'expired'
+        WHEN bool_or(e.event_type='acknowledged') THEN 'acknowledged'
+        ELSE a.status
+      END AS status,
+      a.created_at AS "createdAt",
       COALESCE(jsonb_agg(e.event_document ORDER BY e.occurred_at,e.id)
         FILTER(WHERE e.id IS NOT NULL),'[]'::jsonb) AS events
      FROM plant_analysis_advisories a
