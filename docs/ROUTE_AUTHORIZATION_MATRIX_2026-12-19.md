@@ -1,7 +1,7 @@
 # TSRFARM — Route Authorization Matrix
 
 **Snapshot:** `integration/tsrfarm-plant-health-effectiveness`, 2026-12-24  
-**Status:** 101 route patterns are registered, including A1 immutable evidence snapshots, A2 governed knowledge matching, A3 immutable analysis runs and A4 human review ledger; full route × role × method × object integration acceptance remains OPEN.  
+**Status:** 99 route patterns are registered, including A1 immutable evidence snapshots, A2 governed knowledge matching, A3 immutable analysis runs and A4 human review ledger; full route × role × method × object integration acceptance remains OPEN.  
 **Purpose:** Enumerate every registered API route in the current API composition and bind it to its authentication, permission and object-scope requirements.
 
 This matrix is derived from route registration in `apps/api/src/app.ts` and route modules. It is not proof that every authorization branch has passing adversarial integration coverage. Update this inventory whenever a route is added, removed or changes its permission contract.
@@ -97,7 +97,7 @@ This matrix is derived from route registration in `apps/api/src/app.ts` and rout
 | POST | `/api/v1/tenants/:tenantId/sync/bootstrap/:sessionId/invalidate` | OIDC + active membership | `device:manage` + owner/admin | Session + actor tenant; administrative recovery action, independent of device credential |
 | GET | `/api/v1/tenants/:tenantId/sync/bootstrap/:sessionId/items` | OIDC + active membership + device credential | `sync:pull` | Session + tenant + verified creating device |
 
-**Exact route-registration count:** 101 API route patterns, enforced by `apps/api/test/route-inventory.test.ts`. This table is a security summary; the test is the canonical drift guard.
+**Exact route-registration count:** 99 API route patterns, enforced by `apps/api/test/route-inventory.test.ts`. This table is a security summary; the test is the canonical drift guard.
 
 ## 3. Role permission matrix
 
