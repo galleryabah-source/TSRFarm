@@ -37,9 +37,9 @@ BEGIN
   WHERE c.conrelid='tsrfarm.weather_observation_snapshots'::regclass
     AND c.contype='u'
     AND (
-      SELECT array_agg(a.attname::text ORDER BY key.ordinality)
-      FROM unnest(c.conkey) WITH ORDINALITY AS key(attnum,ordinality)
-      JOIN pg_attribute a ON a.attrelid=c.conrelid AND a.attnum=key.attnum
+      SELECT array_agg(a.attname::text ORDER BY column_key.ordinality)
+      FROM unnest(c.conkey) WITH ORDINALITY AS column_key(attnum,ordinality)
+      JOIN pg_attribute a ON a.attrelid=c.conrelid AND a.attnum=column_key.attnum
     ) = ARRAY[
       'tenant_id','location_id','provider_code','provider_product',
       'provider_observed_at','payload_sha256'
@@ -89,9 +89,9 @@ BEGIN
   WHERE c.conrelid='tsrfarm.weather_forecast_runs'::regclass
     AND c.contype='u'
     AND (
-      SELECT array_agg(a.attname::text ORDER BY key.ordinality)
-      FROM unnest(c.conkey) WITH ORDINALITY AS key(attnum,ordinality)
-      JOIN pg_attribute a ON a.attrelid=c.conrelid AND a.attnum=key.attnum
+      SELECT array_agg(a.attname::text ORDER BY column_key.ordinality)
+      FROM unnest(c.conkey) WITH ORDINALITY AS column_key(attnum,ordinality)
+      JOIN pg_attribute a ON a.attrelid=c.conrelid AND a.attnum=column_key.attnum
     ) = ARRAY[
       'tenant_id','location_id','provider_code','provider_run_at','payload_sha256'
     ]::text[];
