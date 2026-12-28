@@ -54,6 +54,7 @@ test("cultivation lifecycle enforces crop ownership, transitions, observations a
   const tenantId = "10000000-0000-4000-8000-000000000001";
   const plotId = "10000000-0000-4000-8000-000000000033";
   const pool = new Pool({ connectionString: databaseUrl, max: 1 });
+  const adminPool = new Pool({ connectionString: process.env.DATABASE_URL, max: 1 });
   const tenantQuery = async (sql: string, values: unknown[] = []) => {
     const client = await pool.connect();
     try {
@@ -476,21 +477,21 @@ test("cultivation lifecycle enforces crop ownership, transitions, observations a
       [tenantId]
     );
     const reviewerId = reviewer.rows[0]?.id as string;
-    const source = await pool.query(
+    const source = await adminPool.query(
       "INSERT INTO knowledge_sources(source_type,title,publisher,canonical_url,trust_tier) VALUES ('government','CI rice disease diagnostic source','TSRFarm CI','https://example.invalid/ci/rice-disease',1) RETURNING id"
     );
-    const document = await pool.query(
+    const document = await adminPool.query(
       "INSERT INTO knowledge_documents(source_id,document_type,title,language_code) VALUES ($1,'technical_guide','CI rice disease guide','id') RETURNING id",
       [source.rows[0].id]
     );
-    const documentVersion = await pool.query(
+    const documentVersion = await adminPool.query(
       "INSERT INTO knowledge_document_versions(document_id,content_sha256,usage_permission) VALUES ($1,repeat('d',64),'derived_facts') RETURNING id",
       [document.rows[0].id]
     );
-    const topic = await pool.query(
+    const topic = await adminPool.query(
       "INSERT INTO knowledge_topics(topic_code,title,domain) VALUES ('ci.api.plant-analysis.rice-disease','CI rice disease diagnostic','disease') RETURNING id"
     );
-    const claim = await pool.query(
+    const claim = await adminPool.query(
       `INSERT INTO knowledge_claims(
          topic_id,crop_id,growth_stage_id,country_code,claim_type,statement,
          evidence_class,risk_class,workflow_status
@@ -499,25 +500,25 @@ test("cultivation lifecycle enforces crop ownership, transitions, observations a
          'official_guidance','low','approved') RETURNING id`,
       [topic.rows[0].id, cropId, payload.growthStageId]
     );
-    await pool.query(
+    await adminPool.query(
       "INSERT INTO knowledge_claim_sources(claim_id,document_version_id,locator,relationship) VALUES ($1,$2,'section:diagnostic','supports')",
       [claim.rows[0].id, documentVersion.rows[0].id]
     );
-    const revision = await pool.query(
+    const revision = await adminPool.query(
       "INSERT INTO knowledge_revisions(topic_id,revision_no,status,required_review_level,summary) VALUES ($1,1,'draft','R2','CI API stage-scoped knowledge projection') RETURNING id",
       [topic.rows[0].id]
     );
-    await pool.query(
+    await adminPool.query(
       "INSERT INTO knowledge_revision_claims(revision_id,claim_id) VALUES ($1,$2)",
       [revision.rows[0].id, claim.rows[0].id]
     );
-    await pool.query(
+    await adminPool.query(
       `INSERT INTO knowledge_reviews(target_type,target_id,review_level,decision,reviewer_user_id,rationale,reviewed_at)
        VALUES ('claim',$1,'R2','approved',$3,'CI review approves scoped diagnostic claim.',clock_timestamp()),
               ('revision',$2,'R2','approved',$3,'CI review approves scoped diagnostic revision.',clock_timestamp())`,
       [claim.rows[0].id, revision.rows[0].id, reviewerId]
     );
-    await pool.query(
+    await adminPool.query(
       "UPDATE knowledge_revisions SET status='published',approved_by=$2,approved_at=now(),published_at=now() WHERE id=$1",
       [revision.rows[0].id, reviewerId]
     );
@@ -1109,6 +1110,7 @@ test("cultivation lifecycle enforces crop ownership, transitions, observations a
   } finally {
     if(outcomeEvaluationApp) await outcomeEvaluationApp.close();
     await app.close();
+    await adminPool.end();
     await pool.end();
     if (previous.issuer === undefined) delete process.env.AUTH_ISSUER; else process.env.AUTH_ISSUER = previous.issuer;
     if (previous.audience === undefined) delete process.env.AUTH_AUDIENCE; else process.env.AUTH_AUDIENCE = previous.audience;
