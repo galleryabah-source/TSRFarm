@@ -125,6 +125,7 @@ jobs:
           psql -v ON_ERROR_STOP=1 -f database/tests/approved_plant_health_evidence_smoke.sql
           psql -v ON_ERROR_STOP=1 -f database/tests/approved_plant_analysis_rule_sets_smoke.sql
           psql -v ON_ERROR_STOP=1 -f database/tests/plant_analysis_evidence_snapshot_registry_smoke.sql
+          psql -v ON_ERROR_STOP=1 -f database/tests/plant_analysis_run_ledger_smoke.sql
 
       - name: Run cultivation lifecycle schema checks
         run: psql -v ON_ERROR_STOP=1 -f database/tests/cultivation_lifecycle_smoke.sql
