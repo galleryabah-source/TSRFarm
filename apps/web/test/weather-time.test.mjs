@@ -7,8 +7,11 @@ const instant = "2026-12-28T00:00:00.000Z";
 test("weather timestamp uses the farm IANA timezone", () => {
   const actual = formatWeatherTimestamp(instant, "Asia/Makassar");
   const expected = new Intl.DateTimeFormat("id-ID", {
-    dateStyle: "medium",
-    timeStyle: "short",
+    year: "numeric",
+    month: "short",
+    day: "numeric",
+    hour: "2-digit",
+    minute: "2-digit",
     timeZoneName: "short",
     timeZone: "Asia/Makassar"
   }).format(new Date(instant));
@@ -20,8 +23,11 @@ test("weather timestamp uses the farm IANA timezone", () => {
 test("weather timestamp safely falls back to UTC for an invalid farm timezone", () => {
   const actual = formatWeatherTimestamp(instant, "Not/A_Real_Zone");
   const expected = new Intl.DateTimeFormat("id-ID", {
-    dateStyle: "medium",
-    timeStyle: "short",
+    year: "numeric",
+    month: "short",
+    day: "numeric",
+    hour: "2-digit",
+    minute: "2-digit",
     timeZoneName: "short",
     timeZone: "UTC"
   }).format(new Date(instant));
