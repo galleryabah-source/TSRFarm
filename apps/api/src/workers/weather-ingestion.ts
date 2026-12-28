@@ -139,13 +139,15 @@ async function processClaim(claim: ClaimedWeatherLocation): Promise<void> {
 
     if (weather.status === "available") {
       await persistWeatherContext(
-        client, claim.tenant_id, location, claim.membership_id, weather
+        client, claim.tenant_id, location, claim.membership_id, weather,
+        claim.attempt
       );
     } else {
       await recordWeatherProviderFailure(
         client, claim.tenant_id, location, claim.membership_id,
         weather.status, weather.reason,
-        Math.min(21600, 60 * (2 ** Math.min(Math.max(claim.attempt - 1, 0), 8)))
+        Math.min(21600, 60 * (2 ** Math.min(Math.max(claim.attempt - 1, 0), 8))),
+        claim.attempt
       );
     }
 
