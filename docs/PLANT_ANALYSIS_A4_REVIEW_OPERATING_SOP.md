@@ -53,7 +53,7 @@ Use relevant local authorities or qualified specialists for regulated and emerge
 
 ## 6. Corrections, appeals and audit
 
-A4 review records are immutable. A correction is a new review event with a new idempotency key; it must identify the earlier review and explain the correction in rationale. The application must retain the prior event and display the sequence. A tenant may request a separate appeal/escalation process; this SOP does not itself create an appeal endpoint.
+A4 review records are immutable. A correction is a new review event with a new idempotency key; until a structured supersedes-review field is introduced, the reviewer must identify the earlier review ID in the rationale and explain the correction. The application must retain the prior event and display the sequence. A tenant may request a separate appeal/escalation process; this SOP does not itself create an appeal endpoint.
 
 Review history must be access-controlled, tenant-isolated, backed up and retained according to an approved retention schedule. Access, export, retention and deletion exceptions require privacy/legal approval. Do not promise deletion where an audit/legal retention obligation applies.
 
