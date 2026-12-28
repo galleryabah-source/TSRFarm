@@ -148,6 +148,6 @@ A disposable TEMP-table benchmark measures bootstrap preflight aggregation, snap
 
 ### Exact-head benchmark evidence
 
-At code head `bb13a59720f6b86e282d922e56eda107ee6ff4dd`, the disposable benchmark measured 1k/10k/50k records. Preflight aggregation was 2.95/23.90/117.81 ms; materialization was 2.88/24.83/121.49 ms; logical JSON payload was 1.07/10.69/53.53 MB; temporary relation size was 1.50/14.36/71.52 MB. These are synthetic CI measurements only. No quota is approved from this sample.
+On head `140b4a14b9d2327e32692990acc307eb0c78c2a6`, the latest disposable staging benchmark measured 1k/10k/50k records. Preflight aggregation was 3.56/30.09/148.38 ms; materialization was 3.49/33.63/168.53 ms; logical JSON payload was 1.07/10.69/53.53 MB; temporary relation size was 1.50/14.36/71.52 MB. These are synthetic disposable-staging measurements only. No quota is approved from this sample.
 
-Exact-head CI: [Database checks](https://github.com/galleryabah-source/TSRFarm/actions/runs/52213654660), [API checks](https://github.com/galleryabah-source/TSRFarm/actions/runs/52213654598), and [disposable staging](https://github.com/galleryabah-source/TSRFarm/actions/runs/52213654657) all PASS.
+Exact-head CI: [Database checks](https://github.com/galleryabah-source/TSRFarm/actions/runs/52214728494), [API checks](https://github.com/galleryabah-source/TSRFarm/actions/runs/52214728487), and [disposable staging](https://github.com/galleryabah-source/TSRFarm/actions/runs/52214728745) all PASS. Migration order and exact runner parity passed for all 56 canonical migrations.
