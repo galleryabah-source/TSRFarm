@@ -53,7 +53,7 @@ VALUES ('c7100000-0000-4000-8000-000000000001','c1100000-0000-4000-8000-00000000
 INSERT INTO plant_analysis_evidence_snapshots (
  tenant_id,planting_cycle_id,as_of_date,client_mutation_id,content_sha256,
  snapshot_document,observation_count,metric_count,plant_health_case_count,
- evidence_count,historical_stage_count,captured_by_membership_id
+ evidence_count,historical_stage_count,captured_by_membership_id,schema_version,assembler_version
 ) VALUES (
  'c1100000-0000-4000-8000-000000000001','c7100000-0000-4000-8000-000000000001',
  DATE '2026-12-28','c8100000-0000-4000-8000-000000000001',repeat('a',64),
@@ -61,7 +61,7 @@ INSERT INTO plant_analysis_evidence_snapshots (
   'assemblerVersion','a1-differential-input-v1',
   'tenantId','c1100000-0000-4000-8000-000000000001',
   'cycleId','c7100000-0000-4000-8000-000000000001','asOfDate','2026-12-28'),
- 0,0,0,0,0,'c3100000-0000-4000-8000-000000000001'
+ 0,0,0,0,0,'c3100000-0000-4000-8000-000000000001','plant-analysis-evidence-snapshot-v1','a1-differential-input-v1'
 );
 
 DO $snapshot_immutability$
@@ -70,7 +70,7 @@ BEGIN
     INSERT INTO plant_analysis_evidence_snapshots (
       tenant_id,planting_cycle_id,as_of_date,client_mutation_id,content_sha256,
       snapshot_document,observation_count,metric_count,plant_health_case_count,
-      evidence_count,historical_stage_count,captured_by_membership_id
+      evidence_count,historical_stage_count,captured_by_membership_id,schema_version,assembler_version
     ) VALUES (
       'c1100000-0000-4000-8000-000000000001','c7100000-0000-4000-8000-000000000001',
       DATE '2026-12-28','c8100000-0000-4000-8000-000000000001',repeat('b',64),
@@ -78,7 +78,7 @@ BEGIN
         'assemblerVersion','a1-differential-input-v1',
         'tenantId','c1100000-0000-4000-8000-000000000001',
         'cycleId','c7100000-0000-4000-8000-000000000001','asOfDate','2026-12-28'),
-      0,0,0,0,0,'c3100000-0000-4000-8000-000000000001'
+      0,0,0,0,0,'c3100000-0000-4000-8000-000000000001','plant-analysis-evidence-snapshot-v1','a1-differential-input-v1'
     );
     RAISE EXCEPTION 'duplicate snapshot idempotency key unexpectedly succeeded';
   EXCEPTION WHEN unique_violation THEN NULL;
@@ -100,7 +100,7 @@ BEGIN
     INSERT INTO plant_analysis_evidence_snapshots (
       tenant_id,planting_cycle_id,as_of_date,client_mutation_id,content_sha256,
       snapshot_document,observation_count,metric_count,plant_health_case_count,
-      evidence_count,historical_stage_count,captured_by_membership_id
+      evidence_count,historical_stage_count,captured_by_membership_id,schema_version,assembler_version
     ) VALUES (
       'd1100000-0000-4000-8000-000000000001','c7100000-0000-4000-8000-000000000001',
       DATE '2026-12-28','d8100000-0000-4000-8000-000000000001',repeat('b',64),
@@ -108,7 +108,7 @@ BEGIN
        'assemblerVersion','a1-differential-input-v1',
        'tenantId','d1100000-0000-4000-8000-000000000001',
        'cycleId','c7100000-0000-4000-8000-000000000001','asOfDate','2026-12-28'),
-      0,0,0,0,0,'d3100000-0000-4000-8000-000000000001'
+      0,0,0,0,0,'d3100000-0000-4000-8000-000000000001','plant-analysis-evidence-snapshot-v1','a1-differential-input-v1'
     );
     RAISE EXCEPTION 'cross-tenant cycle reference unexpectedly succeeded';
   EXCEPTION WHEN foreign_key_violation THEN NULL;
