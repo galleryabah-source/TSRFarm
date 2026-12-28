@@ -185,6 +185,7 @@ CREATE TABLE plant_analysis_advisory_events (
   actor_role text NOT NULL,
   occurred_at timestamptz NOT NULL DEFAULT clock_timestamp(),
   UNIQUE (tenant_id,id),
+  UNIQUE (tenant_id,advisory_id,event_type),
   FOREIGN KEY (tenant_id,advisory_id)
     REFERENCES plant_analysis_advisories(tenant_id,id) ON DELETE RESTRICT,
   FOREIGN KEY (tenant_id,actor_membership_id)
@@ -208,6 +209,7 @@ SET search_path = pg_catalog, tsrfarm, pg_temp
 AS $$
 DECLARE
   actor_record record;
+  advisory_record record;
 BEGIN
   IF TG_OP<>'INSERT' THEN
     RAISE EXCEPTION 'plant-analysis advisory events are append-only'
@@ -220,6 +222,55 @@ BEGIN
   IF actor_record.status IS DISTINCT FROM 'active'
      OR actor_record.role IS DISTINCT FROM NEW.actor_role THEN
     RAISE EXCEPTION 'advisory event actor must be an active tenant membership'
+      USING ERRCODE='23514';
+  END IF;
+
+  SELECT status,created_by_membership_id INTO advisory_record
+  FROM plant_analysis_advisories
+  WHERE tenant_id=NEW.tenant_id AND id=NEW.advisory_id;
+  IF advisory_record.status IS NULL THEN
+    RAISE EXCEPTION 'advisory event requires an existing tenant-scoped advisory'
+      USING ERRCODE='23503';
+  END IF;
+
+  IF NEW.event_type='created' THEN
+    IF NEW.actor_membership_id<>advisory_record.created_by_membership_id
+       OR EXISTS (
+         SELECT 1 FROM plant_analysis_advisory_events
+         WHERE tenant_id=NEW.tenant_id AND advisory_id=NEW.advisory_id
+       ) THEN
+      RAISE EXCEPTION 'created event must be the first event and match the advisory author'
+        USING ERRCODE='23514';
+    END IF;
+  ELSE
+    IF NOT EXISTS (
+      SELECT 1 FROM plant_analysis_advisory_events
+      WHERE tenant_id=NEW.tenant_id AND advisory_id=NEW.advisory_id
+        AND event_type='created'
+    ) THEN
+      RAISE EXCEPTION 'advisory lifecycle must begin with a created event'
+        USING ERRCODE='23514';
+    END IF;
+  END IF;
+
+  IF NEW.event_type='acknowledged' AND advisory_record.status<>'awaiting_acknowledgement' THEN
+    RAISE EXCEPTION 'only an advisory awaiting acknowledgement may be acknowledged'
+      USING ERRCODE='23514';
+  END IF;
+  IF NEW.event_type='completed' AND (
+      advisory_record.status<>'acknowledged'
+      OR NOT EXISTS (
+        SELECT 1 FROM plant_analysis_advisory_events
+        WHERE tenant_id=NEW.tenant_id AND advisory_id=NEW.advisory_id
+          AND event_type='acknowledged'
+      )
+    ) THEN
+    RAISE EXCEPTION 'only an acknowledged advisory may be completed'
+      USING ERRCODE='23514';
+  END IF;
+  IF NEW.event_type IN ('withdrawn','expired')
+     AND advisory_record.status IN ('completed','withdrawn','expired') THEN
+    RAISE EXCEPTION 'terminal advisory cannot transition again'
       USING ERRCODE='23514';
   END IF;
 
