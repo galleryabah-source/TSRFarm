@@ -13,6 +13,7 @@ import {
   type DifferentialResult,
   type RuleEvaluationContext
 } from "../plant-analysis/differential-evaluator.js";
+import { validateDiagnosisEvidenceReferences } from "../plant-analysis/diagnosis-evidence-validator.js";
 import {
   adaptPublishedRuleSet,
   type PublishedRuleSetRow
@@ -526,6 +527,21 @@ export async function registerPlantAnalysisRunLedgerRoutes(
           return {historicalStageId,a2:a2Summary,result};
         });
 
+        const evidenceValidation = validateDiagnosisEvidenceReferences({
+          canonicalEvidenceIds:evidence.map(item=>item.id),
+          stageEvaluations
+        });
+        if (!evidenceValidation.valid) {
+          return {
+            statusCode:500,
+            body:{error:{
+              code:"ANALYSIS_EVIDENCE_INTEGRITY_FAILED",
+              message:"Referensi bukti, rule atau sumber hasil analisis tidak konsisten dengan snapshot A1/A2. Run tidak disimpan.",
+              details:evidenceValidation.issues
+            }}
+          };
+        }
+
         const statuses = stageEvaluations.map(item=>item.result.analysisStatus);
         const analysisStatus:DifferentialResult["analysisStatus"] =
           statuses.includes("conflicted") ? "conflicted"
@@ -571,6 +587,7 @@ export async function registerPlantAnalysisRunLedgerRoutes(
           ruleSetManifestSha256,
           availablePublishedRuleSetVersions,
           stageEvaluations,
+          evidenceValidation,
           inputQuality:{
             ...snapshot.quality,
             claimsEvaluated:claims.length,
