@@ -669,6 +669,39 @@ test("cultivation lifecycle enforces crop ownership, transitions, observations a
       assert.equal(concurrentReplayed?.json().replayed,true);
       assert.equal(concurrentReplayed?.json().data.id,concurrentCreated?.json().data.id);
       assert.equal(concurrentReplayed?.json().data.revisionNo,2);
+
+      // A single tenant mutation key cannot be raced across two different
+      // advisory/follow-up pairs: one payload wins, the changed payload gets
+      // the deterministic idempotency conflict rather than a database 500.
+      const crossPairMutationId="a1300000-0000-4000-8000-000000000002";
+      const crossPairPayloads=[
+        {
+          ...a7EvaluationPayload,
+          clientMutationId:crossPairMutationId,
+          outcome:"mixed" as const,
+          summary:"Concurrent key reuse on the original follow-up pair.",
+          supersedesEvaluationId:accepted?.json().data.id,
+          revisionReason:"Correction recorded after the concurrent A12 revision."
+        },
+        {
+          ...a7EvaluationPayload,
+          followupLinkId:a8NoMetricLink.json().data.id,
+          clientMutationId:crossPairMutationId,
+          outcome:"unchanged" as const,
+          summary:"Concurrent key reuse on a different follow-up pair.",
+          supersedesEvaluationId:concurrentCreated?.json().data.id,
+          revisionReason:"Correction attempted with a reused tenant mutation key."
+        }
+      ];
+      const crossPairResults=await Promise.all(crossPairPayloads.map(payload=>concurrencyApp.inject({
+        method:"POST",
+        url:`/api/v1/tenants/${tenantId}/planting-cycles/${a7CycleId}/plant-analysis/runs/${a7RunId}/advisories/${a7AdvisoryId}/followup-evaluations`,
+        headers:{authorization:`Bearer ${roleTokens.agronomist}`},
+        payload
+      })));
+      assert.deepEqual(crossPairResults.map(result=>result.statusCode).sort(),[201,409]);
+      const crossPairConflict=crossPairResults.find(result=>result.statusCode===409);
+      assert.equal(crossPairConflict?.json().error.code,"A7_IDEMPOTENCY_CONFLICT");
     }finally{
       await concurrencyApp.close();
       await concurrencyPool.end();
