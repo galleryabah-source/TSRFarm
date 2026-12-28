@@ -365,13 +365,21 @@ export async function registerPlantAnalysisDifferentialRoutes(
             .filter(item => item.rules.length > 0)
             .map(item => item.ruleSetVersion));
           const ruleSetVersion = versions.length ? versions.join("|") : "none";
-          let result = evaluateDifferentialRules({
-            context,
-            evidence: boundedEvidence,
-            rules: stageRules,
-            engineVersion: A3_ENGINE_VERSION,
-            ruleSetVersion
-          });
+          let result: DifferentialResult;
+          try {
+            result = evaluateDifferentialRules({
+              context,
+              evidence: boundedEvidence,
+              rules: stageRules,
+              engineVersion: A3_ENGINE_VERSION,
+              ruleSetVersion
+            });
+          } catch {
+            // A published document that violates evaluator invariants must abstain,
+            // never turn a governance defect into an unhandled 500 response.
+            result = emptyResult("insufficient_evidence", "RULE_DOCUMENT_INVALID");
+            result.asOfDate = req.query.asOfDate;
+          }
           if (ruleSetRows.length === 0) {
             result = { ...result, abstentionReasons: sortedUnique([...result.abstentionReasons,"NO_PUBLISHED_RULES"]) };
           } else if (stageRules.length === 0) {
