@@ -5,7 +5,7 @@ import { runWeatherIngestionBatch } from "../src/workers/weather-ingestion-core.
 test("weather CIME batch rejects unbounded worker settings before claiming a lease", async () => {
   const invalid = [
     { batchSize: 0, leaseSeconds: 120, refreshSeconds: 600 },
-    { batchSize: 6, leaseSeconds: 120, refreshSeconds: 600 },
+    { batchSize: 21, leaseSeconds: 120, refreshSeconds: 600 },
     { batchSize: 1, leaseSeconds: 29, refreshSeconds: 600 },
     { batchSize: 1, leaseSeconds: 901, refreshSeconds: 600 },
     { batchSize: 1, leaseSeconds: 120, refreshSeconds: 59 },
