@@ -61,6 +61,16 @@ async function appendLifecycleEvent(
  const eventBase={eventType,tenantId:actor.tenantId,advisoryId,actorMembershipId:actor.membershipId,
   actorRole:actor.role,clientMutationId,rationale:rationale.trim()};
  const eventSha256=sha256(canonicalJson(eventBase));
+ const priorEvent=await client.query<{id:string;eventSha256:string}>(
+  `SELECT id,event_sha256 AS "eventSha256" FROM plant_analysis_advisory_events
+   WHERE tenant_id=$1 AND advisory_id=$2 AND event_type=$3`,
+  [actor.tenantId,advisoryId,eventType]);
+ if(priorEvent.rows[0]){
+  if(priorEvent.rows[0].eventSha256!==eventSha256)return{
+   statusCode:409,body:{error:{code:"ADVISORY_LIFECYCLE_CONFLICT",message:"Advisory sudah memiliki event terminal yang berbeda."}}
+  };
+  return{statusCode:200,body:{data:{id:priorEvent.rows[0].id,advisoryId,eventType,replayed:true}}};
+ }
  const inserted=await client.query<{id:string}>(
   `INSERT INTO plant_analysis_advisory_events(
     tenant_id,advisory_id,event_type,event_document,event_sha256,actor_membership_id,actor_role
@@ -232,8 +242,12 @@ export function registerPlantAnalysisAdvisoryRoutes(app:FastifyInstance,pool:Poo
     [actor.tenantId,req.params.cycleId,req.params.runId,req.params.advisoryId]);
    const advisory=found.rows[0];
    if(!advisory)return fail(404,"RESOURCE_NOT_FOUND","Advisory tidak ditemukan.");
-   if(!advisory.acknowledged||advisory.terminal)
-    return fail(409,"ADVISORY_NOT_COMPLETABLE","Advisory harus diakui dan belum memiliki event terminal.");
+   if(!advisory.acknowledged)return fail(409,"ADVISORY_NOT_COMPLETABLE","Advisory harus diakui sebelum diselesaikan.");
+   if(advisory.terminal){
+    const prior=await client.query("SELECT id FROM plant_analysis_advisory_events WHERE tenant_id=$1 AND advisory_id=$2 AND event_type='completed'",
+      [actor.tenantId,advisory.id]);
+    if(!prior.rows[0])return fail(409,"ADVISORY_NOT_COMPLETABLE","Advisory sudah memiliki event terminal yang berbeda.");
+   }
    const result=await appendLifecycleEvent(client,actor,advisory.id,"completed",req.body.clientMutationId,req.body.rationale);
    return{statusCode:result.statusCode,body:result.body};
   })
@@ -256,7 +270,11 @@ export function registerPlantAnalysisAdvisoryRoutes(app:FastifyInstance,pool:Poo
     [actor.tenantId,req.params.cycleId,req.params.runId,req.params.advisoryId]);
    const advisory=found.rows[0];
    if(!advisory)return fail(404,"RESOURCE_NOT_FOUND","Advisory tidak ditemukan.");
-   if(advisory.terminal)return fail(409,"ADVISORY_ALREADY_TERMINAL","Advisory sudah berada pada status terminal.");
+   if(advisory.terminal){
+    const prior=await client.query("SELECT id FROM plant_analysis_advisory_events WHERE tenant_id=$1 AND advisory_id=$2 AND event_type='withdrawn'",
+      [actor.tenantId,advisory.id]);
+    if(!prior.rows[0])return fail(409,"ADVISORY_ALREADY_TERMINAL","Advisory sudah memiliki event terminal yang berbeda.");
+   }
    const result=await appendLifecycleEvent(client,actor,advisory.id,"withdrawn",req.body.clientMutationId,req.body.rationale);
    return{statusCode:result.statusCode,body:result.body};
   })
