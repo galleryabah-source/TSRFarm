@@ -146,8 +146,10 @@ A separate scheduled Worker is committed disabled and dry-run by default. It emi
 
 A disposable TEMP-table benchmark measures bootstrap preflight aggregation, snapshot-item materialization, logical JSON payload bytes and temporary relation size at 1k/10k/50k synthetic records across six entity families. It never accesses tenant data and does not enforce quotas. Capacity limits remain unapproved pending measured results and owner review.
 
-### Exact-head benchmark evidence
+### Bootstrap cleanup concurrency and capacity evidence
 
-On head `140b4a14b9d2327e32692990acc307eb0c78c2a6`, the latest disposable staging benchmark measured 1k/10k/50k records. Preflight aggregation was 3.56/30.09/148.38 ms; materialization was 3.49/33.63/168.53 ms; logical JSON payload was 1.07/10.69/53.53 MB; temporary relation size was 1.50/14.36/71.52 MB. These are synthetic disposable-staging measurements only. No quota is approved from this sample.
+On head `2923c2143974a9eebd3584b0614159f42e4a089b`, the cleanup concurrency smoke passed in both Database CI and disposable staging. It held an expired snapshot row lock, verified a concurrent worker skipped it, terminated the exact PostgreSQL lock-holder backend, then verified a retry deleted exactly one session. No duplicate deletion occurred.
 
-Exact-head CI: [Database checks](https://github.com/galleryabah-source/TSRFarm/actions/runs/52214728494), [API checks](https://github.com/galleryabah-source/TSRFarm/actions/runs/52214728487), and [disposable staging](https://github.com/galleryabah-source/TSRFarm/actions/runs/52214728745) all PASS. Migration order and exact runner parity passed for all 56 canonical migrations.
+The same staging run measured 1k/10k/50k synthetic records: preflight 2.34/18.60/92.09 ms; materialization 2.70/24.25/119.44 ms; logical JSON 1.07/10.69/53.53 MB; temporary relation 1.50/14.36/71.52 MB. Measurements remain synthetic and do not establish production quotas.
+
+Exact-head CI: [Database checks](https://github.com/galleryabah-source/TSRFarm/actions/runs/52216273528), [API checks](https://github.com/galleryabah-source/TSRFarm/actions/runs/52216273562), and [disposable staging](https://github.com/galleryabah-source/TSRFarm/actions/runs/52216273514) all PASS. Migration order parity passed across 56 migrations.
