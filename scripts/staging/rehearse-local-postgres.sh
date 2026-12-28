@@ -159,7 +159,7 @@ for test_file in \
   versioned_care_templates_smoke.sql \
   cultivation_lifecycle_smoke.sql \
   offline_sync_schema_smoke.sql \
-  bootstrap_quota_lifecycle_smoke.sql
+  bootstrap_quota_lifecycle_smoke.sql \
   bootstrap_expiry_cleanup_smoke.sql \
   tenant_rls_smoke.sql \
   knowledge_maintenance_schema_smoke.sql \
