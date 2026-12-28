@@ -216,6 +216,38 @@ test("cultivation lifecycle enforces crop ownership, transitions, observations a
     assert.equal(analysisRunDetail.json().data.result.resultSha256, analysisRun.json().data.resultSha256);
     assert.equal(analysisRunDetail.json().data.result.snapshotSha256, capturedSnapshot.json().data.contentSha256);
 
+    const analysisRunHistory = await snapshotRegistryApp.inject({
+      method: "GET",
+      url: `/api/v1/tenants/${tenantId}/planting-cycles/${cycleId}/plant-analysis/runs?limit=10`,
+      headers
+    });
+    assert.equal(analysisRunHistory.statusCode, 200);
+    assert.ok(analysisRunHistory.json().data.some((item: { id: string; snapshotId: string }) =>
+      item.id === analysisRunId && item.snapshotId === snapshotId
+    ));
+
+    const invalidAnalysisRunLimit = await snapshotRegistryApp.inject({
+      method: "GET",
+      url: `/api/v1/tenants/${tenantId}/planting-cycles/${cycleId}/plant-analysis/runs?limit=26`,
+      headers
+    });
+    assert.equal(invalidAnalysisRunLimit.statusCode, 400);
+
+    const viewerCanReadAnalysisRunHistory = await snapshotRegistryApp.inject({
+      method: "GET",
+      url: `/api/v1/tenants/${tenantId}/planting-cycles/${cycleId}/plant-analysis/runs?limit=10`,
+      headers: { authorization: `Bearer ${viewerToken}` }
+    });
+    assert.equal(viewerCanReadAnalysisRunHistory.statusCode, 200);
+    assert.ok(viewerCanReadAnalysisRunHistory.json().data.some((item: { id: string }) => item.id === analysisRunId));
+
+    const crossTenantAnalysisRunHistory = await snapshotRegistryApp.inject({
+      method: "GET",
+      url: `/api/v1/tenants/${tenantId}/planting-cycles/${betaCycleId}/plant-analysis/runs?limit=10`,
+      headers
+    });
+    assert.equal(crossTenantAnalysisRunHistory.statusCode, 404);
+
     const analysisRunReplay = await snapshotRegistryApp.inject({
       method: "POST",
       url: `/api/v1/tenants/${tenantId}/planting-cycles/${cycleId}/plant-analysis/evidence-snapshots/${snapshotId}/runs`,
