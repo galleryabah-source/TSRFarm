@@ -384,5 +384,5 @@ Review records persist reviewer membership, role, rationale, selected candidate/
 - Extends the A13 tenant-scoped idempotency serialization pattern to the A7 follow-up observation-link endpoint.
 - Acquires a transaction-scoped advisory lock for the tenant/link mutation key before the first idempotency lookup; link keys use a namespace distinct from evaluation keys.
 - Retains the canonical observation row lock and append-only link ledger.
-- Adds a two-connection race test for the same tenant mutation key reused across two different observations: one HTTP 201 and one HTTP 409 `A7_IDEMPOTENCY_CONFLICT`, without leaking a unique-key error as HTTP 500.
+- Adds two-connection race tests: changed-payload cross-observation key reuse yields one HTTP 201 and one HTTP 409 `A7_IDEMPOTENCY_CONFLICT`; identical concurrent requests yield one HTTP 201 and one HTTP 200 replay with the same link ID.
 - Exact-head API, PostgreSQL integration, database/RLS and disposable staging checks required. No schema migration or production deployment.
