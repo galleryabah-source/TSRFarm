@@ -343,3 +343,12 @@ Review records persist reviewer membership, role, rationale, selected candidate/
 - Metric comparisons retain source metric record IDs, values, units, explicit missing/incompatible states and observe-only interpretation.
 - Exact-head API, PostgreSQL integration, Browser E2E, Web Application Checks, database/RLS and disposable staging rehearsal are mandatory.
 - No production migration, deployment, agronomic diagnosis activation or treatment execution is authorized.
+
+### A10 — Plant Analysis Cross-Lifecycle Integrity Audit — 2026-12-28
+
+- Defines and audits the persisted A1→A9 lifecycle chain from immutable evidence snapshot through applicability, run, human review, advisory, follow-up, revision and evidence provenance.
+- Adds a read-only database smoke test for lifecycle ledger presence, FORCE RLS, tenant policies, SELECT/INSERT-only runtime grants, validated FK links and enabled immutable/lifecycle triggers.
+- Confirms hash identity columns and fail-closed RLS without tenant context.
+- Runtime cross-tenant, cross-cycle, wrong-run, wrong-review and replay behavior remains covered by API integration tests; A10 schema smoke does not claim to audit populated tenant data.
+- Exact-head API, PostgreSQL integration, Browser E2E, database/RLS, web and disposable staging gates required.
+- No production repair, migration, deployment, diagnosis activation or treatment execution is authorized.
