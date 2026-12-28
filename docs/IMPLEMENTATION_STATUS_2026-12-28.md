@@ -104,3 +104,12 @@ This section records a staging deployment proof-of-concept on draft PR #223. It 
 Migration 0061 adds a narrowly scoped cleanup capability for expired bootstrap sessions. A NOLOGIN/NOBYPASSRLS function owner can select and delete only sessions whose expires_at has passed under RLS; the worker role receives EXECUTE only and app_runtime receives no DELETE privilege. The function defaults to dry-run and caps each batch at 500.
 
 A separate scheduled Worker runs every 15 minutes, default batch 100, but is configured disabled and dry-run by default. It emits aggregate eligibility/deletion metrics only. It does not delete completed or invalidated sessions before their existing expiry and does not implement proposed tenant quotas. Remote Cron, Hyperdrive and destructive execution remain blocked pending dedicated staging and explicit owner approval.
+
+### Bootstrap cleanup CI acceptance — 2026-12-28
+
+Exact code head `26e2df030d1c6a5583a0454fbb8e914be763c693` passed all three relevant workflows:
+- Database checks: [run 52211233469](https://github.com/galleryabah-source/TSRFarm/actions/runs/52211233469) — PASS.
+- API checks: [run 52211233443](https://github.com/galleryabah-source/TSRFarm/actions/runs/52211233443) — PASS.
+- Disposable local staging rehearsal: [run 52211233467](https://github.com/galleryabah-source/TSRFarm/actions/runs/52211233467) — PASS.
+
+The database smoke test confirms dry-run is non-destructive, explicit destructive mode removes only expired parent sessions and cascades snapshot items, and unexpired sessions survive. The Worker bundle is validated but remains disabled and dry-run by default. These are local CI/rehearsal results; no remote Cloudflare Cron or dedicated Supabase staging has been exercised.
