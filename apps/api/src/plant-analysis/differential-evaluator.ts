@@ -113,11 +113,16 @@ function compareText(a: string, b: string): number {
 }
 function validTimestamp(value: string): boolean {
   const match = /^(\d{4}-\d{2}-\d{2})T(\d{2}):(\d{2}):(\d{2})(?:\.\d+)?(Z|[+-]\d{2}:\d{2})$/.exec(value);
-  if (!match || !validDate(match[1])) return false;
-  const hour = Number(match[2]);
-  const minute = Number(match[3]);
-  const second = Number(match[4]);
+  if (!match) return false;
+  const datePart = match[1];
+  const hourPart = match[2];
+  const minutePart = match[3];
+  const secondPart = match[4];
   const offset = match[5];
+  if (!datePart || !hourPart || !minutePart || !secondPart || !offset || !validDate(datePart)) return false;
+  const hour = Number(hourPart);
+  const minute = Number(minutePart);
+  const second = Number(secondPart);
   if (hour > 23 || minute > 59 || second > 59) return false;
   if (offset !== "Z") {
     const offsetHour = Number(offset.slice(1, 3));
