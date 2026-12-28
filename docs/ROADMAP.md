@@ -360,3 +360,10 @@ Review records persist reviewer membership, role, rationale, selected candidate/
 - Verifies changed payloads cannot reuse A7 follow-up or evaluation idempotency keys; expected response is HTTP 409.
 - Documents runtime acceptance matrix, transaction requirements, A1 snapshot membership and A8 revision serialization.
 - No production schema change or endpoint activation; exact-head CI required.
+
+### A12 — A8 Revision Concurrency Guard — 2026-12-28
+
+- Acquires the same transaction-scoped PostgreSQL advisory lock in the API before reading the latest A8 revision, aligning route preflight with the database trigger's final integrity guard.
+- Adds a two-connection race test: exactly one concurrent correction may append the next revision; the stale competitor must receive HTTP 409.
+- Asserts contiguous revision history and preserved evidence provenance.
+- Exact-head API/PostgreSQL integration and staging CI required. No production deployment or migration.
