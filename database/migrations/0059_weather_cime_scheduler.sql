@@ -61,6 +61,15 @@ CREATE INDEX idx_weather_ingestion_queue_expired
   ON tsrfarm.weather_ingestion_queue(lease_until)
   WHERE status='leased';
 
+-- The global scheduler table has tenant_id metadata but is not a tenant API
+-- relation. FORCE RLS and permit only the narrowly scoped SECURITY DEFINER owner.
+ALTER TABLE tsrfarm.weather_ingestion_queue ENABLE ROW LEVEL SECURITY;
+ALTER TABLE tsrfarm.weather_ingestion_queue FORCE ROW LEVEL SECURITY;
+CREATE POLICY weather_ingestion_queue_control_plane
+  ON tsrfarm.weather_ingestion_queue
+  USING (current_user='cime_control_owner')
+  WITH CHECK (current_user='cime_control_owner');
+
 REVOKE ALL ON tsrfarm.weather_ingestion_queue FROM PUBLIC, app_runtime, app_runtime_ci;
 GRANT SELECT, INSERT, UPDATE ON tsrfarm.weather_ingestion_queue TO cime_control_owner;
 
