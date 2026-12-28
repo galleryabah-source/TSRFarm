@@ -9,7 +9,7 @@
 
 The endpoint composes three server-owned stages in one tenant-scoped PostgreSQL transaction:
 
-1. A1: bounded observation/metric and structured plant-health-case evidence for the requested cycle.
+1. A1: a bounded differential-input projection of canonical observation metrics and structured plant-health-case attributes for the requested cycle; this is not the complete A1 snapshot response.
 2. A2: exact applicability matching against `approved_plant_health_evidence`, evaluated separately for each recorded historical observation stage.
 3. A3: the pure differential evaluator over only published rule revisions whose engine version, crop, country, effective date and exact A2 source claim/revision pairs are eligible.
 
@@ -32,9 +32,9 @@ A1 observations, cases, A2 claims, published rule sets and flattened evidence ar
 - Published rules must match the runtime engine version and requested effective interval.
 - Every rule source claim must resolve to an exact source-manifest claim/revision pair and an A2-applicable claim/revision pair for that historical stage; at least one matched source must have the `supports` relationship.
 - A2 knowledge conflicts force A3 abstention for that stage.
-- Stable SHA-256 fingerprints cover normalized A1 evidence, A2 results and final evaluation inputs/outputs.
+- Stable SHA-256 fingerprints cover the normalized A1 differential-input projection, A2 results and final evaluation inputs/outputs. The assembler is versioned as `a1-differential-input-v1` to distinguish it from the broader A1 snapshot endpoint.
 
-**Important persistence boundary:** A1 currently assembles a read-only response and does not persist an immutable evidence snapshot entity. The A3 endpoint therefore reports `request_time_fingerprint_not_persisted`. This fingerprint is a deterministic content identifier for the request-time input, not a durable snapshot ID, audit record or immutable database artifact. Persisted snapshot/run lifecycle requires a separately reviewed schema and retention policy.
+**Important persistence boundary:** The broader A1 endpoint currently assembles a read-only response and does not persist an immutable evidence snapshot entity. This A3 route currently reads a bounded projection of the same canonical sources rather than calling or persisting the full A1 response. The A3 endpoint therefore reports `request_time_fingerprint_not_persisted`. This fingerprint is a deterministic content identifier for the request-time input, not a durable snapshot ID, audit record or immutable database artifact. Persisted snapshot/run lifecycle requires a separately reviewed schema and retention policy.
 
 ## 4. Fail-closed behavior
 
