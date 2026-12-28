@@ -32,8 +32,16 @@ BEGIN
        'weather_location_lock_owner','tsrfarm.weather_locations','SELECT')
      OR has_table_privilege(
        'weather_location_lock_owner','tsrfarm.weather_locations','UPDATE')
+     OR NOT has_column_privilege(
+       'weather_location_lock_owner','tsrfarm.weather_locations','location_revision','UPDATE')
+     OR has_column_privilege(
+       'weather_location_lock_owner','tsrfarm.weather_locations','latitude','UPDATE')
+     OR has_column_privilege(
+       'weather_location_lock_owner','tsrfarm.weather_locations','longitude','UPDATE')
      OR has_table_privilege(
        'weather_ingestion_runtime','tsrfarm.weather_locations','UPDATE')
+     OR has_column_privilege(
+       'weather_ingestion_runtime','tsrfarm.weather_locations','location_revision','UPDATE')
      OR NOT has_function_privilege(
        'weather_ingestion_runtime',
        'tsrfarm.weather_lock_location_revision(uuid,uuid)','EXECUTE')
