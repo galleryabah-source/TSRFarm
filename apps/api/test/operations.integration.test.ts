@@ -2291,8 +2291,7 @@ test("agricultural operations enforce role, assignment, cycle integrity and offl
     };
     const outcomeDeniedAuditBefore=await readCareAuthorizationAuditEvidence();
     const outcomeWriteApp=buildApp(pool);
-    try{
-      for(const [role,token] of [
+    for(const [role,token] of [
         ["farm_manager",farmManagerToken],["field_worker",fieldWorkerToken],["viewer",viewerToken]
       ] as const){
         const denied=await outcomeWriteApp.inject({
@@ -2317,7 +2316,6 @@ test("agricultural operations enforce role, assignment, cycle integrity and offl
       });
       assert.equal(incompleteOutcome.statusCode,409);
       assert.equal(incompleteOutcome.json().error.code,"CARE_TASK_NOT_COMPLETED");
-    }
 
     const outcomeAdminUrl=process.env.DATABASE_URL;
     assert.ok(outcomeAdminUrl,"disposable integration database URL is required for outcome audit rollback injection");
