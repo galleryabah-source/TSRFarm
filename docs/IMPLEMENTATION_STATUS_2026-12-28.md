@@ -52,8 +52,10 @@ See:
 - The route runtime matrix subsequently records acceptance for routes 40, 53 and 54 using the successful PostgreSQL integration job and staging run. The matrix-only follow-up commit is undergoing its own CI.
 - PR #219's original documentation head passed database checks; later documentation updates have triggered fresh checks.
 - PR #221 exact code head `e38eeaaa81c28ea8836aa994d743944eaaa1b11d`: API build/unit, PostgreSQL API integration, browser sync E2E, container image, database migration/RLS and disposable staging passed.
-- PR #222 initial durable-read-path code head `d55e9e04f7d7c733df67469329afcc21dfe62744`: API build/unit, PostgreSQL API integration (53/53 tests), browser sync E2E, container image, database migration/RLS and disposable staging passed.
-- The current PR #222 additionally contains migration 0059, CIME queue/lease fencing, a dedicated least-privilege worker runtime, a worker entrypoint, queue ACL/RLS smoke tests and an operations runbook. Its current exact-head CI/staging must pass before this extension is accepted.
+- PR #222 exact head `5ce7496fa5087b92f579418d5396554683da5b7a`: API build/unit, PostgreSQL API integration, browser sync E2E, container image, database migration/RLS, PostGIS smoke and disposable staging all passed.
+- Migration 0059 CIME weather queue checks passed, including forced RLS, tenant-bound enqueue, coordinate-revision supersession, function-only ACL, stale lease rejection, current lease acknowledgement and retry backoff.
+- The worker TypeScript entrypoint and container image compile successfully. Production worker process/replica soak and provider failure injection remain pending; no production worker is enabled.
+- PR #223 exact head `e59ee96221d41b95698380829c7e91e765ef189d`: Web Application Checks (web tests, TypeScript lint and Next build) and Database checks passed. Browser acceptance for GIS weather marker states and responsive behavior remains pending.
 - These are isolated CI/staging results only. PRs remain draft and no production database has been changed.
 
 ## Not yet production-ready
