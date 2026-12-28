@@ -856,8 +856,8 @@ BEGIN
     END IF;
   END LOOP;
 
-  IF audited_count <> 20 THEN
-    RAISE EXCEPTION 'Expected twenty audited trigger/identity/CIME/costing functions, found %', audited_count;
+  IF audited_count <> 22 THEN
+    RAISE EXCEPTION 'Expected twenty-two audited trigger/identity/CIME/costing functions, found %', audited_count;
   END IF;
 
   -- Enumerate every SECURITY DEFINER function in the application schema, including the fenced cancellation acknowledgement.
