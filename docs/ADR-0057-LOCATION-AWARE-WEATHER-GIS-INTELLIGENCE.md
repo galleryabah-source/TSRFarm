@@ -1,6 +1,6 @@
 # ADR-0057: Location-aware weather intelligence and GIS integration
 
-- Status: Proposed; implementation and provider/runtime acceptance gates remain open.
+- Status: Partially implemented on feature branch; durable weather schema foundation is present, while API persistence, ingestion workers, freshness read model and GIS layer runtime remain open.
 - Date: 2026-12-27
 - Scope: Farm/plot-local weather context, durable weather evidence, and GIS overlays.
 - Depends on: ADR-0052, ADR-0053, ADR-0056; PostGIS migrations 0052–0054; tenant-scoped farm/plot APIs.
@@ -12,6 +12,8 @@ The repository already contains:
 - An Open-Meteo adapter at `apps/api/src/integrations/weather/open-meteo.ts` that validates coordinates, returns current conditions and a three-day forecast, applies a 4.5-second timeout, and caches successful responses in process memory for ten minutes.
 - A cycle-scoped decision-support evidence endpoint that obtains the weather context from the tenant-owned farm linked to the planting cycle. Provider failure and missing coordinates are explicit states; weather is contextual evidence only.
 - MapLibre-based farm GIS UI, farm center coordinates, tenant-owned plot MultiPolygon boundaries in WGS84, PostGIS GiST indexing, boundary revisions, mutation receipts, and audit contracts.
+
+The first database foundation is now implemented in migration `0057_durable_weather_evidence_store.sql`: tenant-scoped, revisioned weather locations; append-only provider-current snapshots; immutable forecast runs; normalized hourly/daily forecast periods; composite tenant foreign keys; FORCE RLS; and read/append-only runtime grants. CI, API PostgreSQL integration and disposable staging migration runners are being wired to apply and verify this migration. This does not yet persist live adapter responses or schedule ingestion; those remain separate acceptance gates.
 
 This is a useful foundation, but it is not yet a complete durable weather/GIS intelligence system. The weather cache is process-local and is lost on restart; the current adapter is point-based; there is no canonical historical weather/forecast snapshot store or explicit weather freshness contract; and the GIS map does not yet expose a governed weather overlay/layer contract. A provider's "current" field is provider-reported current conditions, not an on-farm sensor observation.
 
