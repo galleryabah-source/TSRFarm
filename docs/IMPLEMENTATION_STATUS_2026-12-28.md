@@ -25,6 +25,7 @@ See:
 - The Open-Meteo adapter retains a bounded process cache, while draft PR #222 connects the authorized decision-support route to durable PostgreSQL snapshots and last-known fallback.
 - Draft migrations 0057/0058 add tenant-scoped locations, provider observations, forecast runs/periods, ingestion attempts and provider health; evidence is frozen to its coordinate revision.
 - The API path persists normalized provider data when available and reads a PostgreSQL snapshot as `stale` when the provider fails, with a 24-hour maximum age.
+- Draft PR #223 binds cycle weather evidence to the selected farm in MapLibre: a status-colored weather point ring, current-condition card, original retrieval timestamp, attribution and explicit point-not-raster note. It does not fabricate per-plot weather values.
 - Draft migration 0059 adds a forced-RLS CIME queue (only the SECURITY DEFINER control owner policy can access it) with `SKIP LOCKED` claiming, lease-generation fencing, retry backoff and dead-letter handling.
 - A separate worker entrypoint processes the queue using a dedicated `weather_ingestion_runtime` role plus the CIME function-only capability. It has no HTTP listener and no access to general farm tables.
 - [Weather Worker Operations](WEATHER_WORKER_OPERATIONS.md) documents the least-privilege principal and private-container execution model.
@@ -45,6 +46,7 @@ See:
 | [#220](https://github.com/galleryabah-source/TSRFarm/pull/220) | stale weather fallback | Bounded process-cache fallback and stale UI state | Draft; unmerged |
 | [#221](https://github.com/galleryabah-source/TSRFarm/pull/221) | weather PostgreSQL persistence | Tenant-scoped durable schema, RLS and provenance | Draft; unmerged |
 | [#222](https://github.com/galleryabah-source/TSRFarm/pull/222) | weather durable read path + CIME worker | PostgreSQL evidence, durable queue, lease-fenced worker and retry | Draft; unmerged |
+| [#223](https://github.com/galleryabah-source/TSRFarm/pull/223) | GIS weather context layer | Selected-cycle farm point, freshness state, source attribution | Draft; unmerged |
 
 ## Verified CI evidence
 
@@ -60,7 +62,8 @@ See:
 
 - Production worker soak tests: process termination during fetch, concurrent replicas, lease reclaim, provider outage, coordinate change during an active lease and dead-letter recovery.
 - Production retention/partitioning policy, backup/restore coverage and operational freshness/coverage dashboards.
-- GIS weather panel, governed layer registry and supported spatial overlays.
+- Browser acceptance for the new GIS weather point layer, responsive legend and cross-farm selection boundary.
+- Governed layer registry and supported spatial overlays.
 - GIS weather panel, governed layer registry and supported spatial overlays.
 - End-to-end mode tests with IoT, AI, Offline AI, weather provider and map tile adapters disabled.
 - Continuous data/knowledge ingestion pipeline implementation beyond existing knowledge governance foundations.
