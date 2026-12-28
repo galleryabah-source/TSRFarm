@@ -373,4 +373,4 @@ export function FarmGisMap({ plots, selectedPlotId, center, weatherContext, onSe
       <p className="farm-gis-integrity-note">Peta dasar © OpenFreeMap · OpenMapTiles · OpenStreetMap. Batas petak berasal dari data tenant yang tersimpan; tidak ada geometri yang diperkirakan otomatis.</p>
     </section>
   );
-}}
+}
