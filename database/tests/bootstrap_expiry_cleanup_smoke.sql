@@ -33,6 +33,9 @@ BEGIN
      )
      OR has_table_privilege('bootstrap_cleanup_worker','tsrfarm.sync_bootstrap_sessions','DELETE')
      OR has_table_privilege('bootstrap_cleanup_worker','tsrfarm.sync_bootstrap_sessions','SELECT')
+     OR has_table_privilege('bootstrap_cleanup_worker','tsrfarm.sync_bootstrap_sessions','UPDATE')
+     OR has_column_privilege('bootstrap_cleanup_owner','tsrfarm.sync_bootstrap_sessions','expires_at','UPDATE')
+     OR NOT has_column_privilege('bootstrap_cleanup_owner','tsrfarm.sync_bootstrap_sessions','id','UPDATE')
      OR has_table_privilege('app_runtime','tsrfarm.sync_bootstrap_sessions','DELETE') THEN
     RAISE EXCEPTION 'bootstrap cleanup worker or API runtime has excessive/missing privileges';
   END IF;
