@@ -269,6 +269,7 @@ export function FarmManagement({ tenantId, role }: { tenantId:string; role:strin
         <a href="#growth-monitoring">Timeline Pertumbuhan</a>
         <a href="#farm-operations">Perawatan, Panen & Keuangan</a>
         <a href="#plant-health">Kesehatan Tanaman</a>
+        <a href="#plant-analysis">Analisis Tanaman</a>
         <a href="#growth-intelligence">Recovery Intelligence</a>
         {canReadDecisionEvidence&&<a href="#decision-support">Decision Support</a>}
       </> }
