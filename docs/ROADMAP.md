@@ -265,3 +265,11 @@ Review records persist reviewer membership, role, rationale, selected candidate/
 - A5 validates candidate-to-rule cause association and evidence direction; invalid provenance fails closed and prevents partial run persistence. Successful validation metadata is stored in the immutable run result and covered by the result hash.
 - A5 is a provenance integrity gate, not scientific truth validation, diagnosis confirmation or treatment authorization.
 - Release gate: exact-head API, PostgreSQL integration, browser E2E, database/RLS and disposable PostgreSQL staging pass; product owner and qualified agronomy lead approve operating policy and crop-specific acceptance criteria.
+
+### A6 Advisory & Treatment Safety Contract — 2026-12-28
+
+- A6 contract separates A3 differential, A4 human review, advisory, separately authorized monitoring plan, treatment plan and actual execution.
+- Initial scope is limited to informational explanation, low-risk observation/evidence collection and escalation. Context-sensitive practices are disabled; pesticide/fertilizer/input-use instructions, dosage and automated execution are prohibited.
+- Risk levels R0–R4 are defined; unknown risk fails closed as R3, while R4 requires escalation to a competent authority or qualified specialist.
+- Future advisory authorization must bind exact A1/A3/A4/policy hashes, tenant resource identity, actor, role, decision and cited source revisions.
+- No A6 runtime or production workflow is activated by this contract. Runtime implementation requires A5 exact-head CI green, product-owner approval, qualified agronomy-lead approval, RLS/authorization tests and explicit production release approval.
