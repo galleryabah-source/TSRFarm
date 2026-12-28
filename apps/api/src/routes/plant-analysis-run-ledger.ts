@@ -731,13 +731,20 @@ export async function registerPlantAnalysisRunLedgerRoutes(
             rule_set_manifest_sha256 AS "ruleSetManifestSha256",
             result_sha256 AS "resultSha256",a2_result_document AS "a2ResultDocument",
             rule_set_manifest AS "ruleSetManifest",result_document AS "result",
-            created_at AS "createdAt"
+            created_by_membership_id AS "createdByMembershipId",created_at AS "createdAt"
           FROM plant_analysis_runs
           WHERE tenant_id=$1 AND planting_cycle_id=$2 AND evidence_snapshot_id=$3 AND id=$4
         `,[actor.tenantId,req.params.cycleId,req.params.snapshotId,req.params.runId]);
         const run=result.rows[0];
         if(!run) return notFound;
-        return {body:{data:run}};
+        return {body:{data:{
+          ...run,
+          reviewEligibility:{
+            canReview:actor.role==="agronomist"&&run.createdByMembershipId!==actor.membershipId,
+            reason:actor.role!=="agronomist"?"AGRONOMIST_ROLE_REQUIRED":
+              run.createdByMembershipId===actor.membershipId?"RUN_CREATOR_CANNOT_REVIEW":"ELIGIBLE"
+          }
+        }}};
       }
     )
   );

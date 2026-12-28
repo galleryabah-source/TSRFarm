@@ -251,3 +251,9 @@ The first integration path persists the differential result and provenance; the 
 Feature branch `feature/plant-analysis-run-ledger-ui` adds the cycle-level UI workbench. Authorized owner/admin/agronomist users can explicitly capture an A1 snapshot and execute an immutable A2/A3 run for a selected Asia/Jakarta as-of date. Users with `plant_health:read` can browse the latest 10 run records and inspect exact provenance, per-historical-stage applicability, differential candidates, evidence references, abstention reasons and limitations.
 
 The UI never auto-runs analysis, never treats a candidate as a confirmed diagnosis, and does not create treatment or care tasks. The API adds a bounded run-history read endpoint (limit 1–25) with tenant/cycle validation. UI wiring remains a feature-branch change until Web Application Checks and API checks pass on the exact PR head.
+
+### A4 Human Review & Agronomy Governance — 2026-12-28
+
+Feature branch `feature/plant-analysis-a4-human-review-ledger` introduces an append-only review ledger bound to an exact A3 run result hash. Only active tenant agronomists have `plant_health:review`; owners/admins are not treated as agronomy reviewers by default. A run creator cannot review their own run. Review decisions are limited to differential accepted, differential rejected, more evidence required or escalated for expert. These decisions do not confirm a diagnosis or authorize treatment.
+
+Review records persist reviewer membership, role, rationale, selected candidate/evidence references, result hash, review hash, idempotency key and timestamp. Forced RLS, composite tenant foreign keys and immutable trigger apply. UI presentation and operational SOP remain separate follow-up gates. No rule content is published and no production diagnosis/treatment activation is authorized.

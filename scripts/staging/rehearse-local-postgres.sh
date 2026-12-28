@@ -82,7 +82,7 @@ for migration in \
   psql_file "database/migrations/$migration"
 done
 
-printf '\n[4/8] Provisioning restricted runtime test identity and applying migrations 0007–0055\n'
+printf '\n[4/8] Provisioning restricted runtime test identity and applying migrations 0007–0056\n'
 psql_file "database/tests/prepare_runtime_role.sql"
 for migration in \
   0007_tenant_identity_bootstrap_and_audit_hardening.sql \
@@ -132,7 +132,8 @@ for migration in \
   0052_approved_plant_health_evidence_read_model.sql \
   0053_plant_analysis_rule_set_governance.sql \
   0054_plant_analysis_immutable_evidence_snapshots.sql \
-  0055_plant_analysis_immutable_run_ledger.sql; do
+  0055_plant_analysis_immutable_run_ledger.sql \
+  0056_plant_analysis_immutable_human_review_ledger.sql; do
   psql_file "database/migrations/$migration"
 done
 
@@ -165,7 +166,8 @@ for test_file in \
   costing_decision_evidence_smoke.sql \
   costing_run_snapshot_registry_smoke.sql \
   plant_analysis_evidence_snapshot_registry_smoke.sql \
-  plant_analysis_run_ledger_smoke.sql; do
+  plant_analysis_run_ledger_smoke.sql \
+  plant_analysis_review_ledger_smoke.sql; do
   psql_file "database/tests/$test_file"
 done
 psql_file "database/tests/issuer_aware_identity_smoke.sql"

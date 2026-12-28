@@ -273,6 +273,23 @@ BEGIN
 END;
 $analysis_run_ledger_privileges$;
 
+DO $analysis_review_ledger_privileges$
+BEGIN
+  IF (SELECT count(*) FROM tsrfarm.plant_analysis_reviews) <> 0 THEN
+    RAISE EXCEPTION 'Human review ledger RLS must fail closed without tenant context';
+  END IF;
+  IF NOT has_table_privilege(current_user,'tsrfarm.plant_analysis_reviews','SELECT')
+     OR NOT has_table_privilege(current_user,'tsrfarm.plant_analysis_reviews','INSERT')
+     OR has_table_privilege(current_user,'tsrfarm.plant_analysis_reviews','UPDATE')
+     OR has_table_privilege(current_user,'tsrfarm.plant_analysis_reviews','DELETE')
+     OR has_table_privilege(current_user,'tsrfarm.plant_analysis_reviews','TRUNCATE')
+     OR has_table_privilege(current_user,'tsrfarm.plant_analysis_reviews','REFERENCES')
+     OR has_table_privilege(current_user,'tsrfarm.plant_analysis_reviews','TRIGGER') THEN
+    RAISE EXCEPTION 'Human review ledger runtime grants must be SELECT/INSERT only';
+  END IF;
+END;
+$analysis_review_ledger_privileges$;
+
 DO $platform_privileges$
 DECLARE
   table_name text;
@@ -602,7 +619,7 @@ DECLARE
     'sync_device_credentials', 'sync_device_enrollment_challenges',
     'crops', 'crop_varieties', 'growth_stages', 'crop_metrics', 'crop_metric_interpretations',
     'published_crop_encyclopedia', 'approved_agronomy_evidence', 'approved_plant_health_evidence',
-    'published_plant_analysis_rule_sets', 'plant_analysis_evidence_snapshots', 'plant_analysis_runs'
+    'published_plant_analysis_rule_sets', 'plant_analysis_evidence_snapshots', 'plant_analysis_runs', 'plant_analysis_reviews'
   ];
 BEGIN
   -- Check effective privileges, including inherited grants and PUBLIC, rather
@@ -748,7 +765,8 @@ BEGIN
         'prevent_approved_costing_rule_mutation',
         'guard_costing_run_snapshot_immutability',
         'guard_plant_analysis_evidence_snapshot_immutability',
-        'guard_plant_analysis_run_immutability'
+        'guard_plant_analysis_run_immutability',
+        'guard_plant_analysis_review_immutability'
       )
   LOOP
     audited_count := audited_count + 1;
@@ -811,8 +829,8 @@ BEGIN
     END IF;
   END LOOP;
 
-  IF audited_count <> 19 THEN
-    RAISE EXCEPTION 'Expected nineteen audited trigger/identity/CIME/costing functions, found %', audited_count;
+  IF audited_count <> 20 THEN
+    RAISE EXCEPTION 'Expected twenty audited trigger/identity/CIME/costing functions, found %', audited_count;
   END IF;
 
   -- Enumerate every SECURITY DEFINER function in the application schema, including the fenced cancellation acknowledgement.
@@ -958,8 +976,8 @@ BEGIN
     RAISE EXCEPTION 'Restricted runtime role and CI login must inherit required identity lock EXECUTE';
   END IF;
 
-  -- The schema contains exactly twenty-six reviewed application functions.
-  -- This includes costing and plant-analysis immutable snapshot/run trigger functions.
+  -- The schema contains exactly twenty-seven reviewed application functions.
+  -- This includes costing and plant-analysis immutable snapshot/run/review trigger functions.
   -- PostgreSQL grants EXECUTE to PUBLIC by default; migrations revoke that
   -- default. Runtime may execute only the two approved identity-lock entry points.
   IF (
@@ -967,7 +985,7 @@ BEGIN
     FROM pg_proc p
     JOIN pg_namespace n ON n.oid = p.pronamespace
     WHERE n.nspname = 'tsrfarm'
-  ) <> 26 THEN
+  ) <> 27 THEN
     RAISE EXCEPTION 'Unexpected application function inventory; review every new tsrfarm function';
   END IF;
 
