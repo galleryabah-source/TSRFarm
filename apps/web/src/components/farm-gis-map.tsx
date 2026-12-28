@@ -230,7 +230,9 @@ export function FarmGisMap({ plots, selectedPlotId, center, weatherContext, onSe
         });
         const bounds = boundsFor(plotsRef.current);
         if (bounds) map.fitBounds(bounds, { padding: 56, maxZoom: 17, duration: 0 });
-        else if (centerRef.current) map.flyTo({ center: [centerRef.current.longitude, centerRef.current.latitude], zoom: 14, duration: 0 });
+        else if (centerRef.current && isValidMapCoordinate(centerRef.current.latitude, centerRef.current.longitude)) {
+          map.flyTo({ center: [centerRef.current.longitude, centerRef.current.latitude], zoom: 14, duration: 0 });
+        }
         map.on("mouseenter", "tsrfarm-plots-fill", () => { if (map) map.getCanvas().style.cursor = "pointer"; });
         map.on("mouseleave", "tsrfarm-plots-fill", () => { if (map) map.getCanvas().style.cursor = drawingRef.current ? "crosshair" : ""; });
         setReady(true);
