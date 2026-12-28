@@ -201,6 +201,31 @@ export async function registerPlantAnalysisAdvisoryFollowupRoutes(app:FastifyIns
     `SELECT pg_advisory_xact_lock(hashtextextended($1,0))`,
     [`${actor.tenantId}:${req.params.advisoryId}:${linkRow.observationId}`]
    );
+   // Recheck idempotency after acquiring the lifecycle lock. Two identical
+   // requests can both miss the pre-lock lookup; the second must replay the
+   // first committed row instead of reporting a stale-revision conflict.
+   const serializedPrior=await client.query<{id:string;requestHash:string}>(
+    `SELECT id,request_hash AS "requestHash"
+     FROM plant_analysis_advisory_followup_evaluations
+     WHERE tenant_id=$1 AND client_mutation_id=$2`,
+    [actor.tenantId,req.body.clientMutationId]
+   );
+   if(serializedPrior.rows[0]){
+    if(serializedPrior.rows[0].requestHash!==requestHash)
+     return fail(409,"A7_IDEMPOTENCY_CONFLICT","clientMutationId telah digunakan untuk evaluasi yang berbeda.");
+    const replay=await client.query(
+     `SELECT id,advisory_id AS "advisoryId",followup_observation_id AS "followupObservationId",
+       baseline_observation_id AS "baselineObservationId",outcome,summary,uncertainty_notes AS "uncertaintyNotes",
+       metric_comparisons AS "metricComparisons",evaluated_at AS "evaluatedAt",
+       revision_no AS "revisionNo",supersedes_evaluation_id AS "supersedesEvaluationId",
+       revision_reason AS "revisionReason",
+       baseline_observed_at AS "baselineObservedAt",followup_observed_at AS "followupObservedAt",
+       evidence_schema_version AS "evidenceSchemaVersion",evidence_hash AS "evidenceHash"
+      FROM plant_analysis_advisory_followup_evaluations WHERE tenant_id=$1 AND id=$2`,
+     [actor.tenantId,serializedPrior.rows[0].id]
+    );
+    return{body:{data:replay.rows[0],replayed:true}};
+   }
    const latest=await client.query<{id:string;revisionNo:number}>(
     `SELECT id,revision_no AS "revisionNo"
      FROM plant_analysis_advisory_followup_evaluations
