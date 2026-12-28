@@ -698,7 +698,8 @@ BEGIN
         'cime_fail_outbox_event',
         'prevent_approved_costing_policy_mutation',
         'prevent_approved_costing_rule_mutation',
-        'guard_costing_run_snapshot_immutability'
+        'guard_costing_run_snapshot_immutability',
+        'cleanup_expired_bootstrap_sessions'
       )
   LOOP
     audited_count := audited_count + 1;
@@ -724,6 +725,13 @@ BEGIN
        AND (NOT function_record.prosecdef
          OR function_record.owner_name <> 'app_identity_lock') THEN
       RAISE EXCEPTION 'Identity SECURITY DEFINER function has unsafe mode or owner: %',
+        function_record.function_signature;
+    END IF;
+
+    IF function_record.proname = 'cleanup_expired_bootstrap_sessions'
+       AND (NOT function_record.prosecdef
+         OR function_record.owner_name <> 'bootstrap_cleanup_owner') THEN
+      RAISE EXCEPTION 'Bootstrap cleanup SECURITY DEFINER function has unsafe mode or owner: %',
         function_record.function_signature;
     END IF;
 
@@ -753,7 +761,8 @@ BEGIN
          'cime_monitor_acknowledge_cancel',
          'cime_claim_outbox_events',
          'cime_ack_outbox_event',
-         'cime_fail_outbox_event'
+         'cime_fail_outbox_event',
+         'cleanup_expired_bootstrap_sessions'
        )
        AND function_record.prosecdef THEN
       RAISE EXCEPTION 'Trigger helper must not be SECURITY DEFINER: %',
@@ -761,8 +770,8 @@ BEGIN
     END IF;
   END LOOP;
 
-  IF audited_count <> 17 THEN
-    RAISE EXCEPTION 'Expected seventeen audited trigger/identity/CIME/costing functions, found %', audited_count;
+  IF audited_count <> 18 THEN
+    RAISE EXCEPTION 'Expected eighteen audited trigger/identity/CIME/costing/cleanup functions, found %', audited_count;
   END IF;
 
   -- Enumerate every SECURITY DEFINER function in the application schema, including the fenced cancellation acknowledgement.
@@ -804,6 +813,9 @@ BEGIN
         OR
         (p.proname = 'cime_fail_outbox_event'
           AND p.oid = 'tsrfarm.cime_fail_outbox_event(uuid,bigint,text,text,boolean)'::regprocedure)
+        OR
+        (p.proname = 'cleanup_expired_bootstrap_sessions'
+          AND p.oid = 'tsrfarm.cleanup_expired_bootstrap_sessions(integer,boolean)'::regprocedure)
       )
   ) THEN
     RAISE EXCEPTION 'Unexpected SECURITY DEFINER function exists in tsrfarm';
@@ -813,8 +825,8 @@ BEGIN
     SELECT count(*) FROM pg_proc p
     JOIN pg_namespace n ON n.oid = p.pronamespace
     WHERE n.nspname = 'tsrfarm' AND p.prosecdef
-  ) <> 10 THEN
-    RAISE EXCEPTION 'Expected exactly ten SECURITY DEFINER functions in tsrfarm';
+  ) <> 11 THEN
+    RAISE EXCEPTION 'Expected exactly eleven SECURITY DEFINER functions in tsrfarm';
   END IF;
 
   -- SECURITY DEFINER entry points must not be callable by PUBLIC. Only the
