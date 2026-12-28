@@ -278,3 +278,162 @@ BEGIN
   END;
 END;
 $cime_constraints$;
+
+
+-- Plant Analysis A2: governed diagnostic projection, provenance preservation,
+-- risk/review gates, and strict separation from the soil/nutrition projection.
+DO $plant_analysis_a2$
+DECLARE
+  reviewer_id uuid;
+  source_support_id uuid;
+  source_contra_id uuid;
+  doc_support_id uuid;
+  doc_contra_id uuid;
+  version_support_id uuid;
+  version_contra_id uuid;
+  topic_id uuid;
+  claim_id uuid;
+  revision_id uuid;
+  supporting_count integer;
+  contradicting_count integer;
+  projection_owner text;
+BEGIN
+  INSERT INTO app_users(auth_subject, email, display_name)
+  VALUES ('ci-plant-analysis-a2', 'ci-plant-analysis-a2@example.invalid', 'CI Plant Analysis A2')
+  RETURNING id INTO reviewer_id;
+
+  INSERT INTO knowledge_sources(source_type, title, publisher, canonical_url, trust_tier)
+  VALUES ('government', 'A2 supporting plant health source', 'TSRFarm CI',
+          'https://example.invalid/a2/support', 1)
+  RETURNING id INTO source_support_id;
+
+  INSERT INTO knowledge_sources(source_type, title, publisher, canonical_url, trust_tier)
+  VALUES ('university', 'A2 contradicting plant health source', 'TSRFarm CI',
+          'https://example.invalid/a2/contradiction', 2)
+  RETURNING id INTO source_contra_id;
+
+  INSERT INTO knowledge_documents(source_id, document_type, title, language_code)
+  VALUES (source_support_id, 'technical_guide', 'A2 supporting guide', 'id')
+  RETURNING id INTO doc_support_id;
+
+  INSERT INTO knowledge_documents(source_id, document_type, title, language_code)
+  VALUES (source_contra_id, 'research_article', 'A2 contrasting research', 'en')
+  RETURNING id INTO doc_contra_id;
+
+  INSERT INTO knowledge_document_versions(document_id, content_sha256, usage_permission)
+  VALUES (doc_support_id, repeat('b', 64), 'derived_facts')
+  RETURNING id INTO version_support_id;
+
+  INSERT INTO knowledge_document_versions(document_id, content_sha256, usage_permission)
+  VALUES (doc_contra_id, repeat('c', 64), 'licensed_excerpt')
+  RETURNING id INTO version_contra_id;
+
+  INSERT INTO knowledge_topics(topic_code, title, domain)
+  VALUES ('ci.plant-analysis.a2.disease', 'A2 disease diagnostic evidence', 'disease')
+  RETURNING id INTO topic_id;
+
+  INSERT INTO knowledge_claims(
+    topic_id, claim_type, statement, evidence_class, risk_class,
+    workflow_status, country_code, region_code, cultivation_system, applicability
+  )
+  VALUES (
+    topic_id, 'diagnostic',
+    'A2 diagnostic claim with reviewed and source-backed evidence.',
+    'official_guidance', 'low', 'approved',
+    'ID', 'ID-JB', 'open_field', '{"scope":"regional"}'::jsonb
+  )
+  RETURNING id INTO claim_id;
+
+  INSERT INTO knowledge_claim_sources(claim_id, document_version_id, locator, relationship)
+  VALUES
+    (claim_id, version_support_id, 'section:supporting', 'supports'),
+    (claim_id, version_contra_id, 'section:contradictory', 'contradicts');
+
+  INSERT INTO knowledge_revisions(
+    topic_id, revision_no, status, required_review_level, summary
+  )
+  VALUES (topic_id, 1, 'draft', 'R2', 'A2 diagnostic evidence projection test')
+  RETURNING id INTO revision_id;
+
+  INSERT INTO knowledge_revision_claims(revision_id, claim_id)
+  VALUES (revision_id, claim_id);
+
+  INSERT INTO knowledge_reviews(
+    target_type, target_id, review_level, decision, reviewer_user_id, rationale
+  )
+  VALUES
+    ('claim', claim_id, 'R2', 'approved', reviewer_id,
+     'Claim review approves the scoped descriptive diagnostic evidence.'),
+    ('revision', revision_id, 'R2', 'approved', reviewer_id,
+     'Revision review approves this version and its declared applicability.');
+
+  UPDATE knowledge_revisions
+  SET status='published', approved_by=reviewer_id,
+      approved_at=now(), published_at=now()
+  WHERE id=revision_id;
+
+  IF NOT EXISTS (
+    SELECT 1 FROM approved_plant_health_knowledge_evidence
+    WHERE claim_id=plant_analysis_a2.claim_id
+      AND country_code='ID'
+      AND region_code='ID-JB'
+      AND cultivation_system='open_field'
+      AND applicability->>'scope'='regional'
+  ) THEN
+    RAISE EXCEPTION 'A2 failed to project a current, reviewed, source-backed diagnostic claim';
+  END IF;
+
+  SELECT jsonb_array_length(supporting_sources),
+         jsonb_array_length(contradicting_sources)
+  INTO supporting_count, contradicting_count
+  FROM approved_plant_health_knowledge_evidence
+  WHERE claim_id=plant_analysis_a2.claim_id;
+
+  IF supporting_count <> 1 OR contradicting_count <> 1 THEN
+    RAISE EXCEPTION 'A2 did not preserve distinct supporting and contradicting sources';
+  END IF;
+
+  IF EXISTS (
+    SELECT 1 FROM approved_agronomy_evidence
+    WHERE claim_id=plant_analysis_a2.claim_id
+  ) THEN
+    RAISE EXCEPTION 'A2 diagnostic claim leaked into the existing soil/nutrition projection';
+  END IF;
+
+  -- A newer non-approval decision must immediately remove the claim.
+  INSERT INTO knowledge_reviews(
+    target_type, target_id, review_level, decision, reviewer_user_id, rationale
+  )
+  VALUES (
+    'claim', claim_id, 'R2', 'changes_requested', reviewer_id,
+    'Newer review requests changes and suspends this claim from retrieval.'
+  );
+
+  IF EXISTS (
+    SELECT 1 FROM approved_plant_health_knowledge_evidence
+    WHERE claim_id=plant_analysis_a2.claim_id
+  ) THEN
+    RAISE EXCEPTION 'A2 retained a claim after its latest review stopped approving it';
+  END IF;
+
+  SELECT owner_role.rolname
+  INTO projection_owner
+  FROM pg_class c
+  JOIN pg_namespace n ON n.oid=c.relnamespace
+  JOIN pg_roles owner_role ON owner_role.oid=c.relowner
+  WHERE n.nspname='tsrfarm'
+    AND c.relname='approved_plant_health_knowledge_evidence'
+    AND c.relkind='v';
+
+  IF projection_owner <> 'app_agronomy_evidence_reader' THEN
+    RAISE EXCEPTION 'A2 projection has unexpected owner: %', projection_owner;
+  END IF;
+
+  IF NOT has_table_privilege('app_runtime',
+      'tsrfarm.approved_plant_health_knowledge_evidence', 'SELECT')
+     OR has_table_privilege('app_runtime',
+      'tsrfarm.approved_plant_health_knowledge_evidence', 'INSERT') THEN
+    RAISE EXCEPTION 'A2 runtime privilege must be SELECT-only';
+  END IF;
+END;
+$plant_analysis_a2$;
