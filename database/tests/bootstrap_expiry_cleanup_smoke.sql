@@ -1,0 +1,108 @@
+-- Bounded bootstrap cleanup capability and RLS boundary.
+DO $$
+DECLARE
+  v_tenant_id uuid;
+  v_expired_session_id uuid;
+  v_active_session_id uuid;
+  v_result record;
+  v_invalid_batch_rejected boolean := false;
+BEGIN
+  IF NOT EXISTS (
+    SELECT 1 FROM pg_roles
+    WHERE rolname='bootstrap_cleanup_owner'
+      AND rolcanlogin=false AND rolsuper=false AND rolbypassrls=false
+  ) OR NOT EXISTS (
+    SELECT 1 FROM pg_roles
+    WHERE rolname='bootstrap_cleanup_worker'
+      AND rolcanlogin=false AND rolsuper=false AND rolbypassrls=false
+  ) THEN
+    RAISE EXCEPTION 'bootstrap cleanup roles must be NOLOGIN, non-superuser and NOBYPASSRLS';
+  END IF;
+
+  IF NOT has_function_privilege(
+       'bootstrap_cleanup_worker',
+       'tsrfarm.cleanup_expired_bootstrap_sessions(integer)', 'EXECUTE'
+     )
+     OR has_function_privilege(
+       'PUBLIC',
+       'tsrfarm.cleanup_expired_bootstrap_sessions(integer)', 'EXECUTE'
+     )
+     OR has_table_privilege('bootstrap_cleanup_worker','tsrfarm.sync_bootstrap_sessions','DELETE')
+     OR has_table_privilege('bootstrap_cleanup_worker','tsrfarm.sync_bootstrap_sessions','SELECT')
+     OR has_table_privilege('app_runtime','tsrfarm.sync_bootstrap_sessions','DELETE') THEN
+    RAISE EXCEPTION 'bootstrap cleanup worker or API runtime has excessive/missing privileges';
+  END IF;
+
+  IF (SELECT r.rolname
+      FROM pg_proc p
+      JOIN pg_roles r ON r.oid=p.proowner
+      WHERE p.oid='tsrfarm.cleanup_expired_bootstrap_sessions(integer)'::regprocedure)
+      <> 'bootstrap_cleanup_owner' THEN
+    RAISE EXCEPTION 'bootstrap cleanup function owner is not the restricted capability owner';
+  END IF;
+
+  INSERT INTO tsrfarm.tenants(name,slug)
+  VALUES ('Bootstrap cleanup smoke','bootstrap-cleanup-' || replace(gen_random_uuid()::text,'-',''))
+  RETURNING id INTO v_tenant_id;
+
+  INSERT INTO tsrfarm.sync_bootstrap_sessions(
+    tenant_id,cursor_watermark,item_count,payload_bytes,created_at,expires_at
+  ) VALUES (
+    v_tenant_id,0,2,48,now()-interval '2 days',now()-interval '1 day'
+  ) RETURNING id INTO v_expired_session_id;
+
+  INSERT INTO tsrfarm.sync_bootstrap_items(
+    session_id,tenant_id,entity_type,entity_id,payload
+  ) VALUES (
+    v_expired_session_id,v_tenant_id,'farm',gen_random_uuid(),'{"cleanup":"expired"}'::jsonb
+  );
+
+  INSERT INTO tsrfarm.sync_bootstrap_sessions(
+    tenant_id,cursor_watermark,item_count,payload_bytes,created_at,expires_at
+  ) VALUES (
+    v_tenant_id,0,0,0,now(),now()+interval '1 day'
+  ) RETURNING id INTO v_active_session_id;
+
+  PERFORM set_config('role','bootstrap_cleanup_worker',true);
+  SELECT * INTO v_result
+  FROM tsrfarm.cleanup_expired_bootstrap_sessions(10);
+
+  BEGIN
+    PERFORM * FROM tsrfarm.cleanup_expired_bootstrap_sessions(501);
+  EXCEPTION WHEN invalid_parameter_value THEN
+    v_invalid_batch_rejected := true;
+  END;
+  PERFORM set_config('role','none',true);
+
+  IF v_result.sessions_deleted <> 1
+     OR v_result.items_deleted <> 2
+     OR v_result.payload_bytes_reclaimed <> 48 THEN
+    RAISE EXCEPTION 'bootstrap cleanup returned unexpected accounting: %', row_to_json(v_result);
+  END IF;
+
+  IF EXISTS (
+    SELECT 1 FROM tsrfarm.sync_bootstrap_sessions
+    WHERE id=v_expired_session_id AND tenant_id=v_tenant_id
+  ) OR EXISTS (
+    SELECT 1 FROM tsrfarm.sync_bootstrap_items
+    WHERE session_id=v_expired_session_id AND tenant_id=v_tenant_id
+  ) THEN
+    RAISE EXCEPTION 'expired bootstrap session or its items survived cleanup';
+  END IF;
+
+  IF NOT EXISTS (
+    SELECT 1 FROM tsrfarm.sync_bootstrap_sessions
+    WHERE id=v_active_session_id AND tenant_id=v_tenant_id
+  ) THEN
+    RAISE EXCEPTION 'cleanup removed an unexpired bootstrap session';
+  END IF;
+
+  IF NOT v_invalid_batch_rejected THEN
+    RAISE EXCEPTION 'cleanup accepted batch size above 500';
+  END IF;
+
+  DELETE FROM tsrfarm.sync_bootstrap_sessions
+  WHERE tenant_id=v_tenant_id;
+  DELETE FROM tsrfarm.tenants WHERE id=v_tenant_id;
+END
+$$;
