@@ -52,7 +52,12 @@ INSERT INTO tenant_memberships(id,tenant_id,user_id,role,status) VALUES
 
 INSERT INTO farms(id,tenant_id,name,latitude,longitude,timezone) VALUES
  ('71000000-0000-4000-8000-000000000101','71000000-0000-4000-8000-000000000001','Weather Alpha Farm',-6.712345,107.112345,'Asia/Jakarta'),
+ ('71000000-0000-4000-8000-000000000102','71000000-0000-4000-8000-000000000001','Weather Alpha Farm Two',-6.722345,107.122345,'Asia/Jakarta'),
  ('72000000-0000-4000-8000-000000000202','72000000-0000-4000-8000-000000000002','Weather Beta Farm',-6.812345,107.212345,'Asia/Jakarta');
+
+INSERT INTO plots(id,tenant_id,farm_id,name) VALUES
+ ('71000000-0000-4000-8000-000000000401','71000000-0000-4000-8000-000000000001',
+  '71000000-0000-4000-8000-000000000102','Alpha Farm Two Plot');
 
 INSERT INTO weather_locations(
  id,tenant_id,farm_id,location_code,latitude,longitude,timezone,
@@ -118,7 +123,8 @@ INSERT INTO weather_provider_status(
  'open-meteo','healthy','2026-12-28T00:02:00Z','2026-12-28T00:02:00Z'
 );
 
--- A tenant cannot bind its weather location to another tenant's farm or membership.
+-- A tenant cannot bind a location to another tenant's farm or to a plot
+-- that belongs to a different farm inside the same tenant.
 DO $weather_composite_fk$
 BEGIN
   BEGIN
@@ -132,6 +138,20 @@ BEGIN
       '71000000-0000-4000-8000-000000000111'
     );
     RAISE EXCEPTION 'Cross-tenant farm reference unexpectedly succeeded';
+  EXCEPTION WHEN foreign_key_violation THEN NULL;
+  END;
+  BEGIN
+    INSERT INTO weather_locations(
+      tenant_id,farm_id,plot_id,location_code,latitude,longitude,timezone,
+      coordinate_source,source_boundary_revision,created_by_membership_id
+    ) VALUES (
+      '71000000-0000-4000-8000-000000000001',
+      '71000000-0000-4000-8000-000000000101',
+      '71000000-0000-4000-8000-000000000401',
+      'wrong-farm-plot',-6.72,107.12,'Asia/Jakarta','plot_centroid',0,
+      '71000000-0000-4000-8000-000000000111'
+    );
+    RAISE EXCEPTION 'Plot from another farm in the same tenant unexpectedly succeeded';
   EXCEPTION WHEN foreign_key_violation THEN NULL;
   END;
 END;
