@@ -9,6 +9,13 @@ BEGIN
      OR has_table_privilege('cime_monitor_worker','tsrfarm.weather_ingestion_queue','UPDATE') THEN
     RAISE EXCEPTION 'Weather scheduler queue must not expose direct table access';
   END IF;
+  IF has_table_privilege('weather_ingestion_runtime','tsrfarm.weather_ingestion_queue','SELECT')
+     OR has_table_privilege('weather_ingestion_runtime','tsrfarm.farms','SELECT')
+     OR NOT has_table_privilege('weather_ingestion_runtime','tsrfarm.weather_locations','SELECT')
+     OR NOT has_table_privilege('weather_ingestion_runtime','tsrfarm.weather_observation_snapshots','INSERT')
+     OR NOT has_table_privilege('weather_ingestion_runtime','tsrfarm.weather_provider_status','UPDATE') THEN
+    RAISE EXCEPTION 'Weather runtime worker privileges are not least-privilege';
+  END IF;
   IF NOT has_function_privilege('app_runtime',
       'tsrfarm.weather_enqueue_location(uuid,uuid,bigint,numeric,numeric,text,uuid)','EXECUTE')
      OR NOT has_function_privilege('cime_monitor_worker',
