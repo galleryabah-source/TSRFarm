@@ -1087,6 +1087,37 @@ test("agricultural operations enforce role, assignment, cycle integrity and offl
         "denied care-task creation must not persist either unauthorized task");
       assert.deepEqual(await readCareAuthorizationAuditEvidence(),careTaskAuditBeforeDenied,
         "denied care-task creation must not append audit events");
+
+      // The route must reject a cycle owned by another tenant and an assignee
+      // that is not an active member of this tenant before writing any record.
+      const taskCreationGuardAuditBefore=await readCareAuthorizationAuditEvidence();
+      const foreignCycleCreate=await taskRoleProbeApp.inject({
+        method:"POST",url:`/api/v1/tenants/${tenantId}/planting-cycles/${betaCycleId}/care-tasks`,
+        headers:headers(ownerToken),
+        payload:{...taskPayload,clientMutationId:"40000000-0000-4000-8000-000000000033",
+          title:"Foreign cycle task must not persist"}
+      });
+      assert.equal(foreignCycleCreate.statusCode,404,
+        "care-task creation must not cross the tenant boundary of its planting cycle");
+      const inactiveAssigneeCreate=await taskRoleProbeApp.inject({
+        method:"POST",url:taskUrl,headers:headers(ownerToken),
+        payload:{...taskPayload,clientMutationId:"40000000-0000-4000-8000-000000000034",
+          assignedMembershipId:"90000000-0000-4000-8000-000000000099",
+          title:"Inactive or foreign assignee task must not persist"}
+      });
+      assert.equal(inactiveAssigneeCreate.statusCode,400);
+      assert.equal(inactiveAssigneeCreate.json().error.code,"INVALID_ASSIGNEE");
+      const tasksAfterCreationGuardDenials=await taskRoleProbeApp.inject({
+        method:"GET",url:taskUrl,headers:headers(ownerToken)
+      });
+      assert.equal(tasksAfterCreationGuardDenials.statusCode,200);
+      assert.equal(tasksAfterCreationGuardDenials.json().data.some((item:{title:string})=>
+        item.title==="Foreign cycle task must not persist"||
+        item.title==="Inactive or foreign assignee task must not persist"),false,
+        "invalid cycle and assignee references must not persist care tasks");
+      assert.deepEqual(await readCareAuthorizationAuditEvidence(),taskCreationGuardAuditBefore,
+        "invalid cycle and assignee references must not append audit events");
+
       for(const [role,token] of [
         ["owner",ownerToken],["admin",adminToken],["farm_manager",farmManagerToken],
         ["agronomist",agronomistToken],["field_worker",fieldWorkerToken],["viewer",viewerToken]
@@ -1431,6 +1462,23 @@ test("agricultural operations enforce role, assignment, cycle integrity and offl
         "denied assignment attempts must leave the task unassigned");
       assert.deepEqual(await readCareAuthorizationAuditEvidence(),assignmentAuditBeforeDenied,
         "denied assignment attempts must not append audit events");
+
+      const invalidAssigneeAssignment=await careLifecycleRoleApp.inject({
+        method:"PATCH",url:`/api/v1/tenants/${tenantId}/care-tasks/${assignmentRoleTaskId}/assignment`,
+        headers:headers(ownerToken),
+        payload:{assignedMembershipId:"90000000-0000-4000-8000-000000000099"}
+      });
+      assert.equal(invalidAssigneeAssignment.statusCode,400);
+      assert.equal(invalidAssigneeAssignment.json().error.code,"INVALID_ASSIGNEE");
+      const unchangedAfterInvalidAssignee=await careLifecycleRoleApp.inject({
+        method:"GET",url:taskUrl,headers:headers(ownerToken)
+      });
+      assert.equal(unchangedAfterInvalidAssignee.json().data.find((item:{id:string})=>
+        item.id===assignmentRoleTaskId).assignedMembershipId,null,
+        "an invalid assignment target must not change the task assignee");
+      assert.deepEqual(await readCareAuthorizationAuditEvidence(),assignmentAuditBeforeDenied,
+        "an invalid assignment target must not append an audit event");
+
       for(const [role,token,assignedMembershipId] of [
         ["admin",adminToken,"10000000-0000-4000-8000-000000000116"],
         ["farm_manager",farmManagerToken,"10000000-0000-4000-8000-000000000115"],
