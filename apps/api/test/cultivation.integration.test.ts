@@ -553,11 +553,41 @@ test("cultivation lifecycle enforces crop ownership, transitions, observations a
     });
     assert.equal(a7EvaluationReplay.statusCode,200);
     assert.equal(a7EvaluationReplay.json().replayed,true);
+    const a8Correction=await snapshotRegistryApp.inject({
+      method:"POST",url:`/api/v1/tenants/${tenantId}/planting-cycles/${a7CycleId}/plant-analysis/runs/${a7RunId}/advisories/${a7AdvisoryId}/followup-evaluations`,
+      headers:{authorization:`Bearer ${roleTokens.agronomist}`},
+      payload:{
+        ...a7EvaluationPayload,
+        clientMutationId:"a7000000-0000-4000-8000-000000000010",
+        outcome:"mixed",
+        summary:"Revisi setelah pemeriksaan bukti tambahan menunjukkan hasil campuran.",
+        supersedesEvaluationId:a7Evaluation.json().data.id,
+        revisionReason:"Koreksi setelah peninjauan ulang bukti dan konteks lapangan."
+      }
+    });
+    assert.equal(a8Correction.statusCode,201);
+    assert.equal(a8Correction.json().data.revisionNo,2);
+    assert.equal(a8Correction.json().data.supersedesEvaluationId,a7Evaluation.json().data.id);
+
+    const staleA8Correction=await snapshotRegistryApp.inject({
+      method:"POST",url:`/api/v1/tenants/${tenantId}/planting-cycles/${a7CycleId}/plant-analysis/runs/${a7RunId}/advisories/${a7AdvisoryId}/followup-evaluations`,
+      headers:{authorization:`Bearer ${roleTokens.agronomist}`},
+      payload:{
+        ...a7EvaluationPayload,
+        clientMutationId:"a7000000-0000-4000-8000-000000000011",
+        supersedesEvaluationId:a7Evaluation.json().data.id,
+        revisionReason:"Attempt to supersede a non-latest revision."
+      }
+    });
+    assert.equal(staleA8Correction.statusCode,409);
+
     const a7EvaluationHistory=await snapshotRegistryApp.inject({
       method:"GET",url:`/api/v1/tenants/${tenantId}/planting-cycles/${a7CycleId}/plant-analysis/runs/${a7RunId}/advisories/${a7AdvisoryId}/followup-evaluations`,headers
     });
     assert.equal(a7EvaluationHistory.statusCode,200);
-    assert.equal(a7EvaluationHistory.json().data.length,1);
+    assert.equal(a7EvaluationHistory.json().data.length,2);
+    assert.equal(a7EvaluationHistory.json().data[0].revisionNo,1);
+    assert.equal(a7EvaluationHistory.json().data[1].revisionNo,2);
     const viewerCannotEvaluateA7=await snapshotRegistryApp.inject({
       method:"POST",url:`/api/v1/tenants/${tenantId}/planting-cycles/${a7CycleId}/plant-analysis/runs/${a7RunId}/advisories/${a7AdvisoryId}/followup-evaluations`,
       headers:{authorization:`Bearer ${viewerToken}`},
