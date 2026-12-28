@@ -180,7 +180,7 @@ export async function registerPlantAnalysisDifferentialRoutes(
     (req, reply) => withTenantContext(
       req, reply, pool, req.params.tenantId, "plant_health:read",
       async (client, actor) => {
-        const asOfDate = asOfDate;
+        const asOfDate = req.query.asOfDate;
         if (typeof asOfDate !== "string" || !validDate(asOfDate)) return invalidDate;
 
         const cycleResult = await client.query<CycleRow>(`
