@@ -130,6 +130,12 @@ CREATE POLICY weather_forecast_periods_tenant_scope ON weather_forecast_periods
   USING (tenant_id = NULLIF(current_setting('app.tenant_id', true), '')::uuid)
   WITH CHECK (tenant_id = NULLIF(current_setting('app.tenant_id', true), '')::uuid);
 
+CREATE UNIQUE INDEX idx_weather_locations_farm_revision_unique
+  ON weather_locations(tenant_id, farm_id, source_revision)
+  WHERE location_scope = 'farm_center';
+CREATE UNIQUE INDEX idx_weather_locations_plot_revision_unique
+  ON weather_locations(tenant_id, farm_id, plot_id, source_revision)
+  WHERE location_scope = 'plot_point_on_surface';
 CREATE INDEX idx_weather_locations_farm
   ON weather_locations(tenant_id, farm_id, created_at DESC);
 CREATE INDEX idx_weather_locations_plot
