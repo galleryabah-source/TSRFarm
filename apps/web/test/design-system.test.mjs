@@ -127,7 +127,7 @@ test("weather timestamps distinguish provider time from retrieval time and use f
 
 test("weather timestamp formatter safely handles invalid farm timezones", async () => {
   const [formatter, mapComponent, farmManagement] = await Promise.all([
-    readFile(join(root, "..", "src", "lib", "weather-time.ts"), "utf8"),
+    readFile(join(root, "..", "src", "lib", "weather-time.mjs"), "utf8"),
     readFile(join(root, "..", "src", "components", "farm-gis-map.tsx"), "utf8"),
     readFile(join(root, "..", "src", "components", "farm-management.tsx"), "utf8")
   ]);
