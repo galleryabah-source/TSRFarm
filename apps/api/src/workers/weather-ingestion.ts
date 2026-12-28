@@ -42,7 +42,6 @@ function wait(ms: number): Promise<void> {
 
 async function run(): Promise<void> {
   console.info(JSON.stringify({ event: "weather_worker_started", ...options, pollMs }));
-  console.info(JSON.stringify({ event: "weather_worker_started", ...options, pollMs }));
   while (!shutdownSignal.aborted) {
     try {
       const result = await runWeatherIngestionBatch(pool, options, shutdownSignal);
