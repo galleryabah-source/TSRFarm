@@ -185,7 +185,9 @@ export async function registerPlantAnalysisAdvisoryFollowupRoutes(app:FastifyIns
     const replay=await client.query(
      `SELECT id,advisory_id AS "advisoryId",followup_observation_id AS "followupObservationId",
        baseline_observation_id AS "baselineObservationId",outcome,summary,uncertainty_notes AS "uncertaintyNotes",
-       metric_comparisons AS "metricComparisons",evaluated_at AS "evaluatedAt"
+       metric_comparisons AS "metricComparisons",evaluated_at AS "evaluatedAt",
+       revision_no AS "revisionNo",supersedes_evaluation_id AS "supersedesEvaluationId",
+       revision_reason AS "revisionReason"
       FROM plant_analysis_advisory_followup_evaluations WHERE tenant_id=$1 AND id=$2`,
      [actor.tenantId,prior.rows[0].id]);
     return{body:{data:replay.rows[0],replayed:true}};
