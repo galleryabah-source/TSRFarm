@@ -48,9 +48,10 @@ Permission: `plant_health:read`. Lookup is constrained by tenant, cycle and snap
 | Structured plant-health cases | 100 |
 | Observation metric rows | 2,000 |
 | Distinct historical stages | 50 |
-| Serialized snapshot document | 1 MiB |
+| Serialized snapshot document (API capture limit) | 800 KB |
+| Database JSONB hard ceiling | 1 MiB |
 
-If any source exceeds its limit, capture returns 422 and stores no row. A partial snapshot must never be mistaken for a complete evidence basis. The API returns observed counts and configured limits for remediation.
+If any source exceeds its limit, capture returns 422 and stores no row. The API byte limit is intentionally lower than the database JSONB hard ceiling to leave room for PostgreSQL JSONB text expansion. A partial snapshot must never be mistaken for a complete evidence basis. The API returns observed counts and configured limits for remediation.
 
 ## 4. Database integrity and security
 
