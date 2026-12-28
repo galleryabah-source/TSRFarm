@@ -67,8 +67,22 @@ ALTER TABLE tsrfarm.weather_ingestion_queue ENABLE ROW LEVEL SECURITY;
 ALTER TABLE tsrfarm.weather_ingestion_queue FORCE ROW LEVEL SECURITY;
 CREATE POLICY weather_ingestion_queue_control_plane
   ON tsrfarm.weather_ingestion_queue
-  USING (current_user='cime_control_owner')
-  WITH CHECK (current_user='cime_control_owner');
+  USING (
+    current_user='cime_control_owner'
+    AND tenant_id IS NOT NULL
+    AND (
+      NULLIF(current_setting('app.tenant_id',true),'') IS NULL
+      OR tenant_id=NULLIF(current_setting('app.tenant_id',true),'')::uuid
+    )
+  )
+  WITH CHECK (
+    current_user='cime_control_owner'
+    AND tenant_id IS NOT NULL
+    AND (
+      NULLIF(current_setting('app.tenant_id',true),'') IS NULL
+      OR tenant_id=NULLIF(current_setting('app.tenant_id',true),'')::uuid
+    )
+  );
 
 REVOKE ALL ON tsrfarm.weather_ingestion_queue FROM PUBLIC, app_runtime, app_runtime_ci;
 GRANT SELECT, INSERT, UPDATE ON tsrfarm.weather_ingestion_queue TO cime_control_owner;
