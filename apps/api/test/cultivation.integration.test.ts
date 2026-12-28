@@ -111,6 +111,34 @@ test("cultivation lifecycle enforces crop ownership, transitions, observations a
     assert.equal(crossTenantKnowledgeMatches.statusCode, 404,
       "Alpha credentials must not read Beta plant-analysis knowledge matches");
 
+    const crossTenantDifferential = await app.inject({
+      method: "GET",
+      url: `/api/v1/tenants/${tenantId}/planting-cycles/${betaCycleId}/plant-analysis/differential?asOfDate=2026-12-28`,
+      headers
+    });
+    assert.equal(crossTenantDifferential.statusCode, 404,
+      "Alpha credentials must not read Beta plant-analysis differential evidence");
+
+    const noRuleDifferential = await app.inject({
+      method: "GET",
+      url: `/api/v1/tenants/${tenantId}/planting-cycles/${cycleId}/plant-analysis/differential?asOfDate=2026-12-28`,
+      headers
+    });
+    assert.equal(noRuleDifferential.statusCode, 200);
+    assert.equal(noRuleDifferential.json().data.contractVersion, "a3-readonly-v1");
+    assert.equal(noRuleDifferential.json().data.provenance.evidenceSnapshot.persistence,
+      "request_time_fingerprint_not_persisted");
+    assert.equal(noRuleDifferential.json().data.analysisStatus, "no_rules_available");
+    assert.match(noRuleDifferential.json().data.provenance.evidenceSnapshot.fingerprint, /^[0-9a-f]{64}$/);
+    assert.match(noRuleDifferential.json().data.provenance.evaluationFingerprint, /^[0-9a-f]{64}$/);
+
+    const invalidDifferentialDate = await app.inject({
+      method: "GET",
+      url: `/api/v1/tenants/${tenantId}/planting-cycles/${cycleId}/plant-analysis/differential?asOfDate=2026-02-30`,
+      headers
+    });
+    assert.equal(invalidDifferentialDate.statusCode, 400);
+
     const crossTenantPlotRead = await app.inject({
       method: "GET",
       url: `/api/v1/tenants/${tenantId}/plots/${betaPlotId}/planting-cycles`,
