@@ -51,7 +51,7 @@ export async function registerPlantAnalysisAdvisoryFollowupRoutes(app:FastifyIns
    }
    const advisory=await client.query<{id:string;createdAt:Date|string}>(
     `SELECT id,created_at AS "createdAt" FROM plant_analysis_advisories
-     WHERE tenant_id=$1 AND planting_cycle_id=$2 AND analysis_run_id=$3 AND id=$4 FOR SHARE`,
+     WHERE tenant_id=$1 AND planting_cycle_id=$2 AND analysis_run_id=$3 AND id=$4`,
     [actor.tenantId,req.params.cycleId,req.params.runId,req.params.advisoryId]);
    if(!advisory.rows[0])return fail(404,"RESOURCE_NOT_FOUND","Advisory tidak ditemukan.");
    const observation=await client.query<{id:string;observedAt:Date|string;sourceAdvisoryId:string|null}>(
