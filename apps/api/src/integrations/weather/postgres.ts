@@ -91,10 +91,7 @@ async function assertCurrentWeatherLocation(
     longitude: number | string;
     is_active: boolean;
   }>(
-    `SELECT location_revision, latitude, longitude, is_active
-     FROM weather_locations
-     WHERE tenant_id=$1 AND id=$2
-     FOR SHARE`,
+    `SELECT * FROM weather_lock_location_revision($1,$2)`,
     [tenantId, location.id]
   );
   const row = current.rows[0];
