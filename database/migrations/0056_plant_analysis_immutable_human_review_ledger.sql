@@ -62,6 +62,7 @@ SET search_path = pg_catalog, tsrfarm, pg_temp
 AS $$
 DECLARE
   run_record record;
+  reviewer_record record;
 BEGIN
   IF TG_OP<>'INSERT' THEN
     RAISE EXCEPTION 'plant-analysis reviews are immutable'
@@ -83,6 +84,15 @@ BEGIN
 
   IF run_record.created_by_membership_id=NEW.reviewer_membership_id THEN
     RAISE EXCEPTION 'analysis run creator cannot review their own run'
+      USING ERRCODE='23514';
+  END IF;
+
+  SELECT role,status INTO reviewer_record
+  FROM tenant_memberships
+  WHERE tenant_id=NEW.tenant_id AND id=NEW.reviewer_membership_id;
+  IF reviewer_record.role IS DISTINCT FROM 'agronomist'
+     OR reviewer_record.status IS DISTINCT FROM 'active' THEN
+    RAISE EXCEPTION 'reviewer must be an active agronomist membership'
       USING ERRCODE='23514';
   END IF;
 
