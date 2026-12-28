@@ -644,6 +644,31 @@ test("cultivation lifecycle enforces crop ownership, transitions, observations a
       const accepted=concurrentResults.find(result=>result.statusCode===201);
       assert.equal(accepted?.json().data.revisionNo,3);
       assert.equal(accepted?.json().data.supersedesEvaluationId,a8Correction.json().data.id);
+      // A13: two identical requests with the same idempotency key may both
+      // pass the initial lookup before the first transaction commits. The
+      // serialized second request must replay the exact first result.
+      const concurrentReplayPayload={
+        ...a7EvaluationPayload,
+        followupLinkId:a8NoMetricLink.json().data.id,
+        clientMutationId:"a1300000-0000-4000-8000-000000000001",
+        outcome:"mixed" as const,
+        summary:"Concurrent identical correction must replay the same immutable evaluation.",
+        supersedesEvaluationId:a8MissingFollowupEvaluation.json().data.id,
+        revisionReason:"Concurrent retry of the same correction request."
+      };
+      const concurrentReplayResults=await Promise.all([1,2].map(()=>concurrencyApp.inject({
+        method:"POST",
+        url:`/api/v1/tenants/${tenantId}/planting-cycles/${a7CycleId}/plant-analysis/runs/${a7RunId}/advisories/${a7AdvisoryId}/followup-evaluations`,
+        headers:{authorization:`Bearer ${roleTokens.agronomist}`},
+        payload:concurrentReplayPayload
+      })));
+      assert.deepEqual(concurrentReplayResults.map(result=>result.statusCode).sort(),[200,201]);
+      const concurrentCreated=concurrentReplayResults.find(result=>result.statusCode===201);
+      const concurrentReplayed=concurrentReplayResults.find(result=>result.statusCode===200);
+      assert.ok(concurrentCreated?.json().data.id);
+      assert.equal(concurrentReplayed?.json().replayed,true);
+      assert.equal(concurrentReplayed?.json().data.id,concurrentCreated?.json().data.id);
+      assert.equal(concurrentReplayed?.json().data.revisionNo,2);
     }finally{
       await concurrencyApp.close();
       await concurrencyPool.end();
