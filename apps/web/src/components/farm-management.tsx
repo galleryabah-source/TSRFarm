@@ -11,6 +11,7 @@ import { DeviceManagement } from "./device-management";
 import { CareCalendar } from "./care-calendar";
 import { GrowthMonitoringTimeline } from "./growth-monitoring-timeline";
 import { FarmGisMap } from "./farm-gis-map";
+import { formatWeatherTimestamp } from "@/lib/weather-time";
 
 type Farm = { id:string; name:string; regency?:string|null; latitude?:number|string|null; longitude?:number|string|null; areaValue?:number|null; areaUnit?:string|null };
 type PlotBoundary = { type:"MultiPolygon"; coordinates:number[][][][] };
