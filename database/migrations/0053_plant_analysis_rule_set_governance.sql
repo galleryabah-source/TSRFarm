@@ -279,16 +279,18 @@ BEGIN
       RAISE EXCEPTION 'submission actor is required' USING ERRCODE='23514';
     END IF;
     NEW.submitted_at := coalesce(NEW.submitted_at,now());
-    IF CASE WHEN jsonb_typeof(NEW.rules_document->'rules')='array'
-      THEN jsonb_array_length(NEW.rules_document->'rules')=0 ELSE true END THEN
+    IF jsonb_typeof(NEW.rules_document->'rules') IS DISTINCT FROM 'array' THEN
+      RAISE EXCEPTION 'submitted rule set must contain a rules array' USING ERRCODE='23514';
+    END IF;
+    IF jsonb_array_length(NEW.rules_document->'rules')=0 THEN
       RAISE EXCEPTION 'submitted rule set must contain at least one rule' USING ERRCODE='23514';
     END IF;
     IF EXISTS (
       SELECT 1 FROM jsonb_array_elements(NEW.rules_document->'rules') rule
       WHERE jsonb_typeof(rule)<>'object'
         OR nullif(trim(rule->>'ruleCode'),'') IS NULL
-        OR CASE WHEN jsonb_typeof(rule->'requiredConditions')='array'
-          THEN jsonb_array_length(rule->'requiredConditions')=0 ELSE true END
+        OR (CASE WHEN jsonb_typeof(rule->'requiredConditions')='array'
+          THEN jsonb_array_length(rule->'requiredConditions')=0 ELSE true END)
     ) THEN
       RAISE EXCEPTION 'each submitted rule requires a unique ruleCode and non-empty requiredConditions'
         USING ERRCODE='23514';
