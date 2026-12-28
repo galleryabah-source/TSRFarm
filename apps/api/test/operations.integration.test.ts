@@ -2225,6 +2225,200 @@ test("agricultural operations enforce role, assignment, cycle integrity and offl
     const followup=await healthApp.inject({method:"POST",url:followupUrl,headers:headers(fieldWorkerToken),payload:followupPayload});
     assert.equal(followup.statusCode,201,JSON.stringify(followup.json()));
     const followupObservationId=followup.json().data.observationId as string;
+
+    // Runtime acceptance probes for care-task outcome evaluation GET/POST.
+    // Reuse a real, same-cycle observation as baseline; create a dedicated
+    // completed task and a follow-up observation linked to that task.
+    const outcomeTaskResponse=await healthApp.inject({
+      method:"POST",url:taskUrl,headers:headers(ownerToken),
+      payload:{clientMutationId:"90000000-0000-4000-8000-000000000001",
+        taskType:"scouting",title:"Outcome evaluation integration task",
+        assignedMembershipId:"10000000-0000-4000-8000-000000000116",
+        sourceObservationId:followupObservationId}
+    });
+    assert.equal(outcomeTaskResponse.statusCode,201,JSON.stringify(outcomeTaskResponse.json()));
+    const outcomeTaskId=outcomeTaskResponse.json().data.id as string;
+    const outcomeComplete=await healthApp.inject({
+      method:"POST",url:`/api/v1/tenants/${tenantId}/care-tasks/${outcomeTaskId}/complete`,
+      headers:headers(fieldWorkerToken),
+      payload:{completionSummary:"Pemeriksaan selesai untuk uji evaluasi.",completionChecklist:["instruction_followed","result_verified"]}
+    });
+    assert.equal(outcomeComplete.statusCode,200,JSON.stringify(outcomeComplete.json()));
+    const outcomeCompletedAt=new Date(outcomeComplete.json().data.completedAt as string);
+    const outcomeFollowupAt=new Date(outcomeCompletedAt.getTime()+60_000);
+    const outcomeFollowupResponse=await healthApp.inject({
+      method:"POST",url:`/api/v1/tenants/${tenantId}/planting-cycles/${cycleId}/observations`,
+      headers:headers(fieldWorkerToken),
+      payload:{clientMutationId:"90000000-0000-4000-8000-000000000002",
+        observedAt:outcomeFollowupAt.toISOString(),summary:"Observasi tindak lanjut setelah tugas selesai.",
+        sourceCareTaskId:outcomeTaskId}
+    });
+    assert.equal(outcomeFollowupResponse.statusCode,201,JSON.stringify(outcomeFollowupResponse.json()));
+    const outcomeFollowupObservationId=outcomeFollowupResponse.json().data.id as string;
+    const outcomeUrl=`/api/v1/tenants/${tenantId}/planting-cycles/${cycleId}/care-tasks/${outcomeTaskId}/outcome-evaluations`;
+    const outcomeReadApp=buildApp(pool);
+    try{
+      for(const [role,token] of [
+        ["owner",ownerToken],["admin",adminToken],["farm_manager",farmManagerToken],
+        ["agronomist",agronomistToken],["field_worker",fieldWorkerToken],["viewer",viewerToken]
+      ] as const){
+        const read=await outcomeReadApp.inject({method:"GET",url:outcomeUrl,headers:headers(token)});
+        assert.equal(read.statusCode,200,`outcome evaluation history must be readable by ${role}`);
+        assert.deepEqual(read.json().data,[]);
+      }
+      const foreignTenantOutcomeRead=await outcomeReadApp.inject({
+        method:"GET",
+        url:`/api/v1/tenants/${betaTenantId}/planting-cycles/${betaCycleId}/care-tasks/${outcomeTaskId}/outcome-evaluations`,
+        headers:headers(betaOwnerToken)
+      });
+      assert.equal(foreignTenantOutcomeRead.statusCode,404,
+        "outcome evaluation history must not disclose a task from another tenant or cycle");
+      const foreignCycleOutcomeRead=await outcomeReadApp.inject({
+        method:"GET",
+        url:`/api/v1/tenants/${tenantId}/planting-cycles/${secondCycleId}/care-tasks/${outcomeTaskId}/outcome-evaluations`,
+        headers:headers(ownerToken)
+      });
+      assert.equal(foreignCycleOutcomeRead.statusCode,404,
+        "outcome evaluation history must be scoped to the task's exact planting cycle");
+    }finally{await outcomeReadApp.close();}
+
+    const outcomePayload={
+      clientMutationId:"90000000-0000-4000-8000-000000000003",
+      followupObservationId:outcomeFollowupObservationId,
+      outcome:"favorable" as const,
+      summary:"Perubahan kondisi dicatat; interpretasi manfaat tetap berdasarkan penilaian agronomis."
+    };
+    const outcomeDeniedAuditBefore=await readCareAuthorizationAuditEvidence();
+    const outcomeWriteApp=buildApp(pool);
+    try{
+      for(const [role,token] of [
+        ["farm_manager",farmManagerToken],["field_worker",fieldWorkerToken],["viewer",viewerToken]
+      ] as const){
+        const denied=await outcomeWriteApp.inject({
+          method:"POST",url:outcomeUrl,headers:headers(token),payload:{...outcomePayload,
+            clientMutationId:role==="farm_manager"?"90000000-0000-4000-8000-000000000013":
+              role==="field_worker"?"90000000-0000-4000-8000-000000000014":"90000000-0000-4000-8000-000000000015"}
+        });
+        assert.equal(denied.statusCode,403,`care-task outcome assessment must be denied for ${role}`);
+      }
+      assert.deepEqual(await readCareAuthorizationAuditEvidence(),outcomeDeniedAuditBefore,
+        "denied outcome evaluation writes must not append audit events");
+      const incompleteTask=await outcomeWriteApp.inject({
+        method:"POST",url:taskUrl,headers:headers(ownerToken),
+        payload:{clientMutationId:"90000000-0000-4000-8000-000000000004",
+          taskType:"scouting",title:"Incomplete outcome task"}
+      });
+      assert.equal(incompleteTask.statusCode,201);
+      const incompleteOutcome=await outcomeWriteApp.inject({
+        method:"POST",
+        url:`/api/v1/tenants/${tenantId}/planting-cycles/${cycleId}/care-tasks/${incompleteTask.json().data.id}/outcome-evaluations`,
+        headers:headers(ownerToken),payload:{...outcomePayload,clientMutationId:"90000000-0000-4000-8000-000000000005"}
+      });
+      assert.equal(incompleteOutcome.statusCode,409);
+      assert.equal(incompleteOutcome.json().error.code,"CARE_TASK_NOT_COMPLETED");
+    }finally{await outcomeWriteApp.close();}
+
+    const outcomeAdminUrl=process.env.DATABASE_URL;
+    assert.ok(outcomeAdminUrl,"disposable integration database URL is required for outcome audit rollback injection");
+    assert.equal(process.env.NODE_ENV,"test","outcome audit failure injection must run only in test mode");
+    const outcomeDatabaseName=new URL(outcomeAdminUrl).pathname.split("/").filter(Boolean).at(-1)??"";
+    assert.match(outcomeDatabaseName,/(?:^|_)(?:test|rehearsal)(?:_|$)/i,
+      "outcome audit rollback injection is restricted to a disposable test or rehearsal database");
+    const outcomeAdminPool=new Pool({connectionString:outcomeAdminUrl,max:1});
+    const outcomeFailureFunction="ci_force_care_task_outcome_audit_failure_fn";
+    const outcomeFailureTrigger="ci_force_care_task_outcome_audit_failure";
+    const readOutcomeEvidence=async()=>{
+      const client=await pool.connect();
+      try{
+        await client.query("BEGIN");
+        await client.query("SELECT set_config('app.tenant_id',$1,true)",[tenantId]);
+        const result=await client.query(
+          `SELECT
+            (SELECT count(*)::integer FROM care_task_outcome_evaluations
+              WHERE tenant_id=$1 AND care_task_id=$2) AS evaluations,
+            (SELECT count(*)::integer FROM audit_logs
+              WHERE tenant_id=$1 AND action='care_task.outcome_evaluated'
+                AND resource_type='care_task_outcome_evaluation'
+                AND resource_id IN (SELECT id::text FROM care_task_outcome_evaluations
+                  WHERE tenant_id=$1 AND care_task_id=$2)) AS audits`,
+          [tenantId,outcomeTaskId]
+        );
+        await client.query("COMMIT");
+        return result.rows[0];
+      }finally{
+        await client.query("ROLLBACK").catch(()=>undefined);
+        client.release();
+      }
+    };
+    try{
+      const beforeOutcomeRollback=await readOutcomeEvidence();
+      assert.deepEqual(beforeOutcomeRollback,{evaluations:0,audits:0});
+      await outcomeAdminPool.query(`
+        CREATE OR REPLACE FUNCTION tsrfarm.${outcomeFailureFunction}()
+        RETURNS trigger LANGUAGE plpgsql AS $ci$
+        BEGIN
+          IF NEW.action='care_task.outcome_evaluated' THEN
+            RAISE EXCEPTION 'CI forced failure after care task outcome evaluation insert';
+          END IF;
+          RETURN NEW;
+        END;
+        $ci$;
+      `);
+      await outcomeAdminPool.query(`
+        CREATE TRIGGER ${outcomeFailureTrigger}
+        BEFORE INSERT ON tsrfarm.audit_logs
+        FOR EACH ROW EXECUTE FUNCTION tsrfarm.${outcomeFailureFunction}()
+      `);
+      const failedOutcome=await outcomeWriteApp.inject({
+        method:"POST",url:outcomeUrl,headers:headers(ownerToken),payload:outcomePayload
+      });
+      assert.equal(failedOutcome.statusCode,500,
+        `audit failure must roll back the outcome evaluation; response=${failedOutcome.body}`);
+      assert.deepEqual(await readOutcomeEvidence(),beforeOutcomeRollback,
+        "outcome evaluation and audit record must roll back atomically");
+    }finally{
+      await outcomeAdminPool.query(`DROP TRIGGER IF EXISTS ${outcomeFailureTrigger} ON tsrfarm.audit_logs`).catch(()=>undefined);
+      await outcomeAdminPool.query(`DROP FUNCTION IF EXISTS tsrfarm.${outcomeFailureFunction}()`).catch(()=>undefined);
+      await outcomeAdminPool.end();
+    }
+
+    const outcomeOwnerApp=buildApp(pool);
+    try{
+      const evaluated=await outcomeOwnerApp.inject({
+        method:"POST",url:outcomeUrl,headers:headers(ownerToken),payload:outcomePayload
+      });
+      assert.equal(evaluated.statusCode,201,JSON.stringify(evaluated.json()));
+      assert.equal(evaluated.json().data.followupObservationId,outcomeFollowupObservationId);
+      assert.equal(evaluated.json().data.baselineObservationId,followupObservationId);
+      assert.equal(evaluated.json().data.metricComparisons.length,0);
+      const replayedOutcome=await outcomeOwnerApp.inject({
+        method:"POST",url:outcomeUrl,headers:headers(agronomistToken),payload:outcomePayload
+      });
+      assert.equal(replayedOutcome.statusCode,200);
+      assert.equal(replayedOutcome.json().replayed,true);
+      assert.equal(replayedOutcome.json().data.id,evaluated.json().data.id);
+      const changedOutcomeReplay=await outcomeOwnerApp.inject({
+        method:"POST",url:outcomeUrl,headers:headers(ownerToken),
+        payload:{...outcomePayload,outcome:"mixed"}
+      });
+      assert.equal(changedOutcomeReplay.statusCode,409);
+      assert.equal(changedOutcomeReplay.json().error.code,"IDEMPOTENCY_KEY_REUSED");
+      const duplicateFollowup=await outcomeOwnerApp.inject({
+        method:"POST",url:outcomeUrl,headers:headers(ownerToken),
+        payload:{...outcomePayload,clientMutationId:"90000000-0000-4000-8000-000000000006"}
+      });
+      assert.equal(duplicateFollowup.statusCode,409);
+      assert.equal(duplicateFollowup.json().error.code,"OUTCOME_ALREADY_EVALUATED");
+      const finalHistory=await outcomeOwnerApp.inject({
+        method:"GET",url:outcomeUrl,headers:headers(viewerToken)
+      });
+      assert.equal(finalHistory.statusCode,200);
+      assert.equal(finalHistory.json().data.length,1);
+      assert.equal(finalHistory.json().data[0].id,evaluated.json().data.id);
+      const finalEvidence=await readOutcomeEvidence();
+      assert.deepEqual(finalEvidence,{evaluations:1,audits:1},
+        "one successful outcome evaluation must append exactly one audit event");
+    }finally{await outcomeOwnerApp.close();}
     const followupReplay=await healthApp.inject({method:"POST",url:followupUrl,headers:headers(fieldWorkerToken),payload:followupPayload});
     assert.equal(followupReplay.statusCode,200);
     const followupList=await healthApp.inject({method:"GET",url:followupUrl,headers:headers(ownerToken)});
