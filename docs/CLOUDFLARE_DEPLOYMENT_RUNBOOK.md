@@ -34,14 +34,15 @@ Hyperdrive is available on Cloudflare Workers Free with a documented allowance o
 
 Before remote preview:
 
-1. Create a dedicated TSRFARM staging PostgreSQL project. Do not reuse any other application's Supabase project.
-2. Apply reviewed migrations only to that staging database.
-3. Provision a least-privilege API runtime login and verify RLS with two tenants.
-4. Create a Hyperdrive configuration pointing to that staging database.
-5. Replace the placeholder Hyperdrive ID in `apps/api/wrangler.jsonc`.
-6. Set server-only secrets using Wrangler secret management: `AUTH_ISSUER`, `AUTH_AUDIENCE`, `AUTH_JWKS_URL`, `SUPABASE_URL`, and `SUPABASE_SERVICE_ROLE_KEY` only if a server route actually requires it.
-7. Set the exact issuer, audience and JWKS URL from the staging Supabase Auth project; verify against a real access token.
-8. Run local Worker preview against a disposable database before any remote staging deployment.
+1. Copy `apps/api/.dev.vars.example` to `apps/api/.dev.vars` for local-only tests. The committed example contains placeholders, not credentials.
+2. Create a dedicated TSRFARM staging PostgreSQL project. Do not reuse any other application's Supabase project.
+3. Apply reviewed migrations only to that staging database.
+4. Provision a least-privilege API runtime login and verify RLS with two tenants.
+5. Create a Hyperdrive configuration pointing to that staging database.
+6. Replace the placeholder Hyperdrive ID in `apps/api/wrangler.jsonc`.
+7. Set server-only secrets using Wrangler secret management: `AUTH_ISSUER`, `AUTH_AUDIENCE`, `AUTH_JWKS_URL`, `SUPABASE_URL`, and `SUPABASE_SERVICE_ROLE_KEY` only if a server route actually requires it.
+8. Set the exact issuer, audience and JWKS URL from the staging Supabase Auth project; verify against a real access token.
+9. Run local Worker preview against a disposable database before any remote staging deployment.
 
 Do not place credentials in Git, `.dev.vars.example`, browser variables, build logs or CI artifacts.
 
