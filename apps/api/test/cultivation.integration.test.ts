@@ -723,7 +723,8 @@ test("cultivation lifecycle enforces crop ownership, transitions, observations a
       method:"GET",url:`/api/v1/tenants/${tenantId}/planting-cycles/${a7CycleId}/plant-analysis/runs/${a7RunId}/advisories/${a7AdvisoryId}/followup-evaluations`,headers
     });
     assert.equal(a7EvaluationHistory.statusCode,200);
-    assert.equal(a7EvaluationHistory.json().data.length,4);
+    assert.equal(a7EvaluationHistory.json().data.length,6,
+      "A12 and A13 concurrency cases must append exactly two additional immutable evaluation revisions");
 
     // A11 adversarial route binding: same-tenant but wrong cycle/run/advisory
     // combinations must not resolve another lifecycle's resources.
