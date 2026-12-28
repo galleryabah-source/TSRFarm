@@ -700,7 +700,11 @@ BEGIN
         'cime_fail_outbox_event',
         'prevent_approved_costing_policy_mutation',
         'prevent_approved_costing_rule_mutation',
-        'guard_costing_run_snapshot_immutability'
+        'guard_costing_run_snapshot_immutability',
+        'weather_enqueue_location',
+        'cime_claim_weather_locations',
+        'cime_ack_weather_location',
+        'cime_fail_weather_location'
       )
   LOOP
     audited_count := audited_count + 1;
