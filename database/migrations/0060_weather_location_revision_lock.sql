@@ -47,6 +47,11 @@ $function$;
 -- cannot bypass forced RLS. The worker receives EXECUTE, never table UPDATE.
 ALTER FUNCTION tsrfarm.weather_lock_location_revision(uuid,uuid)
   OWNER TO weather_location_lock_owner;
+-- Harden the new function owner's default ACL as well as this concrete function.
+-- Without this, a NULL proacl is interpreted by PostgreSQL as the built-in
+-- PUBLIC EXECUTE default when catalog checks expand acldefault().
+ALTER DEFAULT PRIVILEGES FOR ROLE weather_location_lock_owner IN SCHEMA tsrfarm
+  REVOKE EXECUTE ON FUNCTIONS FROM PUBLIC;
 REVOKE ALL ON FUNCTION tsrfarm.weather_lock_location_revision(uuid,uuid) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION tsrfarm.weather_lock_location_revision(uuid,uuid)
   TO app_runtime, weather_ingestion_runtime;
