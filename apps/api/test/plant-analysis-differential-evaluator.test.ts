@@ -250,3 +250,33 @@ test("same cause code cannot carry conflicting category or display labels", () =
     rule({ ruleId: "rule-2", ruleCode: "RICE-LEAF-SPOT-02", label: "Different cause label" })
   ]), /cause metadata must be consistent/);
 });
+
+
+test("age_days_lte rejects permissively parseable but non-RFC3339 timestamps", () => {
+  const malformed = [
+    "12/28/2026 08:00:00",
+    "2026-02-30T08:00:00Z",
+    "2026-12-28T25:00:00Z",
+    "2026-12-28T08:00:00"
+  ];
+  for (const observedAt of malformed) {
+    const result = run([rule({
+      supportingConditions: [{
+        conditionId: "strict-time", operator: "age_days_lte", evidenceKind: "metric",
+        metricCode: "leaf_lesion_pct", maxAgeDays: 1
+      }]
+    })], [evidence[0], { ...evidence[1], observedAt }]);
+    assert.equal(result.ruleEvaluations[0].state, "insufficient_evidence");
+    assert.ok(result.ruleEvaluations[0].reasonCodes.includes("EVIDENCE_TIMESTAMP_INVALID_OR_FUTURE"));
+  }
+});
+
+test("age_days_lte accepts a valid RFC3339 timestamp with an explicit offset", () => {
+  const result = run([rule({
+    supportingConditions: [{
+      conditionId: "offset-time", operator: "age_days_lte", evidenceKind: "metric",
+      metricCode: "leaf_lesion_pct", maxAgeDays: 1
+    }]
+  })], [evidence[0], { ...evidence[1], observedAt: "2026-12-28T15:00:00+07:00" }]);
+  assert.equal(result.ruleEvaluations[0].state, "supported");
+});
