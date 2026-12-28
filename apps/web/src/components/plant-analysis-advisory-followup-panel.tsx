@@ -5,7 +5,7 @@ import { createSupabaseBrowserClient } from "@/lib/supabase/client";
 
 type Envelope<T>={data:T;error?:{code?:string;message?:string}};
 type AdvisoryRef={id:string;createdAt:string};
-type Metric={metricId?:string;cropMetricId?:string;metricCode?:string;metricName?:string;numericValue?:number|string|null;textValue?:string|null;booleanValue?:boolean|null;unit?:string|null;canonicalUnit?:string|null};
+type Metric={metricId?:string;cropMetricId?:string;metricCode?:string;metricName?:string;numericValue?:number|string|null;textValue?:string|null;booleanValue?:boolean|null;unit?:string|null;canonicalUnit?:string|null;baselineMetricRecordId?:string|null;followupMetricRecordId?:string|null;baselineValue?:string|null;followupValue?:string|null;delta?:string|null;change?:string;comparisonStatus?:string};
 type Observation={id:string;observedAt:string;summary?:string|null;source:string;metrics:Metric[]};
 type Followup={id:string;observationId:string;observedAt:string;contextNote?:string|null;metrics:Metric[]};
 type Evaluation={
@@ -159,6 +159,14 @@ export function PlantAnalysisAdvisoryFollowupPanel({
        <p>{existing.summary}</p>
        {existing.uncertaintyNotes&&<small>Ketidakpastian: {existing.uncertaintyNotes}</small>}
        <small>{existing.metricComparisons.length} perbandingan metrik · evaluasi {new Date(existing.evaluatedAt).toLocaleString("id-ID",{timeZone:"Asia/Jakarta"})}</small>
+       <div className="plant-analysis-a7-metrics">
+        {existing.metricComparisons.map((metric,index)=><span key={metric.metricId??index}>
+         {metric.metricName??metric.metricCode??"Metrik"}: {metric.comparisonStatus==="comparable"
+          ? `${metric.baselineValue} → ${metric.followupValue} ${metric.unit??""} (Δ ${metric.delta})`
+          : `Tidak dapat dibandingkan: ${metric.comparisonStatus??"unknown"}`}
+         · observe-only
+        </span>)}
+       </div>
        {history.length>1&&<small>Riwayat: {history.map(entry=>`v${entry.revisionNo}`).join(" → ")}</small>}
        {existing.revisionReason&&<small>Alasan revisi: {existing.revisionReason}</small>}
       </div>}
