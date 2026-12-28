@@ -880,7 +880,7 @@ BEGIN
        'tsrfarm.weather_enqueue_location(uuid,uuid,bigint,numeric,numeric,text,uuid)',
        'EXECUTE'
      )
-     OR has_function_privilege(
+     OR NOT has_function_privilege(
        'app_runtime_ci',
        'tsrfarm.weather_enqueue_location(uuid,uuid,bigint,numeric,numeric,text,uuid)',
        'EXECUTE'
@@ -938,8 +938,8 @@ BEGIN
   -- The schema contains exactly twenty-two reviewed application and CIME functions.
   -- This includes costing decision evidence, costing snapshot triggers and weather CIME functions.
   -- PostgreSQL grants EXECUTE to PUBLIC by default; migrations revoke that
-  -- default. The CI runtime login may execute only the two identity-lock entry
-  -- points; app_runtime's separate weather enqueue capability is checked above.
+  -- default. The CI runtime login inherits only identity-lock entry points and
+  -- the tenant-context-bound weather enqueue capability from app_runtime.
   IF (
     SELECT count(*)
     FROM pg_proc p
@@ -980,7 +980,8 @@ BEGIN
         (
           p.oid NOT IN (
             'tsrfarm.lock_active_tenant_membership(uuid,uuid)'::regprocedure,
-            'tsrfarm.lock_active_app_user(text,text)'::regprocedure
+            'tsrfarm.lock_active_app_user(text,text)'::regprocedure,
+            'tsrfarm.weather_enqueue_location(uuid,uuid,bigint,numeric,numeric,text,uuid)'::regprocedure
           )
           AND has_function_privilege('app_runtime_ci', p.oid, 'EXECUTE')
         )
