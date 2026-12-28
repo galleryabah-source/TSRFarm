@@ -97,7 +97,7 @@ test("weather PostgreSQL persistence is idempotent, tenant-scoped and bound to i
     assert.deepEqual(firstCounts.rows[0], { observations: 1, runs: 1, periods: 3, ingestions: 1 });
 
     await recordWeatherProviderFailure(
-      client, tenantId, location, "provider_unavailable",
+      client, tenantId, location, membershipId, "provider_unavailable",
       "CI simulates a temporary provider outage"
     );
     const stale = await readLastWeatherContext(
@@ -120,7 +120,7 @@ test("weather PostgreSQL persistence is idempotent, tenant-scoped and bound to i
     const second = context("2026-12-28T00:07:00.000Z", 28.1);
     await persistWeatherContext(client, tenantId, movedLocation, membershipId, second);
     await recordWeatherProviderFailure(
-      client, tenantId, movedLocation, "provider_unavailable",
+      client, tenantId, movedLocation, membershipId, "provider_unavailable",
       "CI simulates an outage after the coordinate revision"
     );
     const secondStale = await readLastWeatherContext(
