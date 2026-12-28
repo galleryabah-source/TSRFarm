@@ -117,6 +117,7 @@ jobs:
           psql -v ON_ERROR_STOP=1 -f database/migrations/0056_plant_analysis_immutable_human_review_ledger.sql
           psql -v ON_ERROR_STOP=1 -f database/migrations/0057_plant_analysis_immutable_advisory_ledger.sql
           psql -v ON_ERROR_STOP=1 -f database/migrations/0058_plant_analysis_advisory_followup_evaluations.sql
+          psql -v ON_ERROR_STOP=1 -f database/migrations/0059_plant_analysis_advisory_followup_links.sql
 
       - name: Run observation media, plant health and soil health schema checks
         run: |
