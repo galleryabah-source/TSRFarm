@@ -84,6 +84,18 @@ type RunDetail = RunSummary & {
   ruleSetManifest:unknown[];
   result:RunResult;
 };
+type ReviewRecord = {
+  id:string;
+  analysisRunId:string;
+  reviewedResultSha256:string;
+  decision:"differential_accepted"|"differential_rejected"|"more_evidence_required"|"escalated_for_expert";
+  rationale:string;
+  candidateCodes:string[];
+  evidenceIds:string[];
+  reviewSha256:string;
+  reviewerRole:string;
+  reviewedAt:string;
+};
 
 const uid=()=>crypto.randomUUID();
 const todayJakarta=()=>{
@@ -115,11 +127,17 @@ export function PlantAnalysisRunPanel({
   const [asOfDate,setAsOfDate]=useState(todayJakarta);
   const [runs,setRuns]=useState<RunSummary[]>([]);
   const [selectedRun,setSelectedRun]=useState<RunDetail|null>(null);
+  const [reviews,setReviews]=useState<ReviewRecord[]>([]);
+  const [reviewDecision,setReviewDecision]=useState<ReviewRecord["decision"]>("more_evidence_required");
+  const [reviewRationale,setReviewRationale]=useState("");
+  const [selectedCandidateCodes,setSelectedCandidateCodes]=useState<string[]>([]);
+  const [reviewBusy,setReviewBusy]=useState(false);
   const [loading,setLoading]=useState(true);
   const [busy,setBusy]=useState(false);
   const [error,setError]=useState("");
   const [notice,setNotice]=useState("");
   const canAssess=["owner","admin","agronomist"].includes(role);
+  const canReview=role==="agronomist";
 
   const request=useCallback(async<T,>(path:string,init:RequestInit={}):Promise<T>=>{
     const supabase=createSupabaseBrowserClient();
@@ -148,10 +166,15 @@ export function PlantAnalysisRunPanel({
   },[base,request,selectedRun]);
 
   const loadRun=useCallback(async(run:RunSummary)=>{
-    const result=await request<Envelope<RunDetail>>(
-      `${base}/evidence-snapshots/${run.snapshotId}/runs/${run.id}`
-    );
+    const [result,reviewResult]=await Promise.all([
+      request<Envelope<RunDetail>>(`${base}/evidence-snapshots/${run.snapshotId}/runs/${run.id}`),
+      request<Envelope<ReviewRecord[]>>(`${base}/runs/${run.id}/reviews`)
+    ]);
     setSelectedRun(result.data);
+    setReviews(reviewResult.data);
+    setSelectedCandidateCodes([]);
+    setReviewDecision("more_evidence_required");
+    setReviewRationale("");
   },[base,request]);
 
   useEffect(()=>{
@@ -185,6 +208,34 @@ export function PlantAnalysisRunPanel({
       setError(e instanceof Error?e.message:"Analisis gagal dijalankan.");
     }finally{
       setBusy(false);
+    }
+  }
+
+  async function submitReview(){
+    if(!selectedRun)return;
+    setReviewBusy(true);setError("");setNotice("");
+    try{
+      const candidates=selectedRun.result.stageEvaluations.flatMap(stage=>stage.result.candidates)
+        .filter(candidate=>selectedCandidateCodes.includes(candidate.causeCode));
+      const evidenceIds=[...new Set(candidates.flatMap(candidate=>[
+        ...candidate.evidenceFor,...candidate.evidenceAgainst
+      ]))].sort();
+      const response=await request<Envelope<ReviewRecord&{replayed:boolean}>>(
+        `${base}/runs/${selectedRun.id}/reviews`,
+        {method:"POST",body:JSON.stringify({
+          clientMutationId:uid(),decision:reviewDecision,rationale:reviewRationale,
+          candidateCodes:selectedCandidateCodes,evidenceIds
+        })}
+      );
+      const history=await request<Envelope<ReviewRecord[]>>(`${base}/runs/${selectedRun.id}/reviews`);
+      setReviews(history.data);
+      setReviewRationale("");
+      setSelectedCandidateCodes([]);
+      setNotice(response.data.replayed?"Review sebelumnya berhasil dipulihkan.":"Review agronomi berhasil dicatat secara immutable.");
+    }catch(e){
+      setError(e instanceof Error?e.message:"Review agronomi gagal disimpan.");
+    }finally{
+      setReviewBusy(false);
     }
   }
 
@@ -268,7 +319,54 @@ export function PlantAnalysisRunPanel({
         <h5>Batas interpretasi</h5>
         <ul>{selectedRun.result.limitations.map((item,index)=><li key={index}>{item}</li>)}</ul>
       </div>}
-      <p className="plant-analysis-run-disclaimer">Hasil ini adalah dukungan keputusan berbasis bukti, bukan diagnosis final. Konfirmasi dan tindakan agronomis tetap memerlukan tinjauan manusia yang berwenang.</p>
+      <div className="plant-analysis-review-section">
+        <div className="plant-analysis-review-heading">
+          <div><h5>Human review &amp; agronomy governance</h5><p>Review dicatat terpisah dari hasil engine dan tidak mengonfirmasi diagnosis atau mengizinkan treatment.</p></div>
+          <span className="state-pill">{reviews.length} review</span>
+        </div>
+        {reviews.length===0?<p className="muted">Belum ada review agronomi untuk run ini.</p>:
+          <div className="plant-analysis-review-history">
+            {reviews.map(review=><article key={review.id}>
+              <div><strong>{statusLabel(review.decision)}</strong><small>{dateLabel(review.reviewedAt)} · {review.reviewerRole}</small></div>
+              <p>{review.rationale}</p>
+              {review.candidateCodes.length>0&&<small>Kandidat: {review.candidateCodes.join(", ")}</small>}
+              <small className="muted">Review SHA-256: <code>{review.reviewSha256}</code></small>
+            </article>)}
+          </div>}
+        {canReview&&<div className="plant-analysis-review-form">
+          <label htmlFor="plant-analysis-review-decision">Keputusan agronom</label>
+          <select id="plant-analysis-review-decision" value={reviewDecision}
+            onChange={event=>setReviewDecision(event.target.value as ReviewRecord["decision"])} disabled={reviewBusy}>
+            <option value="more_evidence_required">Perlu bukti tambahan</option>
+            <option value="differential_accepted">Terima differential sebagai shortlist</option>
+            <option value="differential_rejected">Tolak differential saat ini</option>
+            <option value="escalated_for_expert">Eskalasi ke ahli</option>
+          </select>
+          {selectedRun.result.stageEvaluations.some(stage=>stage.result.candidates.length>0)&&
+            <fieldset><legend>Kandidat yang ditinjau</legend>
+              {[...new Map(selectedRun.result.stageEvaluations.flatMap(stage=>stage.result.candidates)
+                .map(candidate=>[candidate.causeCode,candidate])).values()].map(candidate=>
+                <label key={candidate.causeCode} className="plant-analysis-review-candidate">
+                  <input type="checkbox" checked={selectedCandidateCodes.includes(candidate.causeCode)}
+                    disabled={reviewBusy}
+                    onChange={event=>setSelectedCandidateCodes(current=>event.target.checked
+                      ?[...current,candidate.causeCode]:current.filter(code=>code!==candidate.causeCode))}/>
+                  <span><strong>{candidate.label}</strong><small>{candidate.causeCode} · {statusLabel(candidate.status)}</small></span>
+                </label>
+              )}
+            </fieldset>}
+          <label htmlFor="plant-analysis-review-rationale">Alasan dan catatan lapangan (minimal 30 karakter)</label>
+          <textarea id="plant-analysis-review-rationale" rows={4} minLength={30} maxLength={4000}
+            value={reviewRationale} onChange={event=>setReviewRationale(event.target.value)}
+            placeholder="Tuliskan dasar penilaian, keterbatasan bukti, dan tindak lanjut verifikasi yang diperlukan."
+            disabled={reviewBusy}/>
+          <button type="button" disabled={reviewBusy||reviewRationale.trim().length<30||
+            (reviewDecision==="differential_accepted"&&selectedCandidateCodes.length===0)}
+            onClick={()=>void submitReview()}>{reviewBusy?"Menyimpan review…":"Simpan review agronomi"}</button>
+          <small className="muted">Hanya peran agronomist yang dapat mengirim review. Pembuat run tidak dapat meninjau run miliknya sendiri.</small>
+        </div>}
+      </div>
+      <p className="plant-analysis-run-disclaimer">Hasil ini adalah dukungan keputusan berbasis bukti, bukan diagnosis final. Review agronomi bukan persetujuan treatment dan tidak membuat perubahan otomatis pada data tanaman.</p>
     </div>}
   </section>;
 }
