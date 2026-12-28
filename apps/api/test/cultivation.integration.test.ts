@@ -674,11 +674,11 @@ test("cultivation lifecycle enforces crop ownership, transitions, observations a
     assert.equal(snapshotSideEffectsAfter.rows[0].runs, snapshotSideEffectsBefore.rows[0].runs,
       "read-only role matrix must not create analysis runs");
     assert.equal(snapshotSideEffectsAfter.rows[0].reviews, snapshotSideEffectsBefore.rows[0].reviews,
+      "role matrix must not append human reviews");
     assert.equal(snapshotSideEffectsAfter.rows[0].advisories, snapshotSideEffectsBefore.rows[0].advisories,
       "role matrix must not create A6 advisories");
     assert.equal(snapshotSideEffectsAfter.rows[0].advisoryEvents, snapshotSideEffectsBefore.rows[0].advisoryEvents,
       "role matrix must not append A6 advisory events");
-      "role matrix must not append human reviews");
     assert.equal(roleSnapshotCaptureCount, 3);
 
     const viewerCannotChangeCycleStatus = await app.inject({
