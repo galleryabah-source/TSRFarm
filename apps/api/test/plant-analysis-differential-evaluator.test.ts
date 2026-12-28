@@ -55,7 +55,7 @@ test("stale or invalid evidence cannot satisfy a required condition", () => {
 
 test("explicit contradicting evidence marks candidate contradicted and retains evidence", () => {
   const result = run([rule({
-    contradictingConditions: [{ conditionId: "contradiction", operator: "equals", evidenceKind: "symptom", value: "not_leaf_spot" }]
+    contradictingConditions: [{ conditionId: "contradiction", operator: "equals", evidenceKind: "symptom", value: "leaf_spot" }]
   })]);
   assert.equal(result.candidates[0].status, "contradicted");
   assert.deepEqual(result.candidates[0].evidenceAgainst, ["obs-1"]);
@@ -129,4 +129,12 @@ test("age condition uses explicit as-of date and permits zero-day freshness", ()
     supportingConditions: [{ conditionId: "fresh", operator: "age_days_lte", evidenceKind: "metric", metricCode: "leaf_lesion_pct", maxAgeDays: 0 }]
   })], [{ ...evidence[1], observedAt: "2026-12-28T12:00:00Z" }]);
   assert.equal(result.ruleEvaluations[0].state, "supported");
+});
+
+test("malformed rule condition fails closed as unknown", () => {
+  const result = run([rule({
+    supportingConditions: [{ conditionId: "invalid-numeric", operator: "numeric_gte", evidenceKind: "metric", metricCode: "leaf_lesion_pct", canonicalUnit: "percent" }]
+  })]);
+  assert.equal(result.ruleEvaluations[0].state, "insufficient_evidence");
+  assert.ok(result.ruleEvaluations[0].reasonCodes.includes("RULE_CONDITION_INVALID"));
 });
