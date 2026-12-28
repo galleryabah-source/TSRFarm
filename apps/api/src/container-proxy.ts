@@ -1,4 +1,6 @@
 // Cloudflare Worker edge proxy for the full Node.js Fastify API Container.
+// Cloudflare Workers provides this virtual module at bundle time.
+// @ts-expect-error Cloudflare Workers built-in module is not a Node package.
 import { DurableObject } from "cloudflare:workers";
 
 type Env = {
@@ -34,7 +36,15 @@ const STARTUP_ATTEMPTS = 100;
 const STARTUP_DELAY_MS = 200;
 
 export class ApiContainer extends DurableObject {
+  private readonly env: Env;
+  private readonly ctx: { container: ApiContainerHandle };
   private starting: Promise<void> | undefined;
+
+  constructor(ctx: { container: ApiContainerHandle }, env: Env) {
+    super(ctx, env);
+    this.ctx = ctx;
+    this.env = env;
+  }
 
   async fetch(request: Request): Promise<Response> {
     this.starting ??= this.startAndWaitForPort().finally(() => {
