@@ -209,20 +209,56 @@ export async function registerPlantAnalysisAdvisoryFollowupRoutes(app:FastifyIns
     revisionNo=latestRevision.revisionNo+1;
    }
    const metrics=await client.query(
-    `SELECT cm.id AS "metricId",cm.code AS "metricCode",cm.name AS "metricName",
-      cm.canonical_unit AS "canonicalUnit",bm.numeric_value::text AS "baselineValue",
-      fm.numeric_value::text AS "followupValue",(fm.numeric_value-bm.numeric_value)::text AS delta,
-      CASE WHEN fm.numeric_value>bm.numeric_value THEN 'increased'
-           WHEN fm.numeric_value<bm.numeric_value THEN 'decreased' ELSE 'unchanged' END AS change,
-      COALESCE(bm.unit,cm.canonical_unit) AS unit,'observe_only'::text AS interpretation
-     FROM observation_metrics bm
-     JOIN observation_metrics fm ON fm.tenant_id=bm.tenant_id AND fm.crop_metric_id=bm.crop_metric_id
-     JOIN crop_metrics cm ON cm.id=bm.crop_metric_id
-     WHERE bm.tenant_id=$1 AND bm.observation_id=$2 AND fm.observation_id=$3
-       AND cm.value_type='number' AND bm.numeric_value IS NOT NULL AND fm.numeric_value IS NOT NULL
-       AND COALESCE(bm.unit,cm.canonical_unit)=COALESCE(fm.unit,cm.canonical_unit)
-       AND (cm.canonical_unit IS NULL OR (COALESCE(bm.unit,cm.canonical_unit)=cm.canonical_unit
-         AND COALESCE(fm.unit,cm.canonical_unit)=cm.canonical_unit))
+    `WITH metric_ids AS (
+       SELECT crop_metric_id FROM observation_metrics
+       WHERE tenant_id=$1 AND observation_id=$2
+       UNION
+       SELECT crop_metric_id FROM observation_metrics
+       WHERE tenant_id=$1 AND observation_id=$3
+     )
+     SELECT cm.id AS "metricId",cm.code AS "metricCode",cm.name AS "metricName",
+       cm.canonical_unit AS "canonicalUnit",
+       bm.id AS "baselineMetricRecordId",fm.id AS "followupMetricRecordId",
+       bm.numeric_value::text AS "baselineValue",fm.numeric_value::text AS "followupValue",
+       CASE
+         WHEN bm.id IS NULL THEN 'missing_baseline'
+         WHEN fm.id IS NULL THEN 'missing_followup'
+         WHEN COALESCE(bm.unit,cm.canonical_unit) IS DISTINCT FROM COALESCE(fm.unit,cm.canonical_unit)
+           THEN 'unit_mismatch'
+         WHEN cm.canonical_unit IS NOT NULL AND (
+           COALESCE(bm.unit,cm.canonical_unit)<>cm.canonical_unit
+           OR COALESCE(fm.unit,cm.canonical_unit)<>cm.canonical_unit
+         ) THEN 'non_canonical_unit'
+         WHEN bm.numeric_value IS NULL OR fm.numeric_value IS NULL THEN 'non_numeric'
+         ELSE 'comparable'
+       END AS "comparisonStatus",
+       CASE WHEN bm.id IS NOT NULL AND fm.id IS NOT NULL
+         AND COALESCE(bm.unit,cm.canonical_unit)=COALESCE(fm.unit,cm.canonical_unit)
+         AND (cm.canonical_unit IS NULL OR (
+           COALESCE(bm.unit,cm.canonical_unit)=cm.canonical_unit
+           AND COALESCE(fm.unit,cm.canonical_unit)=cm.canonical_unit
+         ))
+         AND bm.numeric_value IS NOT NULL AND fm.numeric_value IS NOT NULL
+         THEN (fm.numeric_value-bm.numeric_value)::text ELSE NULL END AS delta,
+       CASE WHEN bm.id IS NULL OR fm.id IS NULL
+         OR COALESCE(bm.unit,cm.canonical_unit) IS DISTINCT FROM COALESCE(fm.unit,cm.canonical_unit)
+         OR (cm.canonical_unit IS NOT NULL AND (
+           COALESCE(bm.unit,cm.canonical_unit)<>cm.canonical_unit
+           OR COALESCE(fm.unit,cm.canonical_unit)<>cm.canonical_unit
+         ))
+         OR bm.numeric_value IS NULL OR fm.numeric_value IS NULL THEN 'unknown'
+         WHEN fm.numeric_value>bm.numeric_value THEN 'increased'
+         WHEN fm.numeric_value<bm.numeric_value THEN 'decreased'
+         ELSE 'unchanged'
+       END AS change,
+       COALESCE(bm.unit,fm.unit,cm.canonical_unit) AS unit,
+       'observe_only'::text AS interpretation
+     FROM metric_ids ids
+     JOIN crop_metrics cm ON cm.id=ids.crop_metric_id
+     LEFT JOIN observation_metrics bm
+       ON bm.tenant_id=$1 AND bm.observation_id=$2 AND bm.crop_metric_id=cm.id
+     LEFT JOIN observation_metrics fm
+       ON fm.tenant_id=$1 AND fm.observation_id=$3 AND fm.crop_metric_id=cm.id
      ORDER BY cm.code,cm.id`,
     [actor.tenantId,req.body.baselineObservationId,linkRow.observationId]);
    const inserted=await client.query(
