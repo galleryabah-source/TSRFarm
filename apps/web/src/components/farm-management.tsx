@@ -265,6 +265,13 @@ export function FarmManagement({ tenantId, role }: { tenantId:string; role:strin
   },[farmId,loadPlots,request,tenantId]);
 
   const selectedCycle=cycles.find(c=>c.id===cycleId)??null;
+  const selectedCycleFarmId=selectedCycle
+    ? plots.find(plot=>plot.id===selectedCycle.plotId)?.farmId??null
+    : null;
+  const weatherForSelectedFarm=
+    selectedCycle && selectedCycleFarmId===farmId && decisionEvidence?.cycle.id===selectedCycle.id
+      ? decisionEvidence.weather
+      : null;
 
   async function runAction(action:()=>Promise<void>, successMessage="Perubahan berhasil disimpan.") {
     setSaving(true);setError("");setNotice("");
@@ -408,6 +415,7 @@ export function FarmManagement({ tenantId, role }: { tenantId:string; role:strin
           plots={plots.filter(item=>item.farmId===farmId)}
           selectedPlotId={plotId}
           center={gisCenter}
+          weatherContext={weatherForSelectedFarm}
           onSelectPlot={setPlotId}
           onSaveBoundary={savePlotBoundary}
         />
