@@ -183,9 +183,10 @@ export function registerPlantAnalysisAdvisoryRoutes(app:FastifyInstance,pool:Poo
     `SELECT id,event_sha256 AS "eventSha256" FROM plant_analysis_advisory_events
      WHERE tenant_id=$1 AND advisory_id=$2 AND event_type='acknowledged'`,
     [actor.tenantId,advisory.id]);
-   if(existing.rows[0]?.eventSha256!==eventSha256)
+   const existingEvent=existing.rows[0];
+   if(!existingEvent||existingEvent.eventSha256!==eventSha256)
     return fail(409,"ADVISORY_ACKNOWLEDGEMENT_CONFLICT","Advisory sudah diakui oleh aksi yang berbeda.");
-   return{body:{data:{id:existing.rows[0].id,advisoryId:advisory.id,replayed:true}}};
+   return{body:{data:{id:existingEvent.id,advisoryId:advisory.id,replayed:true}}};
   })
  );
 }
