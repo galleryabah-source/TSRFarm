@@ -510,7 +510,7 @@ test("cultivation lifecycle enforces crop ownership, transitions, observations a
       payload:{clientMutationId:"a7000000-0000-4000-8000-000000000006",
         observedAt:new Date(Date.now()+1000).toISOString(),
         summary:"Follow-up field observation after advisory",
-        metrics:[{cropMetricId:"30000000-0000-4000-8000-000000000002",numericValue:19.1,unit:"cm"}]}
+        metrics:[{cropMetricId:"30000000-0000-4000-8000-000000000002",numericValue:19.1,unit:"cm"},{cropMetricId:"30000000-0000-4000-8000-000000000003",numericValue:12,unit:"cm"}]}
     });
     assert.equal(a7FollowupObservation.statusCode,201);
     const a7FollowupObservationId=a7FollowupObservation.json().data.id as string;
@@ -545,11 +545,15 @@ test("cultivation lifecycle enforces crop ownership, transitions, observations a
     });
     assert.equal(a7Evaluation.statusCode,201);
     assert.equal(a7Evaluation.json().data.outcome,"inconclusive");
-    assert.equal(a7Evaluation.json().data.metricComparisons[0].change,"increased");
-    assert.equal(a7Evaluation.json().data.metricComparisons[0].interpretation,"observe_only");
-    assert.equal(a7Evaluation.json().data.metricComparisons[0].comparisonStatus,"comparable");
-    assert.ok(a7Evaluation.json().data.metricComparisons[0].baselineMetricRecordId);
-    assert.ok(a7Evaluation.json().data.metricComparisons[0].followupMetricRecordId);
+    const a8ComparableMetric=a7Evaluation.json().data.metricComparisons.find((item:{comparisonStatus:string;change:string})=>item.comparisonStatus==="comparable"&&item.change==="increased");
+    assert.ok(a8ComparableMetric);
+    assert.equal(a8ComparableMetric.interpretation,"observe_only");
+    assert.ok(a8ComparableMetric.baselineMetricRecordId);
+    assert.ok(a8ComparableMetric.followupMetricRecordId);
+    const a8MissingBaselineMetric=a7Evaluation.json().data.metricComparisons.find((item:{comparisonStatus:string})=>item.comparisonStatus==="missing_baseline");
+    assert.ok(a8MissingBaselineMetric);
+    assert.equal(a8MissingBaselineMetric.change,"unknown");
+    assert.equal(a8MissingBaselineMetric.delta,null);
     const a7EvaluationReplay=await snapshotRegistryApp.inject({
       method:"POST",url:`/api/v1/tenants/${tenantId}/planting-cycles/${a7CycleId}/plant-analysis/runs/${a7RunId}/advisories/${a7AdvisoryId}/followup-evaluations`,
       headers:{authorization:`Bearer ${roleTokens.agronomist}`},payload:a7EvaluationPayload
