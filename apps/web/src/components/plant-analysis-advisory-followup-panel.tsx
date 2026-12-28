@@ -57,7 +57,7 @@ export function PlantAnalysisAdvisoryFollowupPanel({
 
  const load=useCallback(async()=>{
   const [observationResult,snapshotResult,followupResult,evaluationResult]=await Promise.all([
-   request<Envelope<Observation[]>>(`/api/v1/tenants/${tenantId}/planting-cycles/${cycleId}/observations`),
+   request<Envelope<Observation[]>>(`${base}/followup-candidates`),
    request<Envelope<{document:SnapshotDocument}>>(`/api/v1/tenants/${tenantId}/planting-cycles/${cycleId}/plant-analysis/evidence-snapshots/${snapshotId}`),
    request<Envelope<Followup[]>>(`${base}/followups`),
    request<Envelope<Evaluation[]>>(`${base}/followup-evaluations`)
