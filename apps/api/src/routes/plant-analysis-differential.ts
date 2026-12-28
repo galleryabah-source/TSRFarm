@@ -53,6 +53,7 @@ type CycleRow = {
 const A3_ENGINE_VERSION = "a3-engine-v1";
 const OBSERVATION_LIMIT = 250;
 const CASE_LIMIT = 100;
+const STAGE_LIMIT = 50;
 const CLAIM_LIMIT = 500;
 const RULE_SET_LIMIT = 100;
 const EVIDENCE_LIMIT = 2_000;
@@ -120,6 +121,7 @@ function buildEvidence(
   for (const observation of observations) {
     const observedAt = timestamp(observation.observedAt);
     for (const metric of observation.metrics ?? []) {
+      if (!metric.metricCode) continue;
       const value = metricValue(metric);
       if (value === null) continue;
       const numeric = metric.valueType === "number";
@@ -259,13 +261,18 @@ export async function registerPlantAnalysisDifferentialRoutes(
         const claims = claimResult.rows.slice(0, CLAIM_LIMIT);
         const metricsCount = observations.reduce((sum, item) => sum + (item.metrics?.length ?? 0), 0);
         const evidence = buildEvidence(observations, cases);
+        const stageMarkers = observations.length
+          ? sortedUnique(observations.map(item => item.recordedGrowthStageId ?? "__UNKNOWN_STAGE__"))
+          : ["__UNKNOWN_STAGE__"];
+        const stageLimitExceeded = stageMarkers.length > STAGE_LIMIT;
         const inputTruncated =
           observationResult.rows.length > OBSERVATION_LIMIT ||
           caseResult.rows.length > CASE_LIMIT ||
           claimResult.rows.length > CLAIM_LIMIT ||
           ruleSetResult.rows.length > RULE_SET_LIMIT ||
           metricsCount > EVIDENCE_LIMIT ||
-          evidence.length > EVIDENCE_LIMIT;
+          evidence.length > EVIDENCE_LIMIT ||
+          stageLimitExceeded;
         const boundedEvidence = evidence.slice(0, EVIDENCE_LIMIT);
         const evidenceSnapshotFingerprint = fingerprint({
           assemblerVersion: "a1-readonly-v1",
@@ -284,9 +291,7 @@ export async function registerPlantAnalysisDifferentialRoutes(
           ruleDocumentInvalid = true;
         }
 
-        const stageIds = observations.length
-          ? sortedUnique(observations.map(item => item.recordedGrowthStageId ?? "__UNKNOWN_STAGE__"))
-          : ["__UNKNOWN_STAGE__"];
+        const stageIds = stageMarkers.slice(0, STAGE_LIMIT);
         const stageEvaluations = stageIds.map(stageMarker => {
           const historicalStageId = stageMarker === "__UNKNOWN_STAGE__" ? null : stageMarker;
           const applicabilityContext: ApplicabilityContext = {
