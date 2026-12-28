@@ -184,11 +184,18 @@ CREATE TABLE weather_ingestion_runs (
   FOREIGN KEY (tenant_id, created_by_membership_id)
     REFERENCES tenant_memberships(tenant_id, id) ON DELETE RESTRICT,
   CHECK (
-    (status IN ('queued', 'running') AND completed_at IS NULL)
-    OR status IN ('succeeded', 'partial', 'failed', 'cancelled')
+    (status = 'queued' AND started_at IS NULL AND completed_at IS NULL)
+    OR (status = 'running' AND started_at IS NOT NULL AND completed_at IS NULL)
+    OR (
+      status IN ('succeeded', 'partial', 'failed', 'cancelled')
+      AND started_at IS NOT NULL AND completed_at IS NOT NULL
+    )
   ),
-  CHECK (completed_at IS NULL OR started_at IS NOT NULL),
-  CHECK (status <> 'succeeded' OR observation_snapshot_id IS NOT NULL OR forecast_run_id IS NOT NULL)
+  CHECK (
+    status NOT IN ('succeeded', 'partial')
+    OR observation_snapshot_id IS NOT NULL OR forecast_run_id IS NOT NULL
+  ),
+  CHECK (status = 'queued' OR attempt_count > 0)
 );
 CREATE INDEX idx_weather_ingestion_runs_retry
   ON weather_ingestion_runs(status, next_attempt_at, created_at)
@@ -214,7 +221,8 @@ CREATE TABLE weather_provider_status (
   PRIMARY KEY (tenant_id, location_id, provider_code),
   FOREIGN KEY (tenant_id, location_id)
     REFERENCES weather_locations(tenant_id, id) ON DELETE RESTRICT,
-  CHECK (last_success_at IS NULL OR last_attempt_at IS NULL OR last_success_at <= last_attempt_at)
+  CHECK (last_success_at IS NULL OR last_attempt_at IS NULL OR last_success_at <= last_attempt_at),
+  CHECK (state <> 'healthy' OR last_success_at IS NOT NULL)
 );
 CREATE INDEX idx_weather_provider_status_health
   ON weather_provider_status(tenant_id, state, updated_at DESC);
