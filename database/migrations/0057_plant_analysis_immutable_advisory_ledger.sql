@@ -157,6 +157,8 @@ BEGIN
      OR NEW.advisory_document->>'riskClass' IS DISTINCT FROM NEW.risk_class
      OR NEW.advisory_document->>'action' IS DISTINCT FROM NEW.action
      OR NEW.advisory_document->>'advisorySha256' IS DISTINCT FROM NEW.advisory_sha256
+     OR NEW.advisory_document->>'authorMembershipId' IS DISTINCT FROM NEW.created_by_membership_id::text
+     OR NEW.advisory_document->>'authorRole' IS DISTINCT FROM NEW.created_by_role
      OR NEW.advisory_document->>'status' IS DISTINCT FROM NEW.status
      OR NEW.advisory_document->'candidateCodes' IS DISTINCT FROM to_jsonb(NEW.candidate_codes)
      OR NEW.advisory_document->'evidenceIds' IS DISTINCT FROM to_jsonb(NEW.evidence_ids) THEN
