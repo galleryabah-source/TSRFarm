@@ -180,7 +180,7 @@ function evaluateCondition(evidence: AnalysisEvidence[], condition: RuleConditio
       return row.value >= condition.min && row.value <= condition.max ? "true" : "false";
     }
     if (condition.operator === "age_days_lte") {
-      if (!condition.maxAgeDays || condition.maxAgeDays < 0 || !row.observedAt) return null;
+      if (condition.maxAgeDays === undefined || condition.maxAgeDays < 0 || !row.observedAt) return null;
       const observed = new Date(row.observedAt);
       if (Number.isNaN(observed.valueOf())) return null;
       const asOf = new Date(`${asOfDate}T23:59:59.999Z`);
@@ -209,7 +209,10 @@ function evaluateRule(rule: DifferentialRule, context: RuleEvaluationContext, ev
   const supporting = rule.supportingConditions.map(condition => evaluateCondition(evidence, condition, context.asOfDate));
   const contradicting = rule.contradictingConditions.map(condition => evaluateCondition(evidence, condition, context.asOfDate));
   const evidenceFor = sortedUnique(supporting.filter(item => item.state === "true").flatMap(item => item.evidenceIds));
-  const evidenceAgainst = sortedUnique(contradicting.filter(item => item.state === "true").flatMap(item => item.evidenceIds));
+  const evidenceAgainst = sortedUnique([
+    ...contradicting.filter(item => item.state === "true").flatMap(item => item.evidenceIds),
+    ...required.filter(item => item.state === "false").flatMap(item => item.evidenceIds)
+  ]);
   const reasonCodes = sortedUnique([
     ...required.map(item => item.reasonCode),
     ...supporting.map(item => item.reasonCode),
