@@ -277,8 +277,8 @@ const shutdown = async (signal: string) => {
   console.info(JSON.stringify({ event: "weather_worker_stopping", signal }));
   // In-flight provider I/O has a 4.5-second timeout. processClaim checks this
   // flag before persistence and before acknowledgement; an interrupted lease
-  // is deliberately left for CIME to reclaim after expiry.
-  if (!active) await pool.end();
+  // is deliberately left for CIME to reclaim after expiry. The run() finally
+  // block owns pool shutdown so pg.Pool.end() is invoked exactly once.
 };
 
 process.once("SIGINT", () => void shutdown("SIGINT"));
