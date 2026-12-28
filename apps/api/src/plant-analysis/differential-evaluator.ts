@@ -108,8 +108,31 @@ function validDate(value: string): boolean {
   const parsed = new Date(`${value}T00:00:00.000Z`);
   return !Number.isNaN(parsed.valueOf()) && parsed.toISOString().slice(0, 10) === value;
 }
+function compareText(a: string, b: string): number {
+  return a < b ? -1 : a > b ? 1 : 0;
+}
+function validTimestamp(value: string): boolean {
+  const match = /^(\d{4}-\d{2}-\d{2})T(\d{2}):(\d{2}):(\d{2})(?:\.\d+)?(Z|[+-]\d{2}:\d{2})$/.exec(value);
+  if (!match) return false;
+  const datePart = match[1];
+  const hourPart = match[2];
+  const minutePart = match[3];
+  const secondPart = match[4];
+  const offset = match[5];
+  if (!datePart || !hourPart || !minutePart || !secondPart || !offset || !validDate(datePart)) return false;
+  const hour = Number(hourPart);
+  const minute = Number(minutePart);
+  const second = Number(secondPart);
+  if (hour > 23 || minute > 59 || second > 59) return false;
+  if (offset !== "Z") {
+    const offsetHour = Number(offset.slice(1, 3));
+    const offsetMinute = Number(offset.slice(4, 6));
+    if (offsetHour > 14 || offsetMinute > 59 || (offsetHour === 14 && offsetMinute !== 0)) return false;
+  }
+  return Number.isFinite(Date.parse(value));
+}
 function sortedUnique(values: string[]): string[] {
-  return [...new Set(values)].sort((a, b) => a.localeCompare(b));
+  return [...new Set(values)].sort(compareText);
 }
 function dimensionMatch(expected: string | null, actual: string | null, unknownCode: string, mismatchCode: string): string | null {
   if (expected === null) return null;
@@ -190,7 +213,7 @@ function evaluateCondition(evidence: AnalysisEvidence[], condition: RuleConditio
 
   if (condition.operator === "age_days_lte") {
     const asOf = new Date(`${asOfDate}T23:59:59.999Z`);
-    const timestamps = valid.map(row => row.observedAt ? new Date(row.observedAt) : null);
+    const timestamps = valid.map(row => row.observedAt && validTimestamp(row.observedAt) ? new Date(row.observedAt) : null);
     if (timestamps.some(value => value === null || Number.isNaN(value.valueOf()) || value.valueOf() > asOf.valueOf())) {
       return unknown("EVIDENCE_TIMESTAMP_INVALID_OR_FUTURE");
     }
@@ -308,8 +331,8 @@ export function evaluateDifferentialRules(args: {
     ].map(condition => condition.conditionId);
     if (!unique(conditionIds)) throw new Error(`condition IDs must be unique within rule ${rule.ruleId}`);
   }
-  const stableRules = [...rules].sort((a, b) => a.ruleCode.localeCompare(b.ruleCode) || a.ruleId.localeCompare(b.ruleId));
-  const stableEvidence = [...evidence].sort((a, b) => a.id.localeCompare(b.id));
+  const stableRules = [...rules].sort((a, b) => compareText(a.ruleCode, b.ruleCode) || compareText(a.ruleId, b.ruleId));
+  const stableEvidence = [...evidence].sort((a, b) => compareText(a.id, b.id));
   const ruleEvaluations = stableRules.map(rule => evaluateRule(rule, context, stableEvidence));
 
   const groups = new Map<string, RuleEvaluation[]>();
@@ -318,7 +341,7 @@ export function evaluateDifferentialRules(args: {
     group.push(evaluation);
     groups.set(evaluation.causeCode, group);
   }
-  const candidates = [...groups.entries()].sort(([a], [b]) => a.localeCompare(b)).map(([causeCode, evaluations]) => {
+  const candidates = [...groups.entries()].sort(([a], [b]) => compareText(a, b)).map(([causeCode, evaluations]) => {
     const rule = stableRules.find(item => item.causeCode === causeCode)!;
     const supported = evaluations.some(item => item.state === "supported");
     const contradicted = evaluations.some(item => item.state === "contradicted");
