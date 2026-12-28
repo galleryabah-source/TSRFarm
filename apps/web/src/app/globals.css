@@ -595,3 +595,21 @@ footer { padding: 30px 0; color: #829087; font-size: 12px; }
 .plant-analysis-evidence-validation strong { font-size:12px; }
 .plant-analysis-evidence-validation small,.plant-analysis-evidence-validation li { color:var(--muted); font-size:11px; line-height:1.5; overflow-wrap:anywhere; }
 .plant-analysis-evidence-validation ul { margin:3px 0 0; padding-left:18px; }
+
+.plant-analysis-advisory-panel { display:grid; gap:12px; margin-top:16px; padding:14px; border:1px solid var(--line); border-radius:10px; background:var(--surface); }
+.plant-analysis-advisory-header,.plant-analysis-advisory-item-heading { display:flex; align-items:flex-start; justify-content:space-between; gap:12px; }
+.plant-analysis-advisory-header h5 { margin:0 0 4px; }
+.plant-analysis-advisory-header p,.plant-analysis-advisory-item p { margin:4px 0; color:var(--muted); font-size:12px; line-height:1.5; }
+.plant-analysis-advisory-create,.plant-analysis-advisory-lifecycle { display:grid; gap:8px; padding:12px; border:1px solid var(--line); border-radius:8px; background:var(--surface-subtle,var(--surface)); }
+.plant-analysis-advisory-create label,.plant-analysis-advisory-lifecycle label { font-size:12px; font-weight:600; }
+.plant-analysis-advisory-create select,.plant-analysis-advisory-lifecycle textarea { width:100%; min-width:0; border:1px solid var(--line); border-radius:7px; padding:9px 10px; background:var(--surface); color:var(--text); font:inherit; }
+.plant-analysis-advisory-create small,.plant-analysis-advisory-item small { color:var(--muted); font-size:11px; overflow-wrap:anywhere; }
+.plant-analysis-advisory-list { display:grid; gap:10px; }
+.plant-analysis-advisory-item { display:grid; gap:7px; padding:12px; border:1px solid var(--line); border-radius:8px; }
+.plant-analysis-advisory-item code { overflow-wrap:anywhere; }
+.plant-analysis-advisory-lifecycle > div { display:flex; flex-wrap:wrap; gap:8px; }
+.plant-analysis-advisory-panel button { width:max-content; max-width:100%; }
+@media (max-width:640px) {
+ .plant-analysis-advisory-header,.plant-analysis-advisory-item-heading { flex-direction:column; }
+ .plant-analysis-advisory-panel button { width:100%; }
+}
