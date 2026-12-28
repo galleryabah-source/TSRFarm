@@ -36,7 +36,7 @@ BEGIN
   IF NOT EXISTS (
     SELECT 1 FROM pg_constraint
     WHERE conrelid='tsrfarm.plant_analysis_advisory_followup_evaluations'::regclass
-      AND contype='f' AND conname LIKE '%followup_observation%'
+      AND contype='f' AND pg_get_constraintdef(oid) LIKE '%source_plant_analysis_advisory_id%'
   ) THEN
     RAISE EXCEPTION 'A7 follow-up must reference an observation linked to the exact advisory';
   END IF;
@@ -44,7 +44,7 @@ BEGIN
   IF NOT EXISTS (
     SELECT 1 FROM pg_constraint
     WHERE conrelid='tsrfarm.plant_analysis_advisory_followup_evaluations'::regclass
-      AND contype='c' AND conname LIKE '%outcome_check'
+      AND contype='c' AND pg_get_constraintdef(oid) LIKE '%improved%'
   ) THEN
     RAISE EXCEPTION 'A7 outcome vocabulary must remain constrained';
   END IF;
