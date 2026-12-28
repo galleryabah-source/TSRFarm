@@ -117,6 +117,7 @@ jobs:
           psql -v ON_ERROR_STOP=1 -f database/migrations/0056_tenant_scope_bootstrap_session_items.sql
           psql -v ON_ERROR_STOP=1 -f database/migrations/0057_weather_evidence_persistence.sql
           psql -v ON_ERROR_STOP=1 -f database/migrations/0058_weather_location_revision_provenance.sql
+          psql -v ON_ERROR_STOP=1 -f database/migrations/0059_weather_cime_scheduler.sql
 
       - name: Run PostGIS plot boundary schema checks
         run: |
@@ -124,6 +125,7 @@ jobs:
           psql -v ON_ERROR_STOP=1 -f database/tests/plot_boundary_revision_smoke.sql
           psql -v ON_ERROR_STOP=1 -f database/tests/plot_boundary_mutation_receipts_smoke.sql
           psql -v ON_ERROR_STOP=1 -f database/tests/weather_evidence_persistence_smoke.sql
+          psql -v ON_ERROR_STOP=1 -f database/tests/weather_cime_scheduler_smoke.sql
 
       - name: Run observation media, plant health and soil health schema checks
         run: |
