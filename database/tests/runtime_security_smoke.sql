@@ -788,6 +788,21 @@ BEGIN
         OR
         (p.proname = 'cime_fail_outbox_event'
           AND p.oid = 'tsrfarm.cime_fail_outbox_event(uuid,bigint,text,text,boolean)'::regprocedure)
+        OR
+        (p.proname = 'guard_plant_analysis_rule_set_identity'
+          AND p.oid = 'tsrfarm.guard_plant_analysis_rule_set_identity()'::regprocedure)
+        OR
+        (p.proname = 'guard_plant_analysis_rule_revision'
+          AND p.oid = 'tsrfarm.guard_plant_analysis_rule_revision()'::regprocedure)
+        OR
+        (p.proname = 'guard_plant_analysis_rule_review'
+          AND p.oid = 'tsrfarm.guard_plant_analysis_rule_review()'::regprocedure)
+        OR
+        (p.proname = 'guard_plant_analysis_rule_child_mutation'
+          AND p.oid = 'tsrfarm.guard_plant_analysis_rule_child_mutation()'::regprocedure)
+        OR
+        (p.proname = 'record_plant_analysis_rule_lifecycle_event'
+          AND p.oid = 'tsrfarm.record_plant_analysis_rule_lifecycle_event()'::regprocedure)
       )
   ) THEN
     RAISE EXCEPTION 'Unexpected SECURITY DEFINER function exists in tsrfarm';
@@ -797,8 +812,8 @@ BEGIN
     SELECT count(*) FROM pg_proc p
     JOIN pg_namespace n ON n.oid = p.pronamespace
     WHERE n.nspname = 'tsrfarm' AND p.prosecdef
-  ) <> 10 THEN
-    RAISE EXCEPTION 'Expected exactly ten SECURITY DEFINER functions in tsrfarm';
+  ) <> 15 THEN
+    RAISE EXCEPTION 'Expected exactly fifteen SECURITY DEFINER functions in tsrfarm';
   END IF;
 
   -- SECURITY DEFINER entry points must not be callable by PUBLIC. Only the
@@ -877,7 +892,7 @@ BEGIN
     RAISE EXCEPTION 'Restricted runtime role and CI login must inherit required identity lock EXECUTE';
   END IF;
 
-  -- The schema contains exactly eighteen reviewed application functions.
+  -- The schema contains exactly twenty-three reviewed application functions.
   -- This includes costing decision evidence and costing run snapshot trigger functions.
   -- PostgreSQL grants EXECUTE to PUBLIC by default; migrations revoke that
   -- default. Runtime may execute only the two approved identity-lock entry points.
@@ -886,7 +901,7 @@ BEGIN
     FROM pg_proc p
     JOIN pg_namespace n ON n.oid = p.pronamespace
     WHERE n.nspname = 'tsrfarm'
-  ) <> 18 THEN
+  ) <> 23 THEN
     RAISE EXCEPTION 'Unexpected application function inventory; review every new tsrfarm function';
   END IF;
 
