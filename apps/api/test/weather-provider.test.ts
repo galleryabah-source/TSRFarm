@@ -160,3 +160,37 @@ test("weather context rejects invalid observation dates and misaligned forecast 
   );
   assert.equal(misaligned.status, "invalid_response");
 });
+
+test("weather cache does not alias distinct farm coordinates within the same four-decimal cell", async () => {
+  let calls = 0;
+  const fetcher: typeof fetch = async (input) => {
+    calls += 1;
+    const url = new URL(String(input));
+    const temperature = Number(url.searchParams.get("latitude")) < -6.81232 ? 28 : 31;
+    return new Response(JSON.stringify({
+      timezone: "Asia/Jakarta",
+      current: {
+        time: "2026-12-28T07:00",
+        temperature_2m: temperature,
+        relative_humidity_2m: 75,
+        precipitation: 0,
+        wind_speed_10m: 3
+      },
+      daily: {
+        time: ["2026-12-28"],
+        temperature_2m_min: [22],
+        temperature_2m_max: [30],
+        precipitation_sum: [0]
+      }
+    }), { status: 200, headers: { "content-type": "application/json" } });
+  };
+
+  const first = await getWeatherContext(-6.81231, 107.14561, "Asia/Jakarta", fetcher);
+  const second = await getWeatherContext(-6.81234, 107.14564, "Asia/Jakarta", fetcher);
+
+  assert.equal(first.status, "available");
+  assert.equal(second.status, "available");
+  assert.equal(first.current?.temperatureC, 28);
+  assert.equal(second.current?.temperatureC, 31);
+  assert.equal(calls, 2);
+});
