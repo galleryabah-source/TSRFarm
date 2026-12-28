@@ -11,6 +11,7 @@ DECLARE
   crop_id uuid;
   rule_set_id uuid;
   revision_id uuid;
+  lifecycle_event_id bigint;
   suffix text := replace(gen_random_uuid()::text,'-','');
 BEGIN
   SELECT rolcanlogin,rolsuper,rolbypassrls,rolcreatedb,rolcreaterole
@@ -82,7 +83,7 @@ BEGIN
   ) RETURNING id INTO revision_id;
 
   UPDATE plant_analysis_rule_set_revisions
-  SET rules_document='{"rules":[{"ruleCode":"CI-RULE-1","requiredConditions":[{"conditionId":"required-1"},{"conditionId":"required-2"}]}]}'::jsonb
+  SET rules_document='{"rules":[{"ruleCode":"CI-RULE-1","requiredConditions":[{"conditionId":"required-1"},{"conditionId":"required-2"}],"sourceClaimIds":["00000000-0000-4000-8000-000000000001"]}]}'::jsonb
   WHERE id=revision_id;
 
   BEGIN
@@ -94,10 +95,26 @@ BEGIN
     NULL;
   END;
 
-  DELETE FROM plant_analysis_rule_set_revisions WHERE id=revision_id;
-  DELETE FROM plant_analysis_rule_sets WHERE id=rule_set_id;
-  DELETE FROM crops WHERE id=crop_id;
-  DELETE FROM app_users WHERE id=user_id;
+  INSERT INTO plant_analysis_rule_lifecycle_events(
+    revision_id,action,actor_user_id,content_sha256
+  ) VALUES (revision_id,'submitted',user_id,repeat('a',64))
+  RETURNING id INTO lifecycle_event_id;
+
+  BEGIN
+    UPDATE plant_analysis_rule_lifecycle_events
+    SET reason='tampered audit reason'
+    WHERE id=lifecycle_event_id;
+    RAISE EXCEPTION 'Lifecycle event update unexpectedly succeeded';
+  EXCEPTION WHEN object_not_in_prerequisite_state THEN
+    NULL;
+  END;
+
+  BEGIN
+    DELETE FROM plant_analysis_rule_lifecycle_events WHERE id=lifecycle_event_id;
+    RAISE EXCEPTION 'Lifecycle event deletion unexpectedly succeeded';
+  EXCEPTION WHEN object_not_in_prerequisite_state THEN
+    NULL;
+  END;
 END;
 $a3_rule_governance_smoke$;
 
