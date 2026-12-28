@@ -131,6 +131,20 @@ test("weather PostgreSQL persistence is idempotent, tenant-scoped and bound to i
     assert.equal(await readLastWeatherContext(
       client, tenantId, movedLocation.id, Date.parse("2026-12-28T00:06:00.000Z")
     ), null, "old-coordinate evidence must not be presented for a new location revision");
+    await recordWeatherProviderFailure(
+      client, tenantId, movedLocation, membershipId, "provider_unavailable",
+      "CI simulates provider outage after farm coordinates change"
+    );
+    const movedStatus = await client.query(
+      `SELECT state,last_success_at,location_revision,next_attempt_at
+       FROM weather_provider_status
+       WHERE tenant_id=$1 AND location_id=$2 AND provider_code='open-meteo'`,
+      [tenantId, location.id]
+    );
+    assert.equal(movedStatus.rows[0]?.state, "unavailable");
+    assert.equal(movedStatus.rows[0]?.last_success_at, null);
+    assert.equal(Number(movedStatus.rows[0]?.location_revision), 2);
+    assert.ok(movedStatus.rows[0]?.next_attempt_at);
 
     const second = context("2026-12-28T00:07:00.000Z", 28.1);
     await persistWeatherContext(client, tenantId, movedLocation, membershipId, second);
