@@ -307,29 +307,45 @@ export async function registerPlantAnalysisDifferentialRoutes(
             context: applicabilityContext,
             result: a2
           });
-          const matchedRevisionByClaim = new Map(a2.matchedClaims.map(item =>
-            [item.claimId, item.revisionId]
+          const matchedRevisionPairs = new Set(a2.matchedClaims.map(item =>
+            `${item.claimId}:${item.revisionId}`
           ));
-          let stageRules = adaptedRuleSets.flatMap(item => item.rules).filter(rule =>
-            rule.sourceClaimIds.every(claimId => matchedRevisionByClaim.has(claimId))
-          );
+          const eligibleRuleSets = adaptedRuleSets.map(item => ({
+            ...item,
+            rules: item.rules.filter(rule => {
+              const sources = item.sourceManifest.filter(source => source.ruleCode === rule.ruleCode);
+              const everySourceMatched = rule.sourceClaimIds.every(claimId =>
+                sources.some(source => source.claimId === claimId &&
+                  matchedRevisionPairs.has(`${source.claimId}:${source.knowledgeRevisionId}`))
+              );
+              const hasMatchedSupport = sources.some(source =>
+                source.relationship === "supports" &&
+                rule.sourceClaimIds.includes(source.claimId) &&
+                matchedRevisionPairs.has(`${source.claimId}:${source.knowledgeRevisionId}`)
+              );
+              return everySourceMatched && hasMatchedSupport;
+            })
+          }));
+          const stageRules = eligibleRuleSets.flatMap(item => item.rules);
+          const a2Summary = {
+            fingerprint: a2Fingerprint,
+            coverage: a2.coverage,
+            matchedClaims: a2.matchedClaims
+          };
+          if (inputTruncated) {
+            const result = emptyResult("insufficient_evidence", "INPUT_TRUNCATED");
+            result.asOfDate = req.query.asOfDate;
+            return { historicalStageId, a2: a2Summary, result };
+          }
           if (a2.coverage.hasKnowledgeConflict) {
             const result = emptyResult("conflicted", "KNOWLEDGE_CONFLICT");
             result.asOfDate = req.query.asOfDate;
-            return {
-              historicalStageId,
-              a2: { fingerprint: a2Fingerprint, coverage: a2.coverage, matchedClaims: a2.matchedClaims },
-              result
-            };
+            return { historicalStageId, a2: a2Summary, result };
           }
           if (ruleDocumentInvalid) {
             const result = emptyResult("insufficient_evidence", "RULE_DOCUMENT_INVALID");
             result.asOfDate = req.query.asOfDate;
-            return {
-              historicalStageId,
-              a2: { fingerprint: a2Fingerprint, coverage: a2.coverage, matchedClaims: a2.matchedClaims },
-              result
-            };
+            return { historicalStageId, a2: a2Summary, result };
           }
           const context: RuleEvaluationContext = {
             cropId: cycle.cropId,
@@ -339,8 +355,8 @@ export async function registerPlantAnalysisDifferentialRoutes(
             cultivationSystem: cycle.cultivationSystem,
             asOfDate: req.query.asOfDate
           };
-          const versions = sortedUnique(adaptedRuleSets
-            .filter(item => item.rules.some(rule => stageRules.some(candidate => candidate.ruleId === rule.ruleId)))
+          const versions = sortedUnique(eligibleRuleSets
+            .filter(item => item.rules.length > 0)
             .map(item => item.ruleSetVersion));
           const ruleSetVersion = versions.length ? versions.join("|") : "none";
           let result = evaluateDifferentialRules({
@@ -350,10 +366,7 @@ export async function registerPlantAnalysisDifferentialRoutes(
             engineVersion: A3_ENGINE_VERSION,
             ruleSetVersion
           });
-          if (inputTruncated) {
-            result = { ...result, analysisStatus: "insufficient_evidence",
-              abstentionReasons: sortedUnique([...result.abstentionReasons,"INPUT_TRUNCATED"]) };
-          } else if (ruleSetRows.length === 0) {
+          if (ruleSetRows.length === 0) {
             result = { ...result, abstentionReasons: sortedUnique([...result.abstentionReasons,"NO_PUBLISHED_RULES"]) };
           } else if (stageRules.length === 0 && a2.matchedClaims.length === 0) {
             result = { ...result, abstentionReasons: sortedUnique([...result.abstentionReasons,"A2_NO_APPLICABLE_SOURCE"]) };
