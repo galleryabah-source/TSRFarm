@@ -10,6 +10,8 @@ CREATE TABLE plant_analysis_advisories (
   review_id uuid NOT NULL,
   reviewed_result_sha256 char(64) NOT NULL
     CHECK (reviewed_result_sha256 ~ '^[0-9a-f]{64}$'),
+  review_sha256 char(64) NOT NULL
+    CHECK (review_sha256 ~ '^[0-9a-f]{64}$'),
   policy_version text NOT NULL
     CHECK (policy_version='plant-analysis-a6-advisory-safety-v1'),
   risk_class text NOT NULL
@@ -55,7 +57,8 @@ CREATE TABLE plant_analysis_advisories (
     OR
     (risk_class='R1' AND action IN (
       'request_observation','request_measurement','request_expert_or_lab_review'
-    ) AND status='awaiting_acknowledgement' AND cardinality(candidate_codes)>0)
+    ) AND status='awaiting_acknowledgement'
+      AND (cardinality(candidate_codes)>0 OR action='request_expert_or_lab_review'))
     OR
     (risk_class='R4' AND action='escalate_to_competent_authority'
       AND status='awaiting_acknowledgement')
@@ -109,7 +112,7 @@ BEGIN
       USING ERRCODE='23514';
   END IF;
 
-  SELECT id,analysis_run_id,reviewed_result_sha256,decision,candidate_codes,evidence_ids
+  SELECT id,analysis_run_id,reviewed_result_sha256,review_sha256,decision,candidate_codes,evidence_ids
     INTO review_record
   FROM plant_analysis_reviews
   WHERE tenant_id=NEW.tenant_id
@@ -118,7 +121,8 @@ BEGIN
 
   IF review_record.id IS NULL
      OR review_record.analysis_run_id<>NEW.analysis_run_id
-     OR review_record.reviewed_result_sha256<>NEW.reviewed_result_sha256 THEN
+     OR review_record.reviewed_result_sha256<>NEW.reviewed_result_sha256
+     OR review_record.review_sha256<>NEW.review_sha256 THEN
     RAISE EXCEPTION 'advisory must bind a review of the exact analysis run result'
       USING ERRCODE='23514';
   END IF;
@@ -152,9 +156,12 @@ BEGIN
      OR NEW.advisory_document->>'analysisRunId' IS DISTINCT FROM NEW.analysis_run_id::text
      OR NEW.advisory_document->>'reviewId' IS DISTINCT FROM NEW.review_id::text
      OR NEW.advisory_document->>'reviewedResultSha256' IS DISTINCT FROM NEW.reviewed_result_sha256
+     OR NEW.advisory_document->>'reviewSha256' IS DISTINCT FROM NEW.review_sha256
      OR NEW.advisory_document->>'riskClass' IS DISTINCT FROM NEW.risk_class
      OR NEW.advisory_document->>'action' IS DISTINCT FROM NEW.action
      OR NEW.advisory_document->>'advisorySha256' IS DISTINCT FROM NEW.advisory_sha256
+     OR NEW.advisory_document->>'authorMembershipId' IS DISTINCT FROM NEW.created_by_membership_id::text
+     OR NEW.advisory_document->>'authorRole' IS DISTINCT FROM NEW.created_by_role
      OR NEW.advisory_document->>'status' IS DISTINCT FROM NEW.status
      OR NEW.advisory_document->'candidateCodes' IS DISTINCT FROM to_jsonb(NEW.candidate_codes)
      OR NEW.advisory_document->'evidenceIds' IS DISTINCT FROM to_jsonb(NEW.evidence_ids) THEN
