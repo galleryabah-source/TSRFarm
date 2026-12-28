@@ -43,7 +43,7 @@ const OBSERVATION_LIMIT = 250;
 const CASE_LIMIT = 100;
 const METRIC_LIMIT = 2_000;
 const STAGE_LIMIT = 50;
-const DOCUMENT_BYTE_LIMIT = 1_048_576;
+const DOCUMENT_BYTE_LIMIT = 800_000;
 const uuid = { type: "string", format: "uuid" };
 const paramsSchema = {
   type: "object",
