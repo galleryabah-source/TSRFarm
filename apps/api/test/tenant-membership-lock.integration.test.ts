@@ -30,6 +30,7 @@ test("restricted runtime membership lock serializes membership changes before te
   const request = await runtimePool.connect();
   const revoker = await adminPool.connect();
   const observer = await adminPool.connect();
+  let membershipId: string | undefined;
 
   try {
     const membership = await adminPool.query(
@@ -41,7 +42,7 @@ test("restricted runtime membership lock serializes membership changes before te
       [tenantId, issuer, subject]
     );
     assert.equal(membership.rowCount, 1, "CI alpha owner membership fixture must exist");
-    const membershipId = membership.rows[0].id as string;
+    membershipId = membership.rows[0].id as string;
     const userId = membership.rows[0].user_id as string;
 
     await request.query("BEGIN");
@@ -75,10 +76,12 @@ test("restricted runtime membership lock serializes membership changes before te
   } finally {
     await request.query("ROLLBACK").catch(() => undefined);
     await revoker.query("ROLLBACK").catch(() => undefined);
-    await adminPool.query(
-      "UPDATE tsrfarm.tenant_memberships SET status='active' WHERE tenant_id=$1 AND id=$2",
-      [tenantId, membershipId]
-    ).catch(() => undefined);
+    if (membershipId) {
+      await adminPool.query(
+        "UPDATE tsrfarm.tenant_memberships SET status='active' WHERE tenant_id=$1 AND id=$2",
+        [tenantId, membershipId]
+      ).catch(() => undefined);
+    }
     request.release();
     revoker.release();
     observer.release();
