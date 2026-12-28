@@ -6,15 +6,15 @@ BEGIN
   IF has_table_privilege('app_runtime','tsrfarm.weather_ingestion_queue','SELECT')
      OR has_table_privilege('app_runtime','tsrfarm.weather_ingestion_queue','INSERT')
      OR has_table_privilege('cime_monitor_worker','tsrfarm.weather_ingestion_queue','SELECT')
-     OR has_table_privilege('cime_monitor_worker','tsrfarm.weather_ingestion_queue','UPDATE') THEN
-    RAISE EXCEPTION 'Weather scheduler queue must not expose direct table access';
+     OR has_table_privilege('cime_monitor_worker','tsrfarm.weather_ingestion_queue','UPDATE')
+     OR has_table_privilege('weather_ingestion_runtime','tsrfarm.weather_ingestion_queue','SELECT')
+     OR has_table_privilege('weather_ingestion_runtime','tsrfarm.farms','SELECT') THEN
+    RAISE EXCEPTION 'Weather scheduler queue and farm data must not be directly exposed to worker capabilities';
   END IF;
-  IF has_table_privilege('weather_ingestion_runtime','tsrfarm.weather_ingestion_queue','SELECT')
-     OR has_table_privilege('weather_ingestion_runtime','tsrfarm.farms','SELECT')
-     OR NOT has_table_privilege('weather_ingestion_runtime','tsrfarm.weather_locations','SELECT')
+  IF NOT has_table_privilege('weather_ingestion_runtime','tsrfarm.weather_locations','SELECT')
      OR NOT has_table_privilege('weather_ingestion_runtime','tsrfarm.weather_observation_snapshots','INSERT')
      OR NOT has_table_privilege('weather_ingestion_runtime','tsrfarm.weather_provider_status','UPDATE') THEN
-    RAISE EXCEPTION 'Weather runtime worker privileges are not least-privilege';
+    RAISE EXCEPTION 'Weather runtime worker privileges are incomplete';
   END IF;
   IF NOT has_function_privilege('app_runtime',
       'tsrfarm.weather_enqueue_location(uuid,uuid,bigint,numeric,numeric,text,uuid)','EXECUTE')
@@ -29,42 +29,81 @@ BEGIN
 END;
 $weather_queue_acl$;
 
+INSERT INTO tsrfarm.tenants(id,name,slug) VALUES
+ ('73000000-0000-4000-8000-000000000001','Weather Queue Alpha','weather-queue-alpha'),
+ ('74000000-0000-4000-8000-000000000002','Weather Queue Beta','weather-queue-beta');
+INSERT INTO tsrfarm.app_users(id,auth_issuer,auth_subject,email) VALUES
+ ('73000000-0000-4000-8000-000000000011','https://issuer.weather-queue.test','weather-queue-alpha','weather-queue-alpha@example.test'),
+ ('74000000-0000-4000-8000-000000000022','https://issuer.weather-queue.test','weather-queue-beta','weather-queue-beta@example.test');
+INSERT INTO tsrfarm.tenant_memberships(id,tenant_id,user_id,role,status) VALUES
+ ('73000000-0000-4000-8000-000000000111','73000000-0000-4000-8000-000000000001','73000000-0000-4000-8000-000000000011','owner','active'),
+ ('74000000-0000-4000-8000-000000000222','74000000-0000-4000-8000-000000000002','74000000-0000-4000-8000-000000000022','owner','active');
+INSERT INTO tsrfarm.farms(id,tenant_id,name,latitude,longitude,timezone) VALUES
+ ('73000000-0000-4000-8000-000000000101','73000000-0000-4000-8000-000000000001','Weather Queue Alpha Farm',-6.712345,107.112345,'Asia/Jakarta'),
+ ('74000000-0000-4000-8000-000000000202','74000000-0000-4000-8000-000000000002','Weather Queue Beta Farm',-6.812345,107.212345,'Asia/Jakarta');
+INSERT INTO tsrfarm.weather_locations(
+ id,tenant_id,farm_id,location_code,latitude,longitude,timezone,
+ coordinate_source,created_by_membership_id
+) VALUES
+ ('73000000-0000-4000-8000-000000000301','73000000-0000-4000-8000-000000000001',
+  '73000000-0000-4000-8000-000000000101','weather-queue-farm',-6.712345,107.112345,
+  'Asia/Jakarta','farm_point','73000000-0000-4000-8000-000000000111'),
+ ('74000000-0000-4000-8000-000000000302','74000000-0000-4000-8000-000000000002',
+  '74000000-0000-4000-8000-000000000202','weather-queue-farm',-6.812345,107.212345,
+  'Asia/Jakarta','farm_point','74000000-0000-4000-8000-000000000222');
+
 SET LOCAL ROLE app_runtime;
-SELECT set_config('app.tenant_id','71000000-0000-4000-8000-000000000001',true);
+SELECT set_config('app.tenant_id','73000000-0000-4000-8000-000000000001',true);
+SELECT tsrfarm.weather_enqueue_location(
+ '73000000-0000-4000-8000-000000000001',
+ '73000000-0000-4000-8000-000000000301',
+ 1,-6.712345,107.112345,'Asia/Jakarta',
+ '73000000-0000-4000-8000-000000000111'
+) AS old_revision_queue_id \gset
 
 DO $weather_enqueue_scope$
-DECLARE v_id uuid;
 BEGIN
-  SELECT tsrfarm.weather_enqueue_location(
-    '71000000-0000-4000-8000-000000000001',
-    '71000000-0000-4000-8000-000000000301',
-    2,-6.722345,107.122345,'Asia/Jakarta',
-    '71000000-0000-4000-8000-000000000111'
-  ) INTO v_id;
-  IF v_id IS NULL THEN RAISE EXCEPTION 'Weather location enqueue returned no queue id'; END IF;
-
   BEGIN
     PERFORM tsrfarm.weather_enqueue_location(
-      '72000000-0000-4000-8000-000000000002',
-      '72000000-0000-4000-8000-000000000302',
+      '74000000-0000-4000-8000-000000000002',
+      '74000000-0000-4000-8000-000000000302',
       1,-6.812345,107.212345,'Asia/Jakarta',
-      '72000000-0000-4000-8000-000000000222'
+      '74000000-0000-4000-8000-000000000222'
     );
     RAISE EXCEPTION 'Cross-tenant weather enqueue unexpectedly succeeded';
   EXCEPTION WHEN insufficient_privilege THEN NULL;
   END;
 END;
 $weather_enqueue_scope$;
-
 RESET ROLE;
 
-SELECT id AS weather_queue_id
-FROM tsrfarm.weather_ingestion_queue
-WHERE tenant_id='71000000-0000-4000-8000-000000000001'
-  AND location_id='71000000-0000-4000-8000-000000000301'
-  AND location_revision=2
-\gset
+UPDATE tsrfarm.weather_locations
+SET latitude=-6.722345,longitude=107.122345,location_revision=2
+WHERE tenant_id='73000000-0000-4000-8000-000000000001'
+  AND id='73000000-0000-4000-8000-000000000301';
+
+SET LOCAL ROLE app_runtime;
+SELECT tsrfarm.weather_enqueue_location(
+ '73000000-0000-4000-8000-000000000001',
+ '73000000-0000-4000-8000-000000000301',
+ 2,-6.722345,107.122345,'Asia/Jakarta',
+ '73000000-0000-4000-8000-000000000111'
+) AS weather_queue_id \gset
+RESET ROLE;
 SELECT set_config('weather.test_queue_id', :'weather_queue_id', true);
+
+DO $weather_revision_fence$
+BEGIN
+  IF NOT EXISTS (
+    SELECT 1 FROM tsrfarm.weather_ingestion_queue
+    WHERE id=:'old_revision_queue_id'::uuid
+      AND status='dead_letter'
+      AND last_error_code='WEATHER_LOCATION_REVISION_SUPERSEDED'
+  ) THEN
+    RAISE EXCEPTION 'Old coordinate revision was not fenced from future processing';
+  END IF;
+END;
+$weather_revision_fence$;
 
 SET LOCAL ROLE cime_monitor_worker;
 SELECT queue_id AS weather_first_claim_id, lease_generation AS weather_first_generation
@@ -75,14 +114,13 @@ RESET ROLE;
 
 UPDATE tsrfarm.weather_ingestion_queue
 SET lease_until=clock_timestamp()-interval '1 second'
-WHERE id=current_setting('weather.test_queue_id')::uuid;
+WHERE id=:'weather_queue_id'::uuid;
 
 SET LOCAL ROLE cime_monitor_worker;
 SELECT queue_id AS weather_second_claim_id, lease_generation AS weather_second_generation
 FROM tsrfarm.cime_claim_weather_locations(1,60)
 WHERE queue_id=:'weather_queue_id'::uuid
 \gset
-
 SELECT tsrfarm.cime_ack_weather_location(
   :'weather_second_claim_id'::uuid, :'weather_first_generation'::bigint, 600
 ) AS weather_stale_ack \gset
@@ -99,10 +137,12 @@ DECLARE v_status text; v_generation bigint; v_lease_owner text;
 BEGIN
   SELECT status,lease_generation,lease_owner
   INTO v_status,v_generation,v_lease_owner
-  FROM tsrfarm.weather_ingestion_queue WHERE id=current_setting('weather.test_queue_id')::uuid;
+  FROM tsrfarm.weather_ingestion_queue
+  WHERE id=current_setting('weather.test_queue_id')::uuid;
   IF current_setting('weather.test_stale_ack')::boolean IS DISTINCT FROM false
      OR current_setting('weather.test_current_ack')::boolean IS DISTINCT FROM true
-     OR v_status<>'queued' OR v_generation<>current_setting('weather.test_second_generation')::bigint
+     OR v_status<>'queued'
+     OR v_generation<>current_setting('weather.test_second_generation')::bigint
      OR v_lease_owner IS NOT NULL THEN
     RAISE EXCEPTION 'Weather scheduler accepted a stale lease or failed current lease acknowledgement';
   END IF;
@@ -129,13 +169,14 @@ DO $weather_retry$
 DECLARE v_status text; v_attempt integer; v_available timestamptz;
 BEGIN
   SELECT status,attempt,available_at INTO v_status,v_attempt,v_available
-  FROM tsrfarm.weather_ingestion_queue WHERE id=current_setting('weather.test_queue_id')::uuid;
-  IF current_setting('weather.test_retry_status') <> 'queued' OR v_status<>'queued'
-     OR v_attempt<>1 OR v_available<=clock_timestamp() THEN
+  FROM tsrfarm.weather_ingestion_queue
+  WHERE id=current_setting('weather.test_queue_id')::uuid;
+  IF current_setting('weather.test_retry_status') <> 'queued'
+     OR v_status<>'queued' OR v_attempt<>1 OR v_available<=clock_timestamp() THEN
     RAISE EXCEPTION 'Weather scheduler did not persist bounded retry backoff';
   END IF;
 END;
 $weather_retry$;
 
 ROLLBACK;
-\echo 'Weather CIME queue, tenant scope, function-only ACL, lease fencing and retry checks passed.'
+\echo 'Weather CIME queue, tenant scope, revision supersession, function-only ACL, lease fencing and retry checks passed.'
