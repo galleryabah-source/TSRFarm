@@ -704,8 +704,7 @@ BEGIN
         'weather_enqueue_location',
         'cime_claim_weather_locations',
         'cime_ack_weather_location',
-        'cime_fail_weather_location',
-        'cleanup_expired_bootstrap_sessions'
+        'cime_fail_weather_location'
       )
   LOOP
     audited_count := audited_count + 1;
@@ -731,13 +730,6 @@ BEGIN
        AND (NOT function_record.prosecdef
          OR function_record.owner_name <> 'app_identity_lock') THEN
       RAISE EXCEPTION 'Identity SECURITY DEFINER function has unsafe mode or owner: %',
-        function_record.function_signature;
-    END IF;
-
-    IF function_record.proname = 'cleanup_expired_bootstrap_sessions'
-       AND (NOT function_record.prosecdef
-         OR function_record.owner_name <> 'bootstrap_cleanup_owner') THEN
-      RAISE EXCEPTION 'Bootstrap cleanup SECURITY DEFINER function has unsafe mode or owner: %',
         function_record.function_signature;
     END IF;
 
@@ -775,8 +767,7 @@ BEGIN
          'weather_enqueue_location',
          'cime_claim_weather_locations',
          'cime_ack_weather_location',
-         'cime_fail_weather_location',
-         'cleanup_expired_bootstrap_sessions'
+         'cime_fail_weather_location'
        )
        AND function_record.prosecdef THEN
       RAISE EXCEPTION 'Trigger helper must not be SECURITY DEFINER: %',
@@ -784,13 +775,13 @@ BEGIN
     END IF;
   END LOOP;
 
-  IF audited_count <> 22 THEN
-    RAISE EXCEPTION 'Expected twenty-two audited trigger/identity/CIME/costing/cleanup functions, found %', audited_count;
+  IF audited_count <> 21 THEN
+    RAISE EXCEPTION 'Expected twenty-one audited trigger/identity/CIME/costing functions, found %', audited_count;
   END IF;
 
   -- Enumerate every SECURITY DEFINER function in the application schema.
   -- Approved entry points are the two identity-lock, eight CIME monitor/outbox,
-  -- four weather enqueue/lease functions and one expired-bootstrap cleanup capability; newly added privileged functions fail closed.
+  -- and four weather enqueue/lease functions; newly added privileged functions fail closed.
   IF EXISTS (
     SELECT 1
     FROM pg_proc p
@@ -842,9 +833,6 @@ BEGIN
         OR
         (p.proname = 'cime_fail_weather_location'
           AND p.oid = 'tsrfarm.cime_fail_weather_location(uuid,bigint,text,text,boolean)'::regprocedure)
-        OR
-        (p.proname = 'cleanup_expired_bootstrap_sessions'
-          AND p.oid = 'tsrfarm.cleanup_expired_bootstrap_sessions(integer,boolean)'::regprocedure)
       )
   ) THEN
     RAISE EXCEPTION 'Unexpected SECURITY DEFINER function exists in tsrfarm';
@@ -854,8 +842,8 @@ BEGIN
     SELECT count(*) FROM pg_proc p
     JOIN pg_namespace n ON n.oid = p.pronamespace
     WHERE n.nspname = 'tsrfarm' AND p.prosecdef
-  ) <> 16 THEN
-    RAISE EXCEPTION 'Expected exactly sixteen SECURITY DEFINER functions in tsrfarm';
+  ) <> 15 THEN
+    RAISE EXCEPTION 'Expected exactly fifteen SECURITY DEFINER functions in tsrfarm';
   END IF;
 
   -- SECURITY DEFINER entry points must not be callable by PUBLIC. Only the
@@ -982,7 +970,7 @@ BEGIN
     RAISE EXCEPTION 'Restricted runtime role and CI login must inherit required identity lock EXECUTE';
   END IF;
 
-  -- The schema contains exactly twenty-four reviewed application and CIME functions.
+  -- The schema contains exactly twenty-three reviewed application and CIME functions.
   -- This includes costing decision evidence, costing snapshot triggers and weather CIME functions.
   -- PostgreSQL grants EXECUTE to PUBLIC by default; migrations revoke that
   -- default. The CI runtime login inherits only identity-lock entry points and
@@ -993,7 +981,7 @@ BEGIN
     FROM pg_proc p
     JOIN pg_namespace n ON n.oid = p.pronamespace
     WHERE n.nspname = 'tsrfarm'
-  ) <> 24 THEN
+  ) <> 23 THEN
     RAISE EXCEPTION 'Unexpected application function inventory; review every new tsrfarm function';
   END IF;
 
