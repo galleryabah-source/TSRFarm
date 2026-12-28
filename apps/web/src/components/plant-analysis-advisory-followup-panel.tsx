@@ -11,7 +11,8 @@ type Followup={id:string;observationId:string;observedAt:string;contextNote?:str
 type Evaluation={
  id:string;followupLinkId:string;baselineObservationId:string;followupObservationId:string;
  outcome:"improved"|"unchanged"|"worsened"|"mixed"|"inconclusive";summary:string;
- uncertaintyNotes?:string|null;metricComparisons:Metric[];evaluatedAt:string;
+ uncertaintyNotes?:string|null;metricComparisons:Metric[];evaluatedAt:string;revisionNo:number;
+ supersedesEvaluationId?:string|null;revisionReason?:string|null;
 };
 type SnapshotDocument={observations:Array<{id:string;observedAt:string|null;metrics:Metric[]}>};
 const uid=()=>crypto.randomUUID();
@@ -36,6 +37,7 @@ export function PlantAnalysisAdvisoryFollowupPanel({
  const [outcome,setOutcome]=useState<Evaluation["outcome"]>("inconclusive");
  const [summary,setSummary]=useState("");
  const [uncertainty,setUncertainty]=useState("");
+ const [revisionReason,setRevisionReason]=useState("");
  const [busy,setBusy]=useState(false);
  const [error,setError]=useState("");
  const [notice,setNotice]=useState("");
@@ -93,17 +95,21 @@ export function PlantAnalysisAdvisoryFollowupPanel({
  }
 
  async function recordEvaluation(followup:Followup){
-  if(!baselineId||summary.trim().length<3)return;
+  const latest=evaluations.filter(entry=>entry.followupObservationId===followup.observationId)
+   .sort((a,b)=>b.revisionNo-a.revisionNo)[0];
+  const selectedBaseline=baselineId||latest?.baselineObservationId||"";
+  if(!selectedBaseline||summary.trim().length<3||(latest&&revisionReason.trim().length<10))return;
   setBusy(true);setError("");setNotice("");
   try{
    await request<Envelope<Evaluation>>(`${base}/followup-evaluations`,{
     method:"POST",body:JSON.stringify({
-     clientMutationId:uid(),followupLinkId:followup.id,baselineObservationId:baselineId,
-     outcome,summary:summary.trim(),uncertaintyNotes:uncertainty.trim()||undefined
+     clientMutationId:uid(),followupLinkId:followup.id,baselineObservationId:selectedBaseline,
+     outcome,summary:summary.trim(),uncertaintyNotes:uncertainty.trim()||undefined,
+     supersedesEvaluationId:latest?.id,revisionReason:latest?revisionReason.trim():undefined
     })
    });
-   await load();setSummary("");setUncertainty("");
-   setNotice("Evaluasi deskriptif berhasil dicatat oleh agronomist.");
+   await load();setSummary("");setUncertainty("");setRevisionReason("");
+   setNotice(latest?"Revisi evaluasi berhasil dicatat; histori sebelumnya tetap tersimpan.":"Evaluasi deskriptif berhasil dicatat oleh agronomist.");
   }catch(e){setError(e instanceof Error?e.message:"Evaluasi follow-up gagal disimpan.");}
   finally{setBusy(false);}
  }
@@ -134,7 +140,9 @@ export function PlantAnalysisAdvisoryFollowupPanel({
   {followups.length===0?<p className="muted">Belum ada observasi lanjutan yang ditautkan.</p>:
    <div className="plant-analysis-a7-list">
     {followups.map(item=>{
-     const existing=evaluations.find(entry=>entry.followupObservationId===item.observationId);
+     const history=evaluations.filter(entry=>entry.followupObservationId===item.observationId)
+      .sort((a,b)=>a.revisionNo-b.revisionNo);
+     const existing=history[history.length-1];
      return <article key={item.id} className="plant-analysis-a7-item">
       <div className="plant-analysis-a7-heading">
        <strong>{new Date(item.observedAt).toLocaleString("id-ID",{timeZone:"Asia/Jakarta"})}</strong>
@@ -146,14 +154,19 @@ export function PlantAnalysisAdvisoryFollowupPanel({
         {metric.metricName??metric.metricCode??"Metrik"}: {metric.numericValue??metric.textValue??String(metric.booleanValue??"—")} {metric.unit??metric.canonicalUnit??""}
        </span>)}
       </div>
-      {existing?<div className="plant-analysis-a7-evaluation">
-       <strong>{outcomeLabels[existing.outcome]}</strong>
+      {existing&&<div className="plant-analysis-a7-evaluation">
+       <strong>{outcomeLabels[existing.outcome]} · revisi {existing.revisionNo}</strong>
        <p>{existing.summary}</p>
        {existing.uncertaintyNotes&&<small>Ketidakpastian: {existing.uncertaintyNotes}</small>}
        <small>{existing.metricComparisons.length} perbandingan metrik · evaluasi {new Date(existing.evaluatedAt).toLocaleString("id-ID",{timeZone:"Asia/Jakarta"})}</small>
-      </div>:canEvaluate&&baselines.length>0&&<div className="plant-analysis-a7-form">
+       {history.length>1&&<small>Riwayat: {history.map(entry=>`v${entry.revisionNo}`).join(" → ")}</small>}
+       {existing.revisionReason&&<small>Alasan revisi: {existing.revisionReason}</small>}
+      </div>}
+      {canEvaluate&&baselines.length>0&&<div className="plant-analysis-a7-form">
+       <strong>{existing?"Koreksi evaluasi":"Evaluasi awal"}</strong>
        <label>Observasi baseline dari snapshot A1</label>
-       <select value={baselineId} disabled={busy} onChange={event=>setBaselineId(event.target.value)}>
+       <select value={baselineId||existing?.baselineObservationId||""} disabled={busy||Boolean(existing)}
+        onChange={event=>setBaselineId(event.target.value)}>
         <option value="">Pilih baseline A1</option>
         {baselines.map(item=><option key={item.id} value={item.id}>
          {item.observedAt?new Date(item.observedAt).toLocaleString("id-ID",{timeZone:"Asia/Jakarta"}):item.id}
@@ -169,8 +182,13 @@ export function PlantAnalysisAdvisoryFollowupPanel({
        <label>Catatan ketidakpastian</label>
        <textarea rows={2} maxLength={2000} value={uncertainty} disabled={busy}
         onChange={event=>setUncertainty(event.target.value)} placeholder="Faktor lain, bukti terbatas, atau kondisi yang belum terukur."/>
-       <button type="button" disabled={busy||!baselineId||summary.trim().length<3}
-        onClick={()=>void recordEvaluation(item)}>Simpan evaluasi deskriptif</button>
+       {existing&&<>
+        <label>Alasan koreksi (wajib, minimal 10 karakter)</label>
+        <textarea rows={2} minLength={10} maxLength={1000} value={revisionReason} disabled={busy}
+         onChange={event=>setRevisionReason(event.target.value)} placeholder="Mengapa evaluasi sebelumnya perlu direvisi?"/>
+       </>}
+       <button type="button" disabled={busy||!(baselineId||existing?.baselineObservationId)||summary.trim().length<3||(Boolean(existing)&&revisionReason.trim().length<10)}
+        onClick={()=>void recordEvaluation(item)}>{existing?"Simpan revisi evaluasi":"Simpan evaluasi deskriptif"}</button>
       </div>}
      </article>;
     })}
