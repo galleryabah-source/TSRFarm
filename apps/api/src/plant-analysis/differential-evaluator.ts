@@ -138,6 +138,22 @@ function conditionEvidence(evidence: AnalysisEvidence[], condition: RuleConditio
     (!condition.metricCode || item.metricCode === condition.metricCode));
 }
 function evaluateCondition(evidence: AnalysisEvidence[], condition: RuleCondition, asOfDate: string): ConditionEvaluation {
+  const invalidConfig =
+    !condition.conditionId || !condition.evidenceKind ||
+    ((condition.operator === "equals" || condition.operator === "not_equals") && condition.value === undefined) ||
+    (condition.operator === "in" && !condition.values) ||
+    (condition.operator === "numeric_gte" && typeof condition.min !== "number") ||
+    (condition.operator === "numeric_lte" && typeof condition.max !== "number") ||
+    (condition.operator === "numeric_between" &&
+      (typeof condition.min !== "number" || typeof condition.max !== "number" || condition.min > condition.max)) ||
+    (condition.operator === "count_gte" && (!Number.isInteger(condition.count) || (condition.count ?? 0) < 1)) ||
+    (condition.operator === "age_days_lte" && (condition.maxAgeDays === undefined || condition.maxAgeDays < 0));
+  if (invalidConfig) return {
+    conditionId: condition.conditionId,
+    state: "unknown",
+    evidenceIds: [],
+    reasonCode: "RULE_CONDITION_INVALID"
+  };
   const rows = conditionEvidence(evidence, condition);
   const valid = rows.filter(row => row.quality === "valid");
   const unusable = rows.some(row => row.quality !== "valid");
