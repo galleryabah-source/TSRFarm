@@ -124,6 +124,9 @@ function validTimestamp(value: string): boolean {
   const minute = Number(minutePart);
   const second = Number(secondPart);
   if (hour > 23 || minute > 59 || second > 59) return false;
+  // RFC 3339 -00:00 means the local offset is unknown, not known UTC.
+  // Do not normalize it as a trustworthy instant for evidence freshness.
+  if (offset === "-00:00") return false;
   if (offset !== "Z") {
     const offsetHour = Number(offset.slice(1, 3));
     const offsetMinute = Number(offset.slice(4, 6));
