@@ -3,6 +3,13 @@ BEGIN;
 
 DO $weather_queue_acl$
 BEGIN
+  IF NOT EXISTS (
+    SELECT 1 FROM pg_class
+    WHERE oid='tsrfarm.weather_ingestion_queue'::regclass
+      AND relrowsecurity AND relforcerowsecurity
+  ) THEN
+    RAISE EXCEPTION 'Weather scheduler queue must enable and force RLS';
+  END IF;
   IF has_table_privilege('app_runtime','tsrfarm.weather_ingestion_queue','SELECT')
      OR has_table_privilege('app_runtime','tsrfarm.weather_ingestion_queue','INSERT')
      OR has_table_privilege('cime_monitor_worker','tsrfarm.weather_ingestion_queue','SELECT')
