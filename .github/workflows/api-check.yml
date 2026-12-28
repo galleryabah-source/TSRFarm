@@ -69,6 +69,9 @@ jobs:
       - name: API unit tests
         run: npm test
 
+      - name: Validate scheduled bootstrap cleanup Worker bundle without uploading
+        run: npx --yes wrangler@4.177.0 deploy --dry-run --config bootstrap-cleanup.wrangler.jsonc
+
   api-postgres-integration:
     runs-on: ubuntu-latest
     timeout-minutes: 30
