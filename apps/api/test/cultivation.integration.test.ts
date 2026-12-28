@@ -205,6 +205,9 @@ test("cultivation lifecycle enforces crop ownership, transitions, observations a
     assert.match(analysisRun.json().data.inputSha256, /^[0-9a-f]{64}$/);
     assert.match(analysisRun.json().data.a2ResultSha256, /^[0-9a-f]{64}$/);
     assert.match(analysisRun.json().data.resultSha256, /^[0-9a-f]{64}$/);
+    assert.equal(analysisRun.json().data.result.evidenceValidation.contractVersion,"a5-evidence-validation-v1");
+    assert.equal(analysisRun.json().data.result.evidenceValidation.valid,true);
+    assert.equal(analysisRun.json().data.result.evidenceValidation.issues.length,0);
     const analysisRunId = analysisRun.json().data.id as string;
 
     const analysisRunDetail = await snapshotRegistryApp.inject({
