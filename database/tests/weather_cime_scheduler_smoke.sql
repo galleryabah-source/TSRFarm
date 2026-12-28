@@ -118,7 +118,20 @@ SELECT queue_id AS weather_first_claim_id, lease_generation AS weather_first_gen
 FROM tsrfarm.cime_claim_weather_locations(1,60)
 WHERE queue_id=:'weather_queue_id'::uuid
 \gset
+SELECT count(*) AS weather_duplicate_claim_count
+FROM tsrfarm.cime_claim_weather_locations(1,60)
+WHERE queue_id=:'weather_queue_id'::uuid
+\gset
+SELECT set_config('weather.test_duplicate_claim_count', :'weather_duplicate_claim_count', true);
 RESET ROLE;
+
+DO $weather_active_lease_exclusive$
+BEGIN
+  IF current_setting('weather.test_duplicate_claim_count')::integer <> 0 THEN
+    RAISE EXCEPTION 'An active weather lease was claimed by a second worker';
+  END IF;
+END;
+$weather_active_lease_exclusive$;
 
 UPDATE tsrfarm.weather_ingestion_queue
 SET lease_until=clock_timestamp()-interval '1 second'
