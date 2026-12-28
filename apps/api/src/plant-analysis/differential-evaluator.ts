@@ -262,11 +262,11 @@ export function evaluateDifferentialRules(args: {
     const supported = evaluations.some(item => item.state === "supported");
     const contradicted = evaluations.some(item => item.state === "contradicted");
     const conflict = supported && contradicted;
-    const status = conflict ? "conflicted"
+    const status: "supported" | "contradicted" | "insufficient_evidence" | "conflicted" = conflict ? "conflicted"
       : supported ? "supported"
       : contradicted ? "contradicted" : "insufficient_evidence";
     const strengths = evaluations.filter(item => item.state === "supported").map(item => item.evidenceStrength);
-    const strength = conflict ? "contradictory"
+    const strength: RuleEvaluation["evidenceStrength"] = conflict ? "contradictory"
       : strengths.includes("strong") ? "strong"
       : strengths.includes("moderate") ? "moderate"
       : strengths.includes("weak") ? "weak"
