@@ -23,8 +23,8 @@ function rule(overrides: Partial<DifferentialRule> = {}): DifferentialRule {
     ...overrides
   };
 }
-function run(rules: DifferentialRule[], rows = evidence) {
-  return evaluateDifferentialRules({ context, evidence: rows, rules, engineVersion: "a3-test-1", ruleSetVersion: "fixture-1" });
+function run(rules: DifferentialRule[], rows = evidence, ctx = context) {
+  return evaluateDifferentialRules({ context: ctx, evidence: rows, rules, engineVersion: "a3-test-1", ruleSetVersion: "fixture-1" });
 }
 
 test("same evidence and rules produce deterministic output independent of input order", () => {
@@ -113,5 +113,20 @@ test("no rule set returns explicit no-rules status", () => {
 });
 
 test("invalid as-of date is rejected", () => {
-  assert.throws(() => run([rule()], [{ ...evidence[0] }].map(x => x),), /asOfDate/);
+  assert.throws(() => run([rule()], evidence, { ...context, asOfDate: "2026-02-30" }), /asOfDate/);
+});
+
+test("required condition failure is retained as evidence against", () => {
+  const result = run([rule({
+    requiredConditions: [{ conditionId: "required-other", operator: "equals", evidenceKind: "symptom", value: "whole_plant_wilt" }]
+  })]);
+  assert.equal(result.candidates[0].status, "contradicted");
+  assert.deepEqual(result.candidates[0].evidenceAgainst, ["obs-1"]);
+});
+
+test("age condition uses explicit as-of date and permits zero-day freshness", () => {
+  const result = run([rule({
+    supportingConditions: [{ conditionId: "fresh", operator: "age_days_lte", evidenceKind: "metric", metricCode: "leaf_lesion_pct", maxAgeDays: 0 }]
+  })], [{ ...evidence[1], observedAt: "2026-12-28T12:00:00Z" }]);
+  assert.equal(result.ruleEvaluations[0].state, "supported");
 });
