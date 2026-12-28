@@ -71,11 +71,64 @@ Inside the production container, the compiled entrypoint is `node dist/workers/w
 
 - At-least-once execution; persistence uses payload hashes and idempotency keys.
 - Queue lease ownership is `session_user`; generation fencing rejects stale acknowledgements.
-- A worker shutdown intentionally leaves an active lease unacknowledged. CIME reclaims it after lease expiry.
+- SIGTERM/SIGINT is graceful: the worker aborts provider HTTP I/O (Open-Meteo request timeout remains 4.5 seconds), checks cancellation before persistence and again before queue acknowledgement, and leaves interrupted work unacknowledged for CIME lease expiry/reclaim. If evidence committed just before shutdown, persistence idempotency makes the retry safe.
 - Provider failures are retried with exponential backoff, capped at six hours and eight attempts. Exhausted work is dead-lettered.
 - Coordinate revision changes supersede old queued/in-flight work and fence its lease. Weather evidence remains tied to its original revision.
 - A provider timeout or outage must not block the core farm/decision-support transaction.
 - Weather data is provider context, not physical IoT telemetry, a manual field observation, a raster or an agronomic prescription.
+
+
+## Operational queries
+
+Run these with an authorized operations role; never grant the worker login direct queue-table access.
+
+Queue health by state and oldest due age:
+
+```sql
+SELECT
+  status,
+  count(*) AS jobs,
+  min(available_at) FILTER (WHERE status='queued') AS oldest_queued_at,
+  max(attempt) FILTER (WHERE status='dead_letter') AS max_dead_letter_attempt
+FROM tsrfarm.weather_ingestion_queue
+GROUP BY status
+ORDER BY status;
+```
+
+Provider freshness and failure state:
+
+```sql
+SELECT
+  provider_code,
+  state,
+  count(*) AS locations,
+  min(last_success_at) AS oldest_last_success_at,
+  max(consecutive_failures) AS max_consecutive_failures,
+  min(next_attempt_at) AS next_retry_at
+FROM tsrfarm.weather_provider_status
+GROUP BY provider_code, state
+ORDER BY provider_code, state;
+```
+
+Recent ingestion outcomes:
+
+```sql
+SELECT
+  status,
+  count(*) AS attempts,
+  max(created_at) AS latest_attempt_at,
+  max(next_attempt_at) AS latest_scheduled_retry
+FROM tsrfarm.weather_ingestion_runs
+WHERE created_at >= now() - interval '24 hours'
+GROUP BY status
+ORDER BY status;
+```
+
+Alert on sustained queue growth, oldest due work exceeding its operational SLO, repeated provider failures, stale evidence beyond the 24-hour serving limit, or dead-letter growth. The worker has no public HTTP health endpoint; supervise process/container exit state and structured logs.
+
+Structured log events include `weather_worker_started`, `weather_worker_stopping`, `weather_queue_claimed`, `weather_ingestion_succeeded`, `weather_ingestion_provider_not_fresh`, `weather_ingestion_retry_recorded`, `weather_lease_ack_rejected`, `weather_lease_failure_recording_failed`, `weather_ingestion_interrupted_for_shutdown`, and `weather_ingestion_failed`.
+
+Never log provider response payloads, database connection strings, access tokens or credentials. Correlate incidents using queue/location identifiers and the PostgreSQL operational queries above.
 
 ## Operational gates still required
 
