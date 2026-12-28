@@ -12,7 +12,7 @@ const run={
       {causeCode:"LEAF-SPOT",status:"supported",evidenceFor:["obs-1"],evidenceAgainst:[]}
     ]}}]
   }
-};
+} satisfies Parameters<typeof evaluateAdvisoryPolicy>[0]["run"];
 const review={
   id:"review-1",
   reviewedResultSha256:hash,
