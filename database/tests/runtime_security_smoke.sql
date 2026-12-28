@@ -753,8 +753,7 @@ BEGIN
          'weather_enqueue_location',
          'cime_claim_weather_locations',
          'cime_ack_weather_location',
-         'cime_fail_weather_location',
-         'cleanup_expired_bootstrap_sessions'
+         'cime_fail_weather_location'
        )
        AND (NOT function_record.prosecdef
          OR function_record.owner_name <> 'cime_control_owner') THEN
@@ -776,7 +775,8 @@ BEGIN
          'weather_enqueue_location',
          'cime_claim_weather_locations',
          'cime_ack_weather_location',
-         'cime_fail_weather_location'
+         'cime_fail_weather_location',
+         'cleanup_expired_bootstrap_sessions'
        )
        AND function_record.prosecdef THEN
       RAISE EXCEPTION 'Trigger helper must not be SECURITY DEFINER: %',
