@@ -99,6 +99,9 @@ test("GIS weather context is cycle-bound, freshness-aware and explicitly togglea
   assert.match(mapComponent, /weatherContext\.status/);
   assert.match(mapComponent, /weatherContext\.fetchedAt/);
   assert.match(mapComponent, /weatherContext\.attribution/);
+  assert.match(mapComponent, /observedAt: weather\.current\?\.observedAt \?\? null/);
+  assert.match(mapComponent, /timezone: weather\.timezone/);
+  assert.match(mapComponent, /attribution: weather\.attribution/);
   assert.match(mapComponent, /Cuaca: \{weatherLayerVisible \? "aktif" : "nonaktif"\}/);
   assert.match(mapComponent, /setLayoutProperty\(layerId, "visibility", weatherLayerVisible \? "visible" : "none"\)/);
   assert.match(mapComponent, /Titik cuaca ≠ raster petak/);
