@@ -258,18 +258,26 @@ BEGIN
       USING ERRCODE='23514';
   END IF;
   IF NEW.event_type='completed' AND (
-      advisory_record.status<>'acknowledged'
-      OR NOT EXISTS (
+      NOT EXISTS (
         SELECT 1 FROM plant_analysis_advisory_events
         WHERE tenant_id=NEW.tenant_id AND advisory_id=NEW.advisory_id
           AND event_type='acknowledged'
+      )
+      OR EXISTS (
+        SELECT 1 FROM plant_analysis_advisory_events
+        WHERE tenant_id=NEW.tenant_id AND advisory_id=NEW.advisory_id
+          AND event_type IN ('completed','withdrawn','expired')
       )
     ) THEN
     RAISE EXCEPTION 'only an acknowledged advisory may be completed'
       USING ERRCODE='23514';
   END IF;
   IF NEW.event_type IN ('withdrawn','expired')
-     AND advisory_record.status IN ('completed','withdrawn','expired') THEN
+     AND EXISTS (
+       SELECT 1 FROM plant_analysis_advisory_events
+       WHERE tenant_id=NEW.tenant_id AND advisory_id=NEW.advisory_id
+         AND event_type IN ('completed','withdrawn','expired')
+     ) THEN
     RAISE EXCEPTION 'terminal advisory cannot transition again'
       USING ERRCODE='23514';
   END IF;
