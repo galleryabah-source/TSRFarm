@@ -17,8 +17,8 @@ The placeholder Hyperdrive IDs in `apps/api/wrangler.jsonc` and `apps/api/weathe
 From `apps/web`:
 
 1. Install dependencies with Node.js 22.
-2. Copy `.dev.vars.example` to `.dev.vars` and provide the dedicated TSRFARM staging Supabase URL and publishable key.
-3. Set `TSRFARM_API_URL` to the local API staging URL.
+2. Copy `.env.local.example` to `.env.local` and set the dedicated TSRFARM staging Supabase URL and publishable key; these values are embedded during the Next.js build.
+3. Copy `.dev.vars.example` to `.dev.vars` and set `TSRFARM_API_URL` to the local API staging URL for Worker runtime.
 4. Run `npm run cf:preview`.
 5. Verify login, tenant selection, private pages, API proxy, MapLibre, error handling and responsive behavior.
 
