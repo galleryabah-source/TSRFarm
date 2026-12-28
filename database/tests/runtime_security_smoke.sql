@@ -952,7 +952,25 @@ BEGIN
          )
          AND acl.privilege_type='EXECUTE'
      ) THEN
-    RAISE EXCEPTION 'Weather location lock function grants do not match the reviewed capability allowlist';
+    RAISE EXCEPTION 'Weather location lock function grants do not match the reviewed capability allowlist. Unexpected EXECUTE grantees: %',
+      (
+        SELECT string_agg(
+          COALESCE(grantee_role.rolname, 'PUBLIC') || ':' || acl.privilege_type,
+          ', ' ORDER BY COALESCE(grantee_role.rolname, 'PUBLIC')
+        )
+        FROM pg_proc p
+        JOIN pg_namespace n ON n.oid=p.pronamespace
+        CROSS JOIN LATERAL aclexplode(COALESCE(p.proacl,acldefault('f',p.proowner))) acl
+        LEFT JOIN pg_roles grantee_role ON grantee_role.oid=acl.grantee
+        WHERE n.nspname='tsrfarm'
+          AND p.oid='tsrfarm.weather_lock_location_revision(uuid,uuid)'::regprocedure
+          AND acl.grantee NOT IN (
+            p.proowner,
+            (SELECT oid FROM pg_roles WHERE rolname='app_runtime'),
+            (SELECT oid FROM pg_roles WHERE rolname='weather_ingestion_runtime')
+          )
+          AND acl.privilege_type='EXECUTE'
+      );
   END IF;
 
   IF NOT has_function_privilege(
