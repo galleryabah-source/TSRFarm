@@ -35,6 +35,10 @@ CREATE TABLE plant_analysis_rule_sets (
   UNIQUE (id, crop_id, diagnostic_domain)
 );
 
+CREATE UNIQUE INDEX uq_plant_analysis_rule_set_scope
+  ON plant_analysis_rule_sets(crop_id,diagnostic_domain,country_code,
+    coalesce(region_code,''),coalesce(cultivation_system,''));
+
 CREATE TABLE plant_analysis_rule_set_revisions (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   rule_set_id uuid NOT NULL REFERENCES plant_analysis_rule_sets(id) ON DELETE RESTRICT,
@@ -377,6 +381,21 @@ BEGIN
        AND approved.revision_id=source.knowledge_revision_id
       WHERE source.revision_id=NEW.id
         AND source.rule_code=rule->>'ruleCode'
+        AND source.relationship='supports'
+        AND approved.crop_id=parent_rule_set.crop_id
+        AND approved.domain=parent_rule_set.diagnostic_domain
+        AND approved.country_code=parent_rule_set.country_code
+        AND (parent_rule_set.region_code IS NULL OR approved.region_code IS NULL
+          OR approved.region_code=parent_rule_set.region_code)
+        AND (parent_rule_set.cultivation_system IS NULL
+          OR approved.cultivation_system IS NULL
+          OR approved.cultivation_system=parent_rule_set.cultivation_system)
+        AND (approved.claim_valid_from IS NULL OR approved.claim_valid_from<=NEW.effective_from)
+        AND (approved.effective_from IS NULL OR approved.effective_from<=NEW.effective_from)
+        AND (approved.claim_valid_until IS NULL OR
+          (NEW.effective_until IS NOT NULL AND approved.claim_valid_until>=NEW.effective_until))
+        AND (approved.effective_until IS NULL OR
+          (NEW.effective_until IS NOT NULL AND approved.effective_until>=NEW.effective_until))
     );
     IF missing_source_count>0 THEN
       RAISE EXCEPTION 'publication blocked: % rule(s) lack currently eligible A2 evidence',missing_source_count
@@ -390,6 +409,20 @@ BEGIN
         SELECT 1 FROM tsrfarm.approved_plant_health_evidence approved
         WHERE approved.claim_id=source.knowledge_claim_id
           AND approved.revision_id=source.knowledge_revision_id
+          AND approved.crop_id=parent_rule_set.crop_id
+          AND approved.domain=parent_rule_set.diagnostic_domain
+          AND approved.country_code=parent_rule_set.country_code
+          AND (parent_rule_set.region_code IS NULL OR approved.region_code IS NULL
+            OR approved.region_code=parent_rule_set.region_code)
+          AND (parent_rule_set.cultivation_system IS NULL
+            OR approved.cultivation_system IS NULL
+            OR approved.cultivation_system=parent_rule_set.cultivation_system)
+          AND (approved.claim_valid_from IS NULL OR approved.claim_valid_from<=NEW.effective_from)
+          AND (approved.effective_from IS NULL OR approved.effective_from<=NEW.effective_from)
+          AND (approved.claim_valid_until IS NULL OR
+            (NEW.effective_until IS NOT NULL AND approved.claim_valid_until>=NEW.effective_until))
+          AND (approved.effective_until IS NULL OR
+            (NEW.effective_until IS NOT NULL AND approved.effective_until>=NEW.effective_until))
       );
     IF invalid_source_count>0 THEN
       RAISE EXCEPTION 'publication blocked: one or more exact A2 source revisions are no longer eligible'
@@ -433,6 +466,15 @@ BEGIN
        OR NEW.superseded_by_user_id IS NULL
        OR length(trim(coalesce(NEW.lifecycle_reason,'')))<10 THEN
       RAISE EXCEPTION 'superseding revision and reason are required' USING ERRCODE='23514';
+    END IF;
+    IF NOT EXISTS (
+      SELECT 1 FROM tsrfarm.plant_analysis_rule_set_revisions replacement
+      WHERE replacement.id=NEW.superseded_by_revision_id
+        AND replacement.rule_set_id=NEW.rule_set_id
+        AND replacement.status IN ('approved','published')
+    ) THEN
+      RAISE EXCEPTION 'replacement revision must belong to the same rule set and be approved or published'
+        USING ERRCODE='23514';
     END IF;
     NEW.superseded_at := coalesce(NEW.superseded_at,now());
   END IF;
