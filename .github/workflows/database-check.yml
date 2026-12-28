@@ -122,6 +122,7 @@ jobs:
           psql -v ON_ERROR_STOP=1 -f database/tests/plot_boundary_postgis_smoke.sql
           psql -v ON_ERROR_STOP=1 -f database/tests/plot_boundary_revision_smoke.sql
           psql -v ON_ERROR_STOP=1 -f database/tests/plot_boundary_mutation_receipts_smoke.sql
+          psql -v ON_ERROR_STOP=1 -f database/tests/weather_evidence_store_smoke.sql
 
       - name: Run observation media, plant health and soil health schema checks
         run: |
