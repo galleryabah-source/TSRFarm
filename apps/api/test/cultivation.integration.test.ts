@@ -605,6 +605,8 @@ test("cultivation lifecycle enforces crop ownership, transitions, observations a
     assert.equal(a8Correction.statusCode,201);
     assert.equal(a8Correction.json().data.revisionNo,2);
     assert.equal(a8Correction.json().data.supersedesEvaluationId,a7Evaluation.json().data.id);
+    assert.equal(a8Correction.json().data.evidenceHash,a7Evaluation.json().data.evidenceHash);
+    assert.equal(a8Correction.json().data.evidenceSchemaVersion,"a9-evidence-provenance-v1");
 
     const staleA8Correction=await snapshotRegistryApp.inject({
       method:"POST",url:`/api/v1/tenants/${tenantId}/planting-cycles/${a7CycleId}/plant-analysis/runs/${a7RunId}/advisories/${a7AdvisoryId}/followup-evaluations`,
