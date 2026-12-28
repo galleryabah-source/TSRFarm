@@ -245,3 +245,9 @@ Feature branch `feature/plant-analysis-a3-analysis-run-ledger` adds migration 00
 The API creates runs only from a server-loaded immutable snapshot; clients cannot supply trusted evidence, A2 results, rule documents, source manifests or engine versions. Capture/evaluation executes under REPEATABLE READ. The database independently checks the snapshot hash, result-document identity, composite tenant/cycle/snapshot/membership foreign keys, forced RLS, immutability trigger and SELECT/INSERT-only runtime grants. Same-key/same-input retries return the original run; same-key/different-input returns 409.
 
 The first integration path persists the differential result and provenance; the existing A3 GET remains a request-time preview and does not write a run. UI wiring and the final preview-to-persisted-run convergence are separate follow-up work. No agronomic rule content is seeded or published, and diagnosis activation remains blocked pending qualified agronomist review.
+
+### Plant Analysis Run Workbench — 2026-12-28
+
+Feature branch `feature/plant-analysis-run-ledger-ui` adds the cycle-level UI workbench. Authorized owner/admin/agronomist users can explicitly capture an A1 snapshot and execute an immutable A2/A3 run for a selected Asia/Jakarta as-of date. Users with `plant_health:read` can browse the latest 10 run records and inspect exact provenance, per-historical-stage applicability, differential candidates, evidence references, abstention reasons and limitations.
+
+The UI never auto-runs analysis, never treats a candidate as a confirmed diagnosis, and does not create treatment or care tasks. The API adds a bounded run-history read endpoint (limit 1–25) with tenant/cycle validation. UI wiring remains a feature-branch change until Web Application Checks and API checks pass on the exact PR head.
