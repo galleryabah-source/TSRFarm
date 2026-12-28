@@ -40,7 +40,9 @@ async function createHandler(env: Env): Promise<HttpHandler> {
     application_name: "tsrfarm-api-cloudflare-worker"
   });
 
-  const app = buildApp(pool);
+  // Fastify's Pino logger currently relies on Node internals unavailable in Workers.
+  // Worker logs are emitted through console and Cloudflare Observability instead.
+  const app = buildApp(pool, { logger: false });
   await app.ready();
   return httpServerHandler(app.server) as HttpHandler;
 }
