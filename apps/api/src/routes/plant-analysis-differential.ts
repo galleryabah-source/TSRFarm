@@ -230,10 +230,10 @@ export async function registerPlantAnalysisDifferentialRoutes(
               effective_from::text AS "effectiveFrom",
               effective_until::text AS "effectiveUntil",citations
             FROM approved_plant_health_evidence
-            WHERE crop_id=$1
-            ORDER BY claim_id,revision_no DESC
+            WHERE crop_id=$1 AND (country_code IS NULL OR country_code=$2)
+            ORDER BY claim_id,revision_no DESC,revision_id
             LIMIT ${CLAIM_LIMIT + 1}
-          `, [cycle.cropId]),
+          `, [cycle.cropId,cycle.countryCode]),
           cycle.countryCode ? client.query<PublishedRuleSetRow>(`
             SELECT rule_set_id AS "ruleSetId",rule_set_code AS "ruleSetCode",
               crop_id AS "cropId",diagnostic_domain AS "diagnosticDomain",
