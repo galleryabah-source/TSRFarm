@@ -117,8 +117,15 @@ async function processClaim(claim: ClaimedWeatherLocation): Promise<void> {
       await client.query("ROLLBACK");
       transactionOpen = false;
       await client.query(
-        "SELECT tsrfarm.cime_ack_weather_location($1,$2,$3)",
-        [claim.queue_id, claim.lease_generation, refreshSeconds]
+        "SELECT tsrfarm.cime_fail_weather_location($1,$2,$3,$4,false)",
+        [
+          claim.queue_id,
+          claim.lease_generation,
+          !row || !row.is_active ? "WEATHER_LOCATION_INACTIVE" : "WEATHER_LOCATION_REVISION_SUPERSEDED",
+          !row || !row.is_active
+            ? "Weather location is missing or inactive; ingestion is not retryable."
+            : "Weather location revision changed after this queue item was created."
+        ]
       );
       return;
     }
