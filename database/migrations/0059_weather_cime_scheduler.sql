@@ -3,6 +3,24 @@
 BEGIN;
 SET LOCAL search_path TO tsrfarm, public;
 
+DO $weather_worker_role$
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname='weather_ingestion_runtime') THEN
+    CREATE ROLE weather_ingestion_runtime NOLOGIN NOSUPERUSER NOBYPASSRLS
+      NOCREATEDB NOCREATEROLE NOREPLICATION NOINHERIT;
+  END IF;
+END;
+$weather_worker_role$;
+ALTER ROLE weather_ingestion_runtime NOLOGIN NOSUPERUSER NOBYPASSRLS
+  NOCREATEDB NOCREATEROLE NOREPLICATION NOINHERIT;
+GRANT USAGE ON SCHEMA tsrfarm TO weather_ingestion_runtime;
+GRANT SELECT ON tsrfarm.weather_locations TO weather_ingestion_runtime;
+GRANT SELECT, INSERT ON tsrfarm.weather_observation_snapshots TO weather_ingestion_runtime;
+GRANT SELECT, INSERT ON tsrfarm.weather_forecast_runs TO weather_ingestion_runtime;
+GRANT INSERT ON tsrfarm.weather_forecast_periods TO weather_ingestion_runtime;
+GRANT INSERT ON tsrfarm.weather_ingestion_runs TO weather_ingestion_runtime;
+GRANT SELECT, INSERT, UPDATE ON tsrfarm.weather_provider_status TO weather_ingestion_runtime;
+
 CREATE TABLE tsrfarm.weather_ingestion_queue (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   tenant_id uuid NOT NULL,
