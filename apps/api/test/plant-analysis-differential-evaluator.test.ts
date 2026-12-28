@@ -127,7 +127,7 @@ test("required condition failure is retained as evidence against", () => {
 test("age condition uses explicit as-of date and permits zero-day freshness", () => {
   const result = run([rule({
     supportingConditions: [{ conditionId: "fresh", operator: "age_days_lte", evidenceKind: "metric", metricCode: "leaf_lesion_pct", maxAgeDays: 0 }]
-  })], [{ ...evidence[1], observedAt: "2026-12-28T12:00:00Z" }]);
+  })], [evidence[0], { ...evidence[1], observedAt: "2026-12-28T12:00:00Z" }]);
   assert.equal(result.ruleEvaluations[0].state, "supported");
 });
 
