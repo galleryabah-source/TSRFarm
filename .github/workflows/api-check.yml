@@ -274,6 +274,9 @@ jobs:
       - name: Validate API Worker bundle without uploading
         run: npx --yes wrangler@4.177.0 deploy --dry-run --config wrangler.jsonc
 
+      - name: Validate scheduled weather CIME Worker bundle without uploading
+        run: npx --yes wrangler@4.177.0 deploy --dry-run --config weather-worker.wrangler.jsonc
+
       - name: Start local Workers runtime
         run: |
           npx --yes wrangler@4.177.0 dev --local --port 8788 --ip 127.0.0.1 > /tmp/tsrfarm-api-worker.log 2>&1 &
