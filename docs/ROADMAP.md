@@ -149,6 +149,29 @@ A read-only cycle-scoped API now composes plant-health case history, latest asse
 The Command Center adds a cycle-scoped evidence panel for authorized owner, admin and agronomist roles. It presents open plant-health cases and latest assessment evidence, cycle-linked soil samples and measurements, current approved crop knowledge with source links, evidence gaps, current farm weather and a three-day forecast. The panel is read-only and role-gated; the API remains authoritative. The interface does not convert observations or soil values into diagnosis, input dosage or automatic care tasks.
 
 
+## 13. Continuous data and intelligence workstream
+
+This workstream is mandatory during implementation and remains active after production launch. It builds and maintains the database assets required by TSRFARM Core Engine; it is not a dependency on AI runtime.
+
+| Stage | Deliverable | Exit evidence |
+|---|---|---|
+| CDI-0 Inventory | Inventory existing operational, agronomy, weather, GIS and external data sources; identify gaps and ownership | Source registry and gap report |
+| CDI-1 Canonical contracts | Data dictionary, taxonomy/unit/location/time contracts, provenance and licensing metadata | Schema and contract tests |
+| CDI-2 Ingestion foundation | Repeatable import/fetch pipeline, checksums, idempotency, quarantine and retry | Re-run creates no duplicates; malformed inputs isolated |
+| CDI-3 Knowledge curation | Claim-level sources, applicability, review, immutable versions and controlled publication | No unreviewed candidate appears in approved retrieval |
+| CDI-4 Weather/GIS persistence | Durable weather snapshots/forecast runs and spatial metadata in PostgreSQL/PostGIS | RLS, provenance, freshness and restore evidence |
+| CDI-5 Engine integration | Deterministic retrieval and versioned agronomy rules consumed by Core Engine | Core decision paths pass with AI/IoT/provider adapters disabled |
+| CDI-6 Continuous maintenance | Freshness checks, source updates, deprecation, feedback and coverage reporting | Scheduled ingestion health, audit and quality dashboard |
+
+### Required operating invariants
+- Core workflows remain functional without IoT, MQTT, AI cloud, local/Offline AI, weather providers, basemap or external GIS endpoints.
+- PostgreSQL/PostGIS stores canonical operational data and approved knowledge; caches and embeddings are derived and rebuildable.
+- AI-assisted extraction or generation creates candidate records only. Provenance, deduplication, schema, applicability and review gates are mandatory before publication.
+- Provider data, forecast, manual observations and physical sensor measurements remain separate evidence classes.
+- Ingestion failures and stale external sources never block core application transactions.
+- Every data package reports source, license/usage constraints, retrieval time, checksum/version, quality status and publication status.
+- This workstream continues after release with bounded scheduled jobs and human governance; no autonomous production mutation is implied.
+
 ## 10. Implementation update — 2026-12-23
 The decision-support vertical slice now includes a provider-isolated weather context adapter using Open-Meteo:
 - Reads coordinates and timezone only from the tenant-owned farm linked to the selected planting cycle.
@@ -181,3 +204,40 @@ Cycle performance now groups recorded costs by their operational source: farm-in
 ### Farm Portfolio Profitability
 
 The tenant command center now presents ledger-backed profitability per planting cycle and currency. It includes total cost, realized revenue, net profit, ledger entry count, and recorded cost-source traceability (linked vs unlinked entries and amounts). It deliberately does not allocate cycle-level costs to individual harvests or output units. The endpoint preserves `ledger:read` gating and is tested against the canonical cycle performance read model.
+
+## 12. Location-aware weather and GIS intelligence
+
+This workstream strengthens the existing Open-Meteo adapter, cycle-scoped decision-support weather context, MapLibre farm GIS workspace and PostGIS plot-boundary foundation. It is not a replacement for those components and must preserve core independence from external services.
+
+### Existing baseline
+- Provider adapter returns provider-current conditions and a bounded three-day forecast, with attribution, timeout, explicit unavailable states and a ten-minute process-local cache.
+- Decision-support evidence resolves weather coordinates from the tenant-owned farm associated with the planting cycle.
+- Farm GIS uses MapLibre; plot boundaries are stored as validated WGS84 MultiPolygon geometry in PostGIS with GiST indexing, revision control and append-only mutation receipts.
+- **Implementation update:** migration `0057_durable_weather_evidence_store.sql` now adds revisioned farm/plot weather locations, append-only provider-current snapshots, immutable forecast runs and normalized forecast periods. All four relations have composite tenant relationships, FORCE RLS, and read/append-only runtime grants. The migration and schema smoke test are being added to API CI, database CI and disposable staging migration parity. This is a schema foundation only; live adapter persistence and scheduled ingestion are not yet accepted.
+
+### Gaps to close
+- Process-local cache is not durable and does not provide historical weather/forecast evidence after restart.
+- Weather snapshots, forecast runs, freshness semantics, ingestion retries and provider health need a canonical persistence contract.
+- Weather context is currently point-based; plot representative-point derivation and its provenance need explicit handling.
+- GIS needs governed layer metadata, weather context visualization, timestamps, units, stale indicators and source/attribution legends.
+- Weather tiles or raster overlays must not be fabricated from point forecasts; spatial variation is displayed only when the source supports it.
+- Provider and basemap outages must not block core farm operations or database transactions.
+
+### Delivery sequence
+| Gate | Deliverable | Exit evidence |
+|---|---|---|
+| WGIS-0 Audit | Provider call sites, farm/plot location resolution, MapLibre wiring, PostGIS runtime and licensing inventory | Code-path inventory and gap register |
+| WGIS-1 Weather contract | Provider-neutral response, current-vs-forecast semantics, freshness states, timestamps, units and attribution | Contract/unit tests |
+| WGIS-2 Durable weather store | Tenant-safe observation snapshots, immutable forecast runs/periods, idempotency and retention | Migration, RLS catalog, PostgreSQL integration and restore tests |
+| WGIS-3 Ingestion | Bounded background fetch, retry/backoff, provider health and last-known snapshot read path | Failure injection; core APIs remain healthy |
+| WGIS-4 GIS layers | Farm/plot spatial context, weather panel, layer controls, legends and provenance | Browser E2E, cross-tenant and responsive tests |
+| WGIS-5 Spatial weather | Provider-supplied grids/tiles only, with resolution, valid time and uncertainty | Source contract and spatial rendering acceptance |
+| WGIS-6 Production readiness | Provider terms, attribution, rate limits, SLA, tile availability, cost and privacy review | Approved provider decision and staging evidence |
+
+### Non-negotiable behavior
+- Core TSRFARM remains usable without weather providers, basemap/tile services, IoT, AI cloud or Offline AI.
+- Last-known weather is visibly marked stale; unavailable data is never fabricated or silently converted to zero.
+- External weather remains distinct from user observations and physical sensor measurements.
+- Weather is advisory evidence only until a reviewed agronomy rule explicitly authorizes a bounded action.
+- Farm/plot location and GIS features remain tenant-authorized; all new tenant-owned records require composite tenant FKs and FORCE RLS.
+- No paid provider, tile service, production migration or deployment is authorized by this roadmap entry alone.

@@ -33,6 +33,30 @@
 | SaaS | plans, plan_entitlements, subscriptions, usage_events, invoices, payment_events |
 | Governance | audit_logs, outbox_events, idempotency_keys, sync_cursors |
 
+## 2A. Canonical knowledge, weather and spatial data
+
+PostgreSQL/PostGIS is the durable canonical store for operational data, curated agricultural knowledge, weather evidence and authoritative farm/plot geometry. AI, IoT, weather providers, map tiles, Redis and embeddings are optional producers or derived services, not sources required for core runtime.
+
+Logical knowledge lifecycle entities:
+- `knowledge_sources`: publisher/owner, URI or identifier, license/usage terms, publication and retrieval metadata.
+- `knowledge_documents` and immutable document versions: checksum, format, source revision and permitted artifact reference.
+- `knowledge_claims`: structured claim/value/unit/context with exact source locator and evidence class.
+- `knowledge_entries` and `knowledge_versions`: curated topic-level records, immutable revisions and applicability.
+- `knowledge_reviews`: reviewer, decision, rationale, scope and timestamp.
+- `knowledge_ingestion_runs`: idempotent execution, counts, quality results, errors and provenance.
+- `agronomy_rules`: deterministic, versioned rules linked to approved knowledge and explicit applicability.
+- `knowledge_feedback`: observed field outcomes and reviewer feedback without rewriting historical evidence.
+
+Logical weather entities:
+- `weather_locations`: authorized farm/plot location, coordinates, timezone, location source and geometry revision.
+- `weather_observation_snapshots`: provider-current values, provider timestamp, retrieval timestamp, units, provider and payload hash.
+- `weather_forecast_runs` and `weather_forecast_periods`: immutable model/run snapshots with valid times, forecast horizon and normalized values.
+- `weather_ingestion_jobs` and `weather_provider_status`: retry, freshness, health and last successful collection.
+
+GIS spatial entities include authoritative farm points, tenant-owned plot geometry revisions (PostGIS), optional authorized sensor locations, and versioned layer metadata. Each external layer records provider/source, attribution, coordinate reference system, resolution, units, valid/retrieval time and freshness. Do not synthesize spatial rasters from point-only forecasts.
+
+All tenant-owned records require tenant-composite foreign keys, FORCE RLS, least-privilege runtime grants, audit and cross-tenant integration tests. Shared public source/knowledge catalogs must be explicitly separated from tenant-owned operational data. Raw documents/payloads are retained only when source terms and retention policy permit; checksums and normalized records remain traceable.
+
 ## 3. Relationship overview
 ```mermaid
 erDiagram
