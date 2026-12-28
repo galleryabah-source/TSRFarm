@@ -289,3 +289,12 @@ Review records persist reviewer membership, role, rationale, selected candidate/
 - Separate append-only lifecycle event history enforces active tenant actors, event-type uniqueness, creation-first ordering and terminal transition guards.
 - Forced RLS, composite tenant foreign keys and runtime SELECT/INSERT-only grants are included.
 - Schema CI and disposable PostgreSQL runners are updated in lockstep. Advisory API and client acknowledgement remain a separate next implementation slice; no task/treatment execution is enabled.
+
+### A6 Advisory API — 2026-12-28
+
+- Added tenant-scoped advisory creation, bounded advisory history and acknowledgement endpoints.
+- Advisory creation loads the exact A3 run and A4 review server-side; A6 policy gate validates A5, exact run/review hashes, review decision, candidate and evidence provenance.
+- Risk class is derived from a closed action enum, not accepted from client input. Request has no free-form treatment instructions, product, dose or execution payload.
+- Advisory insert and initial immutable `created` event share one transaction; acknowledgement appends one immutable event with idempotent replay/conflict behavior.
+- API integration coverage checks agronomist-only creation, owner acknowledgement, replay, event-derived status, viewer denial and cross-tenant isolation.
+- No care task, treatment record, procurement or IoT command is created. Exact-head CI remains mandatory.
