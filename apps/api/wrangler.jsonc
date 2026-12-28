@@ -1,7 +1,7 @@
 {
   "$schema": "./node_modules/wrangler/config-schema.json",
   "name": "tsrfarm-api-staging",
-  "main": "src/worker.ts",
+  "main": "src/container-proxy.ts",
   "compatibility_date": "2026-12-28",
   "compatibility_flags": [
     "nodejs_compat",
@@ -12,10 +12,38 @@
   "observability": {
     "enabled": true
   },
-  "hyperdrive": [
+  "containers": [
     {
-      "binding": "HYPERDRIVE",
-      "id": "00000000000000000000000000000000"
+      "class_name": "ApiContainer",
+      "image": "../../Dockerfile",
+      "image_build_context": "../..",
+      "instance_type": "basic",
+      "max_instances": 1,
+      "observability": {
+        "enabled": true
+      }
     }
-  ]
+  ],
+  "durable_objects": {
+    "bindings": [
+      {
+        "name": "API_CONTAINER",
+        "class_name": "ApiContainer"
+      }
+    ]
+  },
+  "migrations": [
+    {
+      "tag": "v1",
+      "new_sqlite_classes": [
+        "ApiContainer"
+      ]
+    }
+  ],
+  "exports": {
+    "ApiContainer": {
+      "type": "durable-object",
+      "storage": "sqlite"
+    }
+  }
 }
