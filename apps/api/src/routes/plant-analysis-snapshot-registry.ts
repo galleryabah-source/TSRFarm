@@ -21,6 +21,7 @@ type ObservationRow = {
   observedAt: Date | string;
   recordedGrowthStageId: string | null;
   metrics: MetricRow[];
+  totalMetricCount: string | number;
 };
 type PlantHealthCaseRow = {
   id: string;
@@ -139,22 +140,45 @@ export async function registerPlantAnalysisSnapshotRegistryRoutes(
 
         const [observationResult,caseResult] = await Promise.all([
           client.query<ObservationRow>(`
-            SELECT o.id,o.observed_at AS "observedAt",
-              o.growth_stage_id AS "recordedGrowthStageId",
-              COALESCE(jsonb_agg(jsonb_build_object(
-                'id',om.id,'metricCode',cm.code,'valueType',cm.value_type,
-                'numericValue',om.numeric_value,'textValue',om.text_value,
-                'booleanValue',om.boolean_value,'unit',om.unit,
-                'canonicalUnit',cm.canonical_unit
-              ) ORDER BY cm.code,om.id) FILTER (WHERE om.id IS NOT NULL),'[]'::jsonb) AS metrics
-            FROM observations o
-            LEFT JOIN observation_metrics om
-              ON om.tenant_id=o.tenant_id AND om.observation_id=o.id
-            LEFT JOIN crop_metrics cm ON cm.id=om.crop_metric_id AND cm.crop_id=o.crop_id
-            WHERE o.tenant_id=$1 AND o.planting_cycle_id=$2
-            GROUP BY o.id
-            ORDER BY o.observed_at DESC,o.id DESC
-            LIMIT ${OBSERVATION_LIMIT + 1}
+            WITH selected_observations AS (
+              SELECT o.id,o.observed_at,o.growth_stage_id
+              FROM observations o
+              WHERE o.tenant_id=$1 AND o.planting_cycle_id=$2
+              ORDER BY o.observed_at DESC,o.id DESC
+              LIMIT ${OBSERVATION_LIMIT + 1}
+            ),
+            ranked_metrics AS (
+              SELECT om.id,om.observation_id,cm.code,cm.value_type,
+                om.numeric_value,om.text_value,om.boolean_value,om.unit,cm.canonical_unit,
+                ROW_NUMBER() OVER (
+                  ORDER BY so.observed_at DESC,so.id DESC,cm.code,om.id
+                ) AS metric_rank
+              FROM selected_observations so
+              JOIN observation_metrics om
+                ON om.tenant_id=$1 AND om.observation_id=so.id
+              JOIN crop_metrics cm ON cm.id=om.crop_metric_id
+            ),
+            metric_total AS (
+              SELECT count(*)::bigint AS total_metric_count FROM ranked_metrics
+            ),
+            metric_aggregate AS (
+              SELECT observation_id,jsonb_agg(jsonb_build_object(
+                'id',id,'metricCode',code,'valueType',value_type,
+                'numericValue',numeric_value,'textValue',text_value,
+                'booleanValue',boolean_value,'unit',unit,'canonicalUnit',canonical_unit
+              ) ORDER BY metric_rank) AS metrics
+              FROM ranked_metrics
+              WHERE metric_rank<=${METRIC_LIMIT + 1}
+              GROUP BY observation_id
+            )
+            SELECT so.id,so.observed_at AS "observedAt",
+              so.growth_stage_id AS "recordedGrowthStageId",
+              COALESCE(ma.metrics,'[]'::jsonb) AS metrics,
+              mt.total_metric_count AS "totalMetricCount"
+            FROM selected_observations so
+            CROSS JOIN metric_total mt
+            LEFT JOIN metric_aggregate ma ON ma.observation_id=so.id
+            ORDER BY so.observed_at DESC,so.id DESC
           `, [actor.tenantId,req.params.cycleId]),
           client.query<PlantHealthCaseRow>(`
             SELECT id,severity,affected_plant_part AS "affectedPlantPart",
@@ -168,7 +192,7 @@ export async function registerPlantAnalysisSnapshotRegistryRoutes(
 
         const observations = observationResult.rows.slice(0,OBSERVATION_LIMIT);
         const cases = caseResult.rows.slice(0,CASE_LIMIT);
-        const metricCount = observations.reduce((sum,item) => sum+(item.metrics?.length ?? 0),0);
+        const metricCount = Number(observations[0]?.totalMetricCount ?? 0);
         const stageMarkers = observations.length
           ? sortedUnique(observations.map(item => item.recordedGrowthStageId ?? "__UNKNOWN_STAGE__"))
           : [];
