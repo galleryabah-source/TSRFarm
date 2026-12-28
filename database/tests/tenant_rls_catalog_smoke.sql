@@ -332,9 +332,9 @@ BEGIN
   WHERE relation_schema.nspname = 'tsrfarm'
     AND relation.relkind = 'v';
 
-  IF actual_view_count <> 2 THEN
+  IF actual_view_count <> 3 THEN
     RAISE EXCEPTION
-      'Expected exactly two reviewed tsrfarm views, found %; review every new view before allowing it',
+      'Expected exactly three reviewed tsrfarm views, found %; review every new view before allowing it',
       actual_view_count;
   END IF;
 
@@ -349,6 +349,7 @@ BEGIN
         NOT (
           (relation.relname = 'published_crop_encyclopedia' AND owner_role.rolname = 'app_encyclopedia_reader')
           OR (relation.relname = 'approved_agronomy_evidence' AND owner_role.rolname = 'app_agronomy_evidence_reader')
+          OR (relation.relname = 'approved_plant_health_knowledge_evidence' AND owner_role.rolname = 'app_agronomy_evidence_reader')
         )
         OR NOT ('security_barrier=true' = ANY(coalesce(relation.reloptions, ARRAY[]::text[])))
         OR NOT ('security_invoker=false' = ANY(coalesce(relation.reloptions, ARRAY[]::text[])))
@@ -359,3 +360,74 @@ BEGIN
   END IF;
 END;
 $view_inventory$;
+
+
+-- A2 plant-health diagnostic projection has a separately reviewed dependency set.
+DO $plant_health_projection_catalog$
+DECLARE
+  view_oid oid := to_regclass('tsrfarm.approved_plant_health_knowledge_evidence');
+  owner_name name;
+  view_options text[];
+  actual_dependencies text[];
+  expected_dependencies text[] := ARRAY[
+    'knowledge_claim_sources',
+    'knowledge_claims',
+    'knowledge_document_versions',
+    'knowledge_documents',
+    'knowledge_revisions',
+    'knowledge_revision_claims',
+    'knowledge_reviews',
+    'knowledge_sources',
+    'knowledge_topics'
+  ]::text[];
+BEGIN
+  IF view_oid IS NULL THEN
+    RAISE EXCEPTION 'A2 approved plant-health knowledge projection is missing';
+  END IF;
+
+  SELECT owner_role.rolname, relation.reloptions
+    INTO owner_name, view_options
+  FROM pg_class relation
+  JOIN pg_roles owner_role ON owner_role.oid = relation.relowner
+  WHERE relation.oid = view_oid
+    AND relation.relkind = 'v';
+
+  IF owner_name IS DISTINCT FROM 'app_agronomy_evidence_reader'::name THEN
+    RAISE EXCEPTION 'A2 plant-health projection has unexpected owner: %', owner_name;
+  END IF;
+
+  IF NOT ('security_barrier=true' = ANY(coalesce(view_options, ARRAY[]::text[])))
+     OR NOT ('security_invoker=false' = ANY(coalesce(view_options, ARRAY[]::text[]))) THEN
+    RAISE EXCEPTION 'A2 plant-health projection security options differ from reviewed contract: %', view_options;
+  END IF;
+
+  SELECT array_agg(DISTINCT dependency_relation.relname::text ORDER BY dependency_relation.relname::text)
+    INTO actual_dependencies
+  FROM pg_rewrite rewrite_rule
+  JOIN pg_depend dependency
+    ON dependency.classid = 'pg_rewrite'::regclass
+   AND dependency.objid = rewrite_rule.oid
+   AND dependency.refclassid = 'pg_class'::regclass
+  JOIN pg_class dependency_relation
+    ON dependency_relation.oid = dependency.refobjid
+  JOIN pg_namespace dependency_schema
+    ON dependency_schema.oid = dependency_relation.relnamespace
+  WHERE rewrite_rule.ev_class = view_oid
+    AND dependency_schema.nspname = 'tsrfarm'
+    AND dependency.refobjid <> view_oid
+    AND dependency_relation.relkind IN ('r', 'p', 'v', 'm', 'f');
+
+  IF actual_dependencies IS DISTINCT FROM expected_dependencies THEN
+    RAISE EXCEPTION
+      'A2 plant-health projection dependency drift: expected %, observed %',
+      expected_dependencies, actual_dependencies;
+  END IF;
+
+  IF NOT has_table_privilege('app_runtime',
+      'tsrfarm.approved_plant_health_knowledge_evidence', 'SELECT')
+     OR has_table_privilege('app_runtime',
+      'tsrfarm.approved_plant_health_knowledge_evidence', 'INSERT') THEN
+    RAISE EXCEPTION 'A2 projection runtime ACL must remain SELECT-only';
+  END IF;
+END;
+$plant_health_projection_catalog$;
