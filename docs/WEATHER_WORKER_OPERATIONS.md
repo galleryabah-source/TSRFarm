@@ -124,6 +124,17 @@ ORDER BY status;
 
 Alert on sustained queue growth, oldest due work exceeding the operational SLO, repeated provider failures, stale evidence beyond the 24-hour serving limit, or any dead-letter growth. The worker does not expose an HTTP health endpoint; supervise its process/container exit state and structured logs.
 
+Structured log events:
+- `weather_worker_started`, `weather_worker_stopping`: process lifecycle and configured bounds.
+- `weather_queue_claimed`: batch claim count.
+- `weather_ingestion_succeeded`: location revision, attempt, processing duration and next refresh.
+- `weather_ingestion_provider_not_fresh`: provider status, retry/dead-letter queue state and duration.
+- `weather_ingestion_retry_recorded`, `weather_ingestion_failed`: worker exception and queue transition.
+- `weather_lease_ack_rejected`, `weather_lease_failure_recording_failed`: lease fencing or queue-control failures.
+- `weather_ingestion_interrupted_for_shutdown`: in-flight work left for lease recovery.
+
+Do not log provider response payloads, database connection strings, access tokens or credentials. Correlate alerts using queue/location identifiers and the PostgreSQL operational queries above.
+
 ## Operational gates still required
 
 Before enabling this worker in production:
