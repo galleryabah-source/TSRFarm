@@ -245,9 +245,13 @@ export async function recordWeatherProviderFailure(
   location: WeatherLocationRecord,
   membershipId: string,
   status: WeatherContext["status"],
-  reason: string | null
+  reason: string | null,
+  retryAfterSeconds = 600
 ): Promise<void> {
   if (status !== "provider_unavailable" && status !== "invalid_response" && status !== "stale") return;
+  if (!Number.isInteger(retryAfterSeconds) || retryAfterSeconds < 60 || retryAfterSeconds > 21600) {
+    throw new Error("WEATHER_RETRY_INTERVAL_OUT_OF_RANGE");
+  }
   const attemptedAt = new Date().toISOString();
   const failureSummary = (reason || "Weather provider unavailable").slice(0, 1000);
   const failureHash = sha256({
@@ -264,7 +268,8 @@ export async function recordWeatherProviderFailure(
      )
      VALUES (
        $1,$2,$3,$4,$5,$6,'all','failed',1,$7,$8,
-       $9::timestamptz,$9::timestamptz,$9::timestamptz + interval '10 minutes',
+       $9::timestamptz,$9::timestamptz,
+       $9::timestamptz + make_interval(secs=>$13),
        $10,$11,$12
      )
      ON CONFLICT DO NOTHING`,
@@ -272,7 +277,7 @@ export async function recordWeatherProviderFailure(
       tenantId, location.id, location.locationRevision, location.latitude,
       location.longitude, PROVIDER,
       `open-meteo:failed:${location.locationRevision}:${attemptedAt}:${failureHash}`,
-      failureHash, attemptedAt, status, failureSummary, membershipId
+      failureHash, attemptedAt, status, failureSummary, membershipId, retryAfterSeconds
     ]
   );
   await client.query(
@@ -283,7 +288,7 @@ export async function recordWeatherProviderFailure(
      )
      VALUES (
        $1,$2,$3,$4,$5,$6,'unavailable',clock_timestamp(),NULL,1,
-       clock_timestamp() + interval '10 minutes',$7,$8,clock_timestamp()
+       clock_timestamp() + make_interval(secs=>$9),$7,$8,clock_timestamp()
      )
      ON CONFLICT (tenant_id, location_id, provider_code)
      DO UPDATE SET
@@ -300,14 +305,14 @@ export async function recordWeatherProviderFailure(
        consecutive_failures=CASE
          WHEN weather_provider_status.location_revision <> EXCLUDED.location_revision
          THEN 1 ELSE weather_provider_status.consecutive_failures + 1 END,
-       next_attempt_at=clock_timestamp() + interval '10 minutes',
+       next_attempt_at=clock_timestamp() + make_interval(secs=>$9),
        last_error_code=EXCLUDED.last_error_code,
        last_error_summary=EXCLUDED.last_error_summary,
        updated_at=clock_timestamp()`,
     [
       tenantId, location.id, PROVIDER, location.locationRevision,
       location.latitude, location.longitude, status,
-      failureSummary
+      failureSummary, retryAfterSeconds
     ]
   );
 }
