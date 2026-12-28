@@ -115,6 +115,7 @@ jobs:
           psql -v ON_ERROR_STOP=1 -f database/migrations/0054_plot_boundary_mutation_receipts.sql
           psql -v ON_ERROR_STOP=1 -f database/migrations/0055_revoke_runtime_hard_delete.sql
           psql -v ON_ERROR_STOP=1 -f database/migrations/0056_tenant_scope_bootstrap_session_items.sql
+          psql -v ON_ERROR_STOP=1 -f database/migrations/0057_durable_weather_evidence_store.sql
 
       - name: Run PostGIS plot boundary schema checks
         run: |
