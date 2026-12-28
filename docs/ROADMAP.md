@@ -213,6 +213,7 @@ This workstream strengthens the existing Open-Meteo adapter, cycle-scoped decisi
 - Provider adapter returns provider-current conditions and a bounded three-day forecast, with attribution, timeout, explicit unavailable states and a ten-minute process-local cache.
 - Decision-support evidence resolves weather coordinates from the tenant-owned farm associated with the planting cycle.
 - Farm GIS uses MapLibre; plot boundaries are stored as validated WGS84 MultiPolygon geometry in PostGIS with GiST indexing, revision control and append-only mutation receipts.
+- **Implementation update:** migration `0057_durable_weather_evidence_store.sql` now adds revisioned farm/plot weather locations, append-only provider-current snapshots, immutable forecast runs and normalized forecast periods. All four relations have composite tenant relationships, FORCE RLS, and read/append-only runtime grants. The migration and schema smoke test are being added to API CI, database CI and disposable staging migration parity. This is a schema foundation only; live adapter persistence and scheduled ingestion are not yet accepted.
 
 ### Gaps to close
 - Process-local cache is not durable and does not provide historical weather/forecast evidence after restart.
