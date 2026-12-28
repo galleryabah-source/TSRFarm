@@ -102,8 +102,11 @@ export function validateDiagnosisEvidenceReferences(args: {
       if (typeof ruleId !== "string" || !ruleId || typeof causeCode !== "string" ||
           !causeCode || !evidenceFor || !evidenceAgainst || !sourceClaimIds ||
           evaluations.has(ruleId)) {
-        issues.push({ stageIndex, code: "RULE_EVALUATION_INVALID",
-          reference: typeof ruleId === "string" ? ruleId : undefined });
+        issues.push({
+          stageIndex,
+          code: "RULE_EVALUATION_INVALID",
+          ...(typeof ruleId === "string" ? { reference: ruleId } : {})
+        });
         continue;
       }
       checkedRuleReferences++;
