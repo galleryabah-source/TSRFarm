@@ -547,6 +547,9 @@ test("cultivation lifecycle enforces crop ownership, transitions, observations a
     assert.equal(a7Evaluation.json().data.outcome,"inconclusive");
     assert.equal(a7Evaluation.json().data.metricComparisons[0].change,"increased");
     assert.equal(a7Evaluation.json().data.metricComparisons[0].interpretation,"observe_only");
+    assert.equal(a7Evaluation.json().data.metricComparisons[0].comparisonStatus,"comparable");
+    assert.ok(a7Evaluation.json().data.metricComparisons[0].baselineMetricRecordId);
+    assert.ok(a7Evaluation.json().data.metricComparisons[0].followupMetricRecordId);
     const a7EvaluationReplay=await snapshotRegistryApp.inject({
       method:"POST",url:`/api/v1/tenants/${tenantId}/planting-cycles/${a7CycleId}/plant-analysis/runs/${a7RunId}/advisories/${a7AdvisoryId}/followup-evaluations`,
       headers:{authorization:`Bearer ${roleTokens.agronomist}`},payload:a7EvaluationPayload
