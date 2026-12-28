@@ -111,6 +111,34 @@ test("cultivation lifecycle enforces crop ownership, transitions, observations a
     assert.equal(crossTenantKnowledgeMatches.statusCode, 404,
       "Alpha credentials must not read Beta plant-analysis knowledge matches");
 
+    const crossTenantDifferential = await app.inject({
+      method: "GET",
+      url: `/api/v1/tenants/${tenantId}/planting-cycles/${betaCycleId}/plant-analysis/differential?asOfDate=2026-12-28`,
+      headers
+    });
+    assert.equal(crossTenantDifferential.statusCode, 404,
+      "Alpha credentials must not read Beta plant-analysis differential evidence");
+
+    const noRuleDifferential = await app.inject({
+      method: "GET",
+      url: `/api/v1/tenants/${tenantId}/planting-cycles/${cycleId}/plant-analysis/differential?asOfDate=2026-12-28`,
+      headers
+    });
+    assert.equal(noRuleDifferential.statusCode, 200);
+    assert.equal(noRuleDifferential.json().data.contractVersion, "a3-readonly-v1");
+    assert.equal(noRuleDifferential.json().data.provenance.evidenceSnapshot.persistence,
+      "request_time_fingerprint_not_persisted");
+    assert.equal(noRuleDifferential.json().data.analysisStatus, "no_rules_available");
+    assert.match(noRuleDifferential.json().data.provenance.evidenceSnapshot.fingerprint, /^[0-9a-f]{64}$/);
+    assert.match(noRuleDifferential.json().data.provenance.evaluationFingerprint, /^[0-9a-f]{64}$/);
+
+    const invalidDifferentialDate = await app.inject({
+      method: "GET",
+      url: `/api/v1/tenants/${tenantId}/planting-cycles/${cycleId}/plant-analysis/differential?asOfDate=2026-02-30`,
+      headers
+    });
+    assert.equal(invalidDifferentialDate.statusCode, 400);
+
     const crossTenantPlotRead = await app.inject({
       method: "GET",
       url: `/api/v1/tenants/${tenantId}/plots/${betaPlotId}/planting-cycles`,
@@ -229,6 +257,19 @@ test("cultivation lifecycle enforces crop ownership, transitions, observations a
         assert.equal(knowledgeMatches.json().data.coverage.status, "no_eligible_knowledge");
         assert.deepEqual(knowledgeMatches.json().data.evaluations[0].result.matchedClaims, []);
         assert.equal(knowledgeMatches.json().data.limitations.some((item: string) => item.includes("Kode wilayah kanonis")), true);
+
+        const differential = await readMatrixApp.inject({
+          method: "GET",
+          url: `/api/v1/tenants/${tenantId}/planting-cycles/${cycleId}/plant-analysis/differential?asOfDate=2026-12-28`,
+          headers: roleHeaders
+        });
+        assert.equal(differential.statusCode, 200, `${role} plant-analysis differential read`);
+        assert.equal(differential.json().data.contractVersion, "a3-readonly-v1");
+        assert.equal(differential.json().data.analysisStatus, "no_rules_available");
+        assert.equal(differential.headers["cache-control"], "no-store");
+        assert.equal(differential.json().data.provenance.evidenceSnapshot.persistence,
+          "request_time_fingerprint_not_persisted");
+
         assert.equal(JSON.stringify(evidenceSnapshot.json()).includes("storage_path"), false);
         assert.equal(JSON.stringify(evidenceSnapshot.json()).includes("storage_bucket"), false);
 
@@ -475,6 +516,23 @@ test("cultivation lifecycle enforces crop ownership, transitions, observations a
     assert.equal(first.json().replayed, false);
     assert.equal(first.json().data.growthStageId, "30000000-0000-4000-8000-000000000001",
       "observation must snapshot the cycle stage at observation time");
+
+    const differentialWithCanonicalMetric = await app.inject({
+      method: "GET",
+      url: `/api/v1/tenants/${tenantId}/planting-cycles/${cycleId}/plant-analysis/differential?asOfDate=2026-12-28`,
+      headers
+    });
+    assert.equal(differentialWithCanonicalMetric.statusCode, 200);
+    assert.equal(differentialWithCanonicalMetric.json().data.inputQuality.metricCount, 1);
+    assert.equal(differentialWithCanonicalMetric.json().data.inputQuality.evidenceCount, 1);
+    assert.equal(differentialWithCanonicalMetric.json().data.inputQuality.historicalStagesEvaluated, 2,
+      "A3 must keep pre-stage and recorded-stage observations in separate historical evaluations");
+    assert.deepEqual(
+      differentialWithCanonicalMetric.json().data.stageEvaluations
+        .map((item: { historicalStageId: string | null }) => item.historicalStageId),
+      [null, "30000000-0000-4000-8000-000000000001"]
+    );
+    assert.equal(differentialWithCanonicalMetric.json().data.analysisStatus, "no_rules_available");
     const backdatedWithoutStage=await app.inject({
       method:"POST",url:`/api/v1/tenants/${tenantId}/planting-cycles/${cycleId}/observations`,headers,
       payload:{clientMutationId:"40000000-0000-4000-8000-000000000097",
