@@ -69,6 +69,15 @@ test("permits R4 escalation only when A4 review escalated the case",()=>{
   assert.ok(blocked.issues.includes("ACTION_NOT_ALLOWED_FOR_REVIEW"));
 });
 
+test("R4 escalated review cannot be downgraded to an ordinary expert-request action",()=>{
+  const result=evaluate({
+    review:{...review,decision:"escalated_for_expert" as const},
+    riskClass:"R1",
+    action:"request_expert_or_lab_review"
+  });
+  assert.ok(result.issues.includes("ACTION_NOT_ALLOWED_FOR_REVIEW"));
+});
+
 test("blocks action and review-decision mismatches",()=>{
   const result=evaluate({action:"request_expert_or_lab_review"});
   assert.ok(result.issues.includes("ACTION_NOT_ALLOWED_FOR_RISK"));
