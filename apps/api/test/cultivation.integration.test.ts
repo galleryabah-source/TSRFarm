@@ -444,7 +444,7 @@ test("cultivation lifecycle enforces crop ownership, transitions, observations a
     // Exercise tenant read access for all six roles and snapshot-capture authorization
     // for the three roles holding plant_health:assess.
     const snapshotSideEffectsBefore = await tenantQuery(
-      "SELECT (SELECT count(*)::int FROM audit_logs WHERE tenant_id=$1) AS audits, (SELECT count(*)::int FROM plant_health_assessments WHERE tenant_id=$1) AS assessments, (SELECT count(*)::int FROM care_tasks WHERE tenant_id=$1) AS careTasks, (SELECT count(*)::int FROM plant_analysis_evidence_snapshots WHERE tenant_id=$1) AS snapshots, (SELECT count(*)::int FROM plant_analysis_runs WHERE tenant_id=$1) AS runs",
+      "SELECT (SELECT count(*)::int FROM audit_logs WHERE tenant_id=$1) AS audits, (SELECT count(*)::int FROM plant_health_assessments WHERE tenant_id=$1) AS assessments, (SELECT count(*)::int FROM care_tasks WHERE tenant_id=$1) AS careTasks, (SELECT count(*)::int FROM plant_analysis_evidence_snapshots WHERE tenant_id=$1) AS snapshots, (SELECT count(*)::int FROM plant_analysis_runs WHERE tenant_id=$1) AS runs, (SELECT count(*)::int FROM plant_analysis_reviews WHERE tenant_id=$1) AS reviews",
       [tenantId]
     );
     const readMatrixApp = buildApp(pool);
@@ -555,7 +555,7 @@ test("cultivation lifecycle enforces crop ownership, transitions, observations a
       await readMatrixApp.close();
     }
     const snapshotSideEffectsAfter = await tenantQuery(
-      "SELECT (SELECT count(*)::int FROM audit_logs WHERE tenant_id=$1) AS audits, (SELECT count(*)::int FROM plant_health_assessments WHERE tenant_id=$1) AS assessments, (SELECT count(*)::int FROM care_tasks WHERE tenant_id=$1) AS careTasks, (SELECT count(*)::int FROM plant_analysis_evidence_snapshots WHERE tenant_id=$1) AS snapshots, (SELECT count(*)::int FROM plant_analysis_runs WHERE tenant_id=$1) AS runs",
+      "SELECT (SELECT count(*)::int FROM audit_logs WHERE tenant_id=$1) AS audits, (SELECT count(*)::int FROM plant_health_assessments WHERE tenant_id=$1) AS assessments, (SELECT count(*)::int FROM care_tasks WHERE tenant_id=$1) AS careTasks, (SELECT count(*)::int FROM plant_analysis_evidence_snapshots WHERE tenant_id=$1) AS snapshots, (SELECT count(*)::int FROM plant_analysis_runs WHERE tenant_id=$1) AS runs, (SELECT count(*)::int FROM plant_analysis_reviews WHERE tenant_id=$1) AS reviews",
       [tenantId]
     );
     assert.equal(snapshotSideEffectsAfter.rows[0].audits, snapshotSideEffectsBefore.rows[0].audits);
@@ -565,6 +565,8 @@ test("cultivation lifecycle enforces crop ownership, transitions, observations a
       "only plant_health:assess roles may append immutable evidence snapshots");
     assert.equal(snapshotSideEffectsAfter.rows[0].runs, snapshotSideEffectsBefore.rows[0].runs,
       "read-only role matrix must not create analysis runs");
+    assert.equal(snapshotSideEffectsAfter.rows[0].reviews, snapshotSideEffectsBefore.rows[0].reviews,
+      "role matrix must not append human reviews");
     assert.equal(roleSnapshotCaptureCount, 3);
 
     const viewerCannotChangeCycleStatus = await app.inject({
