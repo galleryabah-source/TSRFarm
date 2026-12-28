@@ -495,7 +495,7 @@ export async function registerPlantAnalysisDifferentialRoutes(
             }
           }
         };
-      }
+      }, { isolationLevel: "REPEATABLE READ" }
     )
   );
 }
