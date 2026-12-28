@@ -403,11 +403,12 @@ BEGIN
 
   -- A newer non-approval decision must immediately remove the claim.
   INSERT INTO knowledge_reviews(
-    target_type, target_id, review_level, decision, reviewer_user_id, rationale
+    target_type, target_id, review_level, decision, reviewer_user_id, rationale, reviewed_at
   )
   VALUES (
     'claim', claim_id, 'R2', 'changes_requested', reviewer_id,
-    'Newer review requests changes and suspends this claim from retrieval.'
+    'Newer review requests changes and suspends this claim from retrieval.',
+    clock_timestamp() + interval '1 second'
   );
 
   IF EXISTS (
