@@ -426,6 +426,15 @@ test("cultivation lifecycle enforces crop ownership, transitions, observations a
     });
     assert.equal(viewerCannotWithdraw.statusCode,403);
 
+    const finalAdvisoryHistory=await snapshotRegistryApp.inject({
+      method:"GET",
+      url:`/api/v1/tenants/${tenantId}/planting-cycles/${cycleId}/plant-analysis/runs/${analysisRunId}/advisories`,
+      headers
+    });
+    const withdrawnRecord=finalAdvisoryHistory.json().data.find((item:{id:string})=>item.id===secondAdvisory.json().data.id);
+    assert.equal(withdrawnRecord.status,"withdrawn");
+    assert.equal(withdrawnRecord.events.length,2);
+
     const viewerCannotCreateAdvisory=await snapshotRegistryApp.inject({
       method:"POST",
       url:`/api/v1/tenants/${tenantId}/planting-cycles/${cycleId}/plant-analysis/runs/${analysisRunId}/advisories`,
