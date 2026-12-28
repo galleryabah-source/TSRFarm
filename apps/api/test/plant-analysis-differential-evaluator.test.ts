@@ -175,3 +175,48 @@ test("empty in-list is invalid rather than an always-false rule", () => {
   assert.equal(result.ruleEvaluations[0].state, "insufficient_evidence");
   assert.ok(result.ruleEvaluations[0].reasonCodes.includes("RULE_CONDITION_INVALID"));
 });
+
+
+test("mixed valid categorical observations abstain instead of existentially supporting", () => {
+  const rows = [
+    ...evidence,
+    { id: "obs-2", kind: "symptom", value: "leaf_yellowing", quality: "valid" as const }
+  ];
+  const result = run([rule()], rows);
+  assert.equal(result.ruleEvaluations[0].state, "insufficient_evidence");
+  assert.ok(result.ruleEvaluations[0].reasonCodes.includes("EVIDENCE_VALUES_CONFLICT"));
+  assert.deepEqual(result.ruleEvaluations[0].supporting[0].evidenceIds, ["obs-1", "obs-2"]);
+});
+
+test("mixed valid numeric measurements abstain instead of accepting one matching row", () => {
+  const rows = [
+    evidence[0],
+    evidence[1],
+    { id: "metric-2", kind: "metric", metricCode: "leaf_lesion_pct", value: 5, unitCode: "percent", quality: "valid" as const, observedAt: "2026-12-27T09:00:00Z" }
+  ];
+  const result = run([rule({
+    supportingConditions: [{
+      conditionId: "numeric", operator: "numeric_gte", evidenceKind: "metric",
+      metricCode: "leaf_lesion_pct", min: 10, canonicalUnit: "percent"
+    }]
+  })], rows);
+  assert.equal(result.ruleEvaluations[0].state, "insufficient_evidence");
+  assert.ok(result.ruleEvaluations[0].reasonCodes.includes("EVIDENCE_VALUES_CONFLICT"));
+  assert.deepEqual(result.ruleEvaluations[0].supporting[0].evidenceIds, ["metric-1", "metric-2"]);
+});
+
+test("all valid observations below a threshold remain an explicit contradiction of that condition", () => {
+  const rows = [
+    evidence[0],
+    { ...evidence[1], value: 5 }
+  ];
+  const result = run([rule({
+    requiredConditions: [{
+      conditionId: "threshold", operator: "numeric_gte", evidenceKind: "metric",
+      metricCode: "leaf_lesion_pct", min: 10, canonicalUnit: "percent"
+    }],
+    supportingConditions: [{ conditionId: "support", operator: "exists", evidenceKind: "symptom" }]
+  })], rows);
+  assert.equal(result.ruleEvaluations[0].state, "contradicted");
+  assert.ok(result.ruleEvaluations[0].reasonCodes.includes("CONDITION_NOT_SATISFIED"));
+});

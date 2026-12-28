@@ -215,8 +215,11 @@ function evaluateCondition(evidence: AnalysisEvidence[], condition: RuleConditio
   };
   const results = valid.map(row => ({ row, state: evaluate(row) }));
   if (results.some(result => result.state === null)) return unknown("EVIDENCE_INCOMPATIBLE_OR_RULE_INVALID");
-  const matched = results.filter(result => result.state === "true").map(result => result.row);
-  if (matched.length) return finish("true", matched);
+  const hasTrue = results.some(result => result.state === "true");
+  const hasFalse = results.some(result => result.state === "false");
+  // Conflicting valid observations must not be collapsed into existential success/failure.
+  if (hasTrue && hasFalse) return unknown("EVIDENCE_VALUES_CONFLICT");
+  if (hasTrue) return finish("true", results.filter(result => result.state === "true").map(result => result.row));
   return finish("false", valid, "CONDITION_NOT_SATISFIED");
 }
 
