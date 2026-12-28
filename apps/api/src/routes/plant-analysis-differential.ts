@@ -437,6 +437,9 @@ export async function registerPlantAnalysisDifferentialRoutes(
                 plantHealthCaseCount: cases.length,
                 metricCount: metricsCount,
                 evidenceCount: evidence.length,
+                historicalStageCount: stageMarkers.length,
+                historicalStagesEvaluated: stageIds.length,
+                stageLimit: STAGE_LIMIT,
                 ruleSetCount: ruleSetRows.length,
                 truncated: inputTruncated,
                 status: inputTruncated ? "incomplete" : "bounded"
