@@ -702,6 +702,73 @@ test("cultivation lifecycle enforces crop ownership, transitions, observations a
       assert.deepEqual(crossPairResults.map(result=>result.statusCode).sort(),[201,409]);
       const crossPairConflict=crossPairResults.find(result=>result.statusCode===409);
       assert.equal(crossPairConflict?.json().error.code,"A7_IDEMPOTENCY_CONFLICT");
+
+      // A14: follow-up link keys are also tenant-scoped. Concurrent requests
+      // that reuse one key for different observations must not leak a DB 500.
+      const a14ObservationA=await snapshotRegistryApp.inject({
+        method:"POST",
+        url:`/api/v1/tenants/${tenantId}/planting-cycles/${a7CycleId}/observations`,
+        headers,
+        payload:{
+          clientMutationId:"a1400000-0000-4000-8000-000000000001",
+          observedAt:new Date(Date.now()+1000).toISOString(),
+          summary:"A14 first concurrent follow-up link candidate."
+        }
+      });
+      const a14ObservationB=await snapshotRegistryApp.inject({
+        method:"POST",
+        url:`/api/v1/tenants/${tenantId}/planting-cycles/${a7CycleId}/observations`,
+        headers,
+        payload:{
+          clientMutationId:"a1400000-0000-4000-8000-000000000002",
+          observedAt:new Date(Date.now()+2000).toISOString(),
+          summary:"A14 second concurrent follow-up link candidate."
+        }
+      });
+      assert.equal(a14ObservationA.statusCode,201);
+      assert.equal(a14ObservationB.statusCode,201);
+      const a14LinkMutationId="a1400000-0000-4000-8000-000000000003";
+      const a14LinkPayloads=[
+        {clientMutationId:a14LinkMutationId,observationId:a14ObservationA.json().data.id,contextNote:"First link payload."},
+        {clientMutationId:a14LinkMutationId,observationId:a14ObservationB.json().data.id,contextNote:"Different link payload reusing the same key."}
+      ];
+      const a14LinkResults=await Promise.all(a14LinkPayloads.map(payload=>concurrencyApp.inject({
+        method:"POST",
+        url:`/api/v1/tenants/${tenantId}/planting-cycles/${a7CycleId}/plant-analysis/runs/${a7RunId}/advisories/${a7AdvisoryId}/followups`,
+        headers,
+        payload
+      })));
+      assert.deepEqual(a14LinkResults.map(result=>result.statusCode).sort(),[201,409]);
+      const a14LinkConflict=a14LinkResults.find(result=>result.statusCode===409);
+      assert.equal(a14LinkConflict?.json().error.code,"A7_IDEMPOTENCY_CONFLICT");
+
+      const a14ReplayObservation=await snapshotRegistryApp.inject({
+        method:"POST",
+        url:`/api/v1/tenants/${tenantId}/planting-cycles/${a7CycleId}/observations`,
+        headers,
+        payload:{
+          clientMutationId:"a1400000-0000-4000-8000-000000000004",
+          observedAt:new Date(Date.now()+3000).toISOString(),
+          summary:"A14 identical concurrent replay candidate."
+        }
+      });
+      assert.equal(a14ReplayObservation.statusCode,201);
+      const a14IdenticalLinkPayload={
+        clientMutationId:"a1400000-0000-4000-8000-000000000005",
+        observationId:a14ReplayObservation.json().data.id,
+        contextNote:"Identical concurrent follow-up link request."
+      };
+      const a14IdenticalLinkResults=await Promise.all([1,2].map(()=>concurrencyApp.inject({
+        method:"POST",
+        url:`/api/v1/tenants/${tenantId}/planting-cycles/${a7CycleId}/plant-analysis/runs/${a7RunId}/advisories/${a7AdvisoryId}/followups`,
+        headers,
+        payload:a14IdenticalLinkPayload
+      })));
+      assert.deepEqual(a14IdenticalLinkResults.map(result=>result.statusCode).sort(),[200,201]);
+      const a14CreatedLink=a14IdenticalLinkResults.find(result=>result.statusCode===201);
+      const a14ReplayedLink=a14IdenticalLinkResults.find(result=>result.statusCode===200);
+      assert.equal(a14ReplayedLink?.json().data.replayed,true);
+      assert.equal(a14ReplayedLink?.json().data.id,a14CreatedLink?.json().data.id);
     }finally{
       await concurrencyApp.close();
       await concurrencyPool.end();

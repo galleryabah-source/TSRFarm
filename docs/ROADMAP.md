@@ -377,3 +377,12 @@ Review records persist reviewer membership, role, rationale, selected candidate/
 - Adds two-connection PostgreSQL race tests for identical replay (one HTTP 201 plus one HTTP 200 referencing the same immutable evaluation) and cross-pair key reuse (one HTTP 201 plus one HTTP 409).
 - Preserves the A12 distinct-key correction race and database append-only trigger as final integrity authority.
 - Exact-head API, PostgreSQL integration, database/RLS and disposable staging checks required. No schema migration, production deployment or merge to main.
+
+
+### A14 — Follow-up Link Idempotency Concurrency Guard — 2026-12-28
+
+- Extends the A13 tenant-scoped idempotency serialization pattern to the A7 follow-up observation-link endpoint.
+- Acquires a transaction-scoped advisory lock for the tenant/link mutation key before the first idempotency lookup; link keys use a namespace distinct from evaluation keys.
+- Retains the canonical observation row lock and append-only link ledger.
+- Adds two-connection race tests: changed-payload cross-observation key reuse yields one HTTP 201 and one HTTP 409 `A7_IDEMPOTENCY_CONFLICT`; identical concurrent requests yield one HTTP 201 and one HTTP 200 replay with the same link ID.
+- Exact-head API, PostgreSQL integration, database/RLS and disposable staging checks required. No schema migration or production deployment.
