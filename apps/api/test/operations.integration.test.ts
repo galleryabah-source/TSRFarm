@@ -785,6 +785,13 @@ test("agricultural operations enforce role, assignment, cycle integrity and offl
         });
         assert.equal(denied.statusCode,403,`care template write must be denied for ${role}`);
       }
+      const templatesAfterDeniedWrites=await careReadWriteRoleApp.inject({
+        method:"GET",url:`/api/v1/tenants/${tenantId}/care-templates`,headers:headers(ownerToken)
+      });
+      assert.equal(templatesAfterDeniedWrites.statusCode,200);
+      assert.equal(templatesAfterDeniedWrites.json().data.some((item:{name:string})=>
+        item.name==="Denied Role Template field_worker"||item.name==="Denied Role Template viewer"),false,
+        "denied care-template writes must not publish or persist templates");
 
       // Applying an already-applied version is a safe no-op for every
       // authorized writer; unauthorized roles are rejected before execution.
@@ -803,6 +810,14 @@ test("agricultural operations enforce role, assignment, cycle integrity and offl
         });
         assert.equal(denied.statusCode,403,`template application must be denied for ${role}`);
       }
+      const tasksAfterDeniedTemplateApply=await careReadWriteRoleApp.inject({
+        method:"GET",url:`/api/v1/tenants/${tenantId}/planting-cycles/${cycleId}/care-tasks`,
+        headers:headers(ownerToken)
+      });
+      assert.equal(tasksAfterDeniedTemplateApply.statusCode,200);
+      assert.equal(tasksAfterDeniedTemplateApply.json().data.filter((item:{title:string})=>
+        item.title==="Water after planting"||item.title==="Inspect rice seedlings").length,2,
+        "unauthorized template application must not create additional care tasks");
       const foreignApply=await careReadWriteRoleApp.inject({
         method:"POST",
         url:`/api/v1/tenants/${betaTenantId}/planting-cycles/${cycleId}/care-tasks/apply-template`,
@@ -1036,6 +1051,13 @@ test("agricultural operations enforce role, assignment, cycle integrity and offl
         });
         assert.equal(denied.statusCode,403,`care-task creation must be denied for ${role}`);
       }
+      const afterDeniedCareTaskCreates=await taskRoleProbeApp.inject({
+        method:"GET",url:taskUrl,headers:headers(ownerToken)
+      });
+      assert.equal(afterDeniedCareTaskCreates.statusCode,200);
+      assert.equal(afterDeniedCareTaskCreates.json().data.some((item:{title:string})=>
+        item.title==="Denied care task by field_worker"||item.title==="Denied care task by viewer"),false,
+        "denied care-task creation must not persist either unauthorized task");
       for(const [role,token] of [
         ["owner",ownerToken],["admin",adminToken],["farm_manager",farmManagerToken],
         ["agronomist",agronomistToken],["field_worker",fieldWorkerToken],["viewer",viewerToken]
@@ -1371,6 +1393,12 @@ test("agricultural operations enforce role, assignment, cycle integrity and offl
         });
         assert.equal(denied.statusCode,403,`care-task assignment must be denied for ${role}`);
       }
+      const assignmentAfterDenials=await careLifecycleRoleApp.inject({
+        method:"GET",url:taskUrl,headers:headers(ownerToken)
+      });
+      assert.equal(assignmentAfterDenials.statusCode,200);
+      assert.equal(assignmentAfterDenials.json().data.find((item:{id:string})=>item.id===assignmentRoleTaskId).assignedMembershipId,null,
+        "denied assignment attempts must leave the task unassigned");
       for(const [role,token,assignedMembershipId] of [
         ["admin",adminToken,"10000000-0000-4000-8000-000000000116"],
         ["farm_manager",farmManagerToken,"10000000-0000-4000-8000-000000000115"],
