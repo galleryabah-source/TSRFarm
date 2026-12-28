@@ -34,7 +34,7 @@ Hyperdrive is available on Cloudflare Workers Free with a documented allowance o
 
 Before remote preview:
 
-1. Copy `apps/api/.dev.vars.example` to `apps/api/.dev.vars` for local-only tests. The committed example contains placeholders, not credentials.
+1. Copy `apps/api/.dev.vars.example` to `apps/api/.dev.vars` for local-only Auth/storage placeholders. Separately export `CLOUDFLARE_HYPERDRIVE_LOCAL_CONNECTION_STRING_HYPERDRIVE` and `CLOUDFLARE_HYPERDRIVE_LOCAL_CONNECTION_STRING_WEATHER_HYPERDRIVE` in the shell for Wrangler local database emulation. The committed example contains placeholders, not credentials.
 2. Create a dedicated TSRFARM staging PostgreSQL project. Do not reuse any other application's Supabase project.
 3. Apply reviewed migrations only to that staging database.
 4. Provision a least-privilege API runtime login and verify RLS with two tenants.
