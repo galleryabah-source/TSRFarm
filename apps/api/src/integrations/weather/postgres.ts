@@ -64,6 +64,7 @@ export async function persistWeatherContext(
   client: PoolClient,
   tenantId: string,
   locationId: string,
+  membershipId: string,
   weather: WeatherContext
 ): Promise<void> {
   if (weather.status !== "available" || !weather.fetchedAt ||
@@ -188,12 +189,7 @@ export async function persistWeatherContext(
         tenantId, locationId, PROVIDER,
         observationSnapshotId && forecastRunId ? "all" : observationSnapshotId ? "current" : "forecast",
         idempotencyKey, requestHash, fetchedAt,
-        observationSnapshotId, forecastRunId,
-        // The location creator is the canonical actor for this ingestion event.
-        (await client.query<{ created_by_membership_id: string }>(
-          "SELECT created_by_membership_id FROM weather_locations WHERE tenant_id=$1 AND id=$2",
-          [tenantId, locationId]
-        )).rows[0]?.created_by_membership_id
+        observationSnapshotId, forecastRunId, membershipId
       ]
     );
   }
