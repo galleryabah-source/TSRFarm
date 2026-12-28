@@ -6,6 +6,7 @@ import { IndexedDbDeviceIdentityStore } from "../../../sync-client/src/browser-c
 import { IndexedDbOutbox } from "../../../sync-client/src/outbox";
 import { FarmOperations } from "./farm-operations";
 import { PlantHealthPanel } from "./plant-health-panel";
+import { PlantAnalysisRunPanel } from "./plant-analysis-run-panel";
 import { CropEncyclopedia } from "./crop-encyclopedia";
 import { DeviceManagement } from "./device-management";
 import { CareCalendar } from "./care-calendar";
@@ -413,6 +414,7 @@ export function FarmManagement({ tenantId, role }: { tenantId:string; role:strin
         <div id="growth-monitoring"><GrowthMonitoringTimeline tenantId={tenantId} cycleId={cycleId}/></div>
         <div id="farm-operations"><FarmOperations tenantId={tenantId} cycleId={cycleId} cycleStatus={selectedCycle.status} role={role} cropId={selectedCycle.cropId} plantedOn={selectedCycle.plantedOn} growthStages={fieldGuide?.growthStages??[]}/></div>
         <div id="plant-health"><PlantHealthPanel tenantId={tenantId} cycleId={cycleId} cycleStatus={selectedCycle.status} role={role} observations={observations.map(item=>({id:item.id,observedAt:item.observedAt,summary:item.summary}))}/></div>
+        <div id="plant-analysis"><PlantAnalysisRunPanel tenantId={tenantId} cycleId={cycleId} role={role}/></div>
       </div>}
       </section>
       <div id="plant-encyclopedia"><CropEncyclopedia /></div>
