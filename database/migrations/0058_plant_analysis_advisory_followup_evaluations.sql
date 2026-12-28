@@ -3,10 +3,6 @@
 BEGIN;
 SET LOCAL search_path TO tsrfarm;
 
-ALTER TABLE observations
-  ADD CONSTRAINT observations_tenant_cycle_id_unique
-  UNIQUE (tenant_id,planting_cycle_id,id);
-
 ALTER TABLE plant_analysis_advisories
   ADD CONSTRAINT plant_analysis_advisories_tenant_cycle_run_unique
   UNIQUE (tenant_id,planting_cycle_id,id,analysis_run_id);
