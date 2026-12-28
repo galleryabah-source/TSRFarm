@@ -283,6 +283,7 @@ $cime_constraints$;
 -- Plant Analysis A2: governed diagnostic projection, provenance preservation,
 -- risk/review gates, and strict separation from the soil/nutrition projection.
 DO $plant_analysis_a2$
+<<plant_analysis_a2>>
 DECLARE
   reviewer_id uuid;
   source_support_id uuid;
@@ -373,8 +374,8 @@ BEGIN
   WHERE id=revision_id;
 
   IF NOT EXISTS (
-    SELECT 1 FROM approved_plant_health_knowledge_evidence
-    WHERE claim_id=plant_analysis_a2.claim_id
+    SELECT 1 FROM approved_plant_health_knowledge_evidence evidence
+    WHERE evidence.claim_id=plant_analysis_a2.claim_id
       AND country_code='ID'
       AND region_code='ID-JB'
       AND cultivation_system='open_field'
@@ -386,16 +387,16 @@ BEGIN
   SELECT jsonb_array_length(supporting_sources),
          jsonb_array_length(contradicting_sources)
   INTO supporting_count, contradicting_count
-  FROM approved_plant_health_knowledge_evidence
-  WHERE claim_id=plant_analysis_a2.claim_id;
+  FROM approved_plant_health_knowledge_evidence evidence
+  WHERE evidence.claim_id=plant_analysis_a2.claim_id;
 
   IF supporting_count <> 1 OR contradicting_count <> 1 THEN
     RAISE EXCEPTION 'A2 did not preserve distinct supporting and contradicting sources';
   END IF;
 
   IF EXISTS (
-    SELECT 1 FROM approved_agronomy_evidence
-    WHERE claim_id=plant_analysis_a2.claim_id
+    SELECT 1 FROM approved_agronomy_evidence evidence
+    WHERE evidence.claim_id=plant_analysis_a2.claim_id
   ) THEN
     RAISE EXCEPTION 'A2 diagnostic claim leaked into the existing soil/nutrition projection';
   END IF;
