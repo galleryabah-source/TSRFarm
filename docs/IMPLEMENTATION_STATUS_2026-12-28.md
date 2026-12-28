@@ -56,7 +56,7 @@ See:
 - PR #222 exact head `5ce7496fa5087b92f579418d5396554683da5b7a`: API build/unit, PostgreSQL API integration, browser sync E2E, container image, database migration/RLS, PostGIS smoke and disposable staging all passed.
 - Migration 0059 CIME weather queue checks passed, including forced RLS, tenant-bound enqueue, coordinate-revision supersession, function-only ACL, stale lease rejection, current lease acknowledgement and retry backoff.
 - The worker TypeScript entrypoint and container image compile successfully. Production worker process/replica soak and provider failure injection remain pending; no production worker is enabled.
-- PR #223 exact head `9a0a96c5f20eb62948ce62c9368f8e86026134d4`: Web Application Checks (web tests, TypeScript lint, Next build and dependency audit) and Database checks passed. Browser acceptance for GIS weather marker states and responsive behavior remains pending.
+- PR #223 prior web-source head `9a0a96c5f20eb62948ce62c9368f8e86026134d4`: Web Application Checks (web tests, TypeScript lint, Next build and dependency audit) and Database checks passed. The subsequently inspected exact head `a7e5c3107b700b46e022fbeae550f73121f85974` passed API checks (including PostgreSQL integration, browser sync E2E, Worker/Container validation and image build), Database checks and disposable local staging rehearsal on push. No matching Web Application Checks run was returned for this latest head; browser acceptance for GIS weather marker states and responsive behavior therefore remains pending.
 - These are isolated CI/staging results only. PRs remain draft and no production database has been changed.
 
 ## Not yet production-ready
