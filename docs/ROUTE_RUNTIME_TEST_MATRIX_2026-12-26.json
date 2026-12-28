@@ -1427,11 +1427,24 @@
       "candidate_test_suites": [
         "operations.integration.test.ts"
       ],
-      "evidence_status": "suite_candidate_only_not_route_accepted",
-      "required_next_step": "Review the specific method/handler assertions within the named operations integration case, especially role, assignment, cycle ownership and before/after ledger/inventory/audit state. Candidate mapping alone is not acceptance.",
+      "evidence_status": "route_runtime_accepted",
+      "required_next_step": "Retain exact-head PostgreSQL runtime evidence for all-role history reads and tenant/cycle object isolation; reassess if route policy or task ownership changes.",
       "candidate_test_names": [
         "agricultural operations enforce role, assignment, cycle integrity and offline idempotency"
-      ]
+      ],
+      "runtime_acceptance": {
+        "test_suite": "operations.integration.test.ts",
+        "test_name": "agricultural operations enforce role, assignment, cycle integrity and offline idempotency",
+        "exact_head_sha": "9b625ebe02696e657ed87a5839b465eae3c265b8",
+        "ci_run_id": 52223604004,
+        "ci_job": "api-postgres-integration",
+        "assertions": [
+          "GET outcome-evaluations history returns HTTP 200 for owner, admin, farm_manager, agronomist, field_worker and viewer.",
+          "A foreign-tenant task/object probe returns 404 and does not disclose evaluation history.",
+          "A task queried under a different planting-cycle ID returns 404, enforcing exact cycle ownership."
+        ],
+        "scope_note": "Executed against disposable PostgreSQL using app_runtime_ci in the successful API PostgreSQL integration job for exact code head 9b625ebe02696e657ed87a5839b465eae3c265b8. This acceptance is limited to the GET outcome-evaluation history route; it does not imply POST assessment acceptance."
+      }
     },
     {
       "route_id": 49,
