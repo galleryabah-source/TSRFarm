@@ -12,6 +12,7 @@ import { CareCalendar } from "./care-calendar";
 import { GrowthMonitoringTimeline } from "./growth-monitoring-timeline";
 import { FarmGisMap } from "./farm-gis-map";
 import { formatWeatherTimestamp } from "@/lib/weather-time.mjs";
+import { isValidMapCoordinate } from "@/lib/farm-gis-geometry.mjs";
 
 type Farm = { id:string; name:string; regency?:string|null; latitude?:number|string|null; longitude?:number|string|null; areaValue?:number|null; areaUnit?:string|null };
 type PlotBoundary = { type:"MultiPolygon"; coordinates:number[][][][] };
@@ -248,7 +249,7 @@ export function FarmManagement({ tenantId, role }: { tenantId:string; role:strin
     const farm=farms.find(item=>item.id===farmId);
     if(farm?.latitude==null||farm?.longitude==null)return null;
     const latitude=Number(farm.latitude),longitude=Number(farm.longitude);
-    return Number.isFinite(latitude)&&Number.isFinite(longitude)?{latitude,longitude}:null;
+    return isValidMapCoordinate(latitude,longitude)?{latitude,longitude}:null;
   },[farms,farmId]);
   const savePlotBoundary=useCallback(async(selectedPlotId:string,boundary:PlotBoundary,expectedRevision:number)=>{
     if(!farmId)throw new Error("Pilih kebun sebelum menyimpan batas lahan.");
@@ -398,14 +399,14 @@ export function FarmManagement({ tenantId, role }: { tenantId:string; role:strin
           <div><p className="eyebrow">GIS · RUANG SPASIAL KEBUN</p><h3 id="farm-gis-heading">Peta kebun & petak</h3>
             <p className="muted">Batas petak ditampilkan hanya jika geometri GeoJSON tervalidasi tersedia. Titik pusat kebun tetap menjadi data lokasi yang terpisah.</p>
           </div>
-          <span className={farms.find(item=>item.id===farmId)?.latitude!=null&&farms.find(item=>item.id===farmId)?.longitude!=null?"state-pill state-active":"state-pill state-planned"}>
-            {farms.find(item=>item.id===farmId)?.latitude!=null&&farms.find(item=>item.id===farmId)?.longitude!=null?"Titik kebun tersedia":"Titik kebun belum tersedia"}
+          <span className={gisCenter?"state-pill state-active":"state-pill state-planned"}>
+            {gisCenter?"Titik kebun tersedia":farms.find(item=>item.id===farmId)?.latitude!=null&&farms.find(item=>item.id===farmId)?.longitude!=null?"Koordinat tidak valid":"Titik kebun belum tersedia"}
           </span>
         </div>
-        {farmId && farms.find(item=>item.id===farmId)?.latitude!=null && farms.find(item=>item.id===farmId)?.longitude!=null ? <div className="farm-gis-location">
+        {farmId && gisCenter ? <div className="farm-gis-location">
           <span className="farm-gis-plot-symbol" aria-hidden="true">⌖</span>
-          <span><strong>{farms.find(item=>item.id===farmId)?.name}</strong><small>Koordinat pusat kebun · {Number(farms.find(item=>item.id===farmId)?.latitude).toFixed(6)}, {Number(farms.find(item=>item.id===farmId)?.longitude).toFixed(6)}</small></span>
-          <a href={`https://www.openstreetmap.org/?mlat=${farms.find(item=>item.id===farmId)?.latitude}&mlon=${farms.find(item=>item.id===farmId)?.longitude}#map=16/${farms.find(item=>item.id===farmId)?.latitude}/${farms.find(item=>item.id===farmId)?.longitude}`} target="_blank" rel="noreferrer">Buka peta</a>
+          <span><strong>{farms.find(item=>item.id===farmId)?.name}</strong><small>Koordinat pusat kebun · {gisCenter.latitude.toFixed(6)}, {gisCenter.longitude.toFixed(6)}</small></span>
+          <a href={`https://www.openstreetmap.org/?mlat=${gisCenter.latitude}&mlon=${gisCenter.longitude}#map=16/${gisCenter.latitude}/${gisCenter.longitude}`} target="_blank" rel="noreferrer">Buka peta</a>
         </div> : <p className="muted">Koordinat pusat kebun belum dicatat. Lengkapi lokasi farm sebelum menampilkan titik pada peta.</p>}
         {plots.length===0 ? <p className="muted">Belum ada petak untuk ditampilkan pada ruang GIS.</p> :
           <div className="farm-gis-plot-list">{plots.map(plot=><button key={plot.id} type="button" className={plotId===plot.id?"farm-gis-plot active":"farm-gis-plot"} onClick={()=>setPlotId(plot.id)}>
