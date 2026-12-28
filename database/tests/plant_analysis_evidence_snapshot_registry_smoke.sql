@@ -67,6 +67,23 @@ INSERT INTO plant_analysis_evidence_snapshots (
 DO $snapshot_immutability$
 BEGIN
   BEGIN
+    INSERT INTO plant_analysis_evidence_snapshots (
+      tenant_id,planting_cycle_id,as_of_date,client_mutation_id,content_sha256,
+      snapshot_document,observation_count,metric_count,plant_health_case_count,
+      evidence_count,historical_stage_count,captured_by_membership_id
+    ) VALUES (
+      'c1100000-0000-4000-8000-000000000001','c7100000-0000-4000-8000-000000000001',
+      DATE '2026-12-28','c8100000-0000-4000-8000-000000000001',repeat('b',64),
+      jsonb_build_object('schemaVersion','plant-analysis-evidence-snapshot-v1',
+        'assemblerVersion','a1-differential-input-v1',
+        'tenantId','c1100000-0000-4000-8000-000000000001',
+        'cycleId','c7100000-0000-4000-8000-000000000001','asOfDate','2026-12-28'),
+      0,0,0,0,0,'c3100000-0000-4000-8000-000000000001'
+    );
+    RAISE EXCEPTION 'duplicate snapshot idempotency key unexpectedly succeeded';
+  EXCEPTION WHEN unique_violation THEN NULL;
+  END;
+  BEGIN
     UPDATE plant_analysis_evidence_snapshots
     SET snapshot_document=jsonb_set(snapshot_document,'{quality}', '{"changed":true}'::jsonb)
     WHERE client_mutation_id='c8100000-0000-4000-8000-000000000001';
