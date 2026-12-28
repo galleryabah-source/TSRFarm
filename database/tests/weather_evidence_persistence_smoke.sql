@@ -236,5 +236,26 @@ BEGIN
 END;
 $weather_runtime$;
 
+-- The dedicated worker runtime is tenant-scoped and cannot read farm,
+-- membership, or queue control-plane tables directly.
+RESET ROLE;
+SET LOCAL ROLE weather_ingestion_runtime;
+SELECT set_config('app.tenant_id','71000000-0000-4000-8000-000000000001',true);
+DO $weather_worker_runtime$
+DECLARE visible_locations integer;
+BEGIN
+  SELECT count(*) INTO visible_locations FROM weather_locations;
+  IF visible_locations <> 1 THEN
+    RAISE EXCEPTION 'Weather worker RLS scope expected one Alpha location, got %', visible_locations;
+  END IF;
+  BEGIN
+    PERFORM count(*) FROM farms;
+    RAISE EXCEPTION 'Weather worker unexpectedly read farm operational data';
+  EXCEPTION WHEN insufficient_privilege THEN NULL;
+  END;
+END;
+$weather_worker_runtime$;
+RESET ROLE;
+
 ROLLBACK;
 \echo 'Weather persistence schema, provenance, tenant RLS and immutable evidence checks passed.'
