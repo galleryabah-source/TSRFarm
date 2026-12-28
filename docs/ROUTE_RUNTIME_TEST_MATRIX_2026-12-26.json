@@ -1457,11 +1457,28 @@
       "candidate_test_suites": [
         "operations.integration.test.ts"
       ],
-      "evidence_status": "suite_candidate_only_not_route_accepted",
-      "required_next_step": "Review the specific method/handler assertions within the named operations integration case, especially role, assignment, cycle ownership and before/after ledger/inventory/audit state. Candidate mapping alone is not acceptance.",
+      "evidence_status": "route_runtime_accepted",
+      "required_next_step": "Retain exact-head PostgreSQL runtime evidence for role authorization, completed-task guard, observation linkage, idempotency, atomic audit rollback and append-only history; reassess if policy or handler changes.",
       "candidate_test_names": [
         "agricultural operations enforce role, assignment, cycle integrity and offline idempotency"
-      ]
+      ],
+      "runtime_acceptance": {
+        "test_suite": "operations.integration.test.ts",
+        "test_name": "agricultural operations enforce role, assignment, cycle integrity and offline idempotency",
+        "exact_head_sha": "89d400bc7749387d452534d7265daf8ab52ed917",
+        "ci_run_id": 52224191823,
+        "ci_job": "api-postgres-integration",
+        "assertions": [
+          "POST outcome-evaluations returns HTTP 201 for owner and HTTP 200 idempotent replay for agronomist and admin.",
+          "POST outcome-evaluations is denied with HTTP 403 for farm_manager, field_worker and viewer; denied writes append no audit event.",
+          "Assessment of an incomplete care task returns HTTP 409 CARE_TASK_NOT_COMPLETED.",
+          "Evaluation must reference the canonical follow-up observation; duplicate evaluation of the same follow-up returns HTTP 409 OUTCOME_ALREADY_EVALUATED.",
+          "Reusing the same clientMutationId with a changed payload returns HTTP 409 IDEMPOTENCY_KEY_REUSED.",
+          "A forced audit insert failure returns HTTP 500 and rolls back both the evaluation row and its audit event.",
+          "A successful evaluation produces exactly one care_task.outcome_evaluated audit event; final history contains exactly one evaluation."
+        ],
+        "scope_note": "Executed against disposable PostgreSQL using app_runtime_ci. The API PostgreSQL integration job, API build/unit, browser sync E2E, container build, database migration/RLS, PostGIS smoke and disposable PostgreSQL staging rehearsal all succeeded for exact code head 89d400bc7749387d452534d7265daf8ab52ed917. This acceptance is limited to POST outcome-evaluations; GET history route #48 is separately accepted."
+      }
     },
     {
       "route_id": 50,
