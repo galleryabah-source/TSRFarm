@@ -374,8 +374,8 @@ DECLARE
     'knowledge_claims',
     'knowledge_document_versions',
     'knowledge_documents',
-    'knowledge_revisions',
     'knowledge_revision_claims',
+    'knowledge_revisions',
     'knowledge_reviews',
     'knowledge_sources',
     'knowledge_topics'
