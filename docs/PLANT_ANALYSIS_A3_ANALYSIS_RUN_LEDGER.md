@@ -27,6 +27,12 @@ Create a run:
 
 Permission: `plant_health:assess`. Body contains only a required UUID `clientMutationId`. The server loads the exact snapshot by tenant/cycle/ID and derives every other trusted input from that snapshot and the governed PostgreSQL read models.
 
+List recent runs:
+
+`GET /api/v1/tenants/:tenantId/planting-cycles/:cycleId/plant-analysis/runs?limit=10`
+
+Permission: `plant_health:read`. The bounded history returns at most 25 run metadata records and verifies that the cycle belongs to the active tenant.
+
 Read a run:
 
 `GET /api/v1/tenants/:tenantId/planting-cycles/:cycleId/plant-analysis/evidence-snapshots/:snapshotId/runs/:runId`
