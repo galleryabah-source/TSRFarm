@@ -122,7 +122,9 @@ export async function getWeatherContext(
     return unavailable("location_unavailable", "Koordinat lokasi kebun belum tersedia atau tidak valid.");
   }
 
-  const cacheKey = `${latitude.toFixed(4)}:${longitude.toFixed(4)}:${timezone ?? "auto"}`;
+  // Keep full coordinate precision: rounding can reuse a previous farm point's cache
+  // after a small but legitimate location edit and misattribute weather evidence.
+  const cacheKey = `${latitude}:${longitude}:${timezone ?? "auto"}`;
   const now = (options.now ?? Date.now)();
   const cached = cache.get(cacheKey);
   if (!options.forceRefresh && cached && cached.expiresAt > now) return cached.value;
