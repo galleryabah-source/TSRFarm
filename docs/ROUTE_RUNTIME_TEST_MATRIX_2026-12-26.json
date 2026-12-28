@@ -10,7 +10,7 @@
   "test_source_blobs": {
     "tenant.integration.test.ts": "6f0c11daf3db51f8aa5302ca9d452551e5b11664",
     "cultivation.integration.test.ts": "5660b2bb4116a154c42c9a591c9f85695d7d6bae",
-    "operations.integration.test.ts": "bd4238981bc9f73b6af5b4e7a7b2c20e1bc58eaa",
+    "operations.integration.test.ts": "e4e331cccb8cd16015c4238b537fa23d366c8310",
     "devices.integration.test.ts": "cfdacfb8d459bb770701f5dab7067ddc43724f79",
     "plant-health-security.integration.test.ts": "782866cf183e2239f984d0c9361ab32fbe4f9c60",
     "soil-health.integration.test.ts": "413789be1982da508b4c1e444e66c6c2ed6fe94a",
@@ -45,12 +45,27 @@
       "candidate_test_suites": [
         "crops.test.ts"
       ],
-      "evidence_status": "suite_candidate_only_not_route_accepted",
-      "required_next_step": "Add an explicit runtime test reference and verify method, role, object ownership, additional guards, and denied-write side-effect assertions.",
+      "evidence_status": "route_handler_contract_accepted",
+      "required_next_step": "Retain handler-contract evidence only. The mocked Pool test does not establish live PostgreSQL grants or publication-view privileges; keep those covered by migration and database security tests.",
       "candidate_test_names": [
         "crop search uses only the published PostgreSQL view and parameterized SQL",
         "unpublished or missing crop profile returns 404"
-      ]
+      ],
+      "contract_acceptance": {
+        "evidence_kind": "http_handler_unit_with_mocked_database",
+        "test_suite": "crops.test.ts",
+        "test_name": "crop search uses only the published PostgreSQL view and parameterized SQL",
+        "exact_head_sha": "89d400bc7749387d452534d7265daf8ab52ed917",
+        "ci_run_id": 52224191823,
+        "ci_job": "api-build-and-test",
+        "assertions": [
+          "GET /api/v1/crops responds through the registered public Fastify route with the expected crop search result and pagination total.",
+          "Search reads from published_crop_encyclopedia only and binds query and limit/offset values as SQL parameters.",
+          "Search handler does not depend on AI credentials or model-provider integrations.",
+          "Repeated non-scalar query parameters and invalid crop groups return 400 before any database query."
+        ],
+        "scope_note": "Handler contract only. The test uses a mocked Pool and does not prove live PostgreSQL publication privileges or tenant RLS. This encyclopedia route is intentionally public and has no tenant-role matrix."
+      }
     },
     {
       "route_id": 2,
@@ -1346,11 +1361,25 @@
       "candidate_test_suites": [
         "operations.integration.test.ts"
       ],
-      "evidence_status": "suite_candidate_only_not_route_accepted",
-      "required_next_step": "Review the specific method/handler assertions within the named operations integration case, especially role, assignment, cycle ownership and before/after ledger/inventory/audit state. Candidate mapping alone is not acceptance.",
+      "evidence_status": "route_runtime_accepted",
+      "required_next_step": "Retain this exact PostgreSQL integration evidence; re-review if the route permission, task ownership, media lifecycle or idempotency contract changes.",
       "candidate_test_names": [
         "agricultural operations enforce role, assignment, cycle integrity and offline idempotency"
-      ]
+      ],
+      "runtime_acceptance": {
+        "test_suite": "operations.integration.test.ts",
+        "test_name": "agricultural operations enforce role, assignment, cycle integrity and offline idempotency",
+        "exact_head_sha": "89d400bc7749387d452534d7265daf8ab52ed917",
+        "ci_run_id": 52224191823,
+        "ci_job": "api-postgres-integration",
+        "assertions": [
+          "POST /api/v1/tenants/:tenantId/planting-cycles/:cycleId/care-tasks/apply-template returns 200 for owner and authorized admin, farm_manager and agronomist roles.",
+          "Applying the same published template version again is an idempotent no-op with createdCount 0.",
+          "field_worker and viewer receive 403; subsequent task listing proves no additional tasks were created and care authorization audit counts remain unchanged.",
+          "Applying an Alpha template version through a Beta tenant/cycle scope returns 404."
+        ],
+        "scope_note": "Registered Fastify route exercised against disposable PostgreSQL with restricted app_runtime_ci runtime credentials, signed OIDC identities and tenant-scoped fixtures. Acceptance is limited to this exact route pattern."
+      }
     },
     {
       "route_id": 45,
@@ -1380,11 +1409,25 @@
       "candidate_test_suites": [
         "operations.integration.test.ts"
       ],
-      "evidence_status": "suite_candidate_only_not_route_accepted",
-      "required_next_step": "Review the specific method/handler assertions within the named operations integration case, especially role, assignment, cycle ownership and before/after ledger/inventory/audit state. Candidate mapping alone is not acceptance.",
+      "evidence_status": "route_runtime_accepted",
+      "required_next_step": "Retain this exact PostgreSQL integration evidence; re-review if the route permission, task ownership, media lifecycle or idempotency contract changes.",
       "candidate_test_names": [
         "agricultural operations enforce role, assignment, cycle integrity and offline idempotency"
-      ]
+      ],
+      "runtime_acceptance": {
+        "test_suite": "operations.integration.test.ts",
+        "test_name": "agricultural operations enforce role, assignment, cycle integrity and offline idempotency",
+        "exact_head_sha": "89d400bc7749387d452534d7265daf8ab52ed917",
+        "ci_run_id": 52224191823,
+        "ci_job": "api-postgres-integration",
+        "assertions": [
+          "POST /api/v1/tenants/:tenantId/care-tasks/:taskId/start returns 200 for owner, admin, farm_manager and agronomist lifecycle roles.",
+          "An assigned field_worker can start their own task; a field_worker assigned to a different membership's task receives 403 and the task remains assigned.",
+          "An unassigned viewer start attempt receives 403.",
+          "Starting a task records the in-progress state and start timestamp; reassignment while work is in progress is rejected with 409."
+        ],
+        "scope_note": "Registered Fastify route exercised against disposable PostgreSQL with restricted app_runtime_ci runtime credentials, signed OIDC identities and tenant-scoped fixtures. Acceptance is limited to this exact route pattern."
+      }
     },
     {
       "route_id": 47,
@@ -1609,11 +1652,25 @@
       "candidate_test_suites": [
         "operations.integration.test.ts"
       ],
-      "evidence_status": "suite_candidate_only_not_route_accepted",
-      "required_next_step": "Review the specific method/handler assertions within the named operations integration case, especially role, assignment, cycle ownership and before/after ledger/inventory/audit state. Candidate mapping alone is not acceptance.",
+      "evidence_status": "route_runtime_accepted",
+      "required_next_step": "Retain this exact PostgreSQL integration evidence; re-review if the route permission, task ownership, media lifecycle or idempotency contract changes.",
       "candidate_test_names": [
         "agricultural operations enforce role, assignment, cycle integrity and offline idempotency"
-      ]
+      ],
+      "runtime_acceptance": {
+        "test_suite": "operations.integration.test.ts",
+        "test_name": "agricultural operations enforce role, assignment, cycle integrity and offline idempotency",
+        "exact_head_sha": "89d400bc7749387d452534d7265daf8ab52ed917",
+        "ci_run_id": 52224191823,
+        "ci_job": "api-postgres-integration",
+        "assertions": [
+          "POST /api/v1/tenants/:tenantId/care-tasks/:taskId/media/:assetId/confirm returns the canonical asset on exact replay for owner, admin, farm_manager, agronomist and field_worker.",
+          "A viewer receives 403 before a consumed upload intent can be inspected.",
+          "A Beta owner attempting to confirm an Alpha task asset receives 404; the same foreign-tenant boundary is asserted for media gallery reads.",
+          "The confirmation replay is explicitly asserted as replayed=true with the same canonical media asset ID."
+        ],
+        "scope_note": "Registered Fastify route exercised against disposable PostgreSQL with restricted app_runtime_ci runtime credentials, signed OIDC identities and tenant-scoped fixtures. Acceptance is limited to this exact route pattern."
+      }
     },
     {
       "route_id": 55,
