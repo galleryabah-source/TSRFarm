@@ -84,7 +84,8 @@ test("shutdown during weather provider I/O leaves the CIME lease unacknowledged"
     controller.abort(new Error("test shutdown"));
     const result = await batch;
 
-    assert.deepEqual(result, { claimed: 1, processed: 1 });
+    assert.deepEqual(result, { claimed: 1, processed: 0 },
+      "a lease interrupted during provider I/O is claimed but not counted as processed");
     assert.ok(calls.some(sql => sql === "BEGIN"));
     assert.ok(calls.some(sql => sql === "COMMIT"));
     assert.equal(calls.some(sql => sql.includes("cime_ack_weather_location")), false,
