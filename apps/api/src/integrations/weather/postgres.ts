@@ -243,10 +243,38 @@ export async function recordWeatherProviderFailure(
   client: PoolClient,
   tenantId: string,
   location: WeatherLocationRecord,
+  membershipId: string,
   status: WeatherContext["status"],
   reason: string | null
 ): Promise<void> {
   if (status !== "provider_unavailable" && status !== "invalid_response" && status !== "stale") return;
+  const attemptedAt = new Date().toISOString();
+  const failureSummary = (reason || "Weather provider unavailable").slice(0, 1000);
+  const failureHash = sha256({
+    tenantId, locationId: location.id, locationRevision: location.locationRevision,
+    latitude: location.latitude, longitude: location.longitude,
+    status, attemptedAt, failureSummary
+  });
+  await client.query(
+    `INSERT INTO weather_ingestion_runs(
+       tenant_id, location_id, location_revision, latitude, longitude,
+       provider_code, requested_product, status, attempt_count, idempotency_key,
+       request_hash, started_at, completed_at, next_attempt_at,
+       last_error_code, last_error_summary, created_by_membership_id
+     )
+     VALUES (
+       $1,$2,$3,$4,$5,$6,'all','failed',1,$7,$8,
+       $9::timestamptz,$9::timestamptz,$9::timestamptz + interval '10 minutes',
+       $10,$11,$12
+     )
+     ON CONFLICT DO NOTHING`,
+    [
+      tenantId, location.id, location.locationRevision, location.latitude,
+      location.longitude, PROVIDER,
+      `open-meteo:failed:${location.locationRevision}:${attemptedAt}:${failureHash}`,
+      failureHash, attemptedAt, status, failureSummary, membershipId
+    ]
+  );
   await client.query(
     `INSERT INTO weather_provider_status(
        tenant_id, location_id, provider_code, location_revision, latitude, longitude,
@@ -269,7 +297,7 @@ export async function recordWeatherProviderFailure(
     [
       tenantId, location.id, PROVIDER, location.locationRevision,
       location.latitude, location.longitude, status,
-      (reason || "Weather provider unavailable").slice(0, 1000)
+      failureSummary
     ]
   );
 }
