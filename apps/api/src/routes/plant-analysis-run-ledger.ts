@@ -89,7 +89,10 @@ type RuleManifestEntry = {
 
 const RUN_CONTRACT_VERSION = "plant-analysis-run-v1";
 const A3_ENGINE_VERSION = "a3-engine-v1";
-const CLAIM_LIMIT = 500;
+const CLAIM_LIMIT = 200;
+const A2_DOCUMENT_BYTE_LIMIT = 1_800_000;
+const RULE_MANIFEST_BYTE_LIMIT = 450_000;
+const RESULT_DOCUMENT_BYTE_LIMIT = 3_800_000;
 const RULE_SET_LIMIT = 100;
 const uuid = { type: "string", format: "uuid" };
 const paramsSchema = {
@@ -551,7 +554,21 @@ export async function registerPlantAnalysisRunLedgerRoutes(
             "Tidak ada AI, probabilitas terkalibrasi, pemeringkatan otomatis atau rekomendasi treatment."
           ]
         };
-        const resultSha256 = sha256(canonicalJson(resultBase));
+        const resultBaseJson = canonicalJson(resultBase);
+        const a2ResultJson = canonicalJson(a2ResultDocument);
+        const ruleSetManifestJson = canonicalJson(ruleSetManifest);
+        if (Buffer.byteLength(a2ResultJson,"utf8")>A2_DOCUMENT_BYTE_LIMIT ||
+            Buffer.byteLength(ruleSetManifestJson,"utf8")>RULE_MANIFEST_BYTE_LIMIT ||
+            Buffer.byteLength(resultBaseJson,"utf8")>RESULT_DOCUMENT_BYTE_LIMIT) {
+          return {
+            statusCode:422,
+            body:{error:{
+              code:"ANALYSIS_RUN_PROVENANCE_TOO_LARGE",
+              message:"Provenance atau hasil analisis melebihi batas penyimpanan; tidak ada run parsial yang disimpan."
+            }}
+          };
+        }
+        const resultSha256 = sha256(resultBaseJson);
         const resultDocument = {...resultBase,resultSha256};
 
         const inserted = await client.query<{
@@ -572,7 +589,7 @@ export async function registerPlantAnalysisRunLedgerRoutes(
           actor.tenantId,snapshot.cycleId,snapshotRow.id,RUN_CONTRACT_VERSION,
           snapshot.asOfDate,A3_ENGINE_VERSION,analysisStatus,req.body.clientMutationId,
           snapshotRow.contentSha256,inputSha256,a2ResultSha256,ruleSetManifestSha256,
-          resultSha256,canonicalJson(a2ResultDocument),canonicalJson(ruleSetManifest),
+          resultSha256,a2ResultJson,ruleSetManifestJson,
           canonicalJson(resultDocument),actor.membershipId
         ]);
 
@@ -595,11 +612,12 @@ export async function registerPlantAnalysisRunLedgerRoutes(
 
         const existing = await client.query<{
           id:string; inputSha256:string; resultSha256:string; evidenceSnapshotId:string;
-          snapshotSha256:string; analysisStatus:string; createdAt:Date|string;
+          snapshotSha256:string; analysisStatus:string; createdAt:Date|string; result:unknown;
         }>(`
           SELECT id,input_sha256 AS "inputSha256",result_sha256 AS "resultSha256",
             evidence_snapshot_id AS "evidenceSnapshotId",snapshot_sha256 AS "snapshotSha256",
-            analysis_status AS "analysisStatus",created_at AS "createdAt"
+            analysis_status AS "analysisStatus",created_at AS "createdAt",
+            result_document AS result
           FROM plant_analysis_runs
           WHERE tenant_id=$1 AND planting_cycle_id=$2 AND client_mutation_id=$3
         `,[actor.tenantId,snapshot.cycleId,req.body.clientMutationId]);
@@ -613,7 +631,8 @@ export async function registerPlantAnalysisRunLedgerRoutes(
             cycleId:snapshot.cycleId,
             asOfDate:snapshot.asOfDate,
             engineVersion:A3_ENGINE_VERSION,
-            replayed:true
+            replayed:true,
+            result:previous.result
           }}
         };
       },
