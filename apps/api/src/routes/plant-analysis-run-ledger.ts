@@ -78,6 +78,11 @@ type SnapshotRow = {
 type RuleManifestEntry = {
   ruleSetId: string;
   ruleSetCode: string;
+  diagnosticDomain: string;
+  cropId: string;
+  countryCode: string;
+  regionCode: string | null;
+  cultivationSystem: string | null;
   revisionId: string;
   revisionNo: number;
   engineVersion: string;
@@ -381,6 +386,11 @@ export async function registerPlantAnalysisRunLedgerRoutes(
         const ruleSetManifest: RuleManifestEntry[] = ruleSetRows.map(row => ({
           ruleSetId: row.ruleSetId,
           ruleSetCode: row.ruleSetCode,
+          diagnosticDomain: row.diagnosticDomain,
+          cropId: row.cropId,
+          countryCode: row.countryCode,
+          regionCode: row.regionCode,
+          cultivationSystem: row.cultivationSystem,
           revisionId: row.revisionId,
           revisionNo: row.revisionNo,
           engineVersion: row.engineVersion,
