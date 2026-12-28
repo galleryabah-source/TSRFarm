@@ -9,6 +9,7 @@ export type EvidenceValidationIssue = {
     | "CANDIDATE_DUPLICATE"
     | "CANDIDATE_RULE_REFERENCE_INVALID"
     | "CANDIDATE_SOURCE_NOT_IN_A2"
+    | "CANDIDATE_SOURCE_NOT_IN_RULE"
     | "CANDIDATE_EVIDENCE_NOT_IN_RULE"
     | "CANDIDATE_EVIDENCE_NOT_IN_SNAPSHOT";
   reference?: string;
@@ -91,6 +92,7 @@ export function validateDiagnosisEvidenceReferences(args: {
       causeCode: string;
       evidenceFor: Set<string>;
       evidenceAgainst: Set<string>;
+      sourceClaimIds: Set<string>;
     }>();
     for (const evaluationValue of result.ruleEvaluations) {
       const evaluation = record(evaluationValue);
@@ -125,7 +127,8 @@ export function validateDiagnosisEvidenceReferences(args: {
       evaluations.set(ruleId, {
         causeCode,
         evidenceFor: new Set(evidenceFor),
-        evidenceAgainst: new Set(evidenceAgainst)
+        evidenceAgainst: new Set(evidenceAgainst),
+        sourceClaimIds: new Set(sourceClaimIds)
       });
     }
 
@@ -152,10 +155,13 @@ export function validateDiagnosisEvidenceReferences(args: {
       }
       const ruleEvidenceFor = new Set(associated.flatMap(item => item ? [...item.evidenceFor] : []));
       const ruleEvidenceAgainst = new Set(associated.flatMap(item => item ? [...item.evidenceAgainst] : []));
+      const ruleSourceClaims = new Set(associated.flatMap(item => item ? [...item.sourceClaimIds] : []));
       for (const claimId of sourceClaimIds) {
         checkedSourceReferences++;
         if (!allowedClaims.has(claimId)) {
           issues.push({ stageIndex, code: "CANDIDATE_SOURCE_NOT_IN_A2", reference: claimId });
+        } else if (!ruleSourceClaims.has(claimId)) {
+          issues.push({ stageIndex, code: "CANDIDATE_SOURCE_NOT_IN_RULE", reference: claimId });
         }
       }
       for (const evidenceId of evidenceFor) {
