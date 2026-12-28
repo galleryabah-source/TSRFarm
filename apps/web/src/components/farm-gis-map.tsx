@@ -42,7 +42,10 @@ function weatherFeature(
       status: weather.status,
       temperatureC: weather.current?.temperatureC ?? null,
       fetchedAt: weather.fetchedAt,
-      provider: weather.provider
+      observedAt: weather.current?.observedAt ?? null,
+      timezone: weather.timezone,
+      provider: weather.provider,
+      attribution: weather.attribution
     },
     geometry: { type: "Point", coordinates: [center.longitude, center.latitude] }
   };
