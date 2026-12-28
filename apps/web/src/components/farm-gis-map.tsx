@@ -5,15 +5,56 @@ import type { Map as MapLibreMap, GeoJSONSource, MapMouseEvent } from "maplibre-
 
 type Boundary = { type: "MultiPolygon"; coordinates: number[][][][] };
 type Plot = { id: string; name: string; boundary?: Boundary | null; boundaryRevision?: number | string };
+type WeatherMapContext = {
+  status: "available" | "stale" | "location_unavailable" | "provider_unavailable" | "invalid_response";
+  provider: string;
+  attribution: string;
+  fetchedAt: string | null;
+  timezone: string | null;
+  current: {
+    observedAt: string;
+    temperatureC: number | null;
+    relativeHumidityPct: number | null;
+    precipitationMm: number | null;
+    windSpeedKmh: number | null;
+  } | null;
+  reason: string | null;
+};
 type Props = {
   plots: Plot[];
   selectedPlotId: string;
   center?: { longitude: number; latitude: number } | null;
+  weatherContext?: WeatherMapContext | null;
   onSelectPlot(id: string): void;
   onSaveBoundary(plotId: string, boundary: Boundary, expectedRevision: number): Promise<void>;
 };
 
 type DraftPoint = [number, number];
+
+function weatherFeature(
+  center: Props["center"],
+  weather: WeatherMapContext | null | undefined
+): GeoJSON.Feature<GeoJSON.Point> | GeoJSON.FeatureCollection<GeoJSON.Point> {
+  if (!center || !weather) return { type: "FeatureCollection", features: [] };
+  return {
+    type: "Feature",
+    properties: {
+      status: weather.status,
+      temperatureC: weather.current?.temperatureC ?? null,
+      fetchedAt: weather.fetchedAt,
+      provider: weather.provider
+    },
+    geometry: { type: "Point", coordinates: [center.longitude, center.latitude] }
+  };
+}
+
+function weatherStatusLabel(status: WeatherMapContext["status"]): string {
+  if (status === "available") return "Terkini";
+  if (status === "stale") return "Data terakhir · stale";
+  if (status === "location_unavailable") return "Lokasi belum lengkap";
+  if (status === "invalid_response") return "Respons provider tidak valid";
+  return "Provider tidak tersedia";
+}
 const STYLE_URL = process.env.NEXT_PUBLIC_TSRFARM_MAP_STYLE_URL || "https://tiles.openfreemap.org/styles/liberty";
 
 function collection(plots: Plot[]): GeoJSON.FeatureCollection<GeoJSON.MultiPolygon> {
@@ -45,7 +86,7 @@ function boundsFor(plots: Plot[]): [[number, number], [number, number]] | null {
   return [[Math.min(...xs), Math.min(...ys)], [Math.max(...xs), Math.max(...ys)]];
 }
 
-export function FarmGisMap({ plots, selectedPlotId, center, onSelectPlot, onSaveBoundary }: Props) {
+export function FarmGisMap({ plots, selectedPlotId, center, weatherContext, onSelectPlot, onSaveBoundary }: Props) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const mapRef = useRef<MapLibreMap | null>(null);
   const selectedRef = useRef(selectedPlotId);
@@ -53,6 +94,7 @@ export function FarmGisMap({ plots, selectedPlotId, center, onSelectPlot, onSave
   const saveRef = useRef(onSaveBoundary);
   const selectRef = useRef(onSelectPlot);
   const centerRef = useRef(center);
+  const weatherRef = useRef(weatherContext);
   const drawingRef = useRef(false);
   const draftRef = useRef<DraftPoint[]>([]);
   const [ready, setReady] = useState(false);
@@ -67,6 +109,7 @@ export function FarmGisMap({ plots, selectedPlotId, center, onSelectPlot, onSave
   saveRef.current = onSaveBoundary;
   selectRef.current = onSelectPlot;
   centerRef.current = center;
+  weatherRef.current = weatherContext;
 
   const geojson = useMemo(() => collection(plots), [plots]);
 
@@ -121,6 +164,41 @@ export function FarmGisMap({ plots, selectedPlotId, center, onSelectPlot, onSave
           id: "tsrfarm-farm-center-point", type: "circle", source: "tsrfarm-farm-center",
           paint: { "circle-radius": 7, "circle-color": "#1d5e9b", "circle-stroke-width": 3, "circle-stroke-color": "#ffffff" }
         });
+        map.addSource("tsrfarm-weather-context", {
+          type: "geojson",
+          data: weatherFeature(centerRef.current, weatherRef.current)
+        });
+        const weatherColor: maplibregl.ExpressionSpecification = [
+          "match", ["get", "status"],
+          "available", "#17824e",
+          "stale", "#c17b1a",
+          "#7b8794"
+        ];
+        map.addLayer({
+          id: "tsrfarm-weather-context-ring",
+          type: "circle",
+          source: "tsrfarm-weather-context",
+          paint: {
+            "circle-radius": 14,
+            "circle-color": weatherColor,
+            "circle-opacity": 0.16,
+            "circle-stroke-color": weatherColor,
+            "circle-stroke-width": 2,
+            "circle-translate": [14, -14]
+          }
+        });
+        map.addLayer({
+          id: "tsrfarm-weather-context-dot",
+          type: "circle",
+          source: "tsrfarm-weather-context",
+          paint: {
+            "circle-radius": 4,
+            "circle-color": weatherColor,
+            "circle-stroke-color": "#ffffff",
+            "circle-stroke-width": 1.5,
+            "circle-translate": [14, -14]
+          }
+        });
         map.addSource("tsrfarm-boundary-draft", {
           type: "geojson",
           data: { type: "Feature", properties: {}, geometry: { type: "LineString", coordinates: [] } }
@@ -173,12 +251,14 @@ export function FarmGisMap({ plots, selectedPlotId, center, onSelectPlot, onSave
     centerSource?.setData(center
       ? { type: "Feature", properties: { label: "Pusat kebun" }, geometry: { type: "Point", coordinates: [center.longitude, center.latitude] } }
       : { type: "FeatureCollection", features: [] });
+    const weatherSource = map.getSource("tsrfarm-weather-context") as GeoJSONSource | undefined;
+    weatherSource?.setData(weatherFeature(center, weatherContext));
     const focusedBounds = boundsFor(plots.filter(plot => plot.id === selectedPlotId)) ?? boundsFor(plots);
     if (focusedBounds) map.fitBounds(focusedBounds, { padding: 56, maxZoom: 17, duration: 350 });
     if (map.getLayer("tsrfarm-plots-selected")) {
       map.setFilter("tsrfarm-plots-selected", ["==", ["get", "id"], selectedPlotId]);
     }
-  }, [geojson, selectedPlotId, plots, ready]);
+  }, [geojson, selectedPlotId, plots, ready, center, weatherContext]);
 
   useEffect(() => {
     const map = mapRef.current;
@@ -258,6 +338,24 @@ export function FarmGisMap({ plots, selectedPlotId, center, onSelectPlot, onSave
           </div>
         )}
       </div>
+      {weatherContext && <div className={`farm-gis-weather-context state-${weatherContext.status}`} role="status" aria-live="polite">
+        <span className="farm-gis-weather-symbol" aria-hidden="true">◉</span>
+        <div className="farm-gis-weather-copy">
+          <strong>Cuaca titik pusat kebun · {weatherStatusLabel(weatherContext.status)}</strong>
+          <span>
+            {weatherContext.current?.temperatureC == null
+              ? "Suhu terkini tidak tersedia"
+              : `${new Intl.NumberFormat("id-ID", { maximumFractionDigits: 1 }).format(weatherContext.current.temperatureC)}°C`}
+            {weatherContext.current?.relativeHumidityPct == null ? "" : ` · RH ${weatherContext.current.relativeHumidityPct}%`}
+            {weatherContext.current?.precipitationMm == null ? "" : ` · Hujan ${weatherContext.current.precipitationMm} mm`}
+          </span>
+          <small>{weatherContext.fetchedAt
+            ? `Diambil ${new Date(weatherContext.fetchedAt).toLocaleString("id-ID", { dateStyle: "medium", timeStyle: "short", timeZone: "Asia/Jakarta" })} WIB`
+            : weatherContext.reason || "Waktu pengambilan belum tersedia"}</small>
+          <small>{weatherContext.attribution}</small>
+        </div>
+        <span className="farm-gis-weather-legend">Titik cuaca ≠ raster petak</span>
+      </div>}
       {drawing && <p className="farm-gis-draw-hint">Klik peta untuk menambahkan titik sudut secara berurutan. Minimal 3 titik; klik Simpan batas untuk menutup polygon. Geometri akan divalidasi server sebelum disimpan.</p>}
       {error && <p className="error" role="alert">{error}{conflictRevision !== null ? ` Versi server terbaru: ${conflictRevision}. Geometri lokal tetap dipertahankan pada peta untuk ditinjau; jangan kirim ulang sebelum rekonsiliasi.` : ""}</p>}
       <div ref={containerRef} className="farm-gis-map-canvas" />
