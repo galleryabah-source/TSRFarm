@@ -618,6 +618,8 @@ export async function registerPlantAnalysisRunLedgerRoutes(
             statusCode:201,
             body:{data:{
               ...inserted.rows[0],
+              a2ResultSha256,
+              ruleSetManifestSha256,
               cycleId:snapshot.cycleId,
               snapshotId:snapshotRow.id,
               snapshotSha256:snapshotRow.contentSha256,
@@ -632,10 +634,13 @@ export async function registerPlantAnalysisRunLedgerRoutes(
 
         const existing = await client.query<{
           id:string; inputSha256:string; resultSha256:string; evidenceSnapshotId:string;
-          snapshotSha256:string; analysisStatus:string; createdAt:Date|string; result:unknown;
+          snapshotSha256:string; a2ResultSha256:string; ruleSetManifestSha256:string;
+          analysisStatus:string; createdAt:Date|string; result:unknown;
         }>(`
           SELECT id,input_sha256 AS "inputSha256",result_sha256 AS "resultSha256",
             evidence_snapshot_id AS "evidenceSnapshotId",snapshot_sha256 AS "snapshotSha256",
+            a2_result_sha256 AS "a2ResultSha256",
+            rule_set_manifest_sha256 AS "ruleSetManifestSha256",
             analysis_status AS "analysisStatus",created_at AS "createdAt",
             result_document AS result
           FROM plant_analysis_runs
