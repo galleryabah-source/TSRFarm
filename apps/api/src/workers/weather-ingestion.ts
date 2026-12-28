@@ -2,7 +2,6 @@ import "dotenv/config";
 import { Pool, type PoolClient } from "pg";
 import {
   persistWeatherContext,
-  readLastWeatherContext,
   recordWeatherProviderFailure,
   type WeatherLocationRecord
 } from "../integrations/weather/postgres.js";
