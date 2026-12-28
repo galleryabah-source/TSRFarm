@@ -1,0 +1,96 @@
+-- TSRFARM bounded cleanup for expired offline bootstrap snapshots.
+-- This capability may only remove sessions after their persisted expires_at.
+-- It does not enforce or choose tenant quota limits or alter the 24-hour TTL.
+
+BEGIN;
+
+DO $roles$
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname='bootstrap_cleanup_owner') THEN
+    CREATE ROLE bootstrap_cleanup_owner NOLOGIN NOSUPERUSER NOBYPASSRLS NOCREATEDB NOCREATEROLE NOREPLICATION NOINHERIT;
+  END IF;
+  IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname='bootstrap_cleanup_worker') THEN
+    CREATE ROLE bootstrap_cleanup_worker NOLOGIN NOSUPERUSER NOBYPASSRLS NOCREATEDB NOCREATEROLE NOREPLICATION NOINHERIT;
+  END IF;
+END
+$roles$;
+
+ALTER ROLE bootstrap_cleanup_owner NOLOGIN NOSUPERUSER NOBYPASSRLS NOCREATEDB NOCREATEROLE NOREPLICATION NOINHERIT;
+ALTER ROLE bootstrap_cleanup_worker NOLOGIN NOSUPERUSER NOBYPASSRLS NOCREATEDB NOCREATEROLE NOREPLICATION NOINHERIT;
+
+GRANT USAGE ON SCHEMA tsrfarm TO bootstrap_cleanup_owner, bootstrap_cleanup_worker;
+GRANT CREATE ON SCHEMA tsrfarm TO bootstrap_cleanup_owner;
+GRANT SELECT, DELETE ON TABLE tsrfarm.sync_bootstrap_sessions TO bootstrap_cleanup_owner;
+
+-- The function owner can see sessions solely to select expired rows. It cannot
+-- read or mutate any other tenant-owned table directly.
+DROP POLICY IF EXISTS sync_bootstrap_cleanup_owner_select ON tsrfarm.sync_bootstrap_sessions;
+CREATE POLICY sync_bootstrap_cleanup_owner_select
+  ON tsrfarm.sync_bootstrap_sessions
+  FOR SELECT TO bootstrap_cleanup_owner
+  USING (true);
+
+DROP POLICY IF EXISTS sync_bootstrap_cleanup_owner_delete ON tsrfarm.sync_bootstrap_sessions;
+CREATE POLICY sync_bootstrap_cleanup_owner_delete
+  ON tsrfarm.sync_bootstrap_sessions
+  FOR DELETE TO bootstrap_cleanup_owner
+  USING (expires_at <= clock_timestamp());
+
+CREATE OR REPLACE FUNCTION tsrfarm.cleanup_expired_bootstrap_sessions(
+  p_batch_size integer DEFAULT 100
+)
+RETURNS TABLE (
+  sessions_deleted integer,
+  items_deleted bigint,
+  payload_bytes_reclaimed bigint,
+  oldest_expired_age_seconds bigint
+)
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = pg_catalog, tsrfarm, pg_temp
+AS $function$
+BEGIN
+  IF p_batch_size IS NULL OR p_batch_size NOT BETWEEN 1 AND 500 THEN
+    RAISE EXCEPTION 'batch_size must be between 1 and 500'
+      USING ERRCODE = '22023';
+  END IF;
+
+  RETURN QUERY
+  WITH candidates AS (
+    SELECT s.id
+    FROM tsrfarm.sync_bootstrap_sessions s
+    WHERE s.expires_at <= clock_timestamp()
+    ORDER BY s.expires_at, s.id
+    LIMIT p_batch_size
+    FOR UPDATE SKIP LOCKED
+  ),
+  deleted AS (
+    DELETE FROM tsrfarm.sync_bootstrap_sessions s
+    USING candidates c
+    WHERE s.id = c.id
+      AND s.expires_at <= clock_timestamp()
+    RETURNING s.item_count, s.payload_bytes
+  )
+  SELECT
+    count(*)::integer,
+    COALESCE(sum(d.item_count), 0)::bigint,
+    COALESCE(sum(d.payload_bytes), 0)::bigint,
+    COALESCE((
+      SELECT floor(extract(epoch FROM (clock_timestamp() - min(s.expires_at))))::bigint
+      FROM tsrfarm.sync_bootstrap_sessions s
+      WHERE s.expires_at <= clock_timestamp()
+    ), 0)::bigint
+  FROM deleted d;
+END;
+$function$;
+
+ALTER FUNCTION tsrfarm.cleanup_expired_bootstrap_sessions(integer)
+  OWNER TO bootstrap_cleanup_owner;
+
+REVOKE ALL ON FUNCTION tsrfarm.cleanup_expired_bootstrap_sessions(integer) FROM PUBLIC;
+REVOKE ALL ON FUNCTION tsrfarm.cleanup_expired_bootstrap_sessions(integer) FROM app_runtime;
+REVOKE ALL ON FUNCTION tsrfarm.cleanup_expired_bootstrap_sessions(integer) FROM app_runtime_ci;
+GRANT EXECUTE ON FUNCTION tsrfarm.cleanup_expired_bootstrap_sessions(integer)
+  TO bootstrap_cleanup_worker;
+
+COMMIT;
