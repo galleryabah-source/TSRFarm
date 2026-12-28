@@ -67,13 +67,14 @@ INSERT INTO plant_analysis_evidence_snapshots (
 
 INSERT INTO plant_analysis_runs (
  tenant_id,planting_cycle_id,evidence_snapshot_id,run_contract_version,
- as_of_date,engine_version,analysis_status,client_mutation_id,snapshot_sha256,
+ snapshot_schema_version,snapshot_assembler_version,a2_contract_version,as_of_date,engine_version,analysis_status,client_mutation_id,snapshot_sha256,
  input_sha256,a2_result_sha256,rule_set_manifest_sha256,result_sha256,
  a2_result_document,rule_set_manifest,result_document,created_by_membership_id
 ) VALUES (
  'f1100000-0000-4000-8000-000000000001','f7100000-0000-4000-8000-000000000001',
  (SELECT id FROM plant_analysis_evidence_snapshots WHERE tenant_id='f1100000-0000-4000-8000-000000000001'),
- 'plant-analysis-run-v1',DATE '2026-12-28','a3-engine-v1','no_rules_available',
+ 'plant-analysis-run-v1','plant-analysis-evidence-snapshot-v1','a1-differential-input-v1','a2-applicability-v1',
+ DATE '2026-12-28','a3-engine-v1','no_rules_available',
  'f9100000-0000-4000-8000-000000000001',repeat('a',64),repeat('b',64),
  repeat('c',64),repeat('d',64),repeat('e',64),
  jsonb_build_array(jsonb_build_object('historicalStageId',NULL,'applicability',jsonb_build_object('fingerprint',repeat('f',64)))),
@@ -83,7 +84,10 @@ INSERT INTO plant_analysis_runs (
   'tenantId','f1100000-0000-4000-8000-000000000001',
   'cycleId','f7100000-0000-4000-8000-000000000001',
   'snapshotId',(SELECT id::text FROM plant_analysis_evidence_snapshots WHERE tenant_id='f1100000-0000-4000-8000-000000000001'),
-  'snapshotSha256',repeat('a',64),'asOfDate','2026-12-28',
+  'snapshotSha256',repeat('a',64),
+  'snapshotSchemaVersion','plant-analysis-evidence-snapshot-v1',
+  'snapshotAssemblerVersion','a1-differential-input-v1',
+  'a2ContractVersion','a2-applicability-v1','asOfDate','2026-12-28',
   'engineVersion','a3-engine-v1','analysisStatus','no_rules_available',
   'inputSha256',repeat('b',64),'a2ResultSha256',repeat('c',64),
   'ruleSetManifestSha256',repeat('d',64),'resultSha256',repeat('e',64)
@@ -108,11 +112,11 @@ BEGIN
   BEGIN
     INSERT INTO plant_analysis_runs (
       tenant_id,planting_cycle_id,evidence_snapshot_id,run_contract_version,
-      as_of_date,engine_version,analysis_status,client_mutation_id,snapshot_sha256,
+      snapshot_schema_version,snapshot_assembler_version,a2_contract_version,as_of_date,engine_version,analysis_status,client_mutation_id,snapshot_sha256,
       input_sha256,a2_result_sha256,rule_set_manifest_sha256,result_sha256,
       a2_result_document,rule_set_manifest,result_document,created_by_membership_id
     ) SELECT tenant_id,planting_cycle_id,evidence_snapshot_id,run_contract_version,
-      as_of_date,engine_version,analysis_status,client_mutation_id,snapshot_sha256,
+      snapshot_schema_version,snapshot_assembler_version,a2_contract_version,as_of_date,engine_version,analysis_status,client_mutation_id,snapshot_sha256,
       input_sha256,a2_result_sha256,rule_set_manifest_sha256,result_sha256,
       a2_result_document,rule_set_manifest,result_document,created_by_membership_id
       FROM plant_analysis_runs
@@ -123,11 +127,11 @@ BEGIN
   BEGIN
     INSERT INTO plant_analysis_runs (
       tenant_id,planting_cycle_id,evidence_snapshot_id,run_contract_version,
-      as_of_date,engine_version,analysis_status,client_mutation_id,snapshot_sha256,
+      snapshot_schema_version,snapshot_assembler_version,a2_contract_version,as_of_date,engine_version,analysis_status,client_mutation_id,snapshot_sha256,
       input_sha256,a2_result_sha256,rule_set_manifest_sha256,result_sha256,
       a2_result_document,rule_set_manifest,result_document,created_by_membership_id
     ) SELECT 'f1200000-0000-4000-8000-000000000001',planting_cycle_id,evidence_snapshot_id,
-      run_contract_version,as_of_date,engine_version,analysis_status,
+      run_contract_version,snapshot_schema_version,snapshot_assembler_version,a2_contract_version,as_of_date,engine_version,analysis_status,
       'fa100000-0000-4000-8000-000000000001',snapshot_sha256,input_sha256,
       a2_result_sha256,rule_set_manifest_sha256,result_sha256,a2_result_document,
       rule_set_manifest,result_document,'f3200000-0000-4000-8000-000000000001'
@@ -148,11 +152,11 @@ BEGIN
   IF n<>1 THEN RAISE EXCEPTION 'Tenant A run visibility mismatch: %',n; END IF;
   INSERT INTO plant_analysis_runs (
     tenant_id,planting_cycle_id,evidence_snapshot_id,run_contract_version,
-    as_of_date,engine_version,analysis_status,client_mutation_id,snapshot_sha256,
+    snapshot_schema_version,snapshot_assembler_version,a2_contract_version,as_of_date,engine_version,analysis_status,client_mutation_id,snapshot_sha256,
     input_sha256,a2_result_sha256,rule_set_manifest_sha256,result_sha256,
     a2_result_document,rule_set_manifest,result_document,created_by_membership_id
   ) SELECT tenant_id,planting_cycle_id,evidence_snapshot_id,run_contract_version,
-    as_of_date,engine_version,analysis_status,'fb100000-0000-4000-8000-000000000001',
+    snapshot_schema_version,snapshot_assembler_version,a2_contract_version,as_of_date,engine_version,analysis_status,'fb100000-0000-4000-8000-000000000001',
     snapshot_sha256,input_sha256,a2_result_sha256,rule_set_manifest_sha256,result_sha256,
     a2_result_document,rule_set_manifest,result_document,created_by_membership_id
     FROM plant_analysis_runs WHERE tenant_id='f1100000-0000-4000-8000-000000000001'
