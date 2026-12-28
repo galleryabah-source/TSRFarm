@@ -89,7 +89,7 @@ export function PlantAnalysisAdvisoryPanel({
   if(!review)return[];
   if(review.decision==="differential_accepted")return["explain_evidence","request_observation","request_measurement"];
   if(review.decision==="more_evidence_required")return["request_observation","request_measurement","request_expert_or_lab_review"];
-  if(review.decision==="escalated_for_expert")return["request_expert_or_lab_review","escalate_to_competent_authority"];
+  if(review.decision==="escalated_for_expert")return["escalate_to_competent_authority"];
   return[];
  },[review]);
 
