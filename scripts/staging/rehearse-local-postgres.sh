@@ -133,7 +133,8 @@ for migration in \
   0053_plot_boundary_revision.sql \
   0054_plot_boundary_mutation_receipts.sql \
   0055_revoke_runtime_hard_delete.sql \
-  0056_tenant_scope_bootstrap_session_items.sql; do
+  0056_tenant_scope_bootstrap_session_items.sql \
+  0057_weather_evidence_persistence.sql; do
   psql_file "database/migrations/$migration"
 done
 
@@ -162,7 +163,8 @@ for test_file in \
   sync_device_identity_smoke.sql \
   production_costing_policy_smoke.sql \
   costing_decision_evidence_smoke.sql \
-  costing_run_snapshot_registry_smoke.sql; do
+  costing_run_snapshot_registry_smoke.sql \
+  weather_evidence_persistence_smoke.sql; do
   psql_file "database/tests/$test_file"
 done
 psql_file "database/tests/issuer_aware_identity_smoke.sql"
