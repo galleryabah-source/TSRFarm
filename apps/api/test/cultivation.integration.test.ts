@@ -769,6 +769,28 @@ test("cultivation lifecycle enforces crop ownership, transitions, observations a
       const a14ReplayedLink=a14IdenticalLinkResults.find(result=>result.statusCode===200);
       assert.equal(a14ReplayedLink?.json().data.replayed,true);
       assert.equal(a14ReplayedLink?.json().data.id,a14CreatedLink?.json().data.id);
+
+      // A15: an identical tenant mutation key and body cannot replay through
+      // a different cycle or run path. Route identity is validated before
+      // the idempotency replay lookup.
+      const a15WrongCycleReplay=await concurrencyApp.inject({
+        method:"POST",
+        url:`/api/v1/tenants/${tenantId}/planting-cycles/${cycleId}/plant-analysis/runs/${a7RunId}/advisories/${a7AdvisoryId}/followups`,
+        headers,
+        payload:a14IdenticalLinkPayload
+      });
+      assert.equal(a15WrongCycleReplay.statusCode,404,
+        "wrong cycle path must not replay an idempotent link from another cycle");
+
+      const a15WrongRunReplay=await concurrencyApp.inject({
+        method:"POST",
+        url:`/api/v1/tenants/${tenantId}/planting-cycles/${a7CycleId}/plant-analysis/runs/${analysisRunId}/advisories/${a7AdvisoryId}/followups`,
+        headers,
+        payload:a14IdenticalLinkPayload
+      });
+      assert.equal(a15WrongRunReplay.statusCode,404,
+        "wrong run path must not replay an idempotent link from another run");
+
     }finally{
       await concurrencyApp.close();
       await concurrencyPool.end();
