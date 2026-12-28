@@ -458,6 +458,108 @@ test("cultivation lifecycle enforces crop ownership, transitions, observations a
     });
     assert.equal(crossTenantAdvisoryHistory.statusCode,404);
 
+    // A7 uses a separate cycle so its baseline is captured in A1 before the run.
+    const a7CycleResponse=await snapshotRegistryApp.inject({
+      method:"POST",url:`/api/v1/tenants/${tenantId}/plots/${plotId}/planting-cycles`,headers,
+      payload:{cropId,name:"A7 Follow-up CI Cycle",plantedOn:"2026-12-01"}
+    });
+    assert.equal(a7CycleResponse.statusCode,201);
+    const a7CycleId=a7CycleResponse.json().data.id as string;
+    const a7BaselineResponse=await snapshotRegistryApp.inject({
+      method:"POST",url:`/api/v1/tenants/${tenantId}/planting-cycles/${a7CycleId}/observations`,headers,
+      payload:{clientMutationId:"a7000000-0000-4000-8000-000000000001",observedAt:"2026-12-20T03:00:00.000Z",
+        summary:"Baseline field observation for A7 follow-up test",
+        metrics:[{cropMetricId:"30000000-0000-4000-8000-000000000002",numericValue:18.5,unit:"cm"}]}
+    });
+    assert.equal(a7BaselineResponse.statusCode,201);
+    const a7BaselineId=a7BaselineResponse.json().data.id as string;
+    const a7Snapshot=await snapshotRegistryApp.inject({
+      method:"POST",url:`/api/v1/tenants/${tenantId}/planting-cycles/${a7CycleId}/plant-analysis/evidence-snapshots`,headers,
+      payload:{clientMutationId:"a7000000-0000-4000-8000-000000000002",asOfDate:"2026-12-21"}
+    });
+    assert.equal(a7Snapshot.statusCode,201);
+    const a7Run=await snapshotRegistryApp.inject({
+      method:"POST",url:`/api/v1/tenants/${tenantId}/planting-cycles/${a7CycleId}/plant-analysis/evidence-snapshots/${a7Snapshot.json().data.id}/runs`,headers,
+      payload:{clientMutationId:"a7000000-0000-4000-8000-000000000003"}
+    });
+    assert.equal(a7Run.statusCode,201);
+    const a7RunId=a7Run.json().data.id as string;
+    const a7Review=await snapshotRegistryApp.inject({
+      method:"POST",url:`/api/v1/tenants/${tenantId}/planting-cycles/${a7CycleId}/plant-analysis/runs/${a7RunId}/reviews`,
+      headers:{authorization:`Bearer ${roleTokens.agronomist}`},
+      payload:{clientMutationId:"a7000000-0000-4000-8000-000000000004",decision:"more_evidence_required",
+        rationale:"Observasi tambahan diperlukan sebelum interpretasi kondisi tanaman dapat dipastikan.",
+        candidateCodes:[],evidenceIds:[]}
+    });
+    assert.equal(a7Review.statusCode,201);
+    const a7Advisory=await snapshotRegistryApp.inject({
+      method:"POST",url:`/api/v1/tenants/${tenantId}/planting-cycles/${a7CycleId}/plant-analysis/runs/${a7RunId}/advisories`,
+      headers:{authorization:`Bearer ${roleTokens.agronomist}`},
+      payload:{clientMutationId:"a7000000-0000-4000-8000-000000000005",reviewId:a7Review.json().data.id,
+        action:"request_expert_or_lab_review",candidateCodes:[],evidenceIds:[]}
+    });
+    assert.equal(a7Advisory.statusCode,201);
+    const a7AdvisoryId=a7Advisory.json().data.id as string;
+    const a7FollowupObservation=await snapshotRegistryApp.inject({
+      method:"POST",url:`/api/v1/tenants/${tenantId}/planting-cycles/${a7CycleId}/observations`,headers,
+      payload:{clientMutationId:"a7000000-0000-4000-8000-000000000006",
+        observedAt:new Date(Date.now()+1000).toISOString(),
+        summary:"Follow-up field observation after advisory",
+        metrics:[{cropMetricId:"30000000-0000-4000-8000-000000000002",numericValue:19.1,unit:"cm"}]}
+    });
+    assert.equal(a7FollowupObservation.statusCode,201);
+    const a7FollowupObservationId=a7FollowupObservation.json().data.id as string;
+    const a7LinkPayload={clientMutationId:"a7000000-0000-4000-8000-000000000007",
+      observationId:a7FollowupObservationId,
+      contextNote:"Follow-up observation collected after the advisory for descriptive comparison."};
+    const a7Link=await snapshotRegistryApp.inject({
+      method:"POST",url:`/api/v1/tenants/${tenantId}/planting-cycles/${a7CycleId}/plant-analysis/runs/${a7RunId}/advisories/${a7AdvisoryId}/followups`,
+      headers,payload:a7LinkPayload
+    });
+    assert.equal(a7Link.statusCode,201);
+    const a7LinkReplay=await snapshotRegistryApp.inject({
+      method:"POST",url:`/api/v1/tenants/${tenantId}/planting-cycles/${a7CycleId}/plant-analysis/runs/${a7RunId}/advisories/${a7AdvisoryId}/followups`,
+      headers,payload:a7LinkPayload
+    });
+    assert.equal(a7LinkReplay.statusCode,200);
+    assert.equal(a7LinkReplay.json().data.replayed,true);
+    const a7FollowupHistory=await snapshotRegistryApp.inject({
+      method:"GET",url:`/api/v1/tenants/${tenantId}/planting-cycles/${a7CycleId}/plant-analysis/runs/${a7RunId}/advisories/${a7AdvisoryId}/followups`,headers
+    });
+    assert.equal(a7FollowupHistory.statusCode,200);
+    assert.equal(a7FollowupHistory.json().data.length,1);
+    assert.equal(a7FollowupHistory.json().data[0].observationId,a7FollowupObservationId);
+
+    const a7EvaluationPayload={clientMutationId:"a7000000-0000-4000-8000-000000000008",
+      followupLinkId:a7Link.json().data.id,baselineObservationId:a7BaselineId,outcome:"inconclusive",
+      summary:"Perubahan nilai tercatat, tetapi bukti ini tidak cukup untuk menyimpulkan manfaat atau sebab perubahan.",
+      uncertaintyNotes:"Satu metrik tidak cukup untuk atribusi kausal; diperlukan pengamatan lanjutan."};
+    const a7Evaluation=await snapshotRegistryApp.inject({
+      method:"POST",url:`/api/v1/tenants/${tenantId}/planting-cycles/${a7CycleId}/plant-analysis/runs/${a7RunId}/advisories/${a7AdvisoryId}/followup-evaluations`,
+      headers:{authorization:`Bearer ${roleTokens.agronomist}`},payload:a7EvaluationPayload
+    });
+    assert.equal(a7Evaluation.statusCode,201);
+    assert.equal(a7Evaluation.json().data.outcome,"inconclusive");
+    assert.equal(a7Evaluation.json().data.metricComparisons[0].change,"increased");
+    assert.equal(a7Evaluation.json().data.metricComparisons[0].interpretation,"observe_only");
+    const a7EvaluationReplay=await snapshotRegistryApp.inject({
+      method:"POST",url:`/api/v1/tenants/${tenantId}/planting-cycles/${a7CycleId}/plant-analysis/runs/${a7RunId}/advisories/${a7AdvisoryId}/followup-evaluations`,
+      headers:{authorization:`Bearer ${roleTokens.agronomist}`},payload:a7EvaluationPayload
+    });
+    assert.equal(a7EvaluationReplay.statusCode,200);
+    assert.equal(a7EvaluationReplay.json().replayed,true);
+    const a7EvaluationHistory=await snapshotRegistryApp.inject({
+      method:"GET",url:`/api/v1/tenants/${tenantId}/planting-cycles/${a7CycleId}/plant-analysis/runs/${a7RunId}/advisories/${a7AdvisoryId}/followup-evaluations`,headers
+    });
+    assert.equal(a7EvaluationHistory.statusCode,200);
+    assert.equal(a7EvaluationHistory.json().data.length,1);
+    const viewerCannotEvaluateA7=await snapshotRegistryApp.inject({
+      method:"POST",url:`/api/v1/tenants/${tenantId}/planting-cycles/${a7CycleId}/plant-analysis/runs/${a7RunId}/advisories/${a7AdvisoryId}/followup-evaluations`,
+      headers:{authorization:`Bearer ${viewerToken}`},
+      payload:{...a7EvaluationPayload,clientMutationId:"a7000000-0000-4000-8000-000000000009"}
+    });
+    assert.equal(viewerCannotEvaluateA7.statusCode,403);
+
     const crossTenantReviewHistory = await snapshotRegistryApp.inject({
       method: "GET",
       url: `/api/v1/tenants/${tenantId}/planting-cycles/${betaCycleId}/plant-analysis/runs/${analysisRunId}/reviews`,
