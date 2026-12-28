@@ -194,6 +194,8 @@ DECLARE
   missing_source_count integer;
   invalid_source_count integer;
   latest_agronomist_level integer;
+  agronomist_user_id uuid;
+  product_owner_user_id uuid;
   has_product_owner boolean;
 BEGIN
   IF TG_OP='INSERT' THEN
@@ -321,7 +323,8 @@ BEGIN
     IF NEW.approved_by_user_id IS NULL THEN
       RAISE EXCEPTION 'approval actor is required' USING ERRCODE='23514';
     END IF;
-    SELECT max(review_level) INTO latest_agronomist_level
+    SELECT reviewer_user_id,review_level
+      INTO agronomist_user_id,latest_agronomist_level
     FROM (
       SELECT DISTINCT ON (reviewer_user_id) reviewer_user_id,review_level,decision
       FROM tsrfarm.plant_analysis_rule_reviews
@@ -329,18 +332,26 @@ BEGIN
         AND reviewed_content_sha256=NEW.content_sha256
       ORDER BY reviewer_user_id,reviewed_at DESC,id DESC
     ) latest
-    WHERE decision='approved';
-    SELECT EXISTS (
-      SELECT 1 FROM (
-        SELECT DISTINCT ON (reviewer_user_id) reviewer_user_id,decision
-        FROM tsrfarm.plant_analysis_rule_reviews
-        WHERE revision_id=NEW.id AND reviewer_role='product_owner'
-          AND reviewed_content_sha256=NEW.content_sha256
-        ORDER BY reviewer_user_id,reviewed_at DESC,id DESC
-      ) latest WHERE decision='approved'
-    ) INTO has_product_owner;
+    WHERE decision='approved'
+    ORDER BY review_level DESC,reviewer_user_id
+    LIMIT 1;
+    SELECT reviewer_user_id INTO product_owner_user_id
+    FROM (
+      SELECT DISTINCT ON (reviewer_user_id) reviewer_user_id,decision
+      FROM tsrfarm.plant_analysis_rule_reviews
+      WHERE revision_id=NEW.id AND reviewer_role='product_owner'
+        AND reviewed_content_sha256=NEW.content_sha256
+      ORDER BY reviewer_user_id,reviewed_at DESC,id DESC
+    ) latest
+    WHERE decision='approved'
+    ORDER BY reviewer_user_id
+    LIMIT 1;
+    has_product_owner := product_owner_user_id IS NOT NULL;
     IF coalesce(latest_agronomist_level,0)<CASE WHEN NEW.risk_class='high' THEN 4 ELSE 3 END
-       OR NOT has_product_owner THEN
+       OR NOT has_product_owner
+       OR NEW.approved_by_user_id IS DISTINCT FROM product_owner_user_id
+       OR product_owner_user_id=NEW.created_by_user_id
+       OR agronomist_user_id=product_owner_user_id THEN
       RAISE EXCEPTION 'revision requires approved agronomist review (R3/R4) and product-owner review bound to the exact content hash'
         USING ERRCODE='23514';
     END IF;
