@@ -240,7 +240,7 @@ export async function registerPlantAnalysisSnapshotRegistryRoutes(
           evidenceCount>METRIC_LIMIT+CASE_LIMIT*2 ||
           byteLength>DOCUMENT_BYTE_LIMIT;
         if (isTruncated) return {
-          statusCode: truncated.statusCode,
+          statusCode: 422,
           body: {
             error: { code: "SNAPSHOT_INPUT_TRUNCATED", message: "Input melebihi batas snapshot; tidak ada snapshot parsial yang disimpan." },
             limits: {
