@@ -125,6 +125,10 @@ $function$;
 ALTER FUNCTION tsrfarm.cleanup_expired_bootstrap_sessions(integer,boolean)
   OWNER TO bootstrap_cleanup_owner;
 
+-- CREATE was required only to transfer function ownership; the NOLOGIN owner
+-- must not retain schema DDL capability after the migration completes.
+REVOKE CREATE ON SCHEMA tsrfarm FROM bootstrap_cleanup_owner;
+
 REVOKE ALL ON FUNCTION tsrfarm.cleanup_expired_bootstrap_sessions(integer,boolean) FROM PUBLIC;
 REVOKE ALL ON FUNCTION tsrfarm.cleanup_expired_bootstrap_sessions(integer,boolean) FROM app_runtime;
 REVOKE ALL ON FUNCTION tsrfarm.cleanup_expired_bootstrap_sessions(integer,boolean) FROM app_runtime_ci;
