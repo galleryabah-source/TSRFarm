@@ -133,7 +133,8 @@ for migration in \
   0053_plot_boundary_revision.sql \
   0054_plot_boundary_mutation_receipts.sql \
   0055_revoke_runtime_hard_delete.sql \
-  0056_tenant_scope_bootstrap_session_items.sql; do
+  0056_tenant_scope_bootstrap_session_items.sql \
+  0057_bootstrap_expiry_cleanup_worker.sql; do
   psql_file "database/migrations/$migration"
 done
 
@@ -155,6 +156,7 @@ for test_file in \
   cultivation_lifecycle_smoke.sql \
   offline_sync_schema_smoke.sql \
   bootstrap_quota_lifecycle_smoke.sql \
+  bootstrap_expiry_cleanup_smoke.sql \
   tenant_rls_smoke.sql \
   knowledge_maintenance_schema_smoke.sql \
   cime_monitor_worker_smoke.sql \
@@ -165,6 +167,10 @@ for test_file in \
   costing_run_snapshot_registry_smoke.sql; do
   psql_file "database/tests/$test_file"
 done
+psql_file "database/tests/prepare_bootstrap_cleanup_worker_login.sql"
+docker exec -e PGPASSWORD=ci-only-not-for-production -e PGOPTIONS="-c role=bootstrap_cleanup_worker -c search_path=tsrfarm" "$CONTAINER_NAME" \
+  psql -X -v ON_ERROR_STOP=1 -h 127.0.0.1 -U bootstrap_cleanup_ci -d "$DB_NAME" < "$ROOT_DIR/database/tests/bootstrap_cleanup_worker_login_smoke.sql"
+psql_file "database/tests/bootstrap_capacity_benchmark.sql"
 psql_file "database/tests/issuer_aware_identity_smoke.sql"
 psql_file "database/tests/tenant_rls_catalog_smoke.sql"
 PGHOST=127.0.0.1 PGPORT="$HOST_PORT" PGUSER=postgres PGPASSWORD="$POSTGRES_PASSWORD" PGDATABASE="$DB_NAME" \
