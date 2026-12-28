@@ -1,8 +1,8 @@
-# Local-only variables for Wrangler. Use a disposable local PostgreSQL database.
-
-# Supply values from a dedicated TSRFARM staging Supabase Auth project.
-AUTH_ISSUER=https://your-dedicated-tsrfarm-project.supabase.co/auth/v1
+# Local-only variables for Wrangler + Docker Container preview.
+DATABASE_URL=postgresql://ci:ci@127.0.0.1:5432/tsrfarm
+DATABASE_SSL=false
+AUTH_ISSUER=https://example.com/auth/v1
 AUTH_AUDIENCE=authenticated
-AUTH_JWKS_URL=https://your-dedicated-tsrfarm-project.supabase.co/auth/v1/.well-known/jwks.json
-SUPABASE_URL=https://your-dedicated-tsrfarm-project.supabase.co
-SUPABASE_SERVICE_ROLE_KEY=replace-with-server-only-staging-secret
+AUTH_JWKS_URL=https://example.com/auth/v1/.well-known/jwks.json
+SUPABASE_URL=https://example.supabase.co
+SUPABASE_SERVICE_ROLE_KEY=local-placeholder-not-a-real-secret
