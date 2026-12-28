@@ -298,3 +298,10 @@ Review records persist reviewer membership, role, rationale, selected candidate/
 - Advisory insert and initial immutable `created` event share one transaction; acknowledgement appends one immutable event with idempotent replay/conflict behavior.
 - API integration coverage checks agronomist-only creation, owner acknowledgement, replay, event-derived status, viewer denial and cross-tenant isolation.
 - No care task, treatment record, procurement or IoT command is created. Exact-head CI remains mandatory.
+
+### A6 Advisory Lifecycle — 2026-12-28
+
+- Added append-only `complete` and `withdraw` events with rationale, actor identity, event hash and idempotent replay.
+- Completion requires a prior acknowledgement; withdrawal/completion cannot overwrite an existing terminal event.
+- Current status is derived from immutable lifecycle events; advisory rows remain immutable.
+- No treatment efficacy claim, care-task creation or field execution is inferred from completion.
