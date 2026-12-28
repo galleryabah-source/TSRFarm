@@ -1344,11 +1344,26 @@
       "candidate_test_suites": [
         "operations.integration.test.ts"
       ],
-      "evidence_status": "suite_candidate_only_not_route_accepted",
-      "required_next_step": "Review the specific method/handler assertions within the named operations integration case, especially role, assignment, cycle ownership and before/after ledger/inventory/audit state. Candidate mapping alone is not acceptance.",
+      "evidence_status": "route_runtime_accepted",
+      "required_next_step": "Retain this exact PostgreSQL integration evidence; re-review if tenant permission, template ownership, publication lifecycle or crop/growth-stage validation changes.",
       "candidate_test_names": [
         "agricultural operations enforce role, assignment, cycle integrity and offline idempotency"
-      ]
+      ],
+      "runtime_acceptance": {
+        "test_suite": "operations.integration.test.ts",
+        "test_name": "agricultural operations enforce role, assignment, cycle integrity and offline idempotency",
+        "exact_head_sha": "89d400bc7749387d452534d7265daf8ab52ed917",
+        "ci_run_id": 52224191823,
+        "ci_job": "api-postgres-integration",
+        "assertions": [
+          "POST /api/v1/tenants/:tenantId/care-templates returns 201 for owner, admin, farm_manager and agronomist.",
+          "field_worker and viewer receive 403; follow-up collection read confirms denied templates were not persisted.",
+          "Audit evidence before and after denied writes is identical; denied requests do not append care-template publication audit events.",
+          "Template reads are tenant-scoped: Beta tenant cannot see Alpha template versions.",
+          "Published template revisions retain immutable prior versions and already-generated tasks remain linked to their original source template version."
+        ],
+        "scope_note": "Registered route exercised through Fastify against disposable PostgreSQL with signed tenant identities and restricted runtime credentials. Crop and growth-stage validation are implemented by handler; dedicated negative tests for invalid crop/stage references remain a follow-up, so this acceptance is limited to role, tenant ownership, publication and revision behavior."
+      }
     },
     {
       "route_id": 44,
