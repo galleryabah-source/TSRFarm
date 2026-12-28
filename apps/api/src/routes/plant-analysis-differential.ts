@@ -104,7 +104,7 @@ function sortedUnique(values: string[]): string[] {
   return [...new Set(values)].sort((a, b) => a < b ? -1 : a > b ? 1 : 0);
 }
 function metricValue(metric: MetricRow): string | number | boolean | null {
-  if (metric.valueType === "numeric" && metric.numericValue !== null) {
+  if (metric.valueType === "number" && metric.numericValue !== null) {
     const numeric = Number(metric.numericValue);
     return Number.isFinite(numeric) ? numeric : null;
   }
@@ -122,7 +122,7 @@ function buildEvidence(
     for (const metric of observation.metrics ?? []) {
       const value = metricValue(metric);
       if (value === null) continue;
-      const numeric = metric.valueType === "numeric";
+      const numeric = metric.valueType === "number";
       const canonicalUnit = numeric && metric.unit !== null &&
         metric.canonicalUnit !== null && metric.unit === metric.canonicalUnit;
       evidence.push({
