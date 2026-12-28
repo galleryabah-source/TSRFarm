@@ -1268,11 +1268,26 @@
       "candidate_test_suites": [
         "operations.integration.test.ts"
       ],
-      "evidence_status": "suite_candidate_only_not_route_accepted",
-      "required_next_step": "Review the specific method/handler assertions within the named operations integration case, especially role, assignment, cycle ownership and before/after ledger/inventory/audit state. Candidate mapping alone is not acceptance.",
+      "evidence_status": "route_runtime_accepted",
+      "required_next_step": "Retain the PostgreSQL integration evidence; revisit if care-task creation, cycle ownership, assignee validation, or audit semantics change.",
       "candidate_test_names": [
         "agricultural operations enforce role, assignment, cycle integrity and offline idempotency"
-      ]
+      ],
+      "runtime_acceptance": {
+        "test_suite": "operations.integration.test.ts",
+        "test_name": "agricultural operations enforce role, assignment, cycle integrity and offline idempotency",
+        "exact_head_sha": "47d660599a9020d97205eb2448f6106df663ddff",
+        "ci_run_id": 52224931934,
+        "ci_job": "api-postgres-integration",
+        "assertions": [
+          "POST /api/v1/tenants/:tenantId/planting-cycles/:cycleId/care-tasks creates a task with HTTP 201 for owner; exact idempotent replay returns HTTP 200 for admin, farm_manager and agronomist.",
+          "field_worker and viewer receive HTTP 403; denied tasks are absent from subsequent owner read and audit evidence is unchanged.",
+          "A planting cycle owned by another tenant is rejected with HTTP 404.",
+          "An inactive or foreign assignee is rejected with HTTP 400 INVALID_ASSIGNEE.",
+          "Invalid cycle/assignee attempts do not persist care tasks and do not append audit events."
+        ],
+        "scope_note": "Executed through the registered Fastify route against disposable PostgreSQL using app_runtime_ci. Role authorization, idempotent replay, nested cycle tenant ownership, assignee active-membership guard, persisted task state and audit side effects are asserted. The successful CI run is attached to the exact current branch head."
+      }
     },
     {
       "route_id": 41,
@@ -1407,11 +1422,25 @@
       "candidate_test_suites": [
         "operations.integration.test.ts"
       ],
-      "evidence_status": "suite_candidate_only_not_route_accepted",
-      "required_next_step": "Review the specific method/handler assertions within the named operations integration case, especially role, assignment, cycle ownership and before/after ledger/inventory/audit state. Candidate mapping alone is not acceptance.",
+      "evidence_status": "route_runtime_accepted",
+      "required_next_step": "Retain the PostgreSQL integration evidence; revisit if care-task assignment roles, tenant ownership, assignee validation, or audit semantics change.",
       "candidate_test_names": [
         "agricultural operations enforce role, assignment, cycle integrity and offline idempotency"
-      ]
+      ],
+      "runtime_acceptance": {
+        "test_suite": "operations.integration.test.ts",
+        "test_name": "agricultural operations enforce role, assignment, cycle integrity and offline idempotency",
+        "exact_head_sha": "47d660599a9020d97205eb2448f6106df663ddff",
+        "ci_run_id": 52224931934,
+        "ci_job": "api-postgres-integration",
+        "assertions": [
+          "PATCH /api/v1/tenants/:tenantId/care-tasks/:taskId/assignment is denied with HTTP 403 for field_worker and viewer; task assignee and audit evidence remain unchanged.",
+          "An inactive or foreign membership assignment is rejected with HTTP 400 INVALID_ASSIGNEE; task assignee remains unchanged and no audit event is appended.",
+          "admin, farm_manager and agronomist can assign a valid same-tenant active membership; owner can clear the assignment.",
+          "A tenant cannot assign a task owned by another tenant; the cross-tenant task ID returns HTTP 404."
+        ],
+        "scope_note": "Executed through the registered Fastify route against disposable PostgreSQL using app_runtime_ci. Assertions cover role boundary, valid assignment, invalid membership guard, task state, audit side effects and cross-tenant object ownership. The successful CI run is attached to the exact current branch head."
+      }
     },
     {
       "route_id": 46,
