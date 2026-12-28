@@ -137,7 +137,8 @@ for migration in \
   0057_weather_evidence_persistence.sql \
   0058_weather_location_revision_provenance.sql \
   0059_weather_cime_scheduler.sql \
-  0060_weather_location_revision_lock.sql; do
+  0060_weather_location_revision_lock.sql;
+  0061_bootstrap_expiry_cleanup_worker.sql; do
   psql_file "database/migrations/$migration"
 done
 
@@ -158,7 +159,8 @@ for test_file in \
   versioned_care_templates_smoke.sql \
   cultivation_lifecycle_smoke.sql \
   offline_sync_schema_smoke.sql \
-  bootstrap_quota_lifecycle_smoke.sql \
+  bootstrap_quota_lifecycle_smoke.sql
+  bootstrap_expiry_cleanup_smoke.sql \
   tenant_rls_smoke.sql \
   knowledge_maintenance_schema_smoke.sql \
   cime_monitor_worker_smoke.sql \
