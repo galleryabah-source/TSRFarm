@@ -21,7 +21,7 @@ BEGIN
 
   IF NOT has_function_privilege(
        'bootstrap_cleanup_worker',
-       'tsrfarm.cleanup_expired_bootstrap_sessions(integer)', 'EXECUTE'
+       'tsrfarm.cleanup_expired_bootstrap_sessions(integer,boolean)', 'EXECUTE'
      )
      OR EXISTS (
        SELECT 1
@@ -69,18 +69,34 @@ BEGIN
 
   PERFORM set_config('role','bootstrap_cleanup_worker',true);
   SELECT * INTO v_result
-  FROM tsrfarm.cleanup_expired_bootstrap_sessions(10);
+  FROM tsrfarm.cleanup_expired_bootstrap_sessions(10,true);
+
+  IF NOT v_result.dry_run OR v_result.sessions_affected <> 1
+     OR v_result.items_affected <> 1
+     OR v_result.payload_bytes_affected <> 48 THEN
+    RAISE EXCEPTION 'bootstrap cleanup dry-run returned unexpected eligibility metrics: %', row_to_json(v_result);
+  END IF;
+  IF NOT EXISTS (
+    SELECT 1 FROM tsrfarm.sync_bootstrap_sessions
+    WHERE id=v_expired_session_id AND tenant_id=v_tenant_id
+  ) THEN
+    RAISE EXCEPTION 'bootstrap cleanup dry-run deleted an expired session';
+  END IF;
+
+  SELECT * INTO v_result
+  FROM tsrfarm.cleanup_expired_bootstrap_sessions(10,false);
 
   BEGIN
-    PERFORM * FROM tsrfarm.cleanup_expired_bootstrap_sessions(501);
+    PERFORM * FROM tsrfarm.cleanup_expired_bootstrap_sessions(501,false);
   EXCEPTION WHEN invalid_parameter_value THEN
     v_invalid_batch_rejected := true;
   END;
   PERFORM set_config('role','none',true);
 
-  IF v_result.sessions_deleted <> 1
-     OR v_result.items_deleted <> 1
-     OR v_result.payload_bytes_reclaimed <> 48 THEN
+  IF v_result.dry_run
+     OR v_result.sessions_affected <> 1
+     OR v_result.items_affected <> 1
+     OR v_result.payload_bytes_affected <> 48 THEN
     RAISE EXCEPTION 'bootstrap cleanup returned unexpected accounting: %', row_to_json(v_result);
   END IF;
 
