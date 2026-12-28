@@ -95,6 +95,14 @@ test("cultivation lifecycle enforces crop ownership, transitions, observations a
     assert.equal(betaCycleResponse.statusCode, 201);
     const betaCycleId = betaCycleResponse.json().data.id as string;
 
+    const crossTenantEvidenceSnapshot = await app.inject({
+      method: "GET",
+      url: `/api/v1/tenants/${tenantId}/planting-cycles/${betaCycleId}/plant-analysis/evidence-snapshot`,
+      headers
+    });
+    assert.equal(crossTenantEvidenceSnapshot.statusCode, 404,
+      "Alpha credentials must not read Beta plant-analysis evidence snapshot");
+
     const crossTenantPlotRead = await app.inject({
       method: "GET",
       url: `/api/v1/tenants/${tenantId}/plots/${betaPlotId}/planting-cycles`,
@@ -170,6 +178,10 @@ test("cultivation lifecycle enforces crop ownership, transitions, observations a
 
     // cycle:read and observation:read are intentionally available to all six
     // tenant roles. Exercise every read endpoint with isolated rate-limit state.
+    const snapshotSideEffectsBefore = await tenantQuery(
+      "SELECT (SELECT count(*)::int FROM audit_logs WHERE tenant_id=$1) AS audits, (SELECT count(*)::int FROM plant_health_assessments WHERE tenant_id=$1) AS assessments, (SELECT count(*)::int FROM care_tasks WHERE tenant_id=$1) AS careTasks",
+      [tenantId]
+    );
     const readMatrixApp = buildApp(pool);
     try {
       for (const [role, roleToken] of Object.entries(roleTokens)) {
@@ -180,6 +192,25 @@ test("cultivation lifecycle enforces crop ownership, transitions, observations a
           headers: roleHeaders
         });
         assert.equal(cycleCollection.statusCode, 200, `${role} cycle:read collection`);
+
+        const evidenceSnapshot = await readMatrixApp.inject({
+          method: "GET",
+          url: `/api/v1/tenants/${tenantId}/planting-cycles/${cycleId}/plant-analysis/evidence-snapshot`,
+          headers: roleHeaders
+        });
+        assert.equal(evidenceSnapshot.statusCode, 200, `${role} cycle:read plant-analysis evidence snapshot`);
+        assert.equal(evidenceSnapshot.headers["cache-control"], "no-store");
+        assert.equal(evidenceSnapshot.json().data.snapshot.assemblerVersion, "a1-readonly-v1");
+        assert.equal(evidenceSnapshot.json().data.context.cycleId, cycleId);
+        assert.equal("currentStageId" in evidenceSnapshot.json().data.context, false,
+          "snapshot context must not expose mutable cycle stage as historical evidence");
+        assert.deepEqual(evidenceSnapshot.json().data.observations, []);
+        assert.deepEqual(evidenceSnapshot.json().data.media, []);
+        assert.deepEqual(evidenceSnapshot.json().data.plantHealthCases, []);
+        assert.deepEqual(evidenceSnapshot.json().data.soilEvidence, []);
+        assert.equal(evidenceSnapshot.json().data.knowledgeAvailability.plantHealthProjection, "not_implemented");
+        assert.equal(JSON.stringify(evidenceSnapshot.json()).includes("storage_path"), false);
+        assert.equal(JSON.stringify(evidenceSnapshot.json()).includes("storage_bucket"), false);
 
         for (const suffix of ["observations", "field-guide", "events", "recovery-timeline", "recovery-intelligence"] as const) {
           const response = await readMatrixApp.inject({
@@ -215,6 +246,12 @@ test("cultivation lifecycle enforces crop ownership, transitions, observations a
     } finally {
       await readMatrixApp.close();
     }
+    const snapshotSideEffectsAfter = await tenantQuery(
+      "SELECT (SELECT count(*)::int FROM audit_logs WHERE tenant_id=$1) AS audits, (SELECT count(*)::int FROM plant_health_assessments WHERE tenant_id=$1) AS assessments, (SELECT count(*)::int FROM care_tasks WHERE tenant_id=$1) AS careTasks",
+      [tenantId]
+    );
+    assert.deepEqual(snapshotSideEffectsAfter.rows[0], snapshotSideEffectsBefore.rows[0],
+      "read-only plant-analysis snapshots must not create audit, assessment or care-task records");
 
     const viewerCannotChangeCycleStatus = await app.inject({
       method: "POST",
