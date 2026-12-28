@@ -19,6 +19,25 @@ Core loop: **Observe → Interpret → Recommend → Act → Evaluate → Learn*
 | Initial architecture | Modular monolith + asynchronous workers |
 | Primary datastore | PostgreSQL |
 
+## 2A. Non-negotiable core availability contract
+
+TSRFARM must remain a complete, useful farm-management application when optional intelligence or field hardware is absent.
+
+1. **No IoT prerequisite:** farm, plot, planting-cycle, observation, care-task, harvest, inventory and reporting workflows must operate with manual entry and ordinary web/mobile clients. A tenant does not need to own, enroll or connect a sensor or actuator to use the product.
+2. **No AI prerequisite:** core CRUD, authorization, published crop-knowledge lookup, field capture, offline synchronization and reports must work when every AI provider, model endpoint, embedding service and offline-AI package is unavailable or unconfigured. AI may enrich an existing workflow; it must not gate it.
+3. **Database-first knowledge:** the curated, published crop encyclopedia, taxonomy, varieties, growth stages, metric definitions, care templates, source references and approved interpretations are stored in PostgreSQL and served deterministically. The application must not need a live LLM, vector store or external knowledge API to read this baseline.
+4. **Graceful optional integrations:** AI, IoT/MQTT, weather providers, GIS basemaps/geocoding and notifications are adapters. Their outage, missing credentials, missing device or exhausted quota must not break core farm operations. Show explicit unavailable/stale states; never fabricate data.
+5. **Offline is a first-class capture mode:** where the client is offline, users can retain supported field entries locally and synchronize later using stable mutation IDs, explicit conflict outcomes and server-side authorization. Offline AI is optional and must not be assumed.
+6. **No silent substitution:** manual measurements, sensor telemetry, weather observations/forecasts, estimates and AI predictions remain distinct, with source, units, event time, ingestion time and confidence/provenance retained.
+
+### Knowledge and information supply chain
+
+The knowledge base is a durable product asset, not a transient prompt context. Research, source discovery, document extraction, structured generation and normalization may be assisted by automation or AI, but every item enters a candidate/quarantine state. Store source identity, source URL or document reference, retrieval time, extraction/generation method, content version, claim-level evidence, reviewer, review decision and validity period. Only reviewed and approved records may enter the published read model. Re-ingestion must be idempotent, diffable and auditable; rejected or superseded claims remain traceable. The database remains usable if the generation/ingestion tools are switched off.
+
+### GIS and weather context
+
+Farm and plot coordinates/boundaries are canonical spatial data in PostgreSQL/PostGIS. Map tiles, geocoding and external GIS layers are replaceable presentation/context providers, not the authority for plot ownership or boundaries. Location-based weather snapshots must record provider, coordinates or farm-location reference, timezone, units, observation/forecast time, retrieval time and freshness. Weather or basemap failure must not prevent farm operations.
+
 ## 3. Personas
 - **Individual farmer:** crop registration, daily tasks, photos, reminders, practical guidance.
 - **Group administrator:** members, farms, field oversight, consolidated reporting.

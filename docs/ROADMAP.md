@@ -9,6 +9,19 @@ Build a trustworthy agricultural operations data platform first. Add AI, weather
 
 Use a modular monolith initially, vertical slices, explicit phase exit gates, and a real grower/agronomist pilot.
 
+## 1A. Core availability and data independence gates
+
+These invariants apply to every phase and release candidate:
+
+- **IoT-optional acceptance:** with no device registered, no MQTT broker configured and no sensor credentials present, a tenant can complete the core farm → plot → planting cycle → manual observation → care task → harvest/report workflow.
+- **AI-optional acceptance:** with AI providers, model keys, embeddings and offline-AI packages absent, core application startup, authentication, CRUD, offline queue/sync, published encyclopedia reads and reports pass. No required route may fail because an AI adapter is missing.
+- **Database knowledge acceptance:** after a clean PostgreSQL migration and seed/curation load, published crop profiles, varieties, stages, metrics, care templates and source references are readable without AI or a third-party knowledge service.
+- **Integration failure acceptance:** disable weather, GIS tile/geocoding, MQTT and notification providers independently. Core workflows continue; affected panels show explicit stale/unavailable states.
+- **Knowledge publication acceptance:** generated/imported knowledge is quarantined, provenance-linked and versioned; only approved claims appear in production read models. An AI-generated statement is never automatically promoted to agronomic fact.
+- **GIS/weather provenance acceptance:** spatial records are canonical PostGIS data; provider weather snapshots preserve source, location, timezone, units and timestamps. Forecasts are never presented as measured observations.
+
+These are release gates, not claims that every adapter or test has already been completed.
+
 ## 2. Summary
 | Phase | Weeks | Outcome |
 |---|---:|---|
@@ -19,6 +32,21 @@ Use a modular monolith initially, vertical slices, explicit phase exit gates, an
 | 4. AI and weather | 15–18 | AI screening, reviewed knowledge retrieval, weather |
 | 5. IoT and analytics | 19–21 | Device ingestion, sensor view, farm analytics |
 | 6. Commercial readiness | 22–24 | Plans, usage limits, security, pilot, release candidate |
+
+## 2A. Data and intelligence supply chain
+
+CIME and the knowledge workstream must continuously build the database asset independently from runtime AI availability:
+
+1. Discover approved public/official agronomy, meteorology, geospatial and research sources.
+2. Retrieve and checksum source artifacts; record provider/source identity, URL or document reference, retrieval timestamp, jurisdiction, language and license/usage notes.
+3. Extract and normalize candidate entities, facts, claims, units, crop stages, pest/disease names, care practices, location context and metric definitions.
+4. Attach claim-level citations, confidence/evidence class, extraction or generation method, schema/content version and validity interval.
+5. Run duplicate detection, taxonomy/unit validation, contradiction checks and provenance completeness checks.
+6. Quarantine candidates for agronomy/domain review; preserve reviewer identity and decision.
+7. Publish approved, versioned records into PostgreSQL read models; keep rejected/superseded history and support reproducible re-ingestion.
+8. Measure coverage and freshness by crop group, locality, source quality, approved claim count and unresolved gaps.
+
+AI may assist discovery, extraction, comparison and drafting. It is not a required runtime dependency and cannot approve or publish its own output. PostgreSQL remains the durable source for published knowledge.
 
 ## 3. Phase detail
 ### Phase 0 — Discovery and validation (Weeks 1–2)
@@ -181,3 +209,12 @@ Cycle performance now groups recorded costs by their operational source: farm-in
 ### Farm Portfolio Profitability
 
 The tenant command center now presents ledger-backed profitability per planting cycle and currency. It includes total cost, realized revenue, net profit, ledger entry count, and recorded cost-source traceability (linked vs unlinked entries and amounts). It deliberately does not allocate cycle-level costs to individual harvests or output units. The endpoint preserves `ledger:read` gating and is tested against the canonical cycle performance read model.
+
+
+### Current integration boundary and remaining weather/GIS work
+
+The current API adapter retrieves Open-Meteo current conditions and a three-day forecast from the tenant farm's coordinates/timezone, with provider attribution, a bounded timeout and a ten-minute process-local cache. The cycle decision-support response marks missing coordinates and provider failures explicitly. This is a live contextual read, **not yet a durable weather archive**: the current adapter does not persist provider snapshots to PostgreSQL.
+
+The next weather data-engine slice must add an explicit refresh command or durable scheduled ingestion path (not a side-effecting GET), append-only tenant-scoped PostgreSQL snapshots, provider/location/timezone/unit provenance, observation-versus-forecast distinction, freshness/expiry, idempotent ingestion, and role/RLS tests. It must never write forecasts into canonical farm observations or block ordinary farm CRUD when Open-Meteo is unavailable.
+
+The current GIS component uses MapLibre and renders canonical plot boundaries; PostGIS stores valid WGS84 MultiPolygon boundaries with revision/conflict controls. Map style/tiles are external presentation dependencies and can fail independently. Remaining acceptance work includes a clear unavailable/offline map state, verification that coordinates and plot records remain usable without map tiles, and regression coverage for stale/conflicting boundary edits. A basemap outage must never delete or invalidate canonical spatial data.
