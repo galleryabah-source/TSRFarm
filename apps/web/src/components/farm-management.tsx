@@ -407,7 +407,7 @@ export function FarmManagement({ tenantId, role }: { tenantId:string; role:strin
           <span className="farm-gis-plot-symbol" aria-hidden="true">⌖</span>
           <span><strong>{farms.find(item=>item.id===farmId)?.name}</strong><small>Koordinat pusat kebun · {gisCenter.latitude.toFixed(6)}, {gisCenter.longitude.toFixed(6)}</small></span>
           <a href={`https://www.openstreetmap.org/?mlat=${gisCenter.latitude}&mlon=${gisCenter.longitude}#map=16/${gisCenter.latitude}/${gisCenter.longitude}`} target="_blank" rel="noreferrer">Buka peta</a>
-        </div> : <p className="muted">Koordinat pusat kebun belum dicatat. Lengkapi lokasi farm sebelum menampilkan titik pada peta.</p>}
+        </div> : <p className="muted">Lokasi pusat kebun belum dapat ditampilkan. Periksa kelengkapan dan rentang koordinat lintang/bujur pada data farm.</p>}
         {plots.length===0 ? <p className="muted">Belum ada petak untuk ditampilkan pada ruang GIS.</p> :
           <div className="farm-gis-plot-list">{plots.map(plot=><button key={plot.id} type="button" className={plotId===plot.id?"farm-gis-plot active":"farm-gis-plot"} onClick={()=>setPlotId(plot.id)}>
             <span className="farm-gis-plot-symbol" aria-hidden="true">⌖</span>
