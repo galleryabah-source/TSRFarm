@@ -6,6 +6,8 @@ DECLARE
   v_active_session_id uuid;
   v_result record;
   v_owner_visible_count integer;
+  v_owner_active_visible_count integer;
+  v_owner_active_delete_count integer;
   v_invalid_batch_rejected boolean := false;
 BEGIN
   IF NOT EXISTS (
@@ -79,9 +81,17 @@ BEGIN
   SELECT count(*)::integer INTO v_owner_visible_count
   FROM tsrfarm.sync_bootstrap_sessions
   WHERE id=v_expired_session_id AND expires_at <= clock_timestamp();
+  SELECT count(*)::integer INTO v_owner_active_visible_count
+  FROM tsrfarm.sync_bootstrap_sessions
+  WHERE id=v_active_session_id;
+  DELETE FROM tsrfarm.sync_bootstrap_sessions WHERE id=v_active_session_id;
+  GET DIAGNOSTICS v_owner_active_delete_count = ROW_COUNT;
   PERFORM set_config('role','none',true);
   IF v_owner_visible_count <> 1 THEN
     RAISE EXCEPTION 'cleanup function owner cannot see the expired fixture under RLS: %', v_owner_visible_count;
+  END IF;
+  IF v_owner_active_visible_count <> 0 OR v_owner_active_delete_count <> 0 THEN
+    RAISE EXCEPTION 'cleanup owner could see or delete an unexpired snapshot under RLS';
   END IF;
 
   PERFORM set_config('role','bootstrap_cleanup_worker',true);
