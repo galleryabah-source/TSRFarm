@@ -74,6 +74,7 @@ BEGIN
   SELECT * INTO v_result
   FROM tsrfarm.cleanup_expired_bootstrap_sessions(10,true);
 
+  PERFORM set_config('role','none',true);
   IF NOT v_result.dry_run OR v_result.sessions_affected <> 1
      OR v_result.items_affected <> 1
      OR v_result.payload_bytes_affected <> 48 THEN
@@ -86,6 +87,7 @@ BEGIN
     RAISE EXCEPTION 'bootstrap cleanup dry-run deleted an expired session';
   END IF;
 
+  PERFORM set_config('role','bootstrap_cleanup_worker',true);
   SELECT * INTO v_result
   FROM tsrfarm.cleanup_expired_bootstrap_sessions(10,false);
 
