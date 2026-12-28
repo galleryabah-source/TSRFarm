@@ -737,7 +737,11 @@ BEGIN
          'cime_monitor_acknowledge_cancel',
          'cime_claim_outbox_events',
          'cime_ack_outbox_event',
-         'cime_fail_outbox_event'
+         'cime_fail_outbox_event',
+         'weather_enqueue_location',
+         'cime_claim_weather_locations',
+         'cime_ack_weather_location',
+         'cime_fail_weather_location'
        )
        AND (NOT function_record.prosecdef
          OR function_record.owner_name <> 'cime_control_owner') THEN
@@ -755,7 +759,11 @@ BEGIN
          'cime_monitor_acknowledge_cancel',
          'cime_claim_outbox_events',
          'cime_ack_outbox_event',
-         'cime_fail_outbox_event'
+         'cime_fail_outbox_event',
+         'weather_enqueue_location',
+         'cime_claim_weather_locations',
+         'cime_ack_weather_location',
+         'cime_fail_weather_location'
        )
        AND function_record.prosecdef THEN
       RAISE EXCEPTION 'Trigger helper must not be SECURITY DEFINER: %',
@@ -763,13 +771,13 @@ BEGIN
     END IF;
   END LOOP;
 
-  IF audited_count <> 17 THEN
-    RAISE EXCEPTION 'Expected seventeen audited trigger/identity/CIME/costing functions, found %', audited_count;
+  IF audited_count <> 21 THEN
+    RAISE EXCEPTION 'Expected twenty-one audited trigger/identity/CIME/costing functions, found %', audited_count;
   END IF;
 
-  -- Enumerate every SECURITY DEFINER function in the application schema, including the fenced cancellation acknowledgement.
-  -- Approved entry points are the two identity-lock and eight CIME monitor/outbox
-  -- functions; newly added privileged functions fail closed.
+  -- Enumerate every SECURITY DEFINER function in the application schema.
+  -- Approved entry points are the two identity-lock, eight CIME monitor/outbox,
+  -- and four weather enqueue/lease functions; newly added privileged functions fail closed.
   IF EXISTS (
     SELECT 1
     FROM pg_proc p
@@ -806,6 +814,18 @@ BEGIN
         OR
         (p.proname = 'cime_fail_outbox_event'
           AND p.oid = 'tsrfarm.cime_fail_outbox_event(uuid,bigint,text,text,boolean)'::regprocedure)
+        OR
+        (p.proname = 'weather_enqueue_location'
+          AND p.oid = 'tsrfarm.weather_enqueue_location(uuid,uuid,bigint,numeric,numeric,text,uuid)'::regprocedure)
+        OR
+        (p.proname = 'cime_claim_weather_locations'
+          AND p.oid = 'tsrfarm.cime_claim_weather_locations(integer,integer)'::regprocedure)
+        OR
+        (p.proname = 'cime_ack_weather_location'
+          AND p.oid = 'tsrfarm.cime_ack_weather_location(uuid,bigint,integer)'::regprocedure)
+        OR
+        (p.proname = 'cime_fail_weather_location'
+          AND p.oid = 'tsrfarm.cime_fail_weather_location(uuid,bigint,text,text,boolean)'::regprocedure)
       )
   ) THEN
     RAISE EXCEPTION 'Unexpected SECURITY DEFINER function exists in tsrfarm';
@@ -815,8 +835,8 @@ BEGIN
     SELECT count(*) FROM pg_proc p
     JOIN pg_namespace n ON n.oid = p.pronamespace
     WHERE n.nspname = 'tsrfarm' AND p.prosecdef
-  ) <> 10 THEN
-    RAISE EXCEPTION 'Expected exactly ten SECURITY DEFINER functions in tsrfarm';
+  ) <> 14 THEN
+    RAISE EXCEPTION 'Expected exactly fourteen SECURITY DEFINER functions in tsrfarm';
   END IF;
 
   -- SECURITY DEFINER entry points must not be callable by PUBLIC. Only the
