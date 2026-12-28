@@ -73,6 +73,10 @@ BEGIN
     RAISE EXCEPTION 'A7 link/evaluation consistency triggers are missing';
   END IF;
 
+  IF NOT has_column_privilege('app_runtime','tsrfarm.observations','source_plant_analysis_advisory_id','UPDATE') THEN
+    RAISE EXCEPTION 'A7 runtime must have only the narrow advisory-lineage observation update capability';
+  END IF;
+
   IF NOT has_table_privilege('app_runtime','tsrfarm.plant_analysis_advisory_followup_links','SELECT')
      OR NOT has_table_privilege('app_runtime','tsrfarm.plant_analysis_advisory_followup_links','INSERT')
      OR has_table_privilege('app_runtime','tsrfarm.plant_analysis_advisory_followup_links','UPDATE')
