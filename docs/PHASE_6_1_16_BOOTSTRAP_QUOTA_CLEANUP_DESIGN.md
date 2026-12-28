@@ -258,26 +258,50 @@ The separate branch `feature/phase-6-1-19b-bootstrap-invalidation` adds `POST /a
 API integration coverage includes viewer denial, successful invalidation, repeated request idempotency, page denial, and exactly one audit event. CI acceptance is pending. No schema migration, production DB change, or deletion is part of this phase.
 
 
-## Phase 6.1.19C — Cleanup worker design (implementation held)
+## Phase 6.1.19C — Bounded bootstrap cleanup implementation
 
-The cleanup worker remains design-only until retention policy and operational execution are explicitly approved. It must not be implemented by granting broad delete rights to `app_runtime`.
+**Status:** implemented on isolated review branch `feature/bootstrap-expiry-cleanup`; remote execution remains disabled and dry-run-only.
 
-### Required worker properties
+### Database capability
 
-- Run outside request handlers; a crash or restart must be safe and resumable.
-- Claim bounded batches with `FOR UPDATE SKIP LOCKED` and deterministic ordering by eligibility timestamp plus session ID.
-- Delete only parent bootstrap sessions; rely on the existing `ON DELETE CASCADE` relationship for snapshot items, with no direct application delete path.
-- Process tenant-scoped work under a dedicated least-privilege identity and RLS context; do not use a superuser or a general `BYPASSRLS` worker role.
-- Keep batch size, concurrency and execution cadence configurable; do not embed unapproved numeric quotas in migrations.
-- Emit aggregate operational metrics only: sessions/items removed, logical payload bytes reclaimed, duration, failures and oldest eligible-session age. Never log snapshot payloads, OIDC tokens, enrollment codes or device credentials.
-- Support dry-run/observe mode before destructive execution and a kill switch that stops new batches without affecting request traffic.
+Migration `0057_bootstrap_expiry_cleanup_worker.sql` creates:
+- `bootstrap_cleanup_owner` and `bootstrap_cleanup_worker` as NOLOGIN, non-superuser, NOBYPASSRLS roles.
+- A SECURITY DEFINER function owned by the restricted cleanup owner.
+- RLS policies that permit the owner to read, lock and delete only sessions whose `expires_at <= clock_timestamp()`.
+- Column-level `UPDATE(id)` only for PostgreSQL row-lock acquisition; expiry and payload fields cannot be updated by the function owner.
+- A single EXECUTE capability granted to the worker role; no direct table grants to the worker and no hard-delete grant to `app_runtime`.
+- A bounded batch parameter (1–500) and aggregate metrics for sessions/items/logical payload bytes and oldest expired age.
+- A dry-run mode that is the SQL function default and does not delete rows.
 
-### Retention policy decisions still open
+The function deletes parent sessions only and relies on the existing tenant-composite foreign key and `ON DELETE CASCADE` for snapshot items. SQL smoke tests verify dry-run, expired-only deletion, child cascade, active-session preservation, role flags, exact function owner/ACL, direct table privilege denial and batch bounds.
 
-1. Expired sessions: eligible immediately after `expires_at`, or after an additional grace period?
-2. Completed sessions: retain for a recovery window (suggest evaluating 0–60 minutes) before deletion; exact duration requires owner approval.
-3. Invalidated sessions: immediate deletion or short forensic/recovery hold; exact duration requires owner/security approval.
-4. Tenant isolation for worker scheduling: per-tenant invocation with explicit tenant context versus a narrowly scoped control-plane scheduler. The selected approach must preserve RLS and avoid broad cross-tenant access.
-5. Operational cadence and bounded batch size must be set from measured load, not guessed defaults.
+### Scheduled worker and operational defaults
 
-No cleanup worker, cleanup database role, scheduled job, hard-delete permission or retention migration is introduced by Phase 6.1.19A/B.
+`apps/api/src/workers/bootstrap-cleanup-scheduled.ts` is a separate Cloudflare Cron Worker with a 15-minute schedule. Its committed config is:
+- `BOOTSTRAP_CLEANUP_ENABLED=false`;
+- `BOOTSTRAP_CLEANUP_DRY_RUN=true`;
+- `BOOTSTRAP_CLEANUP_BATCH_SIZE=100`.
+
+The Worker checks the kill switch before requiring a database binding and emits aggregate metrics only. Its dedicated Hyperdrive binding must use a LOGIN principal granted membership in `bootstrap_cleanup_worker`; the capability role itself remains NOLOGIN. CI creates a disposable login to prove session_user/current_user separation, function-only execution, no direct session/item table access, and dry-run default.
+
+### Capacity benchmark
+
+`database/tests/bootstrap_capacity_benchmark.sql` runs only on disposable CI/staging databases and uses TEMP tables. It synthesizes six bootstrap entity families at 1,000, 10,000 and 50,000 rows, measures preflight aggregation and item materialization time, verifies logical payload-byte accounting, and records temporary relation size. The benchmark does not query tenant data, does not touch persistent tables and does not set a quota. Results are diagnostic; numeric tenant quotas remain unapproved until representative production-like measurements and owner review.
+
+### Retention and approval boundary
+
+- Only the existing persisted `expires_at` determines eligibility; the existing 24-hour TTL is unchanged.
+- Completed and invalidated snapshots are not deleted early; they remain until their existing expiry.
+- No numeric tenant quota is enforced.
+- Remote Cron, Hyperdrive and destructive cleanup remain blocked. Actual deletion requires explicit owner approval, dedicated staging acceptance, and both `BOOTSTRAP_CLEANUP_ENABLED=true` and `BOOTSTRAP_CLEANUP_DRY_RUN=false`.
+- No production database, DNS, paid service or Cloudflare resource is changed by this implementation.
+
+### Required staging acceptance
+
+- Provision a dedicated staging login and Hyperdrive binding; verify `SET ROLE bootstrap_cleanup_worker`.
+- Run dry-run for at least one full TTL cycle and reconcile eligibility metrics.
+- Exercise concurrent invocations and confirm `FOR UPDATE SKIP LOCKED` avoids duplicate work.
+- Force worker interruption and retry; verify idempotent cleanup.
+- Measure lock duration, batch duration, cascade cost and oldest eligible age.
+- Confirm expired sessions are already unpageable and active sessions remain readable.
+- Capture exact commit SHA and CI evidence before any destructive staging trial.
