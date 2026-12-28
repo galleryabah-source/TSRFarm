@@ -98,6 +98,7 @@ export function FarmGisMap({ plots, selectedPlotId, center, weatherContext, onSe
   const drawingRef = useRef(false);
   const draftRef = useRef<DraftPoint[]>([]);
   const [ready, setReady] = useState(false);
+  const [weatherLayerVisible, setWeatherLayerVisible] = useState(true);
   const [drawing, setDrawing] = useState(false);
   const [draft, setDraft] = useState<DraftPoint[]>([]);
   const [saving, setSaving] = useState(false);
@@ -246,13 +247,20 @@ export function FarmGisMap({ plots, selectedPlotId, center, weatherContext, onSe
       ? { type: "Feature", properties: { label: "Pusat kebun" }, geometry: { type: "Point", coordinates: [center.longitude, center.latitude] } }
       : { type: "FeatureCollection", features: [] });
     const weatherSource = map.getSource("tsrfarm-weather-context") as GeoJSONSource | undefined;
-    weatherSource?.setData(weatherFeature(center, weatherContext));
+    weatherSource?.setData(weatherLayerVisible
+      ? weatherFeature(center, weatherContext)
+      : { type: "FeatureCollection", features: [] });
+    for (const layerId of ["tsrfarm-weather-context-ring", "tsrfarm-weather-context-dot"]) {
+      if (map.getLayer(layerId)) {
+        map.setLayoutProperty(layerId, "visibility", weatherLayerVisible ? "visible" : "none");
+      }
+    }
     const focusedBounds = boundsFor(plots.filter(plot => plot.id === selectedPlotId)) ?? boundsFor(plots);
     if (focusedBounds) map.fitBounds(focusedBounds, { padding: 56, maxZoom: 17, duration: 350 });
     if (map.getLayer("tsrfarm-plots-selected")) {
       map.setFilter("tsrfarm-plots-selected", ["==", ["get", "id"], selectedPlotId]);
     }
-  }, [geojson, selectedPlotId, plots, ready, center, weatherContext]);
+  }, [geojson, selectedPlotId, plots, ready, center, weatherContext, weatherLayerVisible]);
 
   useEffect(() => {
     const map = mapRef.current;
@@ -320,7 +328,27 @@ export function FarmGisMap({ plots, selectedPlotId, center, weatherContext, onSe
           <strong>{selected ? selected.name : "Peta kebun"}</strong>
           <small>{boundaryCount} dari {plots.length} petak memiliki geometri batas · PostGIS WGS84</small>
         </div>
-        {!drawing ? (
+        <div className="farm-gis-map-toolbar-actions">
+          {weatherContext && <button
+            type="button"
+            className="button-quiet"
+            aria-pressed={weatherLayerVisible}
+            onClick={() => setWeatherLayerVisible(value => !value)}
+          >Cuaca: {weatherLayerVisible ? "aktif" : "nonaktif"}</button>}
+          {!drawing ? (
+            <button type="button" className="button-quiet" disabled={!selected} onClick={beginDrawing}>Gambar batas lahan</button>
+          ) : (
+            <div className="farm-gis-draw-actions">
+              <span>{draft.length} titik ditambahkan</span>
+              <button type="button" className="button-quiet" onClick={cancelDrawing} disabled={saving}>Batal</button>
+              <button type="button" onClick={saveDrawing} disabled={saving || draft.length < 3}>
+                {saving ? "Menyimpan…" : "Simpan batas"}
+              </button>
+            </div>
+          )}
+        </div>
+      </div>
+      {weatherContext && weatherLayerVisible && <div className={`farm-gis-weather-context state-${weatherContext.status}`} role="status" aria-live="polite">
           <button type="button" className="button-quiet" disabled={!selected} onClick={beginDrawing}>Gambar batas lahan</button>
         ) : (
           <div className="farm-gis-draw-actions">
