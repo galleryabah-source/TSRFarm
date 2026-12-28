@@ -132,7 +132,9 @@ test("cultivation lifecycle enforces crop ownership, transitions, observations a
     assert.match(noRuleDifferential.json().data.provenance.evidenceSnapshot.fingerprint, /^[0-9a-f]{64}$/);
     assert.match(noRuleDifferential.json().data.provenance.evaluationFingerprint, /^[0-9a-f]{64}$/);
 
-    const capturedSnapshot = await app.inject({
+    const snapshotRegistryApp = buildApp(pool);
+    try {
+    const capturedSnapshot = await snapshotRegistryApp.inject({
       method: "POST",
       url: `/api/v1/tenants/${tenantId}/planting-cycles/${cycleId}/plant-analysis/evidence-snapshots`,
       headers,
@@ -148,7 +150,7 @@ test("cultivation lifecycle enforces crop ownership, transitions, observations a
     assert.match(capturedSnapshot.json().data.contentSha256, /^[0-9a-f]{64}$/);
     const snapshotId = capturedSnapshot.json().data.id as string;
 
-    const snapshotDetail = await app.inject({
+    const snapshotDetail = await snapshotRegistryApp.inject({
       method: "GET",
       url: `/api/v1/tenants/${tenantId}/planting-cycles/${cycleId}/plant-analysis/evidence-snapshots/${snapshotId}`,
       headers
@@ -158,7 +160,7 @@ test("cultivation lifecycle enforces crop ownership, transitions, observations a
     assert.equal(snapshotDetail.json().data.document.cycleId, cycleId);
     assert.equal(snapshotDetail.json().data.document.asOfDate, "2026-12-28");
 
-    const snapshotReplay = await app.inject({
+    const snapshotReplay = await snapshotRegistryApp.inject({
       method: "POST",
       url: `/api/v1/tenants/${tenantId}/planting-cycles/${cycleId}/plant-analysis/evidence-snapshots`,
       headers,
@@ -171,7 +173,7 @@ test("cultivation lifecycle enforces crop ownership, transitions, observations a
     assert.equal(snapshotReplay.json().data.replayed, true);
     assert.equal(snapshotReplay.json().data.id, snapshotId);
 
-    const snapshotIdempotencyConflict = await app.inject({
+    const snapshotIdempotencyConflict = await snapshotRegistryApp.inject({
       method: "POST",
       url: `/api/v1/tenants/${tenantId}/planting-cycles/${cycleId}/plant-analysis/evidence-snapshots`,
       headers,
@@ -182,11 +184,15 @@ test("cultivation lifecycle enforces crop ownership, transitions, observations a
     });
     assert.equal(snapshotIdempotencyConflict.statusCode, 409);
 
-    const crossTenantSnapshotDetail = await app.inject({
+    const crossTenantSnapshotDetail = await snapshotRegistryApp.inject({
       method: "GET",
       url: `/api/v1/tenants/${tenantId}/planting-cycles/${betaCycleId}/plant-analysis/evidence-snapshots/${snapshotId}`,
       headers
     });
+    } finally {
+      await snapshotRegistryApp.close();
+    }
+
     assert.equal(crossTenantSnapshotDetail.statusCode, 404);
 
     const invalidDifferentialDate = await app.inject({
