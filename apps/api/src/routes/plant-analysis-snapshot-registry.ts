@@ -330,7 +330,7 @@ export async function registerPlantAnalysisSnapshotRegistryRoutes(
             }
           }
         };
-      }
+      }, { isolationLevel: "REPEATABLE READ" }
     )
   );
 
