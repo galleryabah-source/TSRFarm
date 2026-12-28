@@ -281,6 +281,8 @@ jobs:
         run: cp .dev.vars.example .dev.vars
 
       - name: Start local Workers runtime
+        env:
+          CLOUDFLARE_HYPERDRIVE_LOCAL_CONNECTION_STRING_HYPERDRIVE: postgresql://tsrfarm_local:local-only@127.0.0.1:5432/tsrfarm
         run: |
           npx --yes wrangler@4.177.0 dev --local --port 8788 --ip 127.0.0.1 > /tmp/tsrfarm-api-worker.log 2>&1 &
           echo $! > /tmp/tsrfarm-api-worker.pid
