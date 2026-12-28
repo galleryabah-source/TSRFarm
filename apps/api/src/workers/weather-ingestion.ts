@@ -144,6 +144,14 @@ async function processClaim(claim: ClaimedWeatherLocation): Promise<void> {
       { forceRefresh: true }
     );
 
+    // SIGTERM during provider I/O must leave the lease unacknowledged.
+    // CIME will reclaim it after expiry; persistence remains idempotent.
+    if (stopping) {
+      await client.query("ROLLBACK");
+      transactionOpen = false;
+      return;
+    }
+
     if (weather.status === "available") {
       await persistWeatherContext(
         client, claim.tenant_id, location, claim.membership_id, weather,
@@ -160,6 +168,10 @@ async function processClaim(claim: ClaimedWeatherLocation): Promise<void> {
 
     await client.query("COMMIT");
     transactionOpen = false;
+
+    // A shutdown can arrive while the persistence transaction is committing.
+    // Never acknowledge a lease after shutdown has begun.
+    if (stopping) return;
 
     if (weather.status === "available") {
       const ack = await client.query<{ accepted: boolean }>(
@@ -183,6 +195,13 @@ async function processClaim(claim: ClaimedWeatherLocation): Promise<void> {
     }
   } catch (error) {
     if (transactionOpen) await client.query("ROLLBACK").catch(() => undefined);
+    if (stopping) {
+      console.info(JSON.stringify({
+        event: "weather_ingestion_interrupted_for_shutdown",
+        queueId: claim.queue_id
+      }));
+      return;
+    }
     try {
       await failClaim(client, claim, error);
     } catch (leaseError) {
@@ -256,8 +275,9 @@ const shutdown = async (signal: string) => {
   if (stopping) return;
   stopping = true;
   console.info(JSON.stringify({ event: "weather_worker_stopping", signal }));
-  // A claimed lease is deliberately not acknowledged on shutdown; CIME will
-  // reclaim it after lease expiry, preserving at-least-once delivery semantics.
+  // In-flight provider I/O has a 4.5-second timeout. processClaim checks this
+  // flag before persistence and before acknowledgement; an interrupted lease
+  // is deliberately left for CIME to reclaim after expiry.
   if (!active) await pool.end();
 };
 
