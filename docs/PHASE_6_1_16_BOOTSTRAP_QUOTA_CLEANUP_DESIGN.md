@@ -306,14 +306,14 @@ The Worker checks the kill switch before requiring a database binding and emits 
 - Confirm expired sessions are already unpageable and active sessions remain readable.
 - Capture exact commit SHA and CI evidence before any destructive staging trial.
 
-### First disposable CI benchmark — exact head `bb13a59720f6b86e282d922e56eda107ee6ff4dd`
+### Latest disposable staging benchmark — exact head `140b4a14b9d2327e32692990acc307eb0c78c2a6`
 
 | Synthetic records | Preflight aggregation | Item materialization | Logical JSON payload | Temporary relation size |
 |---:|---:|---:|---:|---:|
-| 1,000 | 2.95 ms | 2.88 ms | 1,066,786 bytes | 1,499,136 bytes |
-| 10,000 | 23.90 ms | 24.83 ms | 10,687,788 bytes | 14,360,576 bytes |
-| 50,000 | 117.81 ms | 121.49 ms | 53,527,788 bytes | 71,516,160 bytes |
+| 1,000 | 3.56 ms | 3.49 ms | 1,066,786 bytes | 1,499,136 bytes |
+| 10,000 | 30.09 ms | 33.63 ms | 10,687,788 bytes | 14,360,576 bytes |
+| 50,000 | 148.38 ms | 168.53 ms | 53,527,788 bytes | 71,516,160 bytes |
 
-The fixture averages approximately 1.07 KB logical JSON per item and approximately 1.43 KB of temporary relation storage per item at these scales. This is one synthetic local CI sample, not a production capacity guarantee or a quota recommendation. Repeat with representative payload distributions and target Supabase hardware before setting limits.
+The fixture averages approximately 1.07 KB logical JSON per item and approximately 1.43 KB of temporary relation storage per item at these scales. This is a synthetic disposable staging sample, not a production capacity guarantee or a quota recommendation. Repeat with representative payload distributions and target Supabase hardware before setting limits.
 
-Exact-head CI: [Database checks](https://github.com/galleryabah-source/TSRFarm/actions/runs/52213654660) PASS; [API checks](https://github.com/galleryabah-source/TSRFarm/actions/runs/52213654598) PASS; [disposable staging](https://github.com/galleryabah-source/TSRFarm/actions/runs/52213654657) PASS.
+Exact-head CI: [Database checks](https://github.com/galleryabah-source/TSRFarm/actions/runs/52214728494) PASS; [API checks](https://github.com/galleryabah-source/TSRFarm/actions/runs/52214728487) PASS; [disposable staging](https://github.com/galleryabah-source/TSRFarm/actions/runs/52214728745) PASS. Migration parity passed across 56 ordered migration files in API, Database CI and staging runners.
