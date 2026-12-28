@@ -1,5 +1,6 @@
 -- Behavioral checks for migration 0055; run as migration owner on disposable DB.
 -- Keep this smoke in API, Database and disposable-staging migration sequences.
+-- Run records pin snapshot, A2, rule-manifest and result hashes.
 BEGIN;
 SET LOCAL search_path TO tsrfarm;
 
