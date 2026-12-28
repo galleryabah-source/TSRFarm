@@ -100,6 +100,34 @@ function asCondition(value: unknown): RuleCondition {
     if (!nonEmpty(item.canonicalUnit)) throw new Error("RULE_DOCUMENT_INVALID");
     result.canonicalUnit = item.canonicalUnit;
   }
+  if ((result.operator === "equals" || result.operator === "not_equals") && item.value === undefined) {
+    throw new Error("RULE_DOCUMENT_INVALID");
+  }
+  if (result.operator === "in" && (!Array.isArray(item.values) || item.values.length === 0)) {
+    throw new Error("RULE_DOCUMENT_INVALID");
+  }
+  if (result.operator === "numeric_gte" &&
+      (typeof item.min !== "number" || !Number.isFinite(item.min) || !nonEmpty(item.canonicalUnit))) {
+    throw new Error("RULE_DOCUMENT_INVALID");
+  }
+  if (result.operator === "numeric_lte" &&
+      (typeof item.max !== "number" || !Number.isFinite(item.max) || !nonEmpty(item.canonicalUnit))) {
+    throw new Error("RULE_DOCUMENT_INVALID");
+  }
+  if (result.operator === "numeric_between" &&
+      (typeof item.min !== "number" || !Number.isFinite(item.min) ||
+       typeof item.max !== "number" || !Number.isFinite(item.max) ||
+       item.min > item.max || !nonEmpty(item.canonicalUnit))) {
+    throw new Error("RULE_DOCUMENT_INVALID");
+  }
+  if (result.operator === "count_gte" &&
+      (!Number.isInteger(item.count) || (item.count as number) < 1)) {
+    throw new Error("RULE_DOCUMENT_INVALID");
+  }
+  if (result.operator === "age_days_lte" &&
+      (typeof item.maxAgeDays !== "number" || !Number.isFinite(item.maxAgeDays) || item.maxAgeDays < 0)) {
+    throw new Error("RULE_DOCUMENT_INVALID");
+  }
   return result;
 }
 
@@ -138,6 +166,7 @@ export function adaptPublishedRuleSet(row: PublishedRuleSetRow): AdaptedPublishe
         (raw.contradictingConditions !== undefined && !Array.isArray(raw.contradictingConditions)) ||
         !Array.isArray(raw.sourceClaimIds) || raw.sourceClaimIds.length === 0 ||
         raw.sourceClaimIds.some(id => !nonEmpty(id)) ||
+        new Set(raw.sourceClaimIds as string[]).size !== raw.sourceClaimIds.length ||
         (raw.evidenceStrengthWhenSatisfied !== undefined &&
           !STRENGTHS.has(String(raw.evidenceStrengthWhenSatisfied)))) {
       throw new Error("RULE_DOCUMENT_INVALID");
