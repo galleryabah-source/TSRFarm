@@ -2,6 +2,12 @@ import type { FastifyInstance } from "fastify";
 import type { Pool } from "pg";
 import { roleCan, withTenantContext } from "../auth/tenant-context.js";
 import { getWeatherContext } from "../integrations/weather/open-meteo.js";
+import {
+  ensureWeatherLocation,
+  persistWeatherContext,
+  readLastWeatherContext,
+  recordWeatherProviderFailure
+} from "../integrations/weather/postgres.js";
 
 type Params = { tenantId: string; cycleId: string };
 const uuid = { type: "string", format: "uuid" };
@@ -41,7 +47,7 @@ export async function registerAgriculturalDecisionEvidenceRoutes(
              pc.variety_id AS "varietyId", pc.current_stage_id AS "currentStageId",
              c.code AS "cropCode", c.name AS "cropName",
              cv.name AS "varietyName", gs.code AS "growthStageCode",
-             f.latitude AS "farmLatitude", f.longitude AS "farmLongitude",
+             f.id AS "farmId", f.latitude AS "farmLatitude", f.longitude AS "farmLongitude",
              f.timezone AS "farmTimezone",
              gs.name AS "growthStageName"
            FROM planting_cycles pc
@@ -141,11 +147,49 @@ export async function registerAgriculturalDecisionEvidenceRoutes(
         );
         const evidenceAvailable = cases.rows.length > 0 ||
           samples.rows.length > 0 || knowledge.rows.length > 0;
-        const weather = await getWeatherContext(
+        let weather = await getWeatherContext(
           cycle.farmLatitude === null ? null : Number(cycle.farmLatitude),
           cycle.farmLongitude === null ? null : Number(cycle.farmLongitude),
           cycle.farmTimezone
         );
+
+        // Weather is optional evidence. Persist/read it behind a savepoint so a
+        // provider or weather-table failure cannot abort the agronomy read model.
+        if (cycle.farmLatitude !== null && cycle.farmLongitude !== null) {
+          await client.query("SAVEPOINT weather_evidence_optional");
+          try {
+            const locationId = await ensureWeatherLocation(client, {
+              tenantId: actor.tenantId,
+              farmId: cycle.farmId,
+              membershipId: actor.membershipId,
+              latitude: Number(cycle.farmLatitude),
+              longitude: Number(cycle.farmLongitude),
+              timezone: cycle.farmTimezone
+            });
+            if (weather.status === "available") {
+              await persistWeatherContext(
+                client, actor.tenantId, locationId, actor.membershipId, weather
+              );
+            } else {
+              await recordWeatherProviderFailure(
+                client, actor.tenantId, locationId, weather.status, weather.reason
+              );
+              const storedWeather = await readLastWeatherContext(
+                client, actor.tenantId, locationId
+              );
+              if (storedWeather) weather = storedWeather;
+            }
+            await client.query("RELEASE SAVEPOINT weather_evidence_optional");
+          } catch (error) {
+            await client.query("ROLLBACK TO SAVEPOINT weather_evidence_optional").catch(() => undefined);
+            await client.query("RELEASE SAVEPOINT weather_evidence_optional").catch(() => undefined);
+            req.log.warn({
+              eventCode: "WEATHER_EVIDENCE_PERSISTENCE_UNAVAILABLE",
+              requestId: req.id,
+              errorName: error instanceof Error ? error.name : "UnknownError"
+            }, "optional weather persistence/read path failed");
+          }
+        }
 
         return {
           body: {
