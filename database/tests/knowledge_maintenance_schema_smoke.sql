@@ -411,8 +411,8 @@ BEGIN
   );
 
   IF EXISTS (
-    SELECT 1 FROM approved_plant_health_knowledge_evidence
-    WHERE claim_id=plant_analysis_a2.claim_id
+    SELECT 1 FROM approved_plant_health_knowledge_evidence evidence
+    WHERE evidence.claim_id=plant_analysis_a2.claim_id
   ) THEN
     RAISE EXCEPTION 'A2 retained a claim after its latest review stopped approving it';
   END IF;
