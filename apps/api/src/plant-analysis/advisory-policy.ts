@@ -131,7 +131,6 @@ export function evaluateAdvisoryPolicy(args: {
       issues.push("ACTION_NOT_ALLOWED_FOR_REVIEW");
     }
     if (review.decision === "escalated_for_expert" &&
-        action !== "request_expert_or_lab_review" &&
         action !== "escalate_to_competent_authority") {
       issues.push("ACTION_NOT_ALLOWED_FOR_REVIEW");
     }
