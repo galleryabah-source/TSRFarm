@@ -82,10 +82,14 @@ export async function persistWeatherContext(
   tenantId: string,
   location: WeatherLocationRecord,
   membershipId: string,
-  weather: WeatherContext
+  weather: WeatherContext,
+  attemptCount = 1
 ): Promise<void> {
   if (weather.status !== "available" || !weather.fetchedAt ||
       (!weather.current && weather.daily.length === 0)) return;
+  if (!Number.isInteger(attemptCount) || attemptCount < 1 || attemptCount > 20) {
+    throw new Error("WEATHER_ATTEMPT_COUNT_OUT_OF_RANGE");
+  }
 
   const locationId = location.id;
   const timezone = weather.timezone || "Asia/Jakarta";
@@ -204,7 +208,7 @@ export async function persistWeatherContext(
          forecast_run_id, created_by_membership_id
        )
        VALUES (
-         $1,$2,$3,$4,$5,$6,$7,'succeeded',1,$8,$9,
+         $1,$2,$3,$4,$5,$6,$7,'succeeded',$14,$8,$9,
          $10::timestamptz,$10::timestamptz,$11,$12,$13
        )
        ON CONFLICT DO NOTHING`,
@@ -213,7 +217,7 @@ export async function persistWeatherContext(
         location.longitude, PROVIDER,
         observationSnapshotId && forecastRunId ? "all" : observationSnapshotId ? "current" : "forecast",
         idempotencyKey, requestHash, fetchedAt,
-        observationSnapshotId, forecastRunId, membershipId
+        observationSnapshotId, forecastRunId, membershipId, attemptCount
       ]
     );
   }
@@ -246,11 +250,15 @@ export async function recordWeatherProviderFailure(
   membershipId: string,
   status: WeatherContext["status"],
   reason: string | null,
-  retryAfterSeconds = 600
+  retryAfterSeconds = 600,
+  attemptCount = 1
 ): Promise<void> {
   if (status !== "provider_unavailable" && status !== "invalid_response" && status !== "stale") return;
   if (!Number.isInteger(retryAfterSeconds) || retryAfterSeconds < 60 || retryAfterSeconds > 21600) {
     throw new Error("WEATHER_RETRY_INTERVAL_OUT_OF_RANGE");
+  }
+  if (!Number.isInteger(attemptCount) || attemptCount < 1 || attemptCount > 20) {
+    throw new Error("WEATHER_ATTEMPT_COUNT_OUT_OF_RANGE");
   }
   const attemptedAt = new Date().toISOString();
   const failureSummary = (reason || "Weather provider unavailable").slice(0, 1000);
@@ -267,7 +275,7 @@ export async function recordWeatherProviderFailure(
        last_error_code, last_error_summary, created_by_membership_id
      )
      VALUES (
-       $1,$2,$3,$4,$5,$6,'all','failed',1,$7,$8,
+       $1,$2,$3,$4,$5,$6,'all','failed',$14,$7,$8,
        $9::timestamptz,$9::timestamptz,
        $9::timestamptz + make_interval(secs=>$13),
        $10,$11,$12
@@ -277,7 +285,7 @@ export async function recordWeatherProviderFailure(
       tenantId, location.id, location.locationRevision, location.latitude,
       location.longitude, PROVIDER,
       `open-meteo:failed:${location.locationRevision}:${attemptedAt}:${failureHash}`,
-      failureHash, attemptedAt, status, failureSummary, membershipId, retryAfterSeconds
+      failureHash, attemptedAt, status, failureSummary, membershipId, retryAfterSeconds, attemptCount
     ]
   );
   await client.query(
