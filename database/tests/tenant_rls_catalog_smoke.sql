@@ -112,17 +112,6 @@ BEGIN
                  AND position('app.auth_issuer' IN concat_ws(' ', p.qual, p.with_check)) > 0
                  AND position('app.auth_subject' IN concat_ws(' ', p.qual, p.with_check)) > 0
                )
-               AND NOT (
-                 p.tablename = 'sync_bootstrap_sessions'
-                 AND p.policyname IN (
-                   'sync_bootstrap_cleanup_owner_select',
-                   'sync_bootstrap_cleanup_owner_lock',
-                   'sync_bootstrap_cleanup_owner_delete'
-                 )
-                 AND p.roles = ARRAY['bootstrap_cleanup_owner']::name[]
-                 AND position('expires_at' IN concat_ws(' ', p.qual, p.with_check)) > 0
-                 AND position('clock_timestamp' IN concat_ws(' ', p.qual, p.with_check)) > 0
-               )
            )
       INTO permissive_policy_count, unscoped_permissive_count
     FROM pg_policies p
@@ -174,8 +163,7 @@ BEGIN
     SELECT 1 FROM pg_roles
     WHERE rolname IN (
       'app_runtime','app_runtime_ci','app_identity_lock',
-      'weather_ingestion_runtime','weather_location_lock_owner','cime_monitor_worker','cime_control_owner',
-      'bootstrap_cleanup_owner','bootstrap_cleanup_worker'
+      'weather_ingestion_runtime','weather_location_lock_owner','cime_monitor_worker','cime_control_owner'
     )
       AND (rolsuper OR rolbypassrls)
   ) THEN
@@ -287,17 +275,6 @@ BEGIN
                  AND p.roles = ARRAY['app_identity_lock']::name[]
                  AND position('app.auth_issuer' IN concat_ws(' ', p.qual, p.with_check)) > 0
                  AND position('app.auth_subject' IN concat_ws(' ', p.qual, p.with_check)) > 0
-               )
-               AND NOT (
-                 p.tablename = 'sync_bootstrap_sessions'
-                 AND p.policyname IN (
-                   'sync_bootstrap_cleanup_owner_select',
-                   'sync_bootstrap_cleanup_owner_lock',
-                   'sync_bootstrap_cleanup_owner_delete'
-                 )
-                 AND p.roles = ARRAY['bootstrap_cleanup_owner']::name[]
-                 AND position('expires_at' IN concat_ws(' ', p.qual, p.with_check)) > 0
-                 AND position('clock_timestamp' IN concat_ws(' ', p.qual, p.with_check)) > 0
                )
            )
       INTO permissive_policy_count, unscoped_permissive_count
