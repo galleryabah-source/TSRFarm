@@ -16,6 +16,9 @@ ALTER ROLE weather_location_lock_owner NOLOGIN NOSUPERUSER NOBYPASSRLS
   NOCREATEDB NOCREATEROLE NOREPLICATION NOINHERIT;
 GRANT USAGE ON SCHEMA tsrfarm TO weather_location_lock_owner;
 GRANT SELECT ON tsrfarm.weather_locations TO weather_location_lock_owner;
+-- PostgreSQL requires UPDATE privilege on at least one column for SELECT ... FOR SHARE.
+-- Grant only the revision column to this NOLOGIN function owner; no UPDATE statement exists in the function.
+GRANT UPDATE (location_revision) ON tsrfarm.weather_locations TO weather_location_lock_owner;
 
 CREATE OR REPLACE FUNCTION tsrfarm.weather_lock_location_revision(
   p_tenant_id uuid,
@@ -39,7 +42,8 @@ AS $function$
   FOR SHARE
 $function$;
 
--- The dedicated NOLOGIN owner has SELECT only, does not own the table and
+-- The dedicated NOLOGIN owner has SELECT plus the minimum column-level UPDATE
+-- privilege PostgreSQL requires for row locking; it does not own the table and
 -- cannot bypass forced RLS. The worker receives EXECUTE, never table UPDATE.
 ALTER FUNCTION tsrfarm.weather_lock_location_revision(uuid,uuid)
   OWNER TO weather_location_lock_owner;
