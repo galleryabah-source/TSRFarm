@@ -248,6 +248,9 @@ BEGIN
     'knowledge_topics', 'knowledge_claims', 'knowledge_claim_sources',
     'knowledge_revisions', 'knowledge_revision_claims', 'knowledge_reviews',
     'knowledge_ingestion_runs', 'knowledge_chunks',
+    'plant_analysis_rule_sets', 'plant_analysis_rule_set_revisions',
+    'plant_analysis_rule_revision_sources', 'plant_analysis_rule_reviews',
+    'plant_analysis_rule_fixtures', 'plant_analysis_rule_lifecycle_events',
     'maintenance_jobs', 'maintenance_findings', 'maintenance_approvals',
     'maintenance_audit_events'
   ] LOOP
@@ -534,7 +537,8 @@ DECLARE
     'sync_bootstrap_sessions', 'sync_bootstrap_items', 'sync_devices',
     'sync_device_credentials', 'sync_device_enrollment_challenges',
     'crops', 'crop_varieties', 'growth_stages', 'crop_metrics', 'crop_metric_interpretations',
-    'published_crop_encyclopedia', 'approved_agronomy_evidence', 'approved_plant_health_evidence'
+    'published_crop_encyclopedia', 'approved_agronomy_evidence', 'approved_plant_health_evidence',
+    'published_plant_analysis_rule_sets'
   ];
 BEGIN
   -- Check effective privileges, including inherited grants and PUBLIC, rather
