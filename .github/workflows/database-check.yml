@@ -110,6 +110,7 @@ jobs:
           psql -v ON_ERROR_STOP=1 -f database/migrations/0049_cime_outbox_dispatcher_fenced.sql
           psql -v ON_ERROR_STOP=1 -f database/migrations/0050_plant_health_execution_links.sql
           psql -v ON_ERROR_STOP=1 -f database/migrations/0051_plant_health_effectiveness_followups.sql
+          psql -v ON_ERROR_STOP=1 -f database/migrations/0052_approved_plant_health_knowledge_projection.sql
 
       - name: Run observation media, plant health and soil health schema checks
         run: |
@@ -176,7 +177,8 @@ jobs:
 
       # Includes both UPDATE and direct INSERT publication-guard rejection tests.
       - name: Run knowledge and maintenance schema checks
-        run: psql -v ON_ERROR_STOP=1 -f database/tests/knowledge_maintenance_schema_smoke.sql
+        run: |
+          psql -v ON_ERROR_STOP=1 -f database/tests/knowledge_maintenance_schema_smoke.sql
 
       - name: Verify CIME monitor worker claim and lease fencing
         run: psql -v ON_ERROR_STOP=1 -f database/tests/cime_monitor_worker_smoke.sql
