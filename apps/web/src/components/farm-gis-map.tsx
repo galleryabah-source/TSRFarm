@@ -168,21 +168,15 @@ export function FarmGisMap({ plots, selectedPlotId, center, weatherContext, onSe
           type: "geojson",
           data: weatherFeature(centerRef.current, weatherRef.current)
         });
-        const weatherColor: maplibregl.ExpressionSpecification = [
-          "match", ["get", "status"],
-          "available", "#17824e",
-          "stale", "#c17b1a",
-          "#7b8794"
-        ];
         map.addLayer({
           id: "tsrfarm-weather-context-ring",
           type: "circle",
           source: "tsrfarm-weather-context",
           paint: {
             "circle-radius": 14,
-            "circle-color": weatherColor,
+            "circle-color": ["match", ["get", "status"], "available", "#17824e", "stale", "#c17b1a", "#7b8794"],
             "circle-opacity": 0.16,
-            "circle-stroke-color": weatherColor,
+            "circle-stroke-color": ["match", ["get", "status"], "available", "#17824e", "stale", "#c17b1a", "#7b8794"],
             "circle-stroke-width": 2,
             "circle-translate": [14, -14]
           }
@@ -193,7 +187,7 @@ export function FarmGisMap({ plots, selectedPlotId, center, weatherContext, onSe
           source: "tsrfarm-weather-context",
           paint: {
             "circle-radius": 4,
-            "circle-color": weatherColor,
+            "circle-color": ["match", ["get", "status"], "available", "#17824e", "stale", "#c17b1a", "#7b8794"],
             "circle-stroke-color": "#ffffff",
             "circle-stroke-width": 1.5,
             "circle-translate": [14, -14]
