@@ -129,3 +129,15 @@ R0 permits evidence explanation only. R1 permits observation, measurement or exp
 The evaluator returns stable issue codes and does not write data, generate advice, schedule tasks, execute treatment or call external services. Unit tests cover the allowlist, exact hash binding, A5 prerequisite, candidate/evidence membership, risk denial and escalation paths.
 
 The next implementation slice must add the immutable PostgreSQL advisory/revision/approval ledger and a tenant-scoped API that loads canonical A3/A4 records server-side before calling this gate. Client-supplied eligibility flags or hashes must never be trusted.
+
+## 12. A6 immutable ledger schema slice
+
+Migration `0057_plant_analysis_immutable_advisory_ledger.sql` introduces:
+- Tenant-scoped immutable advisory records bound by composite foreign keys to one exact A3 run and A4 review.
+- Database trigger checks for exact run hash, successful A5 validation, A4 review/run/hash alignment, allowed decision/risk/action combinations and active agronomist authorship.
+- Candidate and evidence references constrained to the human-reviewed reference sets.
+- Initial R0/R1/R4-only persistence; R2/R3 cannot be stored.
+- Separate append-only lifecycle event table with actor membership checks, event identity hash fields, event-type uniqueness and transition-order guards.
+- Forced RLS and SELECT/INSERT-only runtime grants.
+
+This is a schema foundation. No API endpoint or event projection is activated by this migration alone. API integration must append the initial `created` event in the same transaction as advisory creation, and all later event transitions must be tested under the restricted runtime identity.
