@@ -216,6 +216,66 @@ test("cultivation lifecycle enforces crop ownership, transitions, observations a
     assert.equal(analysisRunDetail.json().data.result.resultSha256, analysisRun.json().data.resultSha256);
     assert.equal(analysisRunDetail.json().data.result.snapshotSha256, capturedSnapshot.json().data.contentSha256);
 
+    const reviewPayload = {
+      clientMutationId: "f6000000-0000-4000-8000-000000000001",
+      decision: "more_evidence_required",
+      rationale: "Bukti yang tersedia belum cukup untuk menyimpulkan kondisi tanaman. Diperlukan observasi tambahan dan verifikasi lapangan.",
+      candidateCodes: [],
+      evidenceIds: []
+    };
+    const agronomistReview = await snapshotRegistryApp.inject({
+      method: "POST",
+      url: `/api/v1/tenants/${tenantId}/planting-cycles/${cycleId}/plant-analysis/runs/${analysisRunId}/reviews`,
+      headers: { authorization: `Bearer ${roleTokens.agronomist}` },
+      payload: reviewPayload
+    });
+    assert.equal(agronomistReview.statusCode, 201);
+    assert.equal(agronomistReview.json().data.decision, "more_evidence_required");
+    assert.equal(agronomistReview.json().data.replayed, false);
+    assert.match(agronomistReview.json().data.reviewSha256, /^[0-9a-f]{64}$/);
+
+    const agronomistReviewReplay = await snapshotRegistryApp.inject({
+      method: "POST",
+      url: `/api/v1/tenants/${tenantId}/planting-cycles/${cycleId}/plant-analysis/runs/${analysisRunId}/reviews`,
+      headers: { authorization: `Bearer ${roleTokens.agronomist}` },
+      payload: reviewPayload
+    });
+    assert.equal(agronomistReviewReplay.statusCode, 200);
+    assert.equal(agronomistReviewReplay.json().data.replayed, true);
+    assert.equal(agronomistReviewReplay.json().data.id, agronomistReview.json().data.id);
+
+    const ownerCannotReview = await snapshotRegistryApp.inject({
+      method: "POST",
+      url: `/api/v1/tenants/${tenantId}/planting-cycles/${cycleId}/plant-analysis/runs/${analysisRunId}/reviews`,
+      headers,
+      payload: { ...reviewPayload, clientMutationId: "f6000000-0000-4000-8000-000000000002" }
+    });
+    assert.equal(ownerCannotReview.statusCode, 403);
+
+    const viewerCannotReview = await snapshotRegistryApp.inject({
+      method: "POST",
+      url: `/api/v1/tenants/${tenantId}/planting-cycles/${cycleId}/plant-analysis/runs/${analysisRunId}/reviews`,
+      headers: { authorization: `Bearer ${viewerToken}` },
+      payload: { ...reviewPayload, clientMutationId: "f6000000-0000-4000-8000-000000000003" }
+    });
+    assert.equal(viewerCannotReview.statusCode, 403);
+
+    const reviewHistory = await snapshotRegistryApp.inject({
+      method: "GET",
+      url: `/api/v1/tenants/${tenantId}/planting-cycles/${cycleId}/plant-analysis/runs/${analysisRunId}/reviews`,
+      headers
+    });
+    assert.equal(reviewHistory.statusCode, 200);
+    assert.equal(reviewHistory.json().data.length, 1);
+    assert.equal(reviewHistory.json().data[0].reviewSha256, agronomistReview.json().data.reviewSha256);
+
+    const crossTenantReviewHistory = await snapshotRegistryApp.inject({
+      method: "GET",
+      url: `/api/v1/tenants/${tenantId}/planting-cycles/${betaCycleId}/plant-analysis/runs/${analysisRunId}/reviews`,
+      headers
+    });
+    assert.equal(crossTenantReviewHistory.statusCode, 404);
+
     const analysisRunHistory = await snapshotRegistryApp.inject({
       method: "GET",
       url: `/api/v1/tenants/${tenantId}/planting-cycles/${cycleId}/plant-analysis/runs?limit=10`,
