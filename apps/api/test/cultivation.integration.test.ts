@@ -103,6 +103,14 @@ test("cultivation lifecycle enforces crop ownership, transitions, observations a
     assert.equal(crossTenantEvidenceSnapshot.statusCode, 404,
       "Alpha credentials must not read Beta plant-analysis evidence snapshot");
 
+    const crossTenantKnowledgeMatches = await app.inject({
+      method: "GET",
+      url: `/api/v1/tenants/${tenantId}/planting-cycles/${betaCycleId}/plant-analysis/knowledge-matches?asOfDate=2026-12-28`,
+      headers
+    });
+    assert.equal(crossTenantKnowledgeMatches.statusCode, 404,
+      "Alpha credentials must not read Beta plant-analysis knowledge matches");
+
     const crossTenantPlotRead = await app.inject({
       method: "GET",
       url: `/api/v1/tenants/${tenantId}/plots/${betaPlotId}/planting-cycles`,
@@ -209,6 +217,18 @@ test("cultivation lifecycle enforces crop ownership, transitions, observations a
         assert.deepEqual(evidenceSnapshot.json().data.plantHealthCases, []);
         assert.deepEqual(evidenceSnapshot.json().data.soilEvidence, []);
         assert.equal(evidenceSnapshot.json().data.knowledgeAvailability.plantHealthProjection, "not_implemented");
+
+        const knowledgeMatches = await readMatrixApp.inject({
+          method: "GET",
+          url: `/api/v1/tenants/${tenantId}/planting-cycles/${cycleId}/plant-analysis/knowledge-matches?asOfDate=2026-12-28`,
+          headers: roleHeaders
+        });
+        assert.equal(knowledgeMatches.statusCode, 200, `${role} plant-analysis knowledge matching`);
+        assert.equal(knowledgeMatches.json().data.contractVersion, "a2-applicability-v1");
+        assert.equal(knowledgeMatches.json().data.asOfDate, "2026-12-28");
+        assert.equal(knowledgeMatches.json().data.coverage.status, "no_eligible_knowledge");
+        assert.deepEqual(knowledgeMatches.json().data.evaluations[0].result.matchedClaims, []);
+        assert.equal(knowledgeMatches.json().data.limitations.some((item: string) => item.includes("Kode wilayah kanonis")), true);
         assert.equal(JSON.stringify(evidenceSnapshot.json()).includes("storage_path"), false);
         assert.equal(JSON.stringify(evidenceSnapshot.json()).includes("storage_bucket"), false);
 
