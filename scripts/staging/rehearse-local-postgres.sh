@@ -162,7 +162,8 @@ for test_file in \
   sync_device_identity_smoke.sql \
   production_costing_policy_smoke.sql \
   costing_decision_evidence_smoke.sql \
-  costing_run_snapshot_registry_smoke.sql; do
+  costing_run_snapshot_registry_smoke.sql \
+  plant_analysis_evidence_snapshot_registry_smoke.sql; do
   psql_file "database/tests/$test_file"
 done
 psql_file "database/tests/issuer_aware_identity_smoke.sql"
