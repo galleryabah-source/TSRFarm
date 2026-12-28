@@ -99,3 +99,64 @@ test("weather context rejects malformed provider payloads", async () => {
   assert.equal(result.status, "invalid_response");
   assert.equal(result.current, null);
 });
+
+test("weather context rejects out-of-range provider measurements instead of normalizing them", async () => {
+  const fetcher: typeof fetch = async () => new Response(JSON.stringify({
+    timezone: "Asia/Jakarta",
+    current: {
+      time: "2026-12-28T07:00",
+      temperature_2m: 28,
+      relative_humidity_2m: 145,
+      precipitation: 0,
+      wind_speed_10m: 4
+    },
+    daily: {
+      time: ["2026-12-28"],
+      temperature_2m_min: [23],
+      temperature_2m_max: [30],
+      precipitation_sum: [1]
+    }
+  }), { status: 200, headers: { "content-type": "application/json" } });
+
+  const result = await getWeatherContext(
+    -7.123456, 108.123456, "Asia/Jakarta", fetcher,
+    { forceRefresh: true, now: () => Date.parse("2026-12-28T00:00:00.000Z") }
+  );
+  assert.equal(result.status, "invalid_response");
+  assert.equal(result.current, null);
+  assert.deepEqual(result.daily, []);
+});
+
+test("weather context rejects invalid observation dates and misaligned forecast arrays", async () => {
+  const invalidObservation: typeof fetch = async () => new Response(JSON.stringify({
+    timezone: "Asia/Jakarta",
+    current: { time: "2026-02-30T07:00", temperature_2m: 28 },
+    daily: {
+      time: ["2026-02-28"],
+      temperature_2m_min: [23],
+      temperature_2m_max: [30],
+      precipitation_sum: [1]
+    }
+  }), { status: 200 });
+  const invalidDate = await getWeatherContext(
+    -7.223456, 108.223456, "Asia/Jakarta", invalidObservation,
+    { forceRefresh: true, now: () => Date.parse("2026-12-28T00:00:00.000Z") }
+  );
+  assert.equal(invalidDate.status, "invalid_response");
+
+  const misalignedForecast: typeof fetch = async () => new Response(JSON.stringify({
+    timezone: "Asia/Jakarta",
+    current: { time: "2026-12-28T07:00", temperature_2m: 28 },
+    daily: {
+      time: ["2026-12-28", "2026-12-29"],
+      temperature_2m_min: [23],
+      temperature_2m_max: [30, 31],
+      precipitation_sum: [1, 2]
+    }
+  }), { status: 200 });
+  const misaligned = await getWeatherContext(
+    -7.323456, 108.323456, "Asia/Jakarta", misalignedForecast,
+    { forceRefresh: true, now: () => Date.parse("2026-12-28T00:00:00.000Z") }
+  );
+  assert.equal(misaligned.status, "invalid_response");
+});
