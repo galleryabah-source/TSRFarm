@@ -68,6 +68,21 @@ BEGIN
      OR p_membership_id IS NULL THEN
     RAISE EXCEPTION 'Invalid weather queue location metadata' USING ERRCODE='22023';
   END IF;
+  IF p_tenant_id IS DISTINCT FROM
+     NULLIF(current_setting('app.tenant_id',true),'')::uuid THEN
+    RAISE EXCEPTION 'Weather queue tenant context mismatch' USING ERRCODE='42501';
+  END IF;
+
+  -- Fence queued or in-flight work tied to superseded farm coordinates.
+  UPDATE tsrfarm.weather_ingestion_queue q
+  SET status='dead_letter',lease_owner=NULL,lease_until=NULL,
+      lease_generation=q.lease_generation+1,
+      last_error_code='WEATHER_LOCATION_REVISION_SUPERSEDED',
+      last_error_summary='Location coordinates changed; this queued revision is no longer eligible.',
+      updated_at=clock_timestamp()
+  WHERE q.tenant_id=p_tenant_id AND q.location_id=p_location_id
+    AND q.location_revision<>p_location_revision
+    AND q.status<>'dead_letter';
 
   INSERT INTO tsrfarm.weather_ingestion_queue(
     tenant_id, location_id, location_revision, latitude, longitude,
