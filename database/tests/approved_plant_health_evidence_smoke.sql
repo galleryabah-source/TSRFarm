@@ -155,7 +155,7 @@ BEGIN
   INTO visible_count,citation_relationships
   FROM approved_plant_health_evidence e
   CROSS JOIN LATERAL jsonb_array_elements(e.citations) citation
-  WHERE e.claim_id=claim_id;
+  WHERE e.claim_id=claim_id::uuid;
 
   IF visible_count<>2 THEN
     RAISE EXCEPTION 'Expected one eligible plant-health claim with two citations; got % rows',visible_count;
