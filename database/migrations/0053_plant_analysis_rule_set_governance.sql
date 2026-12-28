@@ -354,7 +354,8 @@ BEGIN
     ORDER BY reviewer_user_id
     LIMIT 1;
     has_product_owner := product_owner_user_id IS NOT NULL;
-    IF coalesce(latest_agronomist_level,0)<CASE WHEN NEW.risk_class='high' THEN 4 ELSE 3 END
+    IF (NEW.risk_class='high' AND coalesce(latest_agronomist_level,0)<4)
+       OR (NEW.risk_class<>'high' AND coalesce(latest_agronomist_level,0)<3)
        OR NOT has_product_owner
        OR NEW.approved_by_user_id IS DISTINCT FROM product_owner_user_id
        OR product_owner_user_id=NEW.created_by_user_id
