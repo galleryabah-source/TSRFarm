@@ -83,6 +83,7 @@ type RunDetail = RunSummary & {
   a2ResultDocument:unknown;
   ruleSetManifest:unknown[];
   result:RunResult;
+  reviewEligibility:{canReview:boolean;reason:string};
 };
 type ReviewRecord = {
   id:string;
@@ -115,6 +116,10 @@ const statusLabel=(value:string)=>{
     conflicted:"Konflik pengetahuan perlu ditinjau",
     not_applicable:"Rule tidak berlaku untuk konteks",
     no_rules_available:"Belum ada rule diagnosis yang dipublikasikan",
+    differential_accepted:"Differential diterima sebagai shortlist",
+    differential_rejected:"Differential ditolak",
+    more_evidence_required:"Memerlukan bukti tambahan",
+    escalated_for_expert:"Dieskalasikan ke ahli",
     supported:"Didukung oleh bukti",
     contradicted:"Bertentangan dengan bukti"
   };
@@ -333,7 +338,7 @@ export function PlantAnalysisRunPanel({
               <small className="muted">Review SHA-256: <code>{review.reviewSha256}</code></small>
             </article>)}
           </div>}
-        {canReview&&<div className="plant-analysis-review-form">
+        {canReview&&selectedRun.reviewEligibility.canReview&&<div className="plant-analysis-review-form">
           <label htmlFor="plant-analysis-review-decision">Keputusan agronom</label>
           <select id="plant-analysis-review-decision" value={reviewDecision}
             onChange={event=>setReviewDecision(event.target.value as ReviewRecord["decision"])} disabled={reviewBusy}>
@@ -363,8 +368,12 @@ export function PlantAnalysisRunPanel({
           <button type="button" disabled={reviewBusy||reviewRationale.trim().length<30||
             (reviewDecision==="differential_accepted"&&selectedCandidateCodes.length===0)}
             onClick={()=>void submitReview()}>{reviewBusy?"Menyimpan review…":"Simpan review agronomi"}</button>
-          <small className="muted">Hanya peran agronomist yang dapat mengirim review. Pembuat run tidak dapat meninjau run miliknya sendiri.</small>
+          <small className="muted">Hanya agronomist aktif yang bukan pembuat run dapat mengirim review. Keputusan review tidak mengonfirmasi diagnosis.</small>
         </div>}
+        {canReview&&!selectedRun.reviewEligibility.canReview&&
+          <p className="muted">Review tidak dapat dikirim: {selectedRun.reviewEligibility.reason==="RUN_CREATOR_CANNOT_REVIEW"
+            ?"pembuat analysis run tidak boleh meninjau run miliknya sendiri."
+            :"peran reviewer tidak memenuhi persyaratan."}</p>}
       </div>
       <p className="plant-analysis-run-disclaimer">Hasil ini adalah dukungan keputusan berbasis bukti, bukan diagnosis final. Review agronomi bukan persetujuan treatment dan tidak membuat perubahan otomatis pada data tanaman.</p>
     </div>}
