@@ -57,7 +57,9 @@ async function failClaim(
   );
 }
 
-async function processClaim(pool: Pool, claim: ClaimedWeatherLocation, refreshSeconds: number): Promise<void> {
+async function processClaim(pool: Pool, claim: ClaimedWeatherLocation, refreshSeconds: number, signal?: AbortSignal): Promise<void> {
+  if (signal?.aborted) return;
+  const startedAt = Date.now();
   const client = await pool.connect();
   let transactionOpen = false;
   try {
@@ -107,13 +109,24 @@ async function processClaim(pool: Pool, claim: ClaimedWeatherLocation, refreshSe
 
     // Provider I/O is deliberately outside a DB transaction. Persistence below
     // re-checks and locks the active location revision before writing evidence.
+    const weatherFetcher: typeof fetch = (input, init) => fetch(input, {
+      ...init,
+      ...(signal ? { signal: init?.signal ? AbortSignal.any([init.signal, signal]) : signal } : {})
+    });
     const weather = await getWeatherContext(
       location.latitude,
       location.longitude,
       timezone,
-      fetch,
+      weatherFetcher,
       { forceRefresh: true }
     );
+
+    // SIGTERM/SIGINT during provider I/O must leave the lease unacknowledged.
+    // The CIME lease expires and is reclaimed; no provider failure is recorded.
+    if (signal?.aborted) {
+      console.info(JSON.stringify({ event: "weather_ingestion_interrupted_for_shutdown", queueId: claim.queue_id }));
+      return;
+    }
 
     await client.query("BEGIN");
     transactionOpen = true;
@@ -132,8 +145,21 @@ async function processClaim(pool: Pool, claim: ClaimedWeatherLocation, refreshSe
       );
     }
 
+    if (signal?.aborted) {
+      await client.query("ROLLBACK");
+      transactionOpen = false;
+      console.info(JSON.stringify({ event: "weather_ingestion_interrupted_for_shutdown", queueId: claim.queue_id }));
+      return;
+    }
     await client.query("COMMIT");
     transactionOpen = false;
+
+    // A shutdown can arrive while persistence commits. Evidence may be durable,
+    // but the lease must remain unacknowledged so CIME can safely retry it.
+    if (signal?.aborted) {
+      console.info(JSON.stringify({ event: "weather_ingestion_interrupted_for_shutdown", queueId: claim.queue_id }));
+      return;
+    }
 
     if (weather.status === "available") {
       const ack = await client.query<{ accepted: boolean }>(
@@ -144,7 +170,19 @@ async function processClaim(pool: Pool, claim: ClaimedWeatherLocation, refreshSe
         console.warn(JSON.stringify({
           event: "weather_lease_ack_rejected",
           queueId: claim.queue_id,
-          leaseGeneration: claim.lease_generation
+          leaseGeneration: claim.lease_generation,
+          durationMs: Date.now() - startedAt
+        }));
+      } else {
+        console.info(JSON.stringify({
+          event: "weather_ingestion_succeeded",
+          queueId: claim.queue_id,
+          tenantId: claim.tenant_id,
+          locationId: claim.location_id,
+          locationRevision: claim.location_revision,
+          attempt: claim.attempt,
+          durationMs: Date.now() - startedAt,
+          nextRefreshSeconds: refreshSeconds
         }));
       }
     } else {
@@ -154,9 +192,22 @@ async function processClaim(pool: Pool, claim: ClaimedWeatherLocation, refreshSe
           : "WEATHER_PROVIDER_UNAVAILABLE",
         message: weather.reason || "Provider did not return fresh weather."
       });
+      console.warn(JSON.stringify({
+        event: "weather_ingestion_provider_not_fresh",
+        queueId: claim.queue_id,
+        tenantId: claim.tenant_id,
+        locationId: claim.location_id,
+        status: weather.status,
+        attempt: claim.attempt,
+        durationMs: Date.now() - startedAt
+      }));
     }
   } catch (error) {
     if (transactionOpen) await client.query("ROLLBACK").catch(() => undefined);
+    if (signal?.aborted) {
+      console.info(JSON.stringify({ event: "weather_ingestion_interrupted_for_shutdown", queueId: claim.queue_id }));
+      return;
+    }
     try {
       await failClaim(client, claim, error);
     } catch (leaseError) {
@@ -171,6 +222,8 @@ async function processClaim(pool: Pool, claim: ClaimedWeatherLocation, refreshSe
       queueId: claim.queue_id,
       tenantId: claim.tenant_id,
       locationId: claim.location_id,
+      attempt: claim.attempt,
+      durationMs: Date.now() - startedAt,
       error: errorMetadata(error)
     }));
   } finally {
@@ -180,7 +233,8 @@ async function processClaim(pool: Pool, claim: ClaimedWeatherLocation, refreshSe
 
 export async function runWeatherIngestionBatch(
   pool: Pool,
-  options: WeatherWorkerOptions
+  options: WeatherWorkerOptions,
+  signal?: AbortSignal
 ): Promise<{ claimed: number; processed: number }> {
   if (!Number.isInteger(options.batchSize) || options.batchSize < 1 || options.batchSize > 20 ||
       !Number.isInteger(options.leaseSeconds) || options.leaseSeconds < 30 || options.leaseSeconds > 900 ||
@@ -188,6 +242,7 @@ export async function runWeatherIngestionBatch(
     throw new Error("WEATHER_WORKER_OPTIONS_OUT_OF_RANGE");
   }
 
+  if (signal?.aborted) return { claimed: 0, processed: 0 };
   const client = await pool.connect();
   let claims: ClaimedWeatherLocation[] = [];
   try {
@@ -196,13 +251,15 @@ export async function runWeatherIngestionBatch(
       [options.batchSize, options.leaseSeconds]
     );
     claims = result.rows;
+    console.info(JSON.stringify({ event: "weather_queue_claimed", count: claims.length }));
   } finally {
     client.release();
   }
 
   let processed = 0;
   for (const claim of claims) {
-    await processClaim(pool, claim, options.refreshSeconds);
+    if (signal?.aborted) break;
+    await processClaim(pool, claim, options.refreshSeconds, signal);
     processed += 1;
   }
   return { claimed: claims.length, processed };
