@@ -481,3 +481,13 @@ The Command Center panel displays this evidence bundle only for the same authori
 | POST | `/api/v1/tenants/:tenantId/production-costing-policies/:policyId/decision-evidence` | OIDC + active membership | `costing:manage`; owner-only for `owner_decision` | Evidence approver/registrar derived from active owner membership; `accounting_review` rejected until reviewer authority and separation-of-duties policy are approved |
 
 The API exposes policy metadata, explicit allocation rules, readiness status and append-only decision evidence only. It does not calculate HPP, allocate ledger costs, perform currency conversion or create costing snapshots. Approved policy changes require a new version. The `costing:manage` permission is intentionally granted only to owner and admin; ledger read access does not imply policy approval authority.
+
+## A6 Plant-analysis advisory routes — draft implementation, 2026-12-28
+
+| Method | Route | Permission / role | Boundary and control |
+|---|---|---|---|
+| POST | `/api/v1/tenants/:tenantId/planting-cycles/:cycleId/plant-analysis/runs/:runId/advisories` | `plant_health:review`; active agronomist only | Loads exact tenant/cycle A3 run and A4 review server-side; requires valid A5, matching result hash, allowed A4 decision, candidate/evidence subset and closed R0/R1/R4 action mapping. Creates immutable advisory plus initial created event in one transaction. |
+| GET | `/api/v1/tenants/:tenantId/planting-cycles/:cycleId/plant-analysis/runs/:runId/advisories` | `plant_health:read` | Lists at most 50 advisories for the exact tenant/cycle/run and derives current lifecycle status from append-only events. |
+| POST | `/api/v1/tenants/:tenantId/planting-cycles/:cycleId/plant-analysis/runs/:runId/advisories/:advisoryId/acknowledge` | `plant_health:write` plus owner/admin/farm_manager/agronomist role allowlist | Appends a single acknowledgement event; duplicate/conflicting acknowledgement is rejected. Does not create a care task or execute any action. |
+
+The request contains no free-form treatment text, dose, product or execution instruction. Risk class is derived server-side from the closed action enum. R2/R3 are not exposed. All operations remain tenant-scoped and database triggers enforce A5/A4 prerequisites and append-only history. These routes are in draft PR #254 and require exact-head API, PostgreSQL integration, route-inventory, RLS and staging checks before acceptance.
