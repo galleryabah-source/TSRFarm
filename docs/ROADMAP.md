@@ -273,3 +273,11 @@ Review records persist reviewer membership, role, rationale, selected candidate/
 - Risk levels R0–R4 are defined; unknown risk fails closed as R3, while R4 requires escalation to a competent authority or qualified specialist.
 - Future advisory authorization must bind exact A1/A3/A4/policy hashes, tenant resource identity, actor, role, decision and cited source revisions.
 - No A6 runtime or production workflow is activated by this contract. Runtime implementation requires A5 exact-head CI green, product-owner approval, qualified agronomy-lead approval, RLS/authorization tests and explicit production release approval.
+
+### A6 Advisory Policy Engine — 2026-12-28
+
+- Added a pure deterministic A6 policy gate requiring a valid A5 result and hash-bound A4 review.
+- Enforces closed action allowlist and risk policy: R0 evidence explanation; R1 observation/measurement/expert-lab request; R2/R3 disabled; R4 competent-authority escalation only after escalated human review.
+- Unknown risk, invalid/missing A5, missing/mismatched A4, invalid hashes, candidate/evidence mismatch and contradicted candidates fail closed.
+- Added unit coverage for accepted paths, denied risk/action combinations, provenance mismatch and expert escalation.
+- No advisory endpoint, advisory persistence, care-task creation, treatment advice or execution is activated yet. Next slice: immutable advisory/revision/approval ledger and tenant-scoped server API.

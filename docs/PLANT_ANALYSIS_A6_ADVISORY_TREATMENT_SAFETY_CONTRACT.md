@@ -112,3 +112,20 @@ A6 implementation may proceed only after:
 6. User explicitly approves production migration/deployment.
 
 This contract authorizes design and isolated implementation only. It does not authorize diagnosis activation, input-use recommendations, treatment, procurement or field execution.
+
+## 11. A6 policy engine implementation slice
+
+The first runtime-independent implementation slice is `apps/api/src/plant-analysis/advisory-policy.ts`. It is a pure deterministic gate, not an advisory endpoint or persistence layer.
+
+It requires:
+- A syntactically valid immutable A3 result SHA-256.
+- A5 contract `a5-evidence-validation-v1` with `valid=true`.
+- An A4 review bound to the exact A3 result hash and carrying a valid review SHA-256.
+- A permitted A4 decision and candidate/evidence references belonging to the exact run.
+- A known risk class and an action from the closed allowlist.
+
+R0 permits evidence explanation only. R1 permits observation, measurement or expert/lab review requests. R2/R3 remain disabled. R4 permits competent-authority escalation only after an escalated A4 review. Unknown risk fails closed. Contradicted candidates cannot pass the advisory gate; conflicted candidates are restricted to expert/authority escalation.
+
+The evaluator returns stable issue codes and does not write data, generate advice, schedule tasks, execute treatment or call external services. Unit tests cover the allowlist, exact hash binding, A5 prerequisite, candidate/evidence membership, risk denial and escalation paths.
+
+The next implementation slice must add the immutable PostgreSQL advisory/revision/approval ledger and a tenant-scoped API that loads canonical A3/A4 records server-side before calling this gate. Client-supplied eligibility flags or hashes must never be trusted.
