@@ -1,0 +1,3 @@
+# Local-only variables for Wrangler. Use disposable local PostgreSQL; never put hosted credentials here.
+CLOUDFLARE_HYPERDRIVE_LOCAL_CONNECTION_STRING_HYPERDRIVE=postgresql://tsrfarm_local:local-only@127.0.0.1:5432/tsrfarm
+CLOUDFLARE_HYPERDRIVE_LOCAL_CONNECTION_STRING_WEATHER_HYPERDRIVE=postgresql://tsrfarm_weather_local:local-only@127.0.0.1:5432/tsrfarm
