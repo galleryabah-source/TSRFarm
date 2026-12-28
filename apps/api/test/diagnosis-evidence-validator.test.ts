@@ -94,6 +94,22 @@ test("rejects source claims that were not matched by A2",()=>{
   assert.ok(result.issues.some(item=>item.code==="RULE_SOURCE_NOT_IN_A2"));
 });
 
+test("rejects candidate source claims not cited by its referenced rules",()=>{
+  const result=validate({
+    ...validStage,
+    a2:{matchedClaims:[
+      {claimId:"claim-1",revisionId:"revision-1"},
+      {claimId:"claim-2",revisionId:"revision-2"}
+    ]},
+    result:{
+      ...validStage.result,
+      candidates:[{...validStage.result.candidates[0],sourceClaimIds:["claim-1","claim-2"]}]
+    }
+  });
+  assert.equal(result.valid,false);
+  assert.ok(result.issues.some(item=>item.code==="CANDIDATE_SOURCE_NOT_IN_RULE"));
+});
+
 test("rejects duplicate candidate cause codes within one historical stage",()=>{
   const result=validate({
     ...validStage,
