@@ -332,6 +332,10 @@ export async function readLastWeatherContext(
          SELECT latest_run.id FROM weather_forecast_runs latest_run
          WHERE latest_run.tenant_id=$1 AND latest_run.location_id=$2
            AND latest_run.provider_code=$3
+           AND latest_run.location_revision = (
+             SELECT location_revision FROM weather_locations
+             WHERE tenant_id=$1 AND id=$2
+           )
          ORDER BY latest_run.provider_run_at DESC, latest_run.id DESC
          LIMIT 1
        )
