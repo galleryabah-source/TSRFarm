@@ -534,7 +534,7 @@ test("cultivation lifecycle enforces crop ownership, transitions, observations a
     // Exercise tenant read access for all six roles and snapshot-capture authorization
     // for the three roles holding plant_health:assess.
     const snapshotSideEffectsBefore = await tenantQuery(
-      "SELECT (SELECT count(*)::int FROM audit_logs WHERE tenant_id=$1) AS audits, (SELECT count(*)::int FROM plant_health_assessments WHERE tenant_id=$1) AS assessments, (SELECT count(*)::int FROM care_tasks WHERE tenant_id=$1) AS careTasks, (SELECT count(*)::int FROM plant_analysis_evidence_snapshots WHERE tenant_id=$1) AS snapshots, (SELECT count(*)::int FROM plant_analysis_runs WHERE tenant_id=$1) AS runs, (SELECT count(*)::int FROM plant_analysis_reviews WHERE tenant_id=$1) AS reviews",
+      "SELECT (SELECT count(*)::int FROM audit_logs WHERE tenant_id=$1) AS audits, (SELECT count(*)::int FROM plant_health_assessments WHERE tenant_id=$1) AS assessments, (SELECT count(*)::int FROM care_tasks WHERE tenant_id=$1) AS careTasks, (SELECT count(*)::int FROM plant_analysis_evidence_snapshots WHERE tenant_id=$1) AS snapshots, (SELECT count(*)::int FROM plant_analysis_runs WHERE tenant_id=$1) AS runs, (SELECT count(*)::int FROM plant_analysis_reviews WHERE tenant_id=$1) AS reviews, (SELECT count(*)::int FROM plant_analysis_advisories WHERE tenant_id=$1) AS advisories, (SELECT count(*)::int FROM plant_analysis_advisory_events WHERE tenant_id=$1) AS advisoryEvents",
       [tenantId]
     );
     const readMatrixApp = buildApp(pool);
@@ -645,7 +645,7 @@ test("cultivation lifecycle enforces crop ownership, transitions, observations a
       await readMatrixApp.close();
     }
     const snapshotSideEffectsAfter = await tenantQuery(
-      "SELECT (SELECT count(*)::int FROM audit_logs WHERE tenant_id=$1) AS audits, (SELECT count(*)::int FROM plant_health_assessments WHERE tenant_id=$1) AS assessments, (SELECT count(*)::int FROM care_tasks WHERE tenant_id=$1) AS careTasks, (SELECT count(*)::int FROM plant_analysis_evidence_snapshots WHERE tenant_id=$1) AS snapshots, (SELECT count(*)::int FROM plant_analysis_runs WHERE tenant_id=$1) AS runs, (SELECT count(*)::int FROM plant_analysis_reviews WHERE tenant_id=$1) AS reviews",
+      "SELECT (SELECT count(*)::int FROM audit_logs WHERE tenant_id=$1) AS audits, (SELECT count(*)::int FROM plant_health_assessments WHERE tenant_id=$1) AS assessments, (SELECT count(*)::int FROM care_tasks WHERE tenant_id=$1) AS careTasks, (SELECT count(*)::int FROM plant_analysis_evidence_snapshots WHERE tenant_id=$1) AS snapshots, (SELECT count(*)::int FROM plant_analysis_runs WHERE tenant_id=$1) AS runs, (SELECT count(*)::int FROM plant_analysis_reviews WHERE tenant_id=$1) AS reviews, (SELECT count(*)::int FROM plant_analysis_advisories WHERE tenant_id=$1) AS advisories, (SELECT count(*)::int FROM plant_analysis_advisory_events WHERE tenant_id=$1) AS advisoryEvents",
       [tenantId]
     );
     assert.equal(snapshotSideEffectsAfter.rows[0].audits, snapshotSideEffectsBefore.rows[0].audits);
@@ -656,6 +656,10 @@ test("cultivation lifecycle enforces crop ownership, transitions, observations a
     assert.equal(snapshotSideEffectsAfter.rows[0].runs, snapshotSideEffectsBefore.rows[0].runs,
       "read-only role matrix must not create analysis runs");
     assert.equal(snapshotSideEffectsAfter.rows[0].reviews, snapshotSideEffectsBefore.rows[0].reviews,
+    assert.equal(snapshotSideEffectsAfter.rows[0].advisories, snapshotSideEffectsBefore.rows[0].advisories,
+      "role matrix must not create A6 advisories");
+    assert.equal(snapshotSideEffectsAfter.rows[0].advisoryEvents, snapshotSideEffectsBefore.rows[0].advisoryEvents,
+      "role matrix must not append A6 advisory events");
       "role matrix must not append human reviews");
     assert.equal(roleSnapshotCaptureCount, 3);
 
