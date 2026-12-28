@@ -37,12 +37,14 @@ CREATE POLICY sync_bootstrap_cleanup_owner_delete
   USING (expires_at <= clock_timestamp());
 
 CREATE OR REPLACE FUNCTION tsrfarm.cleanup_expired_bootstrap_sessions(
-  p_batch_size integer DEFAULT 100
+  p_batch_size integer DEFAULT 100,
+  p_dry_run boolean DEFAULT true
 )
 RETURNS TABLE (
-  sessions_deleted integer,
-  items_deleted bigint,
-  payload_bytes_reclaimed bigint,
+  dry_run boolean,
+  sessions_affected integer,
+  items_affected bigint,
+  payload_bytes_affected bigint,
   oldest_expired_age_seconds bigint
 )
 LANGUAGE plpgsql
@@ -54,43 +56,67 @@ BEGIN
     RAISE EXCEPTION 'batch_size must be between 1 and 500'
       USING ERRCODE = '22023';
   END IF;
+  IF p_dry_run IS NULL THEN
+    RAISE EXCEPTION 'dry_run must be explicitly true or false'
+      USING ERRCODE = '22023';
+  END IF;
 
-  RETURN QUERY
-  WITH candidates AS (
-    SELECT s.id
-    FROM tsrfarm.sync_bootstrap_sessions s
-    WHERE s.expires_at <= clock_timestamp()
-    ORDER BY s.expires_at, s.id
-    LIMIT p_batch_size
-    FOR UPDATE SKIP LOCKED
-  ),
-  deleted AS (
-    DELETE FROM tsrfarm.sync_bootstrap_sessions s
-    USING candidates c
-    WHERE s.id = c.id
-      AND s.expires_at <= clock_timestamp()
-    RETURNING s.item_count, s.payload_bytes
-  )
-  SELECT
-    count(*)::integer,
-    COALESCE(sum(d.item_count), 0)::bigint,
-    COALESCE(sum(d.payload_bytes), 0)::bigint,
-    COALESCE((
-      SELECT floor(extract(epoch FROM (clock_timestamp() - min(s.expires_at))))::bigint
+  IF p_dry_run THEN
+    RETURN QUERY
+    WITH candidates AS (
+      SELECT s.id, s.item_count, s.payload_bytes, s.expires_at
       FROM tsrfarm.sync_bootstrap_sessions s
       WHERE s.expires_at <= clock_timestamp()
-    ), 0)::bigint
-  FROM deleted d;
+      ORDER BY s.expires_at, s.id
+      LIMIT p_batch_size
+      FOR UPDATE SKIP LOCKED
+    )
+    SELECT
+      true,
+      count(*)::integer,
+      COALESCE(sum(c.item_count), 0)::bigint,
+      COALESCE(sum(c.payload_bytes), 0)::bigint,
+      COALESCE(floor(extract(epoch FROM (clock_timestamp() - min(c.expires_at))))::bigint, 0)::bigint
+    FROM candidates c;
+  ELSE
+    RETURN QUERY
+    WITH candidates AS (
+      SELECT s.id
+      FROM tsrfarm.sync_bootstrap_sessions s
+      WHERE s.expires_at <= clock_timestamp()
+      ORDER BY s.expires_at, s.id
+      LIMIT p_batch_size
+      FOR UPDATE SKIP LOCKED
+    ),
+    deleted AS (
+      DELETE FROM tsrfarm.sync_bootstrap_sessions s
+      USING candidates c
+      WHERE s.id = c.id
+        AND s.expires_at <= clock_timestamp()
+      RETURNING s.item_count, s.payload_bytes
+    )
+    SELECT
+      false,
+      count(*)::integer,
+      COALESCE(sum(d.item_count), 0)::bigint,
+      COALESCE(sum(d.payload_bytes), 0)::bigint,
+      COALESCE((
+        SELECT floor(extract(epoch FROM (clock_timestamp() - min(s.expires_at))))::bigint
+        FROM tsrfarm.sync_bootstrap_sessions s
+        WHERE s.expires_at <= clock_timestamp()
+      ), 0)::bigint
+    FROM deleted d;
+  END IF;
 END;
 $function$;
 
-ALTER FUNCTION tsrfarm.cleanup_expired_bootstrap_sessions(integer)
+ALTER FUNCTION tsrfarm.cleanup_expired_bootstrap_sessions(integer,boolean)
   OWNER TO bootstrap_cleanup_owner;
 
-REVOKE ALL ON FUNCTION tsrfarm.cleanup_expired_bootstrap_sessions(integer) FROM PUBLIC;
-REVOKE ALL ON FUNCTION tsrfarm.cleanup_expired_bootstrap_sessions(integer) FROM app_runtime;
-REVOKE ALL ON FUNCTION tsrfarm.cleanup_expired_bootstrap_sessions(integer) FROM app_runtime_ci;
-GRANT EXECUTE ON FUNCTION tsrfarm.cleanup_expired_bootstrap_sessions(integer)
+REVOKE ALL ON FUNCTION tsrfarm.cleanup_expired_bootstrap_sessions(integer,boolean) FROM PUBLIC;
+REVOKE ALL ON FUNCTION tsrfarm.cleanup_expired_bootstrap_sessions(integer,boolean) FROM app_runtime;
+REVOKE ALL ON FUNCTION tsrfarm.cleanup_expired_bootstrap_sessions(integer,boolean) FROM app_runtime_ci;
+GRANT EXECUTE ON FUNCTION tsrfarm.cleanup_expired_bootstrap_sessions(integer,boolean)
   TO bootstrap_cleanup_worker;
 
 COMMIT;
