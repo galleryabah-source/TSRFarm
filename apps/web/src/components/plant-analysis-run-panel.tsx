@@ -65,6 +65,15 @@ type RunResult = {
   ruleSetManifestSha256:string;
   resultSha256:string;
   availablePublishedRuleSetVersions:string[];
+  evidenceValidation:{
+    contractVersion:string;
+    valid:boolean;
+    canonicalEvidenceCount:number;
+    checkedEvidenceReferences:number;
+    checkedRuleReferences:number;
+    checkedSourceReferences:number;
+    issues:Array<{stageIndex:number;code:string;reference?:string}>;
+  };
   stageEvaluations:StageEvaluation[];
   inputQuality:{
     observationCount:number;
@@ -292,6 +301,13 @@ export function PlantAnalysisRunPanel({
       </div>
       <div className="plant-analysis-run-provenance">
         <h5>Provenance dan integritas</h5>
+        <div className="plant-analysis-evidence-validation" role="status">
+          <strong>{selectedRun.result.evidenceValidation.valid?"A5 evidence validation: valid":"A5 evidence validation: invalid"}</strong>
+          <small>{selectedRun.result.evidenceValidation.canonicalEvidenceCount} bukti kanonis · {selectedRun.result.evidenceValidation.checkedEvidenceReferences} referensi bukti · {selectedRun.result.evidenceValidation.checkedRuleReferences} referensi rule · {selectedRun.result.evidenceValidation.checkedSourceReferences} referensi sumber</small>
+          {selectedRun.result.evidenceValidation.issues.length>0&&
+            <ul>{selectedRun.result.evidenceValidation.issues.map((issue,index)=>
+              <li key={index}>{issue.code}{issue.reference?": "+issue.reference:""}</li>)}</ul>}
+        </div>
         <dl>
           <dt>Snapshot</dt><dd>{selectedRun.snapshotId}</dd>
           <dt>SHA-256 snapshot</dt><dd><code>{selectedRun.snapshotSha256}</code></dd>
