@@ -194,9 +194,10 @@ function evaluateCondition(evidence: AnalysisEvidence[], condition: RuleConditio
     if (timestamps.some(value => value === null || Number.isNaN(value.valueOf()) || value.valueOf() > asOf.valueOf())) {
       return unknown("EVIDENCE_TIMESTAMP_INVALID_OR_FUTURE");
     }
-    const maxAgeMs = (condition.maxAgeDays ?? -1) * 86_400_000;
-    if (maxAgeMs < 0) return unknown("RULE_CONDITION_INVALID");
-    if (timestamps.some(value => value !== null && asOf.valueOf() - value.valueOf() > maxAgeMs)) {
+    const maxAgeDays = condition.maxAgeDays ?? -1;
+    if (!Number.isFinite(maxAgeDays) || maxAgeDays < 0) return unknown("RULE_CONDITION_INVALID");
+    if (timestamps.some(value => value !== null &&
+      Math.floor((asOf.valueOf() - value.valueOf()) / 86_400_000) > maxAgeDays)) {
       return unknown("EVIDENCE_STALE");
     }
   }
