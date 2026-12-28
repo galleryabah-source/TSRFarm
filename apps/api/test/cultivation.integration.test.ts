@@ -269,8 +269,8 @@ test("cultivation lifecycle enforces crop ownership, transitions, observations a
     assert.equal(viewerCycleList.statusCode, 200);
     assert.ok(viewerCycleList.json().data.some((cycle: { id: string }) => cycle.id === cycleId));
 
-    // cycle:read and observation:read are intentionally available to all six
-    // tenant roles. Exercise every read endpoint with isolated rate-limit state.
+    // Exercise tenant read access for all six roles and snapshot-capture authorization
+    // for the three roles holding plant_health:assess.
     const snapshotSideEffectsBefore = await tenantQuery(
       "SELECT (SELECT count(*)::int FROM audit_logs WHERE tenant_id=$1) AS audits, (SELECT count(*)::int FROM plant_health_assessments WHERE tenant_id=$1) AS assessments, (SELECT count(*)::int FROM care_tasks WHERE tenant_id=$1) AS careTasks, (SELECT count(*)::int FROM plant_analysis_evidence_snapshots WHERE tenant_id=$1) AS snapshots",
       [tenantId]
@@ -383,7 +383,7 @@ test("cultivation lifecycle enforces crop ownership, transitions, observations a
       await readMatrixApp.close();
     }
     const snapshotSideEffectsAfter = await tenantQuery(
-      "SELECT (SELECT count(*)::int FROM audit_logs WHERE tenant_id=$1) AS audits, (SELECT count(*)::int FROM plant_health_assessments WHERE tenant_id=$1) AS assessments, (SELECT count(*)::int FROM care_tasks WHERE tenant_id=$1) AS careTasks",
+      "SELECT (SELECT count(*)::int FROM audit_logs WHERE tenant_id=$1) AS audits, (SELECT count(*)::int FROM plant_health_assessments WHERE tenant_id=$1) AS assessments, (SELECT count(*)::int FROM care_tasks WHERE tenant_id=$1) AS careTasks, (SELECT count(*)::int FROM plant_analysis_evidence_snapshots WHERE tenant_id=$1) AS snapshots",
       [tenantId]
     );
     assert.equal(snapshotSideEffectsAfter.rows[0].audits, snapshotSideEffectsBefore.rows[0].audits);
