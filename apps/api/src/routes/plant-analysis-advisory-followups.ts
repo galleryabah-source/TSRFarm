@@ -64,7 +64,8 @@ export async function registerPlantAnalysisAdvisoryFollowupRoutes(app:FastifyIns
   {schema:{params:paramsSchema,body:linkBodySchema}},
   (req,reply)=>withTenantContext(req,reply,pool,req.params.tenantId,"plant_health:write",async(client,actor)=>{
    if(!roleAllowed(actor.role))return fail(403,"A7_FOLLOWUP_ROLE_REQUIRED","Peran tenant tidak berwenang menautkan observasi tindak lanjut.");
-   const payload={advisoryId:req.params.advisoryId,observationId:req.body.observationId,
+   const payload={tenantId:actor.tenantId,cycleId:req.params.cycleId,runId:req.params.runId,
+    advisoryId:req.params.advisoryId,observationId:req.body.observationId,
     contextNote:req.body.contextNote?.trim()||null};
    const requestHash=sha256(canonicalJson(payload));
    // Serialize the tenant-scoped link mutation key before lookup so the same
@@ -73,6 +74,11 @@ export async function registerPlantAnalysisAdvisoryFollowupRoutes(app:FastifyIns
     `SELECT pg_advisory_xact_lock(hashtextextended($1,0))`,
     [`idempotency:followup-link:${actor.tenantId}:${req.body.clientMutationId}`]
    );
+   const advisory=await client.query<{id:string;createdAt:Date|string}>(
+    `SELECT id,created_at AS "createdAt" FROM plant_analysis_advisories
+     WHERE tenant_id=$1 AND planting_cycle_id=$2 AND analysis_run_id=$3 AND id=$4`,
+    [actor.tenantId,req.params.cycleId,req.params.runId,req.params.advisoryId]);
+   if(!advisory.rows[0])return fail(404,"RESOURCE_NOT_FOUND","Advisory tidak ditemukan.");
    const prior=await client.query<{id:string;requestHash:string;observationId:string}>(
     `SELECT id,request_hash AS "requestHash",observation_id AS "observationId"
      FROM plant_analysis_advisory_followup_links
@@ -82,11 +88,6 @@ export async function registerPlantAnalysisAdvisoryFollowupRoutes(app:FastifyIns
     if(prior.rows[0].requestHash!==requestHash)return fail(409,"A7_IDEMPOTENCY_CONFLICT","clientMutationId telah digunakan untuk tautan tindak lanjut yang berbeda.");
     return{body:{data:{id:prior.rows[0].id,observationId:prior.rows[0].observationId,replayed:true}}};
    }
-   const advisory=await client.query<{id:string;createdAt:Date|string}>(
-    `SELECT id,created_at AS "createdAt" FROM plant_analysis_advisories
-     WHERE tenant_id=$1 AND planting_cycle_id=$2 AND analysis_run_id=$3 AND id=$4`,
-    [actor.tenantId,req.params.cycleId,req.params.runId,req.params.advisoryId]);
-   if(!advisory.rows[0])return fail(404,"RESOURCE_NOT_FOUND","Advisory tidak ditemukan.");
    const observation=await client.query<{id:string;observedAt:Date|string;sourceAdvisoryId:string|null}>(
     `SELECT id,observed_at AS "observedAt",source_plant_analysis_advisory_id AS "sourceAdvisoryId"
      FROM observations WHERE tenant_id=$1 AND planting_cycle_id=$2 AND id=$3 FOR UPDATE`,
