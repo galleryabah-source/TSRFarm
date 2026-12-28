@@ -181,3 +181,20 @@ Cycle performance now groups recorded costs by their operational source: farm-in
 ### Farm Portfolio Profitability
 
 The tenant command center now presents ledger-backed profitability per planting cycle and currency. It includes total cost, realized revenue, net profit, ledger entry count, and recorded cost-source traceability (linked vs unlinked entries and amounts). It deliberately does not allocate cycle-level costs to individual harvests or output units. The endpoint preserves `ledger:read` gating and is tested against the canonical cycle performance read model.
+
+## 12. Plant Analysis Engine — core business workstream
+
+The Plant Analysis Engine is the primary agronomic intelligence capability, built on top of the canonical Observe → Interpret → Recommend → Act → Evaluate → Learn loop. It is governed by [PLANT_ANALYSIS_ENGINE_V1.md](./PLANT_ANALYSIS_ENGINE_V1.md).
+
+| Stage | Deliverable | Exit evidence |
+|---|---|---|
+| A0 Contract and inventory | Existing Plant Health, knowledge, observation, media and follow-up schema/API audit | Approved engine contract and gap inventory |
+| A1 Evidence snapshot | Deterministic, tenant-scoped context and evidence assembler | Provenance, quality, temporal and cross-tenant tests |
+| A2 Governed plant-health knowledge | Reviewed symptom/cause ontology and approved claim projection | R3/R4 review gates, applicability and citation tests |
+| A3 Deterministic differential rules | Versioned rules, evidence-for/against and explicit abstention | Repeatable results and crop/stage applicability tests |
+| A4 Human review workbench | Review, correction, request-evidence and audit lifecycle | Role, audit, concurrency and browser acceptance |
+| A5 Optional AI screening | Image/LLM adapters with quarantined signals and cost controls | Evaluation set, calibration/abstention and feature-off tests |
+| A6 Recommendation proposals | Separate, risk-gated proposals with source and safety requirements | R4 gate for regulated/high-risk advice; no auto-execution |
+| A7 Outcome evaluation | Link reviewed assessments to actual care and follow-up outcomes | Expert-labelled evaluation, no causal overclaim |
+
+The engine must produce useful deterministic results with AI, weather, IoT and GIS adapters disabled. Numeric confidence is not a probability unless calibrated against a representative expert-labelled dataset. Missing or contradictory evidence must produce an explicit abstention rather than invented certainty. Recommendations never create care tasks or treatment records automatically.
