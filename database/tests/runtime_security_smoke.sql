@@ -831,7 +831,7 @@ BEGIN
         'guard_observation_advisory_followup_link',
         'guard_plant_analysis_advisory_followup_evaluation',
         'guard_plant_analysis_advisory_followup_link',
-        'guard_plant_analysis_advisory_followup_evaluation_link'
+        'guard_plant_analysis_advisory_followup_evaluation_link',
         'guard_plant_analysis_advisory_followup_evaluation_revision',
         'guard_plant_analysis_advisory_followup_evidence_provenance'
       )
