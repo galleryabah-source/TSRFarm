@@ -83,3 +83,25 @@ test("GIS workspace uses MapLibre and tenant-authoritative PostGIS boundaries", 
   assert.match(styles, /\.farm-gis-draw-actions/);
   assert.match(styles, /maplibregl-ctrl-attrib/);
 });
+
+
+test("GIS weather context is cycle-bound, freshness-aware and explicitly toggleable", async () => {
+  const [farmManagement, mapComponent, styles] = await Promise.all([
+    readFile(join(root, "..", "src", "components", "farm-management.tsx"), "utf8"),
+    readFile(join(root, "..", "src", "components", "farm-gis-map.tsx"), "utf8"),
+    readFile(join(appRoot, "globals.css"), "utf8")
+  ]);
+
+  assert.match(farmManagement, /selectedCycleFarmId===farmId/);
+  assert.match(farmManagement, /decisionEvidence\?\.cycle\.id===selectedCycle\.id/);
+  assert.match(farmManagement, /weatherContext=\{weatherForSelectedFarm\}/);
+  assert.match(mapComponent, /weatherFeature\(centerRef\.current, weatherRef\.current\)/);
+  assert.match(mapComponent, /weatherContext\.status/);
+  assert.match(mapComponent, /weatherContext\.fetchedAt/);
+  assert.match(mapComponent, /weatherContext\.attribution/);
+  assert.match(mapComponent, /Cuaca: \{weatherLayerVisible \? "aktif" : "nonaktif"\}/);
+  assert.match(mapComponent, /setLayoutProperty\(layerId, "visibility", weatherLayerVisible \? "visible" : "none"\)/);
+  assert.match(mapComponent, /Titik cuaca ≠ raster petak/);
+  assert.match(styles, /\.farm-gis-weather-context\.state-stale/);
+  assert.match(styles, /\.farm-gis-map-toolbar-actions/);
+});
