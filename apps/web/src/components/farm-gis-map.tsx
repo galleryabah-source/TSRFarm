@@ -349,18 +349,6 @@ export function FarmGisMap({ plots, selectedPlotId, center, weatherContext, onSe
         </div>
       </div>
       {weatherContext && weatherLayerVisible && <div className={`farm-gis-weather-context state-${weatherContext.status}`} role="status" aria-live="polite">
-          <button type="button" className="button-quiet" disabled={!selected} onClick={beginDrawing}>Gambar batas lahan</button>
-        ) : (
-          <div className="farm-gis-draw-actions">
-            <span>{draft.length} titik ditambahkan</span>
-            <button type="button" className="button-quiet" onClick={cancelDrawing} disabled={saving}>Batal</button>
-            <button type="button" onClick={saveDrawing} disabled={saving || draft.length < 3}>
-              {saving ? "Menyimpan…" : "Simpan batas"}
-            </button>
-          </div>
-        )}
-      </div>
-      {weatherContext && <div className={`farm-gis-weather-context state-${weatherContext.status}`} role="status" aria-live="polite">
         <span className="farm-gis-weather-symbol" aria-hidden="true">◉</span>
         <div className="farm-gis-weather-copy">
           <strong>Cuaca titik pusat kebun · {weatherStatusLabel(weatherContext.status)}</strong>
@@ -385,4 +373,4 @@ export function FarmGisMap({ plots, selectedPlotId, center, weatherContext, onSe
       <p className="farm-gis-integrity-note">Peta dasar © OpenFreeMap · OpenMapTiles · OpenStreetMap. Batas petak berasal dari data tenant yang tersimpan; tidak ada geometri yang diperkirakan otomatis.</p>
     </section>
   );
-}
+}}
