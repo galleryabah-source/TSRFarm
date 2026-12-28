@@ -118,6 +118,7 @@ jobs:
           psql -v ON_ERROR_STOP=1 -f database/migrations/0057_weather_evidence_persistence.sql
           psql -v ON_ERROR_STOP=1 -f database/migrations/0058_weather_location_revision_provenance.sql
           psql -v ON_ERROR_STOP=1 -f database/migrations/0059_weather_cime_scheduler.sql
+          psql -v ON_ERROR_STOP=1 -f database/migrations/0060_weather_location_revision_lock.sql
 
       - name: Run PostGIS plot boundary schema checks
         run: |
