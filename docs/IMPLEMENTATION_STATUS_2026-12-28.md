@@ -31,7 +31,7 @@ See:
 - These changes remain unmerged and undeployed; production history is not populated until the reviewed migrations are approved and deployed.
 - Decision-support evidence resolves coordinates from the authorized tenant farm linked to the planting cycle.
 - MapLibre farm map and PostGIS plot boundaries/revisions are present.
-- Governed weather GIS layers and spatial forecast overlays are not yet implemented.
+- Draft PR #223 adds a farm-center weather point marker and freshness card to MapLibre; governed layer registry, multi-source GIS layers and provider-supported spatial overlays remain open.
 - Point-only forecasts must remain point/context information; no synthetic spatial raster may be implied.
 
 ## Active review slices
@@ -45,6 +45,7 @@ See:
 | [#220](https://github.com/galleryabah-source/TSRFarm/pull/220) | stale weather fallback | Bounded process-cache fallback and stale UI state | Draft; unmerged |
 | [#221](https://github.com/galleryabah-source/TSRFarm/pull/221) | weather PostgreSQL persistence | Tenant-scoped durable schema, RLS and provenance | Draft; unmerged |
 | [#222](https://github.com/galleryabah-source/TSRFarm/pull/222) | weather durable read path + CIME worker | PostgreSQL evidence, durable queue, lease-fenced worker and retry | Draft; unmerged |
+| [#223](https://github.com/galleryabah-source/TSRFarm/pull/223) | GIS weather context layer | Cycle-bound farm point, freshness state and attribution | Draft; unmerged |
 
 ## Verified CI evidence
 
@@ -62,8 +63,7 @@ See:
 
 - Production worker soak tests: process termination during fetch, concurrent replicas, lease reclaim, provider outage, coordinate change during an active lease and dead-letter recovery.
 - Production retention/partitioning policy, backup/restore coverage and operational freshness/coverage dashboards.
-- GIS weather panel, governed layer registry and supported spatial overlays.
-- GIS weather panel, governed layer registry and supported spatial overlays.
+- Governed GIS layer registry, multi-source layer controls and provider-supported spatial overlays.
 - End-to-end mode tests with IoT, AI, Offline AI, weather provider and map tile adapters disabled.
 - Continuous data/knowledge ingestion pipeline implementation beyond existing knowledge governance foundations.
 - Full release gates, backup/restore rehearsal, operational monitoring and approved deployment.
