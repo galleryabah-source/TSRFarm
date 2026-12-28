@@ -130,7 +130,8 @@ for migration in \
   0050_plant_health_execution_links.sql \
   0051_plant_health_effectiveness_followups.sql \
   0052_approved_plant_health_evidence_read_model.sql \
-  0053_plant_analysis_rule_set_governance.sql; do
+  0053_plant_analysis_rule_set_governance.sql \
+  0054_plant_analysis_immutable_evidence_snapshots.sql; do
   psql_file "database/migrations/$migration"
 done
 
