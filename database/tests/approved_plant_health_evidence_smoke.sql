@@ -63,7 +63,7 @@ DECLARE
   user_id uuid;
   crop_id uuid;
   topic_id uuid;
-  claim_id uuid;
+  v_claim_id uuid;
   revision_id uuid;
   source_support_id uuid;
   source_contra_id uuid;
@@ -122,12 +122,12 @@ BEGIN
     'official_guidance','medium','approved','ID',
     '{"schemaVersion":"1","symptomCodes":["ci.test.symptom"]}'::jsonb
   )
-  RETURNING id INTO claim_id;
+  RETURNING id INTO v_claim_id;
 
   INSERT INTO knowledge_claim_sources(claim_id,document_version_id,locator,relationship)
   VALUES
-    (claim_id,version_support_id,'section:support','supports'),
-    (claim_id,version_contra_id,'section:contradiction','contradicts');
+    (v_claim_id,version_support_id,'section:support','supports'),
+    (v_claim_id,version_contra_id,'section:contradiction','contradicts');
 
   INSERT INTO knowledge_revisions(
     topic_id,revision_no,status,required_review_level,summary
@@ -136,13 +136,13 @@ BEGIN
   RETURNING id INTO revision_id;
 
   INSERT INTO knowledge_revision_claims(revision_id,claim_id)
-  VALUES (revision_id,claim_id);
+  VALUES (revision_id,v_claim_id);
 
   INSERT INTO knowledge_reviews(
     target_type,target_id,review_level,decision,reviewer_user_id,rationale,reviewed_at
   )
   VALUES
-    ('claim',claim_id,'R3','approved',user_id,
+    ('claim',v_claim_id,'R3','approved',user_id,
       'R3 review approves this scoped diagnostic claim and its evidence lineage.',now()),
     ('revision',revision_id,'R3','approved',user_id,
       'R3 review approves this revision for controlled publication.',now());
@@ -155,7 +155,7 @@ BEGIN
   INTO visible_count,citation_relationships
   FROM approved_plant_health_evidence e
   CROSS JOIN LATERAL jsonb_array_elements(e.citations) citation
-  WHERE e.claim_id=claim_id::uuid;
+  WHERE e.claim_id=v_claim_id;
 
   IF visible_count<>2 THEN
     RAISE EXCEPTION 'Expected one eligible plant-health claim with two citations; got % rows',visible_count;
