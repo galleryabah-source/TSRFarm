@@ -198,3 +198,9 @@ The Plant Analysis Engine is the primary agronomic intelligence capability, buil
 | A7 Outcome evaluation | Link reviewed assessments to actual care and follow-up outcomes | Expert-labelled evaluation, no causal overclaim |
 
 The engine must produce useful deterministic results with AI, weather, IoT and GIS adapters disabled. Numeric confidence is not a probability unless calibrated against a representative expert-labelled dataset. Missing or contradictory evidence must produce an explicit abstention rather than invented certainty. Recommendations never create care tasks or treatment records automatically.
+
+### Plant Analysis Engine A0/A1 implementation update
+
+The repository inventory and A1 evidence-snapshot contract are documented in [PLANT_ANALYSIS_A0_A1_INVENTORY.md](./PLANT_ANALYSIS_A0_A1_INVENTORY.md). Existing canonical sources include observations/metrics, historical stage snapshots, private observation-media metadata, plant-health cases/assessments, soil samples/results, care/treatment links, follow-up outcomes and governed knowledge lineage. The existing cycle decision-support endpoint is a read-only precedent, not the A1 engine: it calls a live weather adapter and does not yet provide a complete temporal evidence manifest or plant-health claim applicability filtering.
+
+A1 runtime implementation remains pending. It will be a read-only, tenant-scoped, bounded evidence snapshot with explicit quality ledger and limitations; no AI/provider call, diagnosis, recommendation or canonical-record mutation. Historical stage must come from the observation snapshot. Private media storage paths must never be exposed. The current approved agronomy view remains limited to soil/nutrition until a separately governed plant-health projection is approved.
