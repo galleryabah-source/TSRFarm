@@ -305,3 +305,12 @@ Review records persist reviewer membership, role, rationale, selected candidate/
 - Completion requires a prior acknowledgement; withdrawal/completion cannot overwrite an existing terminal event.
 - Current status is derived from immutable lifecycle events; advisory rows remain immutable.
 - No treatment efficacy claim, care-task creation or field execution is inferred from completion.
+
+### A7 — Advisory Follow-up and Outcome Evaluation (2026-12-28)
+
+- Drafted `PLANT_ANALYSIS_A7_FOLLOWUP_EVALUATION_CONTRACT.md`.
+- Reuses canonical observations and observation metrics; links follow-up observations to exact A6 advisory and requires baseline membership in the immutable A1 snapshot.
+- Human-reviewed outcomes are descriptive only: improved, unchanged, worsened, mixed or inconclusive.
+- Approved crop/variety/historical-stage metric interpretation is required before directional labels; otherwise metric deltas remain neutral and observe-only.
+- No causal treatment efficacy, diagnosis confirmation, dosage, automated care task or IoT execution.
+- Next gate: schema migration, tenant/RLS constraints, API and integration tests; no runtime activation before exact-head CI and agronomy review.
