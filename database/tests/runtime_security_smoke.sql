@@ -585,7 +585,7 @@ DECLARE
     'sync_device_credentials', 'sync_device_enrollment_challenges',
     'crops', 'crop_varieties', 'growth_stages', 'crop_metrics', 'crop_metric_interpretations',
     'published_crop_encyclopedia', 'approved_agronomy_evidence', 'approved_plant_health_evidence',
-    'published_plant_analysis_rule_sets'
+    'published_plant_analysis_rule_sets', 'plant_analysis_evidence_snapshots'
   ];
 BEGIN
   -- Check effective privileges, including inherited grants and PUBLIC, rather
