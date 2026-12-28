@@ -124,3 +124,17 @@ test("weather timestamps distinguish provider time from retrieval time and use f
   assert.doesNotMatch(farmManagement, /\}\s*WIB<\/small>/);
   assert.doesNotMatch(mapComponent, /\}\s*WIB<\/small>/);
 });
+
+test("weather timestamp formatter safely handles invalid farm timezones", async () => {
+  const [formatter, mapComponent, farmManagement] = await Promise.all([
+    readFile(join(root, "..", "src", "lib", "weather-time.ts"), "utf8"),
+    readFile(join(root, "..", "src", "components", "farm-gis-map.tsx"), "utf8"),
+    readFile(join(root, "..", "src", "components", "farm-management.tsx"), "utf8")
+  ]);
+
+  assert.match(formatter, /timeZone: timezone\?\.trim\(\) \|\| "Asia\/Jakarta"/);
+  assert.match(formatter, /catch \{/);
+  assert.match(formatter, /timeZone: "UTC"/);
+  assert.match(mapComponent, /formatWeatherTimestamp\(weatherContext\.fetchedAt, weatherContext\.timezone\)/);
+  assert.match(farmManagement, /formatWeatherTimestamp\(decisionEvidence\.weather\.fetchedAt, decisionEvidence\.weather\.timezone\)/);
+});
