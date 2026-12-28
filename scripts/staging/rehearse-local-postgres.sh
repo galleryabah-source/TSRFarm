@@ -135,7 +135,8 @@ for migration in \
   0055_plant_analysis_immutable_run_ledger.sql \
   0056_plant_analysis_immutable_human_review_ledger.sql \
   0057_plant_analysis_immutable_advisory_ledger.sql \
-  0058_plant_analysis_advisory_followup_evaluations.sql; do
+  0058_plant_analysis_advisory_followup_evaluations.sql \
+  0059_plant_analysis_advisory_followup_links.sql; do
   psql_file "database/migrations/$migration"
 done
 
