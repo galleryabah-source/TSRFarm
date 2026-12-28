@@ -323,3 +323,13 @@ Review records persist reviewer membership, role, rationale, selected candidate/
 - Metric comparisons are canonical-unit, neutral measurements tagged `observe_only`; no agronomic direction or causal treatment effect is inferred.
 - Integration tests cover A1 baseline linkage, post-advisory observation, follow-up idempotency, metric delta neutrality, evaluation replay and viewer denial.
 - Exact-head API, database/RLS and disposable staging checks remain mandatory.
+
+### A8 — Follow-up Evaluation Revision Governance — 2026-12-28
+
+- Closes the A7 contract/implementation gap: one evaluation per advisory/follow-up pair was too restrictive for correction and review over time.
+- Migration 0060 adds append-only revision metadata, same-pair supersession FK, consecutive revision enforcement and serialized revision insertion.
+- API accepts a correction only when it explicitly supersedes the latest revision and supplies a bounded reason; revision number is server-derived.
+- Web panel displays the latest evaluation and retains prior revision history; agronomist-only correction flow.
+- Initial evaluation remains revision 1. Corrections create new immutable revisions; historical rows are never updated or deleted.
+- Metric changes remain `observe_only`; no causal treatment efficacy inference.
+- Exact-head database/RLS, API build/unit, PostgreSQL integration, Browser E2E, Web Application Checks and disposable staging rehearsal are mandatory.
