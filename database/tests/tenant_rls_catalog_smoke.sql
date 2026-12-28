@@ -161,7 +161,10 @@ BEGIN
 
   IF EXISTS (
     SELECT 1 FROM pg_roles
-    WHERE rolname IN ('app_runtime','app_runtime_ci','app_identity_lock')
+    WHERE rolname IN (
+      'app_runtime','app_runtime_ci','app_identity_lock',
+      'weather_ingestion_runtime','cime_monitor_worker','cime_control_owner'
+    )
       AND (rolsuper OR rolbypassrls)
   ) THEN
     RAISE EXCEPTION 'Runtime or identity-lock roles must not bypass RLS';

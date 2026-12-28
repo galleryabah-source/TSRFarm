@@ -700,7 +700,11 @@ BEGIN
         'cime_fail_outbox_event',
         'prevent_approved_costing_policy_mutation',
         'prevent_approved_costing_rule_mutation',
-        'guard_costing_run_snapshot_immutability'
+        'guard_costing_run_snapshot_immutability',
+        'weather_enqueue_location',
+        'cime_claim_weather_locations',
+        'cime_ack_weather_location',
+        'cime_fail_weather_location'
       )
   LOOP
     audited_count := audited_count + 1;
@@ -737,7 +741,11 @@ BEGIN
          'cime_monitor_acknowledge_cancel',
          'cime_claim_outbox_events',
          'cime_ack_outbox_event',
-         'cime_fail_outbox_event'
+         'cime_fail_outbox_event',
+         'weather_enqueue_location',
+         'cime_claim_weather_locations',
+         'cime_ack_weather_location',
+         'cime_fail_weather_location'
        )
        AND (NOT function_record.prosecdef
          OR function_record.owner_name <> 'cime_control_owner') THEN
@@ -755,7 +763,11 @@ BEGIN
          'cime_monitor_acknowledge_cancel',
          'cime_claim_outbox_events',
          'cime_ack_outbox_event',
-         'cime_fail_outbox_event'
+         'cime_fail_outbox_event',
+         'weather_enqueue_location',
+         'cime_claim_weather_locations',
+         'cime_ack_weather_location',
+         'cime_fail_weather_location'
        )
        AND function_record.prosecdef THEN
       RAISE EXCEPTION 'Trigger helper must not be SECURITY DEFINER: %',
@@ -763,13 +775,13 @@ BEGIN
     END IF;
   END LOOP;
 
-  IF audited_count <> 17 THEN
-    RAISE EXCEPTION 'Expected seventeen audited trigger/identity/CIME/costing functions, found %', audited_count;
+  IF audited_count <> 21 THEN
+    RAISE EXCEPTION 'Expected twenty-one audited trigger/identity/CIME/costing functions, found %', audited_count;
   END IF;
 
-  -- Enumerate every SECURITY DEFINER function in the application schema, including the fenced cancellation acknowledgement.
-  -- Approved entry points are the two identity-lock and eight CIME monitor/outbox
-  -- functions; newly added privileged functions fail closed.
+  -- Enumerate every SECURITY DEFINER function in the application schema.
+  -- Approved entry points are the two identity-lock, eight CIME monitor/outbox,
+  -- and four weather enqueue/lease functions; newly added privileged functions fail closed.
   IF EXISTS (
     SELECT 1
     FROM pg_proc p
@@ -806,6 +818,18 @@ BEGIN
         OR
         (p.proname = 'cime_fail_outbox_event'
           AND p.oid = 'tsrfarm.cime_fail_outbox_event(uuid,bigint,text,text,boolean)'::regprocedure)
+        OR
+        (p.proname = 'weather_enqueue_location'
+          AND p.oid = 'tsrfarm.weather_enqueue_location(uuid,uuid,bigint,numeric,numeric,text,uuid)'::regprocedure)
+        OR
+        (p.proname = 'cime_claim_weather_locations'
+          AND p.oid = 'tsrfarm.cime_claim_weather_locations(integer,integer)'::regprocedure)
+        OR
+        (p.proname = 'cime_ack_weather_location'
+          AND p.oid = 'tsrfarm.cime_ack_weather_location(uuid,bigint,integer)'::regprocedure)
+        OR
+        (p.proname = 'cime_fail_weather_location'
+          AND p.oid = 'tsrfarm.cime_fail_weather_location(uuid,bigint,text,text,boolean)'::regprocedure)
       )
   ) THEN
     RAISE EXCEPTION 'Unexpected SECURITY DEFINER function exists in tsrfarm';
@@ -815,8 +839,8 @@ BEGIN
     SELECT count(*) FROM pg_proc p
     JOIN pg_namespace n ON n.oid = p.pronamespace
     WHERE n.nspname = 'tsrfarm' AND p.prosecdef
-  ) <> 10 THEN
-    RAISE EXCEPTION 'Expected exactly ten SECURITY DEFINER functions in tsrfarm';
+  ) <> 14 THEN
+    RAISE EXCEPTION 'Expected exactly fourteen SECURITY DEFINER functions in tsrfarm';
   END IF;
 
   -- SECURITY DEFINER entry points must not be callable by PUBLIC. Only the
@@ -855,6 +879,24 @@ BEGIN
     RAISE EXCEPTION 'Identity SECURITY DEFINER functions expose EXECUTE to an unexpected role';
   END IF;
 
+  IF NOT has_function_privilege(
+       'app_runtime',
+       'tsrfarm.weather_enqueue_location(uuid,uuid,bigint,numeric,numeric,text,uuid)',
+       'EXECUTE'
+     )
+     OR NOT has_function_privilege(
+       'app_runtime_ci',
+       'tsrfarm.weather_enqueue_location(uuid,uuid,bigint,numeric,numeric,text,uuid)',
+       'EXECUTE'
+     )
+     OR has_function_privilege(
+       'cime_monitor_worker',
+       'tsrfarm.weather_enqueue_location(uuid,uuid,bigint,numeric,numeric,text,uuid)',
+       'EXECUTE'
+     ) THEN
+    RAISE EXCEPTION 'Weather enqueue SECURITY DEFINER must be callable only by app_runtime';
+  END IF;
+
   IF EXISTS (
     SELECT 1
     FROM pg_proc p
@@ -869,7 +911,9 @@ BEGIN
         'cime_monitor_acknowledge_cancel',
         'cime_claim_outbox_events',
         'cime_ack_outbox_event',
-        'cime_fail_outbox_event'
+        'cime_fail_outbox_event',
+        'cime_claim_weather_locations', 'cime_ack_weather_location',
+        'cime_fail_weather_location'
       )
       AND acl.grantee NOT IN (
         p.proowner,
@@ -895,16 +939,17 @@ BEGIN
     RAISE EXCEPTION 'Restricted runtime role and CI login must inherit required identity lock EXECUTE';
   END IF;
 
-  -- The schema contains exactly eighteen reviewed application functions.
-  -- This includes costing decision evidence and costing run snapshot trigger functions.
+  -- The schema contains exactly twenty-two reviewed application and CIME functions.
+  -- This includes costing decision evidence, costing snapshot triggers and weather CIME functions.
   -- PostgreSQL grants EXECUTE to PUBLIC by default; migrations revoke that
-  -- default. Runtime may execute only the two approved identity-lock entry points.
+  -- default. The CI runtime login inherits only identity-lock entry points and
+  -- the tenant-context-bound weather enqueue capability from app_runtime.
   IF (
     SELECT count(*)
     FROM pg_proc p
     JOIN pg_namespace n ON n.oid = p.pronamespace
     WHERE n.nspname = 'tsrfarm'
-  ) <> 18 THEN
+  ) <> 22 THEN
     RAISE EXCEPTION 'Unexpected application function inventory; review every new tsrfarm function';
   END IF;
 
@@ -939,7 +984,8 @@ BEGIN
         (
           p.oid NOT IN (
             'tsrfarm.lock_active_tenant_membership(uuid,uuid)'::regprocedure,
-            'tsrfarm.lock_active_app_user(text,text)'::regprocedure
+            'tsrfarm.lock_active_app_user(text,text)'::regprocedure,
+            'tsrfarm.weather_enqueue_location(uuid,uuid,bigint,numeric,numeric,text,uuid)'::regprocedure
           )
           AND has_function_privilege('app_runtime_ci', p.oid, 'EXECUTE')
         )

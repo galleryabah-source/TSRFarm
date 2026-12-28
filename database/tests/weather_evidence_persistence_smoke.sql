@@ -71,23 +71,25 @@ INSERT INTO weather_locations(
   'Asia/Jakarta','farm_point','72000000-0000-4000-8000-000000000222');
 
 INSERT INTO weather_observation_snapshots(
- tenant_id,location_id,provider_code,provider_product,provider_observed_at,
- fetched_at,provider_timezone,temperature_c,relative_humidity_pct,
+ tenant_id,location_id,location_revision,latitude,longitude,
+ provider_code,provider_product,provider_observed_at,fetched_at,
+ provider_timezone,temperature_c,relative_humidity_pct,
  precipitation_mm,wind_speed_kmh,payload_sha256,attribution
 ) VALUES (
  '71000000-0000-4000-8000-000000000001',
- '71000000-0000-4000-8000-000000000301',
+ '71000000-0000-4000-8000-000000000301',1,-6.712345,107.112345,
  'open-meteo','current','2026-12-28T00:00:00Z','2026-12-28T00:02:00Z',
  'Asia/Jakarta',27.5,81,0,4.2,repeat('a',64),
  'Weather data by Open-Meteo (https://open-meteo.com/)'
 );
 
 INSERT INTO weather_forecast_runs(
- tenant_id,location_id,provider_code,provider_run_at,fetched_at,forecast_timezone,
+ tenant_id,location_id,location_revision,latitude,longitude,
+ provider_code,provider_run_at,fetched_at,forecast_timezone,
  forecast_horizon_start,forecast_horizon_end,payload_sha256,attribution
 ) VALUES (
  '71000000-0000-4000-8000-000000000001',
- '71000000-0000-4000-8000-000000000301',
+ '71000000-0000-4000-8000-000000000301',1,-6.712345,107.112345,
  'open-meteo','2026-12-28T00:00:00Z','2026-12-28T00:02:00Z','Asia/Jakarta',
  '2026-12-28T00:00:00Z','2026-12-31T00:00:00Z',repeat('b',64),
  'Weather data by Open-Meteo (https://open-meteo.com/)'
@@ -103,12 +105,13 @@ FROM weather_forecast_runs
 WHERE tenant_id='71000000-0000-4000-8000-000000000001';
 
 INSERT INTO weather_ingestion_runs(
- tenant_id,location_id,provider_code,requested_product,status,attempt_count,
- idempotency_key,request_hash,started_at,completed_at,observation_snapshot_id,
+ tenant_id,location_id,location_revision,latitude,longitude,
+ provider_code,requested_product,status,attempt_count,idempotency_key,
+ request_hash,started_at,completed_at,observation_snapshot_id,
  created_by_membership_id
 ) VALUES (
  '71000000-0000-4000-8000-000000000001',
- '71000000-0000-4000-8000-000000000301',
+ '71000000-0000-4000-8000-000000000301',1,-6.712345,107.112345,
  'open-meteo','current','succeeded',1,'weather-ci-current-0001',repeat('c',64),
  '2026-12-28T00:01:00Z','2026-12-28T00:02:00Z',
  (SELECT id FROM weather_observation_snapshots WHERE payload_sha256=repeat('a',64)),
@@ -116,11 +119,13 @@ INSERT INTO weather_ingestion_runs(
 );
 
 INSERT INTO weather_provider_status(
- tenant_id,location_id,provider_code,state,last_attempt_at,last_success_at
+ tenant_id,location_id,provider_code,location_revision,latitude,longitude,
+ state,last_attempt_at,last_success_at
 ) VALUES (
  '71000000-0000-4000-8000-000000000001',
  '71000000-0000-4000-8000-000000000301',
- 'open-meteo','healthy','2026-12-28T00:02:00Z','2026-12-28T00:02:00Z'
+ 'open-meteo',1,-6.712345,107.112345,
+ 'healthy','2026-12-28T00:02:00Z','2026-12-28T00:02:00Z'
 );
 
 -- A tenant cannot bind a location to another tenant's farm or to a plot
@@ -156,6 +161,34 @@ BEGIN
   END;
 END;
 $weather_composite_fk$;
+
+-- Location edits create a new revision; existing provider evidence must retain
+-- the original coordinates and revision instead of being silently relabelled.
+UPDATE weather_locations
+SET latitude=-6.722345, longitude=107.122345, location_revision=2
+WHERE tenant_id='71000000-0000-4000-8000-000000000001'
+  AND id='71000000-0000-4000-8000-000000000301';
+
+DO $weather_coordinate_snapshot$
+BEGIN
+  IF NOT EXISTS (
+    SELECT 1 FROM weather_observation_snapshots
+    WHERE tenant_id='71000000-0000-4000-8000-000000000001'
+      AND location_id='71000000-0000-4000-8000-000000000301'
+      AND location_revision=1 AND latitude=-6.712345 AND longitude=107.112345
+  ) THEN
+    RAISE EXCEPTION 'Weather observation lost its original coordinate provenance';
+  END IF;
+  IF NOT EXISTS (
+    SELECT 1 FROM weather_forecast_runs
+    WHERE tenant_id='71000000-0000-4000-8000-000000000001'
+      AND location_id='71000000-0000-4000-8000-000000000301'
+      AND location_revision=1 AND latitude=-6.712345 AND longitude=107.112345
+  ) THEN
+    RAISE EXCEPTION 'Weather forecast lost its original coordinate provenance';
+  END IF;
+END;
+$weather_coordinate_snapshot$;
 
 -- Runtime can see only Alpha weather rows, and cannot mutate append-only evidence.
 SET LOCAL ROLE app_runtime;
@@ -202,6 +235,27 @@ BEGIN
   WHERE provider_code='open-meteo';
 END;
 $weather_runtime$;
+
+-- The dedicated worker runtime is tenant-scoped and cannot read farm,
+-- membership, or queue control-plane tables directly.
+RESET ROLE;
+SET LOCAL ROLE weather_ingestion_runtime;
+SELECT set_config('app.tenant_id','71000000-0000-4000-8000-000000000001',true);
+DO $weather_worker_runtime$
+DECLARE visible_locations integer;
+BEGIN
+  SELECT count(*) INTO visible_locations FROM weather_locations;
+  IF visible_locations <> 1 THEN
+    RAISE EXCEPTION 'Weather worker RLS scope expected one Alpha location, got %', visible_locations;
+  END IF;
+  BEGIN
+    PERFORM count(*) FROM farms;
+    RAISE EXCEPTION 'Weather worker unexpectedly read farm operational data';
+  EXCEPTION WHEN insufficient_privilege THEN NULL;
+  END;
+END;
+$weather_worker_runtime$;
+RESET ROLE;
 
 ROLLBACK;
 \echo 'Weather persistence schema, provenance, tenant RLS and immutable evidence checks passed.'
