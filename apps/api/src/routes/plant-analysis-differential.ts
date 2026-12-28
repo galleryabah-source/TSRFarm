@@ -283,6 +283,9 @@ export async function registerPlantAnalysisDifferentialRoutes(
         });
 
         const ruleSetRows = ruleSetResult.rows.slice(0, RULE_SET_LIMIT);
+        const availablePublishedRuleSetVersions = sortedUnique(ruleSetRows.map(row =>
+          `${row.ruleSetCode}@${row.revisionNo}:${row.contentSha256}`
+        ));
         let adaptedRuleSets: ReturnType<typeof adaptPublishedRuleSet>[] = [];
         let ruleDocumentInvalid = false;
         try {
@@ -413,6 +416,7 @@ export async function registerPlantAnalysisDifferentialRoutes(
           evidenceSnapshotFingerprint,
           a2ResultFingerprint,
           engineVersion: A3_ENGINE_VERSION,
+          availablePublishedRuleSetVersions,
           ruleSetVersions: usedVersions,
           asOfDate: req.query.asOfDate,
           stageEvaluations
@@ -437,6 +441,7 @@ export async function registerPlantAnalysisDifferentialRoutes(
                   source: "approved_plant_health_evidence"
                 },
                 engineVersion: A3_ENGINE_VERSION,
+                availablePublishedRuleSetVersions,
                 ruleSetVersions: usedVersions,
                 evaluationFingerprint
               },
