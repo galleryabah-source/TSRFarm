@@ -467,6 +467,75 @@ test("cultivation lifecycle enforces crop ownership, transitions, observations a
     assert.equal(backdatedWithoutStage.statusCode,201);
     assert.equal(backdatedWithoutStage.json().data.growthStageId,null,
       "a backdated observation must not inherit a stage that became current later");
+
+    // Publish one tightly scoped diagnostic claim in the disposable test DB.
+    // It must match the observation's recorded historical stage, not the
+    // mutable cycle stage or a backdated observation whose stage is NULL.
+    const reviewer = await tenantQuery(
+      "SELECT user_id AS id FROM tenant_memberships WHERE tenant_id=$1 AND role='owner' LIMIT 1",
+      [tenantId]
+    );
+    const reviewerId = reviewer.rows[0]?.id as string;
+    const source = await pool.query(
+      "INSERT INTO knowledge_sources(source_type,title,publisher,canonical_url,trust_tier) VALUES ('government','CI rice disease diagnostic source','TSRFarm CI','https://example.invalid/ci/rice-disease',1) RETURNING id"
+    );
+    const document = await pool.query(
+      "INSERT INTO knowledge_documents(source_id,document_type,title,language_code) VALUES ($1,'technical_guide','CI rice disease guide','id') RETURNING id",
+      [source.rows[0].id]
+    );
+    const documentVersion = await pool.query(
+      "INSERT INTO knowledge_document_versions(document_id,content_sha256,usage_permission) VALUES ($1,repeat('d',64),'derived_facts') RETURNING id",
+      [document.rows[0].id]
+    );
+    const topic = await pool.query(
+      "INSERT INTO knowledge_topics(topic_code,title,domain) VALUES ('ci.api.plant-analysis.rice-disease','CI rice disease diagnostic','disease') RETURNING id"
+    );
+    const claim = await pool.query(
+      `INSERT INTO knowledge_claims(
+         topic_id,crop_id,growth_stage_id,country_code,claim_type,statement,
+         evidence_class,risk_class,workflow_status
+       ) VALUES ($1,$2,$3,'ID','diagnostic',
+         'CI stage-scoped rice disease diagnostic evidence claim.',
+         'official_guidance','low','approved') RETURNING id`,
+      [topic.rows[0].id, cropId, payload.growthStageId]
+    );
+    await pool.query(
+      "INSERT INTO knowledge_claim_sources(claim_id,document_version_id,locator,relationship) VALUES ($1,$2,'section:diagnostic','supports')",
+      [claim.rows[0].id, documentVersion.rows[0].id]
+    );
+    const revision = await pool.query(
+      "INSERT INTO knowledge_revisions(topic_id,revision_no,status,required_review_level,summary) VALUES ($1,1,'draft','R2','CI API stage-scoped knowledge projection') RETURNING id",
+      [topic.rows[0].id]
+    );
+    await pool.query(
+      "INSERT INTO knowledge_revision_claims(revision_id,claim_id) VALUES ($1,$2)",
+      [revision.rows[0].id, claim.rows[0].id]
+    );
+    await pool.query(
+      `INSERT INTO knowledge_reviews(target_type,target_id,review_level,decision,reviewer_user_id,rationale,reviewed_at)
+       VALUES ('claim',$1,'R2','approved',$3,'CI review approves scoped diagnostic claim.',clock_timestamp()),
+              ('revision',$2,'R2','approved',$3,'CI review approves scoped diagnostic revision.',clock_timestamp())`,
+      [claim.rows[0].id, revision.rows[0].id, reviewerId]
+    );
+    await pool.query(
+      "UPDATE knowledge_revisions SET status='published',approved_by=$2,approved_at=now(),published_at=now() WHERE id=$1",
+      [revision.rows[0].id, reviewerId]
+    );
+    const matchedSnapshot = await app.inject({
+      method: "GET",
+      url: `/api/v1/tenants/${tenantId}/planting-cycles/${cycleId}/plant-analysis/evidence-snapshot`,
+      headers
+    });
+    assert.equal(matchedSnapshot.statusCode, 200);
+    const matchedEvidence = matchedSnapshot.json().data.knowledgeMatches as Array<{
+      observationId: string; claimId: string; recordedGrowthStageId: string;
+    }>;
+    assert.equal(matchedEvidence.length, 1);
+    assert.equal(matchedEvidence[0].observationId, first.json().data.id);
+    assert.equal(matchedEvidence[0].claimId, claim.rows[0].id);
+    assert.equal(matchedEvidence[0].recordedGrowthStageId, payload.growthStageId);
+    assert.equal(matchedSnapshot.json().data.knowledgeAvailability.observationsWithMatches, 1);
+
     const invalidStageSnapshot=await app.inject({
       method:"POST",url:`/api/v1/tenants/${tenantId}/planting-cycles/${cycleId}/observations`,headers,
       payload:{clientMutationId:"40000000-0000-4000-8000-000000000098",
