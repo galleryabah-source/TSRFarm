@@ -57,6 +57,7 @@ WHERE tenant_id='71000000-0000-4000-8000-000000000001'
   AND location_id='71000000-0000-4000-8000-000000000301'
   AND location_revision=2
 \gset
+SELECT set_config('weather.test_queue_id', :'weather_queue_id', true);
 
 SET LOCAL ROLE cime_monitor_worker;
 SELECT queue_id AS weather_first_claim_id, lease_generation AS weather_first_generation
@@ -67,7 +68,7 @@ RESET ROLE;
 
 UPDATE tsrfarm.weather_ingestion_queue
 SET lease_until=clock_timestamp()-interval '1 second'
-WHERE id=:'weather_queue_id'::uuid;
+WHERE id=current_setting('weather.test_queue_id')::uuid;
 
 SET LOCAL ROLE cime_monitor_worker;
 SELECT queue_id AS weather_second_claim_id, lease_generation AS weather_second_generation
@@ -81,6 +82,9 @@ SELECT tsrfarm.cime_ack_weather_location(
 SELECT tsrfarm.cime_ack_weather_location(
   :'weather_second_claim_id'::uuid, :'weather_second_generation'::bigint, 600
 ) AS weather_current_ack \gset
+SELECT set_config('weather.test_stale_ack', :'weather_stale_ack', true);
+SELECT set_config('weather.test_current_ack', :'weather_current_ack', true);
+SELECT set_config('weather.test_second_generation', :'weather_second_generation', true);
 RESET ROLE;
 
 DO $weather_fencing$
@@ -88,10 +92,10 @@ DECLARE v_status text; v_generation bigint; v_lease_owner text;
 BEGIN
   SELECT status,lease_generation,lease_owner
   INTO v_status,v_generation,v_lease_owner
-  FROM tsrfarm.weather_ingestion_queue WHERE id=:'weather_queue_id'::uuid;
-  IF :'weather_stale_ack'::boolean IS DISTINCT FROM false
-     OR :'weather_current_ack'::boolean IS DISTINCT FROM true
-     OR v_status<>'queued' OR v_generation<>:'weather_second_generation'::bigint
+  FROM tsrfarm.weather_ingestion_queue WHERE id=current_setting('weather.test_queue_id')::uuid;
+  IF current_setting('weather.test_stale_ack')::boolean IS DISTINCT FROM false
+     OR current_setting('weather.test_current_ack')::boolean IS DISTINCT FROM true
+     OR v_status<>'queued' OR v_generation<>current_setting('weather.test_second_generation')::bigint
      OR v_lease_owner IS NOT NULL THEN
     RAISE EXCEPTION 'Weather scheduler accepted a stale lease or failed current lease acknowledgement';
   END IF;
@@ -100,7 +104,7 @@ $weather_fencing$;
 
 UPDATE tsrfarm.weather_ingestion_queue
 SET available_at=clock_timestamp()
-WHERE id=:'weather_queue_id'::uuid;
+WHERE id=current_setting('weather.test_queue_id')::uuid;
 
 SET LOCAL ROLE cime_monitor_worker;
 SELECT queue_id AS weather_retry_claim_id, lease_generation AS weather_retry_generation
@@ -111,14 +115,15 @@ SELECT tsrfarm.cime_fail_weather_location(
   :'weather_retry_claim_id'::uuid, :'weather_retry_generation'::bigint,
   'CI_TRANSIENT_PROVIDER_FAILURE','Disposable weather retry probe.',true
 ) AS weather_retry_status \gset
+SELECT set_config('weather.test_retry_status', :'weather_retry_status', true);
 RESET ROLE;
 
 DO $weather_retry$
 DECLARE v_status text; v_attempt integer; v_available timestamptz;
 BEGIN
   SELECT status,attempt,available_at INTO v_status,v_attempt,v_available
-  FROM tsrfarm.weather_ingestion_queue WHERE id=:'weather_queue_id'::uuid;
-  IF :'weather_retry_status' <> 'queued' OR v_status<>'queued'
+  FROM tsrfarm.weather_ingestion_queue WHERE id=current_setting('weather.test_queue_id')::uuid;
+  IF current_setting('weather.test_retry_status') <> 'queued' OR v_status<>'queued'
      OR v_attempt<>1 OR v_available<=clock_timestamp() THEN
     RAISE EXCEPTION 'Weather scheduler did not persist bounded retry backoff';
   END IF;
