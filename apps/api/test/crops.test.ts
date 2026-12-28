@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { buildApp } from "../src/app.js";
-import type { Pool } from "pg";
+import { Pool } from "pg";
 
 function fakePool(rows: Record<string, unknown>[] = [], total = rows.length) {
   const calls: Array<{ text: string; values?: unknown[] }> = [];
@@ -100,4 +100,57 @@ test("published crop profile lookup uses the public route and parameterized code
   assert.match(calls[0].text, /WHERE code = \$1/);
   assert.deepEqual(calls[0].values, ["rice"]);
   await app.close();
+});
+
+
+const runtimeDatabaseUrl = process.env.DATABASE_URL_RUNTIME;
+
+test("published crop search and detail routes read the real PostgreSQL publication view under the restricted runtime login", {
+  skip: !runtimeDatabaseUrl
+}, async () => {
+  const pool = new Pool({
+    connectionString: runtimeDatabaseUrl,
+    max: 1,
+    application_name: "tsrfarm-crops-route-runtime-ci"
+  });
+  const app = buildApp(pool);
+  try {
+    const search = await app.inject({
+      method: "GET",
+      url: "/api/v1/crops?query=padi&group=cereal&limit=5"
+    });
+    assert.equal(search.statusCode, 200, search.body);
+    assert.ok(search.json().data.some((crop: { code: string }) => crop.code === "rice"));
+    assert.ok(search.json().pagination.total >= 1);
+    assert.equal(search.json().pagination.limit, 5);
+    assert.equal(search.json().pagination.offset, 0);
+
+    const detail = await app.inject({
+      method: "GET",
+      url: "/api/v1/crops/rice"
+    });
+    assert.equal(detail.statusCode, 200, detail.body);
+    assert.equal(detail.json().data.code, "rice");
+    assert.equal(detail.json().data.name, "Padi");
+    assert.ok(Array.isArray(detail.json().data.sources));
+    assert.ok(detail.json().data.sources.some(
+      (source: { title: string }) => source.title === "TSRFarm API integration fixture"
+    ), "only the active verified CI citation should be exposed by the published view");
+
+    const unpublished = await app.inject({
+      method: "GET",
+      url: "/api/v1/crops/tomato"
+    });
+    assert.equal(unpublished.statusCode, 404);
+    assert.equal(unpublished.json().error.code, "CROP_NOT_FOUND");
+
+    const runtimeView = await pool.query(
+      "SELECT code FROM published_crop_encyclopedia WHERE code=$1",
+      ["rice"]
+    );
+    assert.equal(runtimeView.rows.length, 1);
+  } finally {
+    await app.close();
+    await pool.end();
+  }
 });
