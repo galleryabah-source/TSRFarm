@@ -218,6 +218,7 @@ This workstream strengthens the existing Open-Meteo adapter, cycle-scoped decisi
 - PR [#221](https://github.com/galleryabah-source/TSRFarm/pull/221) implements tenant-scoped weather locations, immutable observations/forecast runs and periods, ingestion receipts, provider health and coordinate-revision provenance.
 - PR [#222](https://github.com/galleryabah-source/TSRFarm/pull/222) connects the decision-support endpoint to PostgreSQL stale fallback and adds a separate CIME worker, function-only queue API, forced-RLS scheduler queue, lease-generation fencing and bounded retry/dead-letter handling.
 - Worker runtime is split into a dedicated weather-table role plus CIME function capability; it has no HTTP listener and no general farm-table access.
+- PR [#223](https://github.com/galleryabah-source/TSRFarm/pull/223) adds a farm GIS weather point layer and freshness card, bound only when the selected cycle belongs to the selected farm. The marker distinguishes available, stale and unavailable states; the legend explicitly states that a point forecast is not a plot raster.
 - These changes remain draft and unmerged. Exact-head API, PostgreSQL/RLS, browser, container and staging checks are required before gate acceptance.
 
 ### Gaps to close
@@ -235,7 +236,7 @@ This workstream strengthens the existing Open-Meteo adapter, cycle-scoped decisi
 | WGIS-1 Weather contract | Provider-neutral response, current-vs-forecast semantics, freshness states, timestamps, units and attribution | Contract/unit tests |
 | WGIS-2 Durable weather store | Tenant-safe observation snapshots, immutable forecast runs/periods, idempotency and retention | Draft implementation in #221/#222; exact-head CI plus retention and restore tests pending |
 | WGIS-3 Ingestion | Bounded background fetch, retry/backoff, provider health and last-known snapshot read path | Draft worker and CIME scheduler in #222; exact-head CI, staging failure injection and multi-replica soak pending |
-| WGIS-4 GIS layers | Farm/plot spatial context, weather panel, layer controls, legends and provenance | Browser E2E, cross-tenant and responsive tests |
+| WGIS-4 GIS layers | Farm/plot spatial context, weather point marker, freshness card, layer controls, legends and provenance | Draft UI in #223; browser E2E, cross-tenant and responsive tests pending |
 | WGIS-5 Spatial weather | Provider-supplied grids/tiles only, with resolution, valid time and uncertainty | Source contract and spatial rendering acceptance |
 | WGIS-6 Production readiness | Provider terms, attribution, rate limits, SLA, tile availability, cost and privacy review | Approved provider decision and staging evidence |
 
