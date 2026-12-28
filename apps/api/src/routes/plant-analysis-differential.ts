@@ -397,8 +397,8 @@ export async function registerPlantAnalysisDifferentialRoutes(
         const statuses = stageEvaluations.map(item => item.result.analysisStatus);
         const analysisStatus: DifferentialResult["analysisStatus"] =
           statuses.includes("conflicted") ? "conflicted"
-          : statuses.includes("differential_available") ? "differential_available"
           : statuses.includes("insufficient_evidence") ? "insufficient_evidence"
+          : statuses.includes("differential_available") ? "differential_available"
           : statuses.includes("not_applicable") ? "not_applicable"
           : "no_rules_available";
         const usedVersions = sortedUnique(stageEvaluations.flatMap(item =>
