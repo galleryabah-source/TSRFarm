@@ -194,6 +194,13 @@ export async function registerPlantAnalysisAdvisoryFollowupRoutes(app:FastifyIns
      [actor.tenantId,prior.rows[0].id]);
     return{body:{data:replay.rows[0],replayed:true}};
    }
+   // Serialize competing revisions for this tenant/advisory/follow-up pair
+   // before reading the latest revision. The database trigger takes the same
+   // transaction-scoped advisory lock as a final integrity backstop.
+   await client.query(
+    `SELECT pg_advisory_xact_lock(hashtextextended($1,0))`,
+    [`${actor.tenantId}:${req.params.advisoryId}:${linkRow.observationId}`]
+   );
    const latest=await client.query<{id:string;revisionNo:number}>(
     `SELECT id,revision_no AS "revisionNo"
      FROM plant_analysis_advisory_followup_evaluations
