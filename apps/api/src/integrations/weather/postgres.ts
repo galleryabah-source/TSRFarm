@@ -15,6 +15,13 @@ export type WeatherLocationInput = {
   timezone: string | null;
 };
 
+export type WeatherLocationRecord = {
+  id: string;
+  locationRevision: number;
+  latitude: number;
+  longitude: number;
+};
+
 function sha256(value: unknown): string {
   return createHash("sha256").update(JSON.stringify(value)).digest("hex");
 }
@@ -26,8 +33,13 @@ function iso(value: Date | string): string {
 export async function ensureWeatherLocation(
   client: PoolClient,
   input: WeatherLocationInput
-): Promise<string> {
-  const result = await client.query<{ id: string }>(
+): Promise<WeatherLocationRecord> {
+  const result = await client.query<{
+    id: string;
+    location_revision: number | string;
+    latitude: number | string;
+    longitude: number | string;
+  }>(
     `INSERT INTO weather_locations(
        tenant_id, farm_id, location_code, latitude, longitude, timezone,
        coordinate_source, created_by_membership_id
@@ -44,7 +56,7 @@ export async function ensureWeatherLocation(
                    OR weather_locations.timezone IS DISTINCT FROM EXCLUDED.timezone
               THEN 1 ELSE 0 END,
        updated_at = clock_timestamp()
-     RETURNING id`,
+     RETURNING id, location_revision, latitude, longitude`,
     [
       input.tenantId,
       input.farmId,
@@ -55,21 +67,28 @@ export async function ensureWeatherLocation(
       input.membershipId
     ]
   );
-  const locationId = result.rows[0]?.id;
-  if (!locationId) throw new Error("WEATHER_LOCATION_UPSERT_FAILED");
-  return locationId;
+  const row = result.rows[0];
+  if (!row) throw new Error("WEATHER_LOCATION_UPSERT_FAILED");
+  return {
+    id: row.id,
+    locationRevision: Number(row.location_revision),
+    latitude: Number(row.latitude),
+    longitude: Number(row.longitude)
+  };
 }
 
 export async function persistWeatherContext(
   client: PoolClient,
   tenantId: string,
-  locationId: string,
+  location: WeatherLocationRecord,
   membershipId: string,
   weather: WeatherContext
 ): Promise<void> {
   if (weather.status !== "available" || !weather.fetchedAt ||
       (!weather.current && weather.daily.length === 0)) return;
 
+  const locationId = location.id;
+  const timezone = weather.timezone || "Asia/Jakarta";
   const fetchedAt = weather.fetchedAt;
   const currentHash = weather.current ? sha256(weather.current) : null;
   let observationSnapshotId: string | null = null;
@@ -78,35 +97,35 @@ export async function persistWeatherContext(
   if (weather.current && currentHash) {
     await client.query(
       `INSERT INTO weather_observation_snapshots(
-         tenant_id, location_id, provider_code, provider_product,
-         provider_observed_at, fetched_at, provider_timezone,
-         temperature_c, relative_humidity_pct, precipitation_mm,
-         wind_speed_kmh, payload_sha256, attribution
+         tenant_id, location_id, location_revision, latitude, longitude,
+         provider_code, provider_product, provider_observed_at, fetched_at,
+         provider_timezone, temperature_c, relative_humidity_pct,
+         precipitation_mm, wind_speed_kmh, payload_sha256, attribution
        )
        VALUES (
-         $1,$2,$3,'current',
-         ($4::timestamp AT TIME ZONE $5),$6::timestamptz,$5,
-         $7,$8,$9,$10,$11,$12
+         $1,$2,$3,$4,$5,$6,'current',
+         ($7::timestamp AT TIME ZONE $8),$9::timestamptz,$8,
+         $10,$11,$12,$13,$14,$15
        )
        ON CONFLICT DO NOTHING`,
       [
-        tenantId, locationId, PROVIDER, weather.current.observedAt,
-        weather.timezone || "Asia/Jakarta", fetchedAt,
-        weather.current.temperatureC, weather.current.relativeHumidityPct,
+        tenantId, locationId, location.locationRevision, location.latitude,
+        location.longitude, PROVIDER, weather.current.observedAt, timezone,
+        fetchedAt, weather.current.temperatureC, weather.current.relativeHumidityPct,
         weather.current.precipitationMm, weather.current.windSpeedKmh,
         currentHash, weather.attribution || ATTRIBUTION
       ]
     );
     const stored = await client.query<{ id: string }>(
       `SELECT id FROM weather_observation_snapshots
-       WHERE tenant_id=$1 AND location_id=$2 AND provider_code=$3
-         AND provider_product='current'
-         AND provider_observed_at=($4::timestamp AT TIME ZONE $5)
-         AND payload_sha256=$6
+       WHERE tenant_id=$1 AND location_id=$2 AND location_revision=$3
+         AND provider_code=$4 AND provider_product='current'
+         AND provider_observed_at=($5::timestamp AT TIME ZONE $6)
+         AND payload_sha256=$7
        LIMIT 1`,
       [
-        tenantId, locationId, PROVIDER, weather.current.observedAt,
-        weather.timezone || "Asia/Jakarta", currentHash
+        tenantId, locationId, location.locationRevision, PROVIDER,
+        weather.current.observedAt, timezone, currentHash
       ]
     );
     observationSnapshotId = stored.rows[0]?.id ?? null;
@@ -119,29 +138,31 @@ export async function persistWeatherContext(
     const lastDate = weather.daily[weather.daily.length - 1]!.date;
     await client.query(
       `INSERT INTO weather_forecast_runs(
-         tenant_id, location_id, provider_code, provider_run_at, fetched_at,
+         tenant_id, location_id, location_revision, latitude, longitude,
+         provider_code, provider_model, provider_run_at, fetched_at,
          forecast_timezone, forecast_horizon_start, forecast_horizon_end,
          payload_sha256, attribution
        )
        VALUES (
-         $1,$2,$3,$4::timestamptz,$4::timestamptz,$5,
-         ($6::date::timestamp AT TIME ZONE $5),
-         (($7::date + 1)::timestamp AT TIME ZONE $5),
-         $8,$9
+         $1,$2,$3,$4,$5,$6,NULL,$7::timestamptz,$7::timestamptz,$8,
+         ($9::date::timestamp AT TIME ZONE $8),
+         (($10::date + 1)::timestamp AT TIME ZONE $8),
+         $11,$12
        )
        ON CONFLICT DO NOTHING`,
       [
-        tenantId, locationId, PROVIDER, fetchedAt,
-        weather.timezone || "Asia/Jakarta", firstDate, lastDate,
+        tenantId, locationId, location.locationRevision, location.latitude,
+        location.longitude, PROVIDER, fetchedAt, timezone, firstDate, lastDate,
         forecastHash, weather.attribution || ATTRIBUTION
       ]
     );
     const stored = await client.query<{ id: string }>(
       `SELECT id FROM weather_forecast_runs
-       WHERE tenant_id=$1 AND location_id=$2 AND provider_code=$3
-         AND provider_run_at=$4::timestamptz AND payload_sha256=$5
+       WHERE tenant_id=$1 AND location_id=$2 AND location_revision=$3
+         AND provider_code=$4 AND provider_run_at=$5::timestamptz
+         AND payload_sha256=$6
        LIMIT 1`,
-      [tenantId, locationId, PROVIDER, fetchedAt, forecastHash]
+      [tenantId, locationId, location.locationRevision, PROVIDER, fetchedAt, forecastHash]
     );
     forecastRunId = stored.rows[0]?.id ?? null;
 
@@ -160,7 +181,7 @@ export async function persistWeatherContext(
            )
            ON CONFLICT DO NOTHING`,
           [
-            tenantId, forecastRunId, period.date, weather.timezone || "Asia/Jakarta",
+            tenantId, forecastRunId, period.date, timezone,
             period.temperatureMinC, period.temperatureMaxC, period.precipitationSumMm
           ]
         );
@@ -169,24 +190,27 @@ export async function persistWeatherContext(
   }
 
   const requestHash = sha256({
-    tenantId, locationId, provider: PROVIDER, fetchedAt,
-    currentHash, forecastHash
+    tenantId, locationId, locationRevision: location.locationRevision,
+    latitude: location.latitude, longitude: location.longitude,
+    provider: PROVIDER, fetchedAt, currentHash, forecastHash
   });
-  const idempotencyKey = `open-meteo:${fetchedAt}:${requestHash}`;
+  const idempotencyKey = `open-meteo:${location.locationRevision}:${fetchedAt}:${requestHash}`;
   if (observationSnapshotId || forecastRunId) {
     await client.query(
       `INSERT INTO weather_ingestion_runs(
-         tenant_id, location_id, provider_code, requested_product, status,
-         attempt_count, idempotency_key, request_hash, started_at, completed_at,
-         observation_snapshot_id, forecast_run_id, created_by_membership_id
+         tenant_id, location_id, location_revision, latitude, longitude,
+         provider_code, requested_product, status, attempt_count, idempotency_key,
+         request_hash, started_at, completed_at, observation_snapshot_id,
+         forecast_run_id, created_by_membership_id
        )
        VALUES (
-         $1,$2,$3,$4,'succeeded',1,$5,$6,$7::timestamptz,$7::timestamptz,
-         $8,$9,$10
+         $1,$2,$3,$4,$5,$6,$7,'succeeded',1,$8,$9,
+         $10::timestamptz,$10::timestamptz,$11,$12,$13
        )
        ON CONFLICT DO NOTHING`,
       [
-        tenantId, locationId, PROVIDER,
+        tenantId, locationId, location.locationRevision, location.latitude,
+        location.longitude, PROVIDER,
         observationSnapshotId && forecastRunId ? "all" : observationSnapshotId ? "current" : "forecast",
         idempotencyKey, requestHash, fetchedAt,
         observationSnapshotId, forecastRunId, membershipId
@@ -196,36 +220,43 @@ export async function persistWeatherContext(
 
   await client.query(
     `INSERT INTO weather_provider_status(
-       tenant_id, location_id, provider_code, state, last_attempt_at,
-       last_success_at, consecutive_failures, next_attempt_at,
-       last_error_code, last_error_summary, updated_at
+       tenant_id, location_id, provider_code, location_revision, latitude, longitude,
+       state, last_attempt_at, last_success_at, consecutive_failures,
+       next_attempt_at, last_error_code, last_error_summary, updated_at
      )
-     VALUES ($1,$2,$3,'healthy',$4::timestamptz,$4::timestamptz,0,NULL,NULL,NULL,clock_timestamp())
+     VALUES ($1,$2,$3,$4,$5,$6,'healthy',$7::timestamptz,$7::timestamptz,0,NULL,NULL,NULL,clock_timestamp())
      ON CONFLICT (tenant_id, location_id, provider_code)
-     DO UPDATE SET state='healthy', last_attempt_at=EXCLUDED.last_attempt_at,
+     DO UPDATE SET location_revision=EXCLUDED.location_revision,
+       latitude=EXCLUDED.latitude, longitude=EXCLUDED.longitude,
+       state='healthy', last_attempt_at=EXCLUDED.last_attempt_at,
        last_success_at=EXCLUDED.last_success_at, consecutive_failures=0,
        next_attempt_at=NULL, last_error_code=NULL, last_error_summary=NULL,
        updated_at=clock_timestamp()`,
-    [tenantId, locationId, PROVIDER, fetchedAt]
+    [
+      tenantId, locationId, PROVIDER, location.locationRevision,
+      location.latitude, location.longitude, fetchedAt
+    ]
   );
 }
 
 export async function recordWeatherProviderFailure(
   client: PoolClient,
   tenantId: string,
-  locationId: string,
+  location: WeatherLocationRecord,
   status: WeatherContext["status"],
   reason: string | null
 ): Promise<void> {
   if (status !== "provider_unavailable" && status !== "invalid_response" && status !== "stale") return;
   await client.query(
     `INSERT INTO weather_provider_status(
-       tenant_id, location_id, provider_code, state, last_attempt_at,
-       consecutive_failures, last_error_code, last_error_summary, updated_at
+       tenant_id, location_id, provider_code, location_revision, latitude, longitude,
+       state, last_attempt_at, consecutive_failures, last_error_code,
+       last_error_summary, updated_at
      )
-     VALUES ($1,$2,$3,'unavailable',clock_timestamp(),1,$4,$5,clock_timestamp())
+     VALUES ($1,$2,$3,$4,$5,$6,'unavailable',clock_timestamp(),1,$7,$8,clock_timestamp())
      ON CONFLICT (tenant_id, location_id, provider_code)
-     DO UPDATE SET
+     DO UPDATE SET location_revision=EXCLUDED.location_revision,
+       latitude=EXCLUDED.latitude, longitude=EXCLUDED.longitude,
        state=CASE WHEN weather_provider_status.last_success_at IS NULL
          THEN 'unavailable' ELSE 'degraded' END,
        last_attempt_at=clock_timestamp(),
@@ -233,7 +264,11 @@ export async function recordWeatherProviderFailure(
        last_error_code=EXCLUDED.last_error_code,
        last_error_summary=EXCLUDED.last_error_summary,
        updated_at=clock_timestamp()`,
-    [tenantId, locationId, PROVIDER, status, (reason || "Weather provider unavailable").slice(0, 1000)]
+    [
+      tenantId, location.id, PROVIDER, location.locationRevision,
+      location.latitude, location.longitude, status,
+      (reason || "Weather provider unavailable").slice(0, 1000)
+    ]
   );
 }
 
@@ -259,6 +294,10 @@ export async function readLastWeatherContext(
      FROM weather_observation_snapshots
      WHERE tenant_id=$1 AND location_id=$2 AND provider_code=$3
        AND provider_product='current'
+       AND location_revision = (
+         SELECT location_revision FROM weather_locations
+         WHERE tenant_id=$1 AND id=$2
+       )
      ORDER BY provider_observed_at DESC, fetched_at DESC
      LIMIT 1`,
     [tenantId, locationId, PROVIDER]
@@ -282,6 +321,10 @@ export async function readLastWeatherContext(
      JOIN weather_forecast_periods p
        ON p.tenant_id=r.tenant_id AND p.forecast_run_id=r.id
      WHERE r.tenant_id=$1 AND r.location_id=$2 AND r.provider_code=$3
+       AND r.location_revision = (
+         SELECT location_revision FROM weather_locations
+         WHERE tenant_id=$1 AND id=$2
+       )
        AND p.valid_until > clock_timestamp()
        AND r.id = (
          SELECT latest_run.id FROM weather_forecast_runs latest_run
