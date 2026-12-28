@@ -3,19 +3,28 @@
   "name": "tsrfarm-bootstrap-cleanup-staging",
   "main": "src/workers/bootstrap-cleanup-scheduled.ts",
   "compatibility_date": "2026-12-28",
-  "compatibility_flags": ["nodejs_compat"],
+  "compatibility_flags": [
+    "nodejs_compat"
+  ],
   "workers_dev": false,
   "upload_source_maps": true,
   "observability": {
     "enabled": true
   },
   "triggers": {
-    "crons": ["*/15 * * * *"]
+    "crons": [
+      "*/15 * * * *"
+    ]
   },
   "hyperdrive": [
     {
       "binding": "BOOTSTRAP_HYPERDRIVE",
       "id": "00000000000000000000000000000000"
     }
-  ]
+  ],
+  "vars": {
+    "BOOTSTRAP_CLEANUP_ENABLED": "false",
+    "BOOTSTRAP_CLEANUP_DRY_RUN": "true",
+    "BOOTSTRAP_CLEANUP_BATCH_SIZE": "100"
+  }
 }
