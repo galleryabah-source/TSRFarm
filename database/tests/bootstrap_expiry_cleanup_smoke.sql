@@ -5,6 +5,7 @@ DECLARE
   v_expired_session_id uuid;
   v_active_session_id uuid;
   v_result record;
+  v_owner_visible_count integer;
   v_invalid_batch_rejected boolean := false;
 BEGIN
   IF NOT EXISTS (
@@ -69,6 +70,15 @@ BEGIN
   ) VALUES (
     v_tenant_id,0,0,0,now(),now()+interval '1 day'
   ) RETURNING id INTO v_active_session_id;
+
+  PERFORM set_config('role','bootstrap_cleanup_owner',true);
+  SELECT count(*)::integer INTO v_owner_visible_count
+  FROM tsrfarm.sync_bootstrap_sessions
+  WHERE id=v_expired_session_id AND expires_at <= clock_timestamp();
+  PERFORM set_config('role','none',true);
+  IF v_owner_visible_count <> 1 THEN
+    RAISE EXCEPTION 'cleanup function owner cannot see the expired fixture under RLS: %', v_owner_visible_count;
+  END IF;
 
   PERFORM set_config('role','bootstrap_cleanup_worker',true);
   SELECT * INTO v_result
