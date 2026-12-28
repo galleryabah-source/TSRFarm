@@ -71,3 +71,30 @@ See:
 ## Change-control boundaries
 
 No merge to `main`, production migration, production deployment, paid weather/tile provider commitment or IoT procurement is authorized by this status document. Continue on isolated review branches and require exact-head CI plus staging evidence before acceptance.
+
+## Cloudflare deployment preparation — 2026-12-28
+
+This section records a staging deployment proof-of-concept on draft PR #223. It does not authorize a remote deployment.
+
+### Runtime decisions
+
+- Web: Next.js 15.5.31 using @opennextjs/cloudflare 1.21.2, Wrangler 4.177.0, nodejs_compat, and a staging-only Workers configuration.
+- API: Fastify cannot run directly in Workers because find-my-way requires dynamic code generation, which the Workers runtime blocks. The verified target is a Worker edge proxy plus a Cloudflare Container built from the existing root Dockerfile. The API remains full Node.js 22/Fastify and receives its database/OIDC secrets at container startup.
+- Weather CIME: a bounded scheduled Worker runs one batch by default every five minutes, using a separate least-privilege Hyperdrive binding. The existing private Node.js polling process remains supported.
+- No workers.dev deployment, container image upload, Hyperdrive creation, Supabase provisioning, DNS change or production migration has been performed.
+
+### Verified CI evidence
+
+- API/Container exact code head 2b53a848124551c6e85e8b5ecc62888005687e9d: API build/unit, PostgreSQL API integration, browser sync E2E, container image build, API Worker/Container dry-run, scheduled weather Worker dry-run and local Container /healthz smoke all passed.
+- The same exact head passed PostgreSQL migration/RLS checks, PostGIS capability smoke and disposable staging rehearsal.
+- Web exact web-source head 92ed2ce786bf69e7ece34934353354dcdb861164: dependency audit, offline sync tests, web tests, TypeScript validation, Next production build, OpenNext Worker build and Wrangler dry-run all passed. No web source/config changes followed this check.
+- These are CI/local rehearsal results. No remote Cloudflare or dedicated Supabase staging environment has been exercised.
+
+### Remaining external deployment gates
+
+- Cloudflare Containers require Workers Paid (minimum USD 5/month) and usage-based Container charges. The current staging API config uses one basic instance and a 10-minute inactivity timeout. Production availability requires a separately reviewed fixed-instance pool, health/routing strategy and measured cost; Cloudflare Containers do not currently provide built-in autoscaling.
+- The connected Supabase account has no dedicated TSRFARM project. Do not reuse unrelated projects. The owner must select the organization and review the quoted project cost before provisioning.
+- Wrangler Hyperdrive IDs remain local-preview placeholders. A dedicated staging database and separate API/weather credentials must be created before remote use.
+- Configure Cloudflare edge rate limits; the API's in-process limiter is not a global distributed limit.
+- Verify real Supabase Auth issuer/audience/JWKS, two-tenant RLS, private Storage authorization, API/Container restart, Cron lease recovery, worker soak, backup/restore and production observability.
+- Production deployment remains blocked pending these checks and explicit owner approval.
