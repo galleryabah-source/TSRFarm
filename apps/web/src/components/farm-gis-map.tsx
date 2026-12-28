@@ -359,8 +359,9 @@ export function FarmGisMap({ plots, selectedPlotId, center, weatherContext, onSe
             {weatherContext.current?.relativeHumidityPct == null ? "" : ` · RH ${weatherContext.current.relativeHumidityPct}%`}
             {weatherContext.current?.precipitationMm == null ? "" : ` · Hujan ${weatherContext.current.precipitationMm} mm`}
           </span>
+          {weatherContext.current?.observedAt && <small>Waktu data penyedia: {weatherContext.current.observedAt}{weatherContext.timezone ? ` (${weatherContext.timezone})` : ""}</small>}
           <small>{weatherContext.fetchedAt
-            ? `Diambil ${new Date(weatherContext.fetchedAt).toLocaleString("id-ID", { dateStyle: "medium", timeStyle: "short", timeZone: "Asia/Jakarta" })} WIB`
+            ? `Diambil ${new Date(weatherContext.fetchedAt).toLocaleString("id-ID", { dateStyle: "medium", timeStyle: "short", timeZone: weatherContext.timezone ?? "Asia/Jakarta", timeZoneName: "short" })}`
             : weatherContext.reason || "Waktu pengambilan belum tersedia"}</small>
           <small>{weatherContext.attribution}</small>
         </div>
