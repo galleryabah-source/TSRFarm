@@ -17,7 +17,7 @@ BEGIN
   WHERE c.conrelid='tsrfarm.plant_analysis_advisory_followup_evaluations'::regclass
     AND c.contype='u'
     AND (
-      SELECT array_agg(a.attname ORDER BY a.attname)
+      SELECT array_agg(a.attname::text ORDER BY a.attname::text)
       FROM unnest(c.conkey) key(attnum)
       JOIN pg_attribute a ON a.attrelid=c.conrelid AND a.attnum=key.attnum
     )=ARRAY['advisory_id','followup_observation_id','tenant_id']::text[];
