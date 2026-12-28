@@ -89,19 +89,20 @@ export function registerPlantAnalysisAdvisoryRoutes(app:FastifyInstance,pool:Poo
    const status=riskClass==="R0"?"informational":"awaiting_acknowledgement";
    const base={schemaVersion:"plant-analysis-a6-advisory-safety-v1",tenantId:actor.tenantId,plantingCycleId:runRow.cycleId,
     analysisRunId:runRow.id,reviewId:review.id,reviewedResultSha256:runRow.resultSha256,
-    policyVersion:"plant-analysis-a6-advisory-safety-v1",riskClass,action,candidateCodes,evidenceIds,status,
+    reviewSha256:review.reviewSha256,policyVersion:"plant-analysis-a6-advisory-safety-v1",riskClass,action,candidateCodes,evidenceIds,status,
     authorMembershipId:actor.membershipId,authorRole:"agronomist"};
    const advisorySha256=sha256(canonicalJson(base)),advisoryDocument={...base,advisorySha256};
    const inserted=await client.query<{id:string;status:string;advisorySha256:string;createdAt:Date|string}>(
     `INSERT INTO plant_analysis_advisories(
-       tenant_id,planting_cycle_id,analysis_run_id,review_id,reviewed_result_sha256,policy_version,
+       tenant_id,planting_cycle_id,analysis_run_id,review_id,reviewed_result_sha256,review_sha256,policy_version,
        risk_class,action,candidate_codes,evidence_ids,advisory_document,advisory_sha256,status,
        client_mutation_id,created_by_membership_id,created_by_role
-     ) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11::jsonb,$12,$13,$14,$15,'agronomist')
+     ) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12::jsonb,$13,$14,$15,$16,'agronomist')
      ON CONFLICT(tenant_id,analysis_run_id,client_mutation_id) DO NOTHING
      RETURNING id,status,advisory_sha256 AS "advisorySha256",created_at AS "createdAt"`,
-    [actor.tenantId,runRow.cycleId,runRow.id,review.id,runRow.resultSha256,"plant-analysis-a6-advisory-safety-v1",
-     riskClass,action,candidateCodes,evidenceIds,canonicalJson(advisoryDocument),advisorySha256,status,req.body.clientMutationId,actor.membershipId]);
+    [actor.tenantId,runRow.cycleId,runRow.id,review.id,runRow.resultSha256,review.reviewSha256,
+     "plant-analysis-a6-advisory-safety-v1",riskClass,action,candidateCodes,evidenceIds,
+     canonicalJson(advisoryDocument),advisorySha256,status,req.body.clientMutationId,actor.membershipId]);
    if(inserted.rows[0]){
     const eventBase={eventType:"created",tenantId:actor.tenantId,advisoryId:inserted.rows[0].id,
      actorMembershipId:actor.membershipId,actorRole:actor.role,clientMutationId:req.body.clientMutationId};
@@ -131,7 +132,7 @@ export function registerPlantAnalysisAdvisoryRoutes(app:FastifyInstance,pool:Poo
     [actor.tenantId,req.params.cycleId,req.params.runId]);
    if(!run.rows[0])return fail(404,"RESOURCE_NOT_FOUND","Analysis run tidak ditemukan.");
    const rows=await client.query(
-    `SELECT a.id,a.review_id AS "reviewId",a.reviewed_result_sha256 AS "reviewedResultSha256",
+    `SELECT a.id,a.review_id AS "reviewId",a.reviewed_result_sha256 AS "reviewedResultSha256",a.review_sha256 AS "reviewSha256",
       a.policy_version AS "policyVersion",a.risk_class AS "riskClass",a.action,
       a.candidate_codes AS "candidateCodes",a.evidence_ids AS "evidenceIds",
       a.advisory_document AS "advisoryDocument",a.advisory_sha256 AS "advisorySha256",
