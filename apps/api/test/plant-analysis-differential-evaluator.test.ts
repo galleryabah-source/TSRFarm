@@ -220,3 +220,33 @@ test("all valid observations below a threshold remain an explicit contradiction 
   assert.equal(result.ruleEvaluations[0].state, "contradicted");
   assert.ok(result.ruleEvaluations[0].reasonCodes.includes("CONDITION_NOT_SATISFIED"));
 });
+
+
+test("age_days_lte treats stale evidence as unknown, not a negative diagnosis", () => {
+  const result = run([rule({
+    supportingConditions: [{
+      conditionId: "fresh", operator: "age_days_lte", evidenceKind: "metric",
+      metricCode: "leaf_lesion_pct", maxAgeDays: 0
+    }]
+  })], [evidence[0], { ...evidence[1], observedAt: "2026-12-26T08:00:00Z" }]);
+  assert.equal(result.ruleEvaluations[0].state, "insufficient_evidence");
+  assert.ok(result.ruleEvaluations[0].reasonCodes.includes("EVIDENCE_STALE"));
+});
+
+test("future evidence timestamps fail closed as unknown", () => {
+  const result = run([rule({
+    supportingConditions: [{
+      conditionId: "fresh", operator: "age_days_lte", evidenceKind: "metric",
+      metricCode: "leaf_lesion_pct", maxAgeDays: 1
+    }]
+  })], [evidence[0], { ...evidence[1], observedAt: "2026-12-29T08:00:00Z" }]);
+  assert.equal(result.ruleEvaluations[0].state, "insufficient_evidence");
+  assert.ok(result.ruleEvaluations[0].reasonCodes.includes("EVIDENCE_TIMESTAMP_INVALID_OR_FUTURE"));
+});
+
+test("same cause code cannot carry conflicting category or display labels", () => {
+  assert.throws(() => run([
+    rule(),
+    rule({ ruleId: "rule-2", ruleCode: "RICE-LEAF-SPOT-02", label: "Different cause label" })
+  ]), /cause metadata must be consistent/);
+});
