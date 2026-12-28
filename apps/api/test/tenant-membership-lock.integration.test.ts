@@ -57,7 +57,7 @@ test("restricted runtime membership lock serializes membership changes before te
     await revoker.query("SELECT set_config('application_name',$1,false)", [applicationName]);
     await revoker.query("BEGIN");
     const revoke = revoker.query(
-      "UPDATE tsrfarm.tenant_memberships SET status='active' WHERE tenant_id=$1 AND id=$2",
+      "UPDATE tsrfarm.tenant_memberships SET status='suspended' WHERE tenant_id=$1 AND id=$2",
       [tenantId, membershipId]
     );
     await waitForLock(observer, applicationName);
@@ -66,14 +66,19 @@ test("restricted runtime membership lock serializes membership changes before te
     await revoke;
     await revoker.query("COMMIT");
 
-    const stillActive = await adminPool.query(
+    const revokedMembership = await adminPool.query(
       "SELECT status FROM tsrfarm.tenant_memberships WHERE tenant_id=$1 AND id=$2",
       [tenantId, membershipId]
     );
-    assert.equal(stillActive.rows[0]?.status, "active");
+    assert.equal(revokedMembership.rows[0]?.status, "suspended",
+      "the revocation must commit only after the in-flight authorized transaction releases its membership lock");
   } finally {
     await request.query("ROLLBACK").catch(() => undefined);
     await revoker.query("ROLLBACK").catch(() => undefined);
+    await adminPool.query(
+      "UPDATE tsrfarm.tenant_memberships SET status='active' WHERE tenant_id=$1 AND id=$2",
+      [tenantId, membershipId]
+    ).catch(() => undefined);
     request.release();
     revoker.release();
     observer.release();
