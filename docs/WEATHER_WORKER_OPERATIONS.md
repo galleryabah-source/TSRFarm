@@ -23,10 +23,11 @@ The worker is opt-in and is not started by the API container. The image contains
 
 ## Database principal — least privilege
 
-Migration `0059_weather_cime_scheduler.sql` creates two NOLOGIN capability roles:
+Migrations `0059_weather_cime_scheduler.sql` and `0060_weather_location_revision_lock.sql` create the scheduler capabilities and a narrow location-revision lock function:
 
 - `weather_ingestion_runtime`: SELECT on weather locations; SELECT/INSERT on immutable provider snapshots and forecast runs; INSERT on forecast periods and ingestion receipts; SELECT/INSERT/UPDATE on provider health. It has no access to farms, memberships, the scheduler queue or general application tables.
 - `cime_monitor_worker`: EXECUTE only on weather queue claim/ack/fail functions; no direct queue-table access.
+- `weather_ingestion_runtime` can execute `weather_lock_location_revision(tenant_id, location_id)`. The function is owned by `app_runtime`, runs with a fixed search path and the worker's transaction-local `app.tenant_id`, and acquires a `FOR SHARE` lock. The worker receives no UPDATE privilege on `weather_locations`.
 - The queue itself has ENABLE + FORCE RLS and a control-owner-only policy. The queue owner is reachable only through fixed-search-path SECURITY DEFINER functions.
 
 Provision a dedicated LOGIN principal outside migrations and keep its password in the secret manager:
@@ -80,7 +81,7 @@ Inside the production container, the compiled entrypoint is `node dist/workers/w
 
 Before enabling this worker in production:
 
-1. Apply migrations 0057–0059 through the reviewed migration process.
+1. Apply migrations 0057–0060 through the reviewed migration process.
 2. Provision the dedicated LOGIN principal and verify both capability memberships.
 3. Configure verified PostgreSQL TLS and outbound HTTPS egress.
 4. Run migration/RLS, worker queue fencing, retry, and disposable staging tests on the exact release commit.
