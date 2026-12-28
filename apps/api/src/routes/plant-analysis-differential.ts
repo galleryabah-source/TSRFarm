@@ -263,6 +263,8 @@ export async function registerPlantAnalysisDifferentialRoutes(
         const evidence = buildEvidence(observations, cases);
         const stageMarkers = observations.length
           ? sortedUnique(observations.map(item => item.recordedGrowthStageId ?? "__UNKNOWN_STAGE__"))
+            .sort((a, b) => a === "__UNKNOWN_STAGE__" ? -1
+              : b === "__UNKNOWN_STAGE__" ? 1 : a < b ? -1 : a > b ? 1 : 0)
           : ["__UNKNOWN_STAGE__"];
         const stageLimitExceeded = stageMarkers.length > STAGE_LIMIT;
         const inputTruncated =
