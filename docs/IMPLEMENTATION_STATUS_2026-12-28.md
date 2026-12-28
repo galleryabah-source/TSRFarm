@@ -25,14 +25,13 @@ See:
 - The Open-Meteo adapter retains a bounded process cache, while draft PR #222 connects the authorized decision-support route to durable PostgreSQL snapshots and last-known fallback.
 - Draft migrations 0057/0058 add tenant-scoped locations, provider observations, forecast runs/periods, ingestion attempts and provider health; evidence is frozen to its coordinate revision.
 - The API path persists normalized provider data when available and reads a PostgreSQL snapshot as `stale` when the provider fails, with a 24-hour maximum age.
-- Draft PR #223 binds cycle weather evidence to the selected farm in MapLibre: a status-colored weather point ring, current-condition card, original retrieval timestamp, attribution and explicit point-not-raster note. It does not fabricate per-plot weather values.
 - Draft migration 0059 adds a forced-RLS CIME queue (only the SECURITY DEFINER control owner policy can access it) with `SKIP LOCKED` claiming, lease-generation fencing, retry backoff and dead-letter handling.
 - A separate worker entrypoint processes the queue using a dedicated `weather_ingestion_runtime` role plus the CIME function-only capability. It has no HTTP listener and no access to general farm tables.
 - [Weather Worker Operations](WEATHER_WORKER_OPERATIONS.md) documents the least-privilege principal and private-container execution model.
 - These changes remain unmerged and undeployed; production history is not populated until the reviewed migrations are approved and deployed.
 - Decision-support evidence resolves coordinates from the authorized tenant farm linked to the planting cycle.
 - MapLibre farm map and PostGIS plot boundaries/revisions are present.
-- Governed weather GIS layers and spatial forecast overlays are not yet implemented.
+- Draft PR #223 adds a farm-center weather point marker and freshness card to MapLibre; governed layer registry, multi-source GIS layers and provider-supported spatial overlays remain open.
 - Point-only forecasts must remain point/context information; no synthetic spatial raster may be implied.
 
 ## Active review slices
@@ -46,7 +45,7 @@ See:
 | [#220](https://github.com/galleryabah-source/TSRFarm/pull/220) | stale weather fallback | Bounded process-cache fallback and stale UI state | Draft; unmerged |
 | [#221](https://github.com/galleryabah-source/TSRFarm/pull/221) | weather PostgreSQL persistence | Tenant-scoped durable schema, RLS and provenance | Draft; unmerged |
 | [#222](https://github.com/galleryabah-source/TSRFarm/pull/222) | weather durable read path + CIME worker | PostgreSQL evidence, durable queue, lease-fenced worker and retry | Draft; unmerged |
-| [#223](https://github.com/galleryabah-source/TSRFarm/pull/223) | GIS weather context layer | Selected-cycle farm point, freshness state, source attribution | Draft; unmerged |
+| [#223](https://github.com/galleryabah-source/TSRFarm/pull/223) | GIS weather context layer | Cycle-bound farm point, freshness state and attribution | Draft; unmerged |
 
 ## Verified CI evidence
 
@@ -54,17 +53,17 @@ See:
 - The route runtime matrix subsequently records acceptance for routes 40, 53 and 54 using the successful PostgreSQL integration job and staging run. The matrix-only follow-up commit is undergoing its own CI.
 - PR #219's original documentation head passed database checks; later documentation updates have triggered fresh checks.
 - PR #221 exact code head `e38eeaaa81c28ea8836aa994d743944eaaa1b11d`: API build/unit, PostgreSQL API integration, browser sync E2E, container image, database migration/RLS and disposable staging passed.
-- PR #222 initial durable-read-path code head `d55e9e04f7d7c733df67469329afcc21dfe62744`: API build/unit, PostgreSQL API integration (53/53 tests), browser sync E2E, container image, database migration/RLS and disposable staging passed.
-- The current PR #222 additionally contains migration 0059, CIME queue/lease fencing, a dedicated least-privilege worker runtime, a worker entrypoint, queue ACL/RLS smoke tests and an operations runbook. Its current exact-head CI/staging must pass before this extension is accepted.
+- PR #222 exact head `5ce7496fa5087b92f579418d5396554683da5b7a`: API build/unit, PostgreSQL API integration, browser sync E2E, container image, database migration/RLS, PostGIS smoke and disposable staging all passed.
+- Migration 0059 CIME weather queue checks passed, including forced RLS, tenant-bound enqueue, coordinate-revision supersession, function-only ACL, stale lease rejection, current lease acknowledgement and retry backoff.
+- The worker TypeScript entrypoint and container image compile successfully. Production worker process/replica soak and provider failure injection remain pending; no production worker is enabled.
+- PR #223 exact head `e59ee96221d41b95698380829c7e91e765ef189d`: Web Application Checks (web tests, TypeScript lint and Next build) and Database checks passed. Browser acceptance for GIS weather marker states and responsive behavior remains pending.
 - These are isolated CI/staging results only. PRs remain draft and no production database has been changed.
 
 ## Not yet production-ready
 
 - Production worker soak tests: process termination during fetch, concurrent replicas, lease reclaim, provider outage, coordinate change during an active lease and dead-letter recovery.
 - Production retention/partitioning policy, backup/restore coverage and operational freshness/coverage dashboards.
-- Browser acceptance for the new GIS weather point layer, responsive legend and cross-farm selection boundary.
-- Governed layer registry and supported spatial overlays.
-- GIS weather panel, governed layer registry and supported spatial overlays.
+- Governed GIS layer registry, multi-source layer controls and provider-supported spatial overlays.
 - End-to-end mode tests with IoT, AI, Offline AI, weather provider and map tile adapters disabled.
 - Continuous data/knowledge ingestion pipeline implementation beyond existing knowledge governance foundations.
 - Full release gates, backup/restore rehearsal, operational monitoring and approved deployment.
