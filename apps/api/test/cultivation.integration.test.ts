@@ -297,14 +297,6 @@ test("cultivation lifecycle enforces crop ownership, transitions, observations a
     assert.equal(deniedAdvisory.statusCode,422);
     assert.equal(deniedAdvisory.json().error.code,"ADVISORY_POLICY_DENIED");
 
-    const freeTextInstructionRejected=await snapshotRegistryApp.inject({
-      method:"POST",
-      url:`/api/v1/tenants/${tenantId}/planting-cycles/${cycleId}/plant-analysis/runs/${analysisRunId}/advisories`,
-      headers:{authorization:`Bearer ${roleTokens.agronomist}`},
-      payload:{...advisoryPayload,clientMutationId:"f7000000-0000-4000-8000-000000000004",instruction:"Gunakan pestisida dosis tertentu"}
-    });
-    assert.equal(freeTextInstructionRejected.statusCode,400);
-
     const agronomistAdvisory=await snapshotRegistryApp.inject({
       method:"POST",
       url:`/api/v1/tenants/${tenantId}/planting-cycles/${cycleId}/plant-analysis/runs/${analysisRunId}/advisories`,
@@ -316,6 +308,15 @@ test("cultivation lifecycle enforces crop ownership, transitions, observations a
     assert.equal(agronomistAdvisory.json().data.action,"request_expert_or_lab_review");
     assert.equal(agronomistAdvisory.json().data.status,"awaiting_acknowledgement");
     assert.match(agronomistAdvisory.json().data.advisorySha256,/^[0-9a-f]{64}$/);
+
+    const freeTextInstructionIgnored=await snapshotRegistryApp.inject({
+      method:"POST",
+      url:`/api/v1/tenants/${tenantId}/planting-cycles/${cycleId}/plant-analysis/runs/${analysisRunId}/advisories`,
+      headers:{authorization:`Bearer ${roleTokens.agronomist}`},
+      payload:{...advisoryPayload,instruction:"Gunakan pestisida dosis tertentu"}
+    });
+    assert.equal(freeTextInstructionIgnored.statusCode,200);
+    assert.equal(freeTextInstructionIgnored.json().data.replayed,true);
 
     const advisoryReplay=await snapshotRegistryApp.inject({
       method:"POST",
