@@ -21,6 +21,8 @@ import {
 type Params = { tenantId: string; cycleId: string; snapshotId: string };
 type RunParams = Params & { runId: string };
 type RunBody = { clientMutationId: string };
+type CycleParams = { tenantId: string; cycleId: string };
+type ListQuery = { limit?: string };
 type SnapshotCycle = {
   cropId: string;
   varietyId: string | null;
@@ -112,6 +114,17 @@ const runParamsSchema = {
   required: ["tenantId", "cycleId", "snapshotId", "runId"],
   additionalProperties: false,
   properties: { tenantId: uuid, cycleId: uuid, snapshotId: uuid, runId: uuid }
+};
+const cycleParamsSchema = {
+  type: "object",
+  required: ["tenantId","cycleId"],
+  additionalProperties: false,
+  properties: { tenantId: uuid, cycleId: uuid }
+};
+const listQuerySchema = {
+  type: "object",
+  additionalProperties: false,
+  properties: { limit: { type: "string", pattern: "^[1-9][0-9]?$" } }
 };
 const bodySchema = {
   type: "object",
@@ -662,6 +675,44 @@ export async function registerPlantAnalysisRunLedgerRoutes(
         };
       },
       {isolationLevel:"REPEATABLE READ"}
+    )
+  );
+
+  app.get<{Params:CycleParams;Querystring:ListQuery}>(
+    "/api/v1/tenants/:tenantId/planting-cycles/:cycleId/plant-analysis/runs",
+    {schema:{params:cycleParamsSchema,querystring:listQuerySchema}},
+    (req,reply)=>withTenantContext(
+      req,reply,pool,req.params.tenantId,"plant_health:read",
+      async (client,actor)=>{
+        const limit = req.query.limit === undefined ? 10 : Number(req.query.limit);
+        if (!Number.isInteger(limit) || limit < 1 || limit > 25) {
+          return {
+            statusCode:400,
+            body:{error:{code:"INVALID_LIMIT",message:"limit harus berupa bilangan bulat 1 sampai 25."}}
+          };
+        }
+        const cycle = await client.query(
+          "SELECT id FROM planting_cycles WHERE tenant_id=$1 AND id=$2",
+          [actor.tenantId,req.params.cycleId]
+        );
+        if (!cycle.rows[0]) return {
+          statusCode:404,
+          body:{error:{code:"RESOURCE_NOT_FOUND",message:"Siklus tanam tidak ditemukan."}}
+        };
+        const result = await client.query(`
+          SELECT id,planting_cycle_id AS "cycleId",evidence_snapshot_id AS "snapshotId",
+            as_of_date::text AS "asOfDate",engine_version AS "engineVersion",
+            analysis_status AS "analysisStatus",snapshot_sha256 AS "snapshotSha256",
+            input_sha256 AS "inputSha256",a2_result_sha256 AS "a2ResultSha256",
+            rule_set_manifest_sha256 AS "ruleSetManifestSha256",
+            result_sha256 AS "resultSha256",created_at AS "createdAt"
+          FROM plant_analysis_runs
+          WHERE tenant_id=$1 AND planting_cycle_id=$2
+          ORDER BY created_at DESC,id DESC
+          LIMIT $3
+        `,[actor.tenantId,req.params.cycleId,limit]);
+        return {body:{data:result.rows}};
+      }
     )
   );
 
