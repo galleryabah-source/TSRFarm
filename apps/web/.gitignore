@@ -6,3 +6,5 @@ out/
 .dev.vars
 worker-configuration.d.ts
 *.tsbuildinfo
+.env.local
+.env.*.local
