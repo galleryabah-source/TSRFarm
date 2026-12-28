@@ -188,6 +188,19 @@ function evaluateCondition(evidence: AnalysisEvidence[], condition: RuleConditio
   if (!valid.length) return unknown(unusable ? "EVIDENCE_QUALITY_NOT_VALID" : "EVIDENCE_MISSING");
   if (unusable) return unknown("EVIDENCE_QUALITY_NOT_VALID");
 
+  if (condition.operator === "age_days_lte") {
+    const asOf = new Date(`${asOfDate}T23:59:59.999Z`);
+    const timestamps = valid.map(row => row.observedAt ? new Date(row.observedAt) : null);
+    if (timestamps.some(value => value === null || Number.isNaN(value.valueOf()) || value.valueOf() > asOf.valueOf())) {
+      return unknown("EVIDENCE_TIMESTAMP_INVALID_OR_FUTURE");
+    }
+    const maxAgeMs = (condition.maxAgeDays ?? -1) * 86_400_000;
+    if (maxAgeMs < 0) return unknown("RULE_CONDITION_INVALID");
+    if (timestamps.some(value => value !== null && asOf.valueOf() - value.valueOf() > maxAgeMs)) {
+      return unknown("EVIDENCE_STALE");
+    }
+  }
+
   const evaluate = (row: AnalysisEvidence): TriState | null => {
     if (condition.operator === "equals") return row.value === condition.value ? "true" : "false";
     if (condition.operator === "not_equals") return row.value !== condition.value ? "true" : "false";
@@ -280,7 +293,13 @@ export function evaluateDifferentialRules(args: {
     throw new Error("rule IDs and rule codes must be unique");
   }
   if (!unique(evidence.map(item => item.id))) throw new Error("evidence IDs must be unique");
+  const causeMetadata = new Map<string, { causeCategory: DifferentialRule["causeCategory"]; label: string }>();
   for (const rule of rules) {
+    const metadata = causeMetadata.get(rule.causeCode);
+    if (metadata && (metadata.causeCategory !== rule.causeCategory || metadata.label !== rule.label)) {
+      throw new Error(`cause metadata must be consistent for ${rule.causeCode}`);
+    }
+    causeMetadata.set(rule.causeCode, { causeCategory: rule.causeCategory, label: rule.label });
     const conditionIds = [
       ...rule.requiredConditions,
       ...rule.supportingConditions,
