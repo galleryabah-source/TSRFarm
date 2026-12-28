@@ -291,6 +291,8 @@ BEGIN
         OR nullif(trim(rule->>'ruleCode'),'') IS NULL
         OR (CASE WHEN jsonb_typeof(rule->'requiredConditions')='array'
           THEN jsonb_array_length(rule->'requiredConditions')=0 ELSE true END)
+        OR (CASE WHEN jsonb_typeof(rule->'sourceClaimIds')='array'
+          THEN jsonb_array_length(rule->'sourceClaimIds')=0 ELSE true END)
     ) THEN
       RAISE EXCEPTION 'each submitted rule requires a unique ruleCode and non-empty requiredConditions'
         USING ERRCODE='23514';
@@ -314,14 +316,29 @@ BEGIN
         USING ERRCODE='23514';
     END IF;
     IF EXISTS (
+      SELECT 1
+      FROM jsonb_array_elements(NEW.rules_document->'rules') rule
+      CROSS JOIN LATERAL jsonb_array_elements_text(rule->'sourceClaimIds') source_claim_id
+      WHERE NOT EXISTS (
+        SELECT 1 FROM tsrfarm.plant_analysis_rule_revision_sources source
+        WHERE source.revision_id=NEW.id
+          AND source.rule_code=rule->>'ruleCode'
+          AND source.knowledge_claim_id::text=source_claim_id
+      )
+    ) THEN
+      RAISE EXCEPTION 'every sourceClaimId in the rule document must have an exact relational A2 revision reference'
+        USING ERRCODE='23514';
+    END IF;
+    IF EXISTS (
       SELECT 1 FROM tsrfarm.plant_analysis_rule_revision_sources source
       WHERE source.revision_id=NEW.id
         AND NOT EXISTS (
           SELECT 1 FROM jsonb_array_elements(NEW.rules_document->'rules') rule
           WHERE rule->>'ruleCode'=source.rule_code
+            AND rule->'sourceClaimIds' ? source.knowledge_claim_id::text
         )
     ) THEN
-      RAISE EXCEPTION 'source reference contains a ruleCode absent from the revision document'
+      RAISE EXCEPTION 'relational A2 source reference is absent from the rule document sourceClaimIds'
         USING ERRCODE='23514';
     END IF;
   END IF;
@@ -439,6 +456,19 @@ BEGIN
         AND fixture.fixture_kind='expert_reviewed'
         AND fixture.validation_status='passed'
         AND fixture.validated_content_sha256=NEW.content_sha256
+        AND fixture.validated_by_user_id<>NEW.created_by_user_id
+        AND EXISTS (
+          SELECT 1 FROM (
+            SELECT DISTINCT ON (reviewer_user_id) reviewer_user_id,review_level,decision
+            FROM tsrfarm.plant_analysis_rule_reviews
+            WHERE revision_id=NEW.id AND reviewer_role='agronomist'
+              AND reviewed_content_sha256=NEW.content_sha256
+            ORDER BY reviewer_user_id,reviewed_at DESC,id DESC
+          ) latest_fixture_reviewer
+          WHERE latest_fixture_reviewer.reviewer_user_id=fixture.validated_by_user_id
+            AND latest_fixture_reviewer.decision='approved'
+            AND latest_fixture_reviewer.review_level>=3
+        )
     ) THEN
       RAISE EXCEPTION 'publication requires at least one passed expert-reviewed fixture bound to the exact content hash'
         USING ERRCODE='23514';
@@ -562,6 +592,20 @@ CREATE TRIGGER plant_analysis_rule_fixtures_draft_only
   BEFORE INSERT OR UPDATE OR DELETE ON plant_analysis_rule_fixtures
   FOR EACH ROW EXECUTE FUNCTION guard_plant_analysis_rule_child_mutation();
 
+CREATE FUNCTION prevent_plant_analysis_rule_lifecycle_event_mutation()
+RETURNS trigger
+LANGUAGE plpgsql
+SET search_path = pg_catalog, tsrfarm, pg_temp
+AS $
+BEGIN
+  RAISE EXCEPTION 'plant-analysis rule lifecycle events are append-only'
+    USING ERRCODE='55000';
+END;
+$;
+CREATE TRIGGER plant_analysis_rule_lifecycle_events_append_only
+  BEFORE UPDATE OR DELETE ON plant_analysis_rule_lifecycle_events
+  FOR EACH ROW EXECUTE FUNCTION prevent_plant_analysis_rule_lifecycle_event_mutation();
+
 CREATE FUNCTION record_plant_analysis_rule_lifecycle_event()
 RETURNS trigger
 LANGUAGE plpgsql
@@ -616,6 +660,17 @@ WITH source_manifest AS (
       'knowledgeRevisionId',source.knowledge_revision_id,
       'relationship',source.relationship,
       'rationale',source.rationale,
+      'cropVarietyId',approved.crop_variety_id,
+      'growthStageId',approved.growth_stage_id,
+      'countryCode',approved.country_code,
+      'regionCode',approved.region_code,
+      'cultivationSystem',approved.cultivation_system,
+      'claimApplicability',approved.claim_applicability,
+      'revisionApplicability',approved.revision_applicability,
+      'claimValidFrom',approved.claim_valid_from,
+      'claimValidUntil',approved.claim_valid_until,
+      'effectiveFrom',approved.effective_from,
+      'effectiveUntil',approved.effective_until,
       'citations',approved.citations
     ) ORDER BY source.rule_code,source.knowledge_claim_id,source.knowledge_revision_id) AS sources
   FROM plant_analysis_rule_revision_sources source
@@ -660,6 +715,7 @@ REVOKE ALL ON plant_analysis_rule_sets,plant_analysis_rule_set_revisions,
   plant_analysis_rule_fixtures,plant_analysis_rule_lifecycle_events
 FROM PUBLIC,anon,authenticated,app_runtime,service_role;
 GRANT USAGE ON SCHEMA tsrfarm TO app_plant_analysis_rule_reader;
+REVOKE ALL ON FUNCTION prevent_plant_analysis_rule_lifecycle_event_mutation() FROM PUBLIC;
 REVOKE ALL ON FUNCTION guard_plant_analysis_rule_set_identity() FROM PUBLIC;
 REVOKE ALL ON FUNCTION guard_plant_analysis_rule_revision() FROM PUBLIC;
 REVOKE ALL ON FUNCTION guard_plant_analysis_rule_review() FROM PUBLIC;
