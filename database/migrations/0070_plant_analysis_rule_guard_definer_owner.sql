@@ -40,6 +40,21 @@ GRANT INSERT ON TABLE
   tsrfarm.maintenance_audit_events
 TO app_plant_analysis_rule_guard;
 
+DO $sequence_grant$
+DECLARE
+  sequence_name text;
+BEGIN
+  sequence_name := pg_get_serial_sequence('tsrfarm.maintenance_audit_events', 'id');
+  IF sequence_name IS NULL THEN
+    RAISE EXCEPTION 'Could not resolve maintenance audit identity sequence for A3 lifecycle trigger';
+  END IF;
+  EXECUTE format(
+    'GRANT USAGE, SELECT ON SEQUENCE %s TO app_plant_analysis_rule_guard',
+    sequence_name
+  );
+END
+$sequence_grant$;
+
 GRANT CREATE ON SCHEMA tsrfarm TO app_plant_analysis_rule_guard;
 
 ALTER FUNCTION tsrfarm.guard_plant_analysis_rule_set_identity()
