@@ -213,16 +213,12 @@ export async function registerOperationsRoutes(app: FastifyInstance, pool: Pool)
         SELECT $1,planting_cycle_id,id,'completed',$2,'completed',$3 FROM care_tasks WHERE tenant_id=$1 AND id=$4`,
         [actor.tenantId,task.status,actor.membershipId,task.id]);
       await audit(client,actor,"care_task.completed","care_task",task.id,req.id);
-      // Transactional outbox: this event commits or rolls back with the care-task
-      // completion, activity record and audit row. Payload contains identifiers only.
+      // The restricted SECURITY DEFINER producer writes to the platform outbox
+      // without granting the tenant API role direct table access. It remains in
+      // this transaction with the task transition, activity and audit writes.
       await client.query(
-        `INSERT INTO maintenance_outbox_events
-          (event_type,aggregate_type,aggregate_id,schema_version,idempotency_key,payload)
-         VALUES ('care_task.completed','care_task',$1,1,$2,$3::jsonb)
-         ON CONFLICT (idempotency_key) DO NOTHING`,
-        [task.id,`care_task.completed:${actor.tenantId}:${task.id}`,
-          JSON.stringify({tenantId:actor.tenantId,plantingCycleId:task.cycle_id,
-            careTaskId:task.id,correlationId:req.id})]
+        "SELECT tsrfarm.cime_enqueue_care_task_completed($1,$2,$3,$4)",
+        [actor.tenantId,task.cycle_id,task.id,req.id]
       );
       return {body:{data:updated.rows[0]}};
     }));
