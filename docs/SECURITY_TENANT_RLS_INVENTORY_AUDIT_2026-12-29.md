@@ -1,114 +1,105 @@
 # TSRFARM — Tenant-owned PostgreSQL RLS Inventory Audit
 
-- **Date:** 2026-12-29
+- **Date:** 2026-12-29 (corrected after workflow/source reinspection)
 - **Repository:** `galleryabah-source/TSRFarm`
-- **Reviewed branch:** `security/runtime-delete-privilege-hardening`
-- **Reviewed source:** `database/tests/tenant_rls_smoke.sql`
-- **Reviewed source blob:** `b1c3925f36862288c1f3d832b84d9dcaa158abe0`
-- **Runtime privilege smoke blob:** `44d7b493a4fd55df46842ce5d06ed343c527a02e`
-- **Decision:** Existing RLS smoke proves important foundational cases, but does not by itself prove schema-wide tenant-table RLS/forced-RLS coverage.
+- **Reviewed base:** `security/runtime-delete-privilege-hardening`
+- **Reviewed commit:** `419be65e74eaba86898892ef5014da61e79efb00`
+- **Reviewed tests:** `database/tests/tenant_rls_smoke.sql`, `database/tests/tenant_rls_catalog_smoke.sql`, `database/tests/runtime_security_smoke.sql`
+- **Correction:** A catalog-driven RLS test already exists and is already wired into Database checks. The earlier draft incorrectly stated that this executable coverage was absent. This document supersedes that statement.
 
-## 1. What the existing smoke test proves
+## 1. Existing executable coverage
 
-The current `database/tests/tenant_rls_smoke.sql`:
-- Creates Alpha and Beta tenant fixtures, users, owner memberships, farms and audit rows.
-- Checks identity bootstrap visibility for the authenticated Alpha subject.
-- Checks Alpha tenant context returns one Alpha farm and one Alpha audit row.
-- Checks a cross-tenant farm insert is denied.
-- Checks hard-delete denial on farms, plots and planting cycles.
-- Checks audit log UPDATE and DELETE are denied and append is allowed.
-- Checks missing tenant/auth context fails closed for farms, app_users and tenant_memberships.
+### A. `tenant_rls_smoke.sql`
 
-The separate `runtime_security_smoke.sql` is executed with the actual `app_runtime_ci` login and checks least-privilege role attributes, membership isolation, schema/function privileges and a schema-wide no-DELETE guard.
+The foundational smoke test creates Alpha/Beta tenants and checks:
+- OIDC identity bootstrap visibility for Alpha;
+- Alpha tenant-context visibility for farms and audit logs;
+- cross-tenant farm INSERT denial;
+- hard-delete denial on farms, plots and planting cycles;
+- audit log append-only behavior; and
+- fail-closed behavior without tenant/auth context for farms, app_users and tenant_memberships.
 
-## 2. Coverage gap to close
+It executes tenant probes using `SET LOCAL ROLE app_runtime`; it is not itself a real `app_runtime_ci` login test.
 
-The reviewed `tenant_rls_smoke.sql` does not contain a catalog-driven assertion that every tenant-owned base/partition table is:
-1. protected by row-level security (`relrowsecurity`);
-2. configured with FORCE ROW LEVEL SECURITY (`relforcerowsecurity`), where required by the project's policy;
-3. covered by an applicable tenant-scoped policy for SELECT and each permitted write operation;
-4. tested for fail-closed behavior without tenant context; and
-5. tested for Alpha/Beta isolation through the actual restricted runtime login.
+### B. `tenant_rls_catalog_smoke.sql`
 
-Its direct data-level RLS probes are concentrated on `farms` and `audit_logs`, with identity bootstrap checks for `app_users`, `tenant_memberships` and `tenants`. The file does not enumerate every tenant-owned table such as plots, planting cycles, observations, care tasks, devices, inventory, stock lots, costing, evidence/media and synchronization records.
+The workflow runs this test after all migrations. The test already:
+- checks ENABLE RLS and FORCE RLS for an explicit list of tenant-owned relations;
+- checks that each listed relation exists;
+- checks that permissive policies reference the tenant context, with narrowly documented identity-lock exceptions for pre-tenant membership/tenant resolution;
+- separately checks ENABLE/FORCE and issuer/subject scoping for `app_users`;
+- dynamically enumerates every ordinary or partitioned relation in `tsrfarm` containing a `tenant_id` column and fails if RLS/FORCE or a tenant-context policy check is missing;
+- checks that runtime and identity-lock roles cannot bypass RLS and that runtime roles do not own application relations; and
+- includes separate published-view inventory/security checks.
 
-This is a **test-coverage gap**, not proof that those tables currently lack RLS. The migrations may already configure RLS correctly; the missing piece is a complete executable inventory/verification contract.
+This is meaningful catalog-level regression coverage. It must not be described as missing.
 
-## 3. Required implementation in the next security change
+### C. `runtime_security_smoke.sql`
 
-### A. Build a canonical table inventory
+The workflow separately connects using the actual `app_runtime_ci` login. It checks least-privilege role attributes, effective relation/sequence/function ACLs, ownership boundaries, CIME control-plane isolation, and schema-wide denial of hard DELETE.
 
-Generate the tenant-owned table list from the current migrated schema, not a manually guessed list. For each relation record:
-- schema and relation name;
-- relation kind (ordinary/partitioned/partition);
-- presence of `tenant_id`;
-- RLS enabled and forced flags;
-- policy names and command scope;
-- whether SELECT/INSERT/UPDATE/DELETE is expected or intentionally absent;
-- applicable runtime role;
-- route/domain integration test references.
+## 2. What remains unproven
 
-Keep global reference/catalog tables and identity bootstrap tables explicitly classified rather than silently excluding them.
+The current tests are complementary, but catalog assertions are not equivalent to complete adversarial row-level runtime coverage.
 
-### B. Add catalog-driven regression assertions
+1. **Policy semantics by command and role:** the catalog test verifies that permissive policy expressions contain the tenant-context marker. It does not, by itself, prove the complete intended SELECT/INSERT/UPDATE behavior for every role and operation on every table. Expression text inspection is a regression guard, not a substitute for executing the policy.
+2. **Tenant-owned classification:** dynamic discovery is based on the presence of a `tenant_id` column. The explicit allowlist covers known tenant-owned tables, but future tables whose ownership is tenant-scoped without a `tenant_id` column still require explicit classification.
+3. **Domain-level adversarial data probes:** the current foundational Alpha/Beta data probes focus on farms and audit logs. Additional direct runtime probes are still needed for representative nested resources across cultivation, care, plant health, soil, IoT/device, inventory, harvest/stock, costing, media and synchronization domains.
+4. **Real login row-isolation:** the catalog test runs as migration owner and the foundational tenant smoke uses `SET ROLE`. The actual `app_runtime_ci` login smoke is a distinct test. A dedicated adversarial RLS probe using the real login would provide stronger end-to-end evidence.
+5. **Connection-pool context reuse:** add a test that reuses one physical connection across Alpha, Beta and no-context transactions, proving transaction-local tenant state cannot leak.
+6. **Partition semantics:** if tenant-owned partitioned tables or child partitions are introduced, verify parent/child RLS behavior and include child relations in the reviewed classification. The current dynamic query scans ordinary and partitioned relations; partition-specific behavior should be explicitly tested when such relations exist.
 
-After all migrations in the disposable PostgreSQL database, assert for each tenant-owned relation that RLS is enabled and forced as required. Fail closed if a new tenant_id-bearing table appears without an inventory classification and policy.
+These are evidence and coverage gaps. They do **not** establish that current production policies are missing or bypassable.
 
-A starting catalog query for review (not yet committed as executable SQL):
+## 3. Recommended next implementation
 
-```sql
-SELECT
-  n.nspname,
-  c.relname,
-  c.relkind,
-  c.relrowsecurity,
-  c.relforcerowsecurity,
-  EXISTS (
-    SELECT 1
-    FROM pg_attribute a
-    WHERE a.attrelid = c.oid
-      AND a.attname = 'tenant_id'
-      AND a.attnum > 0
-      AND NOT a.attisdropped
-  ) AS has_tenant_id
-FROM pg_class c
-JOIN pg_namespace n ON n.oid = c.relnamespace
-WHERE n.nspname = 'tsrfarm'
-  AND c.relkind IN ('r', 'p')
-ORDER BY c.relname;
-```
+### A. Strengthen policy catalog assertions
 
-The implementation must distinguish direct tenant-owned tables from child partitions and must verify effective policies and privileges, not only column presence.
+For each classified tenant-owned relation, record expected policy command, permissive/restrictive mode, applicable roles, USING expression and WITH CHECK expression. Assert the expected policy set rather than relying only on substring presence of `app.tenant_id`.
 
-### C. Add representative runtime adversarial probes
+Keep the identity bootstrap exceptions explicit and narrow. Do not loosen them to make a generic assertion pass.
 
-For every domain family, use Alpha/Beta fixtures and the real `app_runtime_ci` login:
-- farms and plots;
-- planting cycles, observations and care tasks;
-- plant-health and soil-health evidence;
-- devices and IoT readings;
-- inventory items, stock lots and stock movements;
-- costing policies, costing runs and ledger/economic evidence;
-- media/evidence and synchronization/outbox records.
+### B. Add real-login adversarial probes
 
-Assert both non-disclosure and no side effects for denied cross-tenant writes. For nested objects, test mismatched parent/child identifiers.
+Connect as `app_runtime_ci` and seed Alpha/Beta fixtures through a migration-owner setup phase. In runtime transactions:
+- set Alpha context and assert only Alpha rows are visible;
+- attempt cross-tenant INSERT and UPDATE and assert denial or zero-row behavior according to the contract;
+- test nested parent/child identifier mismatches;
+- repeat for Beta;
+- run without tenant context and assert fail-closed behavior;
+- verify denied operations leave domain, audit, ledger and outbox snapshots unchanged.
 
-### D. Pool context isolation
+Start with representative tables from each domain family, then expand from route authorization evidence.
 
-Use the same pooled connection sequentially across:
-- Alpha tenant transaction;
-- transaction end;
-- Beta tenant transaction;
-- no-context transaction.
+### C. Add pool context isolation
 
-Verify transaction-local tenant context is cleared and no prior tenant's rows are visible after reuse.
+Use the same checked-out database connection sequentially:
+- Alpha transaction with transaction-local tenant context;
+- commit/rollback and clear transaction;
+- Beta transaction;
+- transaction without tenant context.
 
-## 4. Acceptance and release boundary
+Assert no tenant context or visible row state survives connection reuse. Test the actual connection/session behavior used by the API pool.
 
-- Do not mark the RLS inventory complete until the canonical table inventory is generated from a clean migrated database and reviewed.
-- Do not infer forced-RLS coverage from policy existence alone.
+### D. Preserve CI and release gates
+
+The Database workflow already invokes `tenant_rls_catalog_smoke.sql`. Preserve that step and extend the existing test rather than introducing a duplicate checker. Require exact-head Database, API and staging workflow success after any code change.
+
+## 4. Exact-head workflow evidence
+
+For reviewed commit `419be65e74eaba86898892ef5014da61e79efb00`, GitHub Actions reports completed-successful runs for:
+- Database checks;
+- API checks; and
+- Local staging rehearsal.
+
+This confirms those workflows passed for that exact commit. It does not certify later commits or future changes on the audit branch.
+
+## 5. Acceptance and release boundary
+
+- Treat catalog RLS/FORCE coverage as **implemented**, subject to continued exact-head CI.
+- Treat full per-domain adversarial row-isolation and connection-pool reuse coverage as **open** until implemented and evidenced.
+- Do not infer runtime row isolation from migration text or catalog flags alone.
 - Do not promote mocked API tests to PostgreSQL runtime evidence.
-- Require disposable PostgreSQL from an empty database and exact-head API, Database and staging workflow success.
-- Keep the work on an isolated feature branch. No merge to main, production migration, production configuration change or deployment is authorized.
+- Keep changes on isolated feature branches. No merge to `main`, production migration, production configuration change or deployment is authorized.
 
-**Conclusion:** existing smoke coverage is valuable but partial. The next implementation should add a schema-derived tenant-table inventory and dynamic RLS/FORCE-RLS assertions, then fill per-domain cross-tenant runtime probes without changing production behavior.
+**Conclusion:** TSRFARM already has a useful catalog-driven RLS/FORCE regression test in its Database CI. The next security increment should strengthen policy-command/role assertions and add real-login, cross-domain adversarial data probes plus pool-context isolation—not recreate the existing catalog test.
