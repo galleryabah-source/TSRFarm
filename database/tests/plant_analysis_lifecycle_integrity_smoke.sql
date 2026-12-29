@@ -156,7 +156,8 @@ BEGIN
       WHEN 'plant_analysis_advisories' THEN (SELECT count(*) FROM tsrfarm.plant_analysis_advisories)
       WHEN 'plant_analysis_advisory_events' THEN (SELECT count(*) FROM tsrfarm.plant_analysis_advisory_events)
       WHEN 'plant_analysis_advisory_followup_links' THEN (SELECT count(*) FROM tsrfarm.plant_analysis_advisory_followup_links)
-      ELSE (SELECT count(*) FROM tsrfarm.plant_analysis_advisory_followup_evaluations)
+      WHEN 'plant_analysis_advisory_followup_evaluations' THEN (SELECT count(*) FROM tsrfarm.plant_analysis_advisory_followup_evaluations)
+      ELSE (SELECT count(*) FROM tsrfarm.plant_analysis_verification_audits)
     END) <> 0 THEN
       RAISE EXCEPTION 'A10 RLS did not fail closed without tenant context: %',relation_name;
     END IF;
