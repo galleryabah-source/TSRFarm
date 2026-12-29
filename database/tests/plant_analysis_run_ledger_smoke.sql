@@ -165,14 +165,17 @@ BEGIN
   BEGIN
     INSERT INTO plant_analysis_runs (
       tenant_id,planting_cycle_id,evidence_snapshot_id,run_contract_version,
-      snapshot_schema_version,snapshot_assembler_version,a2_contract_version,as_of_date,engine_version,engine_attestation_id,build_artifact_sha256,
- source_commit_sha,source_tree_sha,dependency_lock_sha256,runtime_contract_sha256,
- attestation_sha256,signer_key_id,analysis_status,client_mutation_id,snapshot_sha256,
-      input_sha256,a2_result_sha256,rule_set_manifest_sha256,result_sha256,
-      a2_result_document,rule_set_manifest,result_document,created_by_membership_id
+      snapshot_schema_version,snapshot_assembler_version,a2_contract_version,as_of_date,engine_version,
+      engine_attestation_id,build_artifact_sha256,source_commit_sha,source_tree_sha,
+      dependency_lock_sha256,runtime_contract_sha256,attestation_sha256,signer_key_id,
+      analysis_status,client_mutation_id,snapshot_sha256,input_sha256,a2_result_sha256,
+      rule_set_manifest_sha256,result_sha256,a2_result_document,rule_set_manifest,
+      result_document,created_by_membership_id
     ) SELECT 'f1200000-0000-4000-8000-000000000001',planting_cycle_id,evidence_snapshot_id,
-      run_contract_version,snapshot_schema_version,snapshot_assembler_version,a2_contract_version,as_of_date,engine_version,analysis_status,
-      'fa100000-0000-4000-8000-000000000001',snapshot_sha256,input_sha256,
+      run_contract_version,snapshot_schema_version,snapshot_assembler_version,a2_contract_version,
+      as_of_date,engine_version,engine_attestation_id,build_artifact_sha256,source_commit_sha,
+      source_tree_sha,dependency_lock_sha256,runtime_contract_sha256,attestation_sha256,signer_key_id,
+      analysis_status,'fa200000-0000-4000-8000-000000000001',snapshot_sha256,input_sha256,
       a2_result_sha256,rule_set_manifest_sha256,result_sha256,a2_result_document,
       rule_set_manifest,result_document,'f3200000-0000-4000-8000-000000000001'
       FROM plant_analysis_runs
@@ -192,15 +195,19 @@ BEGIN
   IF n<>1 THEN RAISE EXCEPTION 'Tenant A run visibility mismatch: %',n; END IF;
   INSERT INTO plant_analysis_runs (
     tenant_id,planting_cycle_id,evidence_snapshot_id,run_contract_version,
-    snapshot_schema_version,snapshot_assembler_version,a2_contract_version,as_of_date,engine_version,engine_attestation_id,build_artifact_sha256,
- source_commit_sha,source_tree_sha,dependency_lock_sha256,runtime_contract_sha256,
- attestation_sha256,signer_key_id,analysis_status,client_mutation_id,snapshot_sha256,
-    input_sha256,a2_result_sha256,rule_set_manifest_sha256,result_sha256,
-    a2_result_document,rule_set_manifest,result_document,created_by_membership_id
+    snapshot_schema_version,snapshot_assembler_version,a2_contract_version,as_of_date,engine_version,
+    engine_attestation_id,build_artifact_sha256,source_commit_sha,source_tree_sha,
+    dependency_lock_sha256,runtime_contract_sha256,attestation_sha256,signer_key_id,
+    analysis_status,client_mutation_id,snapshot_sha256,input_sha256,a2_result_sha256,
+    rule_set_manifest_sha256,result_sha256,a2_result_document,rule_set_manifest,
+    result_document,created_by_membership_id
   ) SELECT tenant_id,planting_cycle_id,evidence_snapshot_id,run_contract_version,
-    snapshot_schema_version,snapshot_assembler_version,a2_contract_version,as_of_date,engine_version,analysis_status,'fb100000-0000-4000-8000-000000000001',
-    snapshot_sha256,input_sha256,a2_result_sha256,rule_set_manifest_sha256,result_sha256,
-    a2_result_document,rule_set_manifest,result_document,created_by_membership_id
+    snapshot_schema_version,snapshot_assembler_version,a2_contract_version,as_of_date,engine_version,
+    engine_attestation_id,build_artifact_sha256,source_commit_sha,source_tree_sha,
+    dependency_lock_sha256,runtime_contract_sha256,attestation_sha256,signer_key_id,
+    analysis_status,'fb100000-0000-4000-8000-000000000001',snapshot_sha256,input_sha256,
+    a2_result_sha256,rule_set_manifest_sha256,result_sha256,a2_result_document,
+    rule_set_manifest,result_document,created_by_membership_id
     FROM plant_analysis_runs WHERE tenant_id='f1100000-0000-4000-8000-000000000001'
     LIMIT 1;
 END;
