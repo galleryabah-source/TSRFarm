@@ -148,3 +148,23 @@ Important least-privilege review item: the POST verification-audits route curren
 ## Contract-test hardening — 29 December 2026
 
 The A26 contract test now requires every route to be classified before acceptance, every reviewed route to identify its source module and implemented guard, and every tenant-permission route to declare a non-empty permission. Non-tenant public/OIDC routes must not claim a tenant permission. This supplements the existing Fastify registration parity assertion and prevents future inventory additions from silently remaining unclassified. These are static contract invariants; CI on the latest commit is still required to establish they pass.
+
+
+## Exact-head CI and status reconciliation — 29 December 2026
+
+The current PR head is `6d06f3826241e3d85f7767f651f215c4a41f4d9c`. GitHub Actions for this exact pull-request head report the following completed successful workflows:
+
+| Workflow | Result |
+|---|---|
+| API checks | success — api build/test, browser sync E2E, API PostgreSQL integration jobs |
+| Database checks | success — PostgreSQL migration and RLS job |
+| OCI build identity checks | success |
+| Local staging rehearsal | success |
+
+This establishes passing CI for the current candidate head only. It does not close the broader authorization finding or independently prove every RLS invariant outside the scenarios executed by those jobs.
+
+The current A26 JSON contract contains 116 routes, 116 marked REVIEWED, zero UNREVIEWED, and zero populated `negativeTest` identifiers. The contract test enforces route-registration parity and policy metadata completeness; it does not exercise a negative authorization request for every route. Existing integration suites provide focused role-denial, cross-tenant object, parent-child mismatch, and no-mutation evidence for selected flows, but coverage must be mapped explicitly to route families before acceptance.
+
+The current PR description and earlier checklist text contained stale interim counts (nine reviewed / 107 unreviewed) and an obsolete assertion that all 116 remained unreviewed. Those statements are superseded by the 116/116 classification recorded above. The historical notes are retained as chronology, not current status.
+
+**Next acceptance slice:** map existing integration tests to A26 route families; identify uncovered protected route families; add focused negative authorization and no-side-effect tests for those gaps; then execute the catalog and runtime RLS smoke suites with the non-owner runtime role on the exact candidate commit. Keep acceptance OPEN until that evidence is reviewed.
