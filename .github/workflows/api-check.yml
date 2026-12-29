@@ -209,6 +209,12 @@ jobs:
       - name: Install API dependencies
         run: npm ci --prefix apps/api --ignore-scripts --no-audit --no-fund
 
+      - name: Verify CIME consumer HTTP authentication and duplicate replay
+        run: |
+          cd apps/api
+          PGHOST="$PGHOST" PGPORT="$PGPORT" PGUSER="$PGUSER" PGPASSWORD="$PGPASSWORD" PGDATABASE="$PGDATABASE" \
+            bash ../scripts/staging/test-cime-consumer-http-replay.sh
+
       - name: Run API against PostgreSQL with no AI provider configured
         run: npm --prefix apps/api test
 
