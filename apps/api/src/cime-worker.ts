@@ -23,6 +23,7 @@ const requestTimeoutMs = Number(process.env.CIME_OUTBOX_REQUEST_TIMEOUT_MS ?? "1
 
 if (!connectionString) throw new Error("DATABASE_URL wajib diatur untuk CIME worker.");
 if (!deliveryUrl) throw new Error("CIME_OUTBOX_DELIVERY_URL wajib diatur.");
+if (!deliveryToken || deliveryToken.length < 32) throw new Error("CIME_OUTBOX_DELIVERY_TOKEN minimal 32 karakter wajib diatur.");
 const endpoint = new URL(deliveryUrl);
 if (endpoint.protocol !== "https:" && !(process.env.NODE_ENV !== "production" && endpoint.hostname === "127.0.0.1" && endpoint.protocol === "http:")) {
   throw new Error("CIME delivery endpoint wajib menggunakan HTTPS (HTTP localhost hanya untuk development).");
