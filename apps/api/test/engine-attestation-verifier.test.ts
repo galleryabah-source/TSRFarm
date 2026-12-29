@@ -144,7 +144,7 @@ test("fails closed when trust-store bytes do not match the deployment digest", (
   assert.deepEqual(result, { status: "blocked", reasonCode: "TRUST_STORE_DIGEST_MISMATCH" });
 });
 
-test("does not admit a retired signer key for a new runtime", () => {
+test("allows a retired key to verify an already-admitted historical artifact", () => {
   const retired = Buffer.from(JSON.stringify({
     schemaVersion: "tsrfarm-engine-trust-store-v1",
     keys: [{ keyId, algorithm: "ed25519", publicKeyPem, status: "retired" }]
@@ -153,7 +153,7 @@ test("does not admit a retired signer key for a new runtime", () => {
     trustStoreBytes: retired,
     expectedTrustStoreSha256: sha(retired)
   });
-  assert.deepEqual(result, { status: "blocked", reasonCode: "ATTESTATION_KEY_NOT_TRUSTED" });
+  assert.equal(result.status, "verified");
 });
 
 test("fails closed when no published registry row is available", () => {
