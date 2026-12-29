@@ -32,3 +32,19 @@ test("lease loss after server response prevents local acknowledgement", async ()
   }), /lease lost/);
   assert.equal(acknowledged, false);
 });
+
+
+test("stale claim acknowledgement is counted as deferred, not sent", async () => {
+  let acknowledgeCalls = 0;
+  const outbox = {
+    async claimPending(){ return [{operationId:"stale",status:"inflight",attempts:0,nextAttemptAt:0,createdAt:1}]; },
+    async acknowledge(){ acknowledgeCalls++; return false; },
+    async defer(){ return false; },
+    async enqueue(){}
+  };
+  const result=await flushOutbox(outbox,async()=>[
+    {operationId:"stale",status:"accepted"}
+  ],100,25);
+  assert.deepEqual(result,{sent:0,deferred:1,rejected:0});
+  assert.equal(acknowledgeCalls,1);
+});
