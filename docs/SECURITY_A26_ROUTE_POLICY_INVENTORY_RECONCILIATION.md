@@ -468,3 +468,19 @@ A further inspection of `database/tests/runtime_security_smoke.sql` corrects and
 - The exact candidate CI must execute this test using the actual runtime login. Source presence is not execution proof. The PostgreSQL migration/RLS workflow is green on head `b25eb2d8320bf4b41da4641294212f3ac65e567b`; API PostgreSQL integration, browser sync E2E and disposable staging rehearsal were still in progress at the latest check.
 
 **Revised assessment:** the repository already has meaningful runtime catalog controls for relation, sequence, function ownership, SECURITY DEFINER search paths, PUBLIC EXECUTE, selected function grantees and default privileges. Remaining work is to verify exact-head execution and inspect any uncovered ordinary-function EXECUTE grants/trigger-helper inventory gaps without duplicating existing guards. Route #88 remains a separate API least-privilege policy issue. A26 acceptance remains OPEN.
+
+### A26 negative-test traceability gap decomposition — 29 December 2026
+
+Re-read the machine-readable A26 contract at exact head `3e7d13bce14914469a69735fa0bbbecc8903034f`. It contains 116 unique route identities; 51 entries have a populated `negativeTest` field and 65 do not (44.0% traceability; 56.0% unmapped).
+
+The 65 unmapped entries decompose as:
+- 2 public GET routes (`GET /api/v1/crops`, `GET /api/v1/crops/:code`): public access is intentional; a negative tenant-role test is not the correct acceptance criterion. Keep these in a public-route positive/unauthenticated contract instead of counting them as missing tenant-denial probes.
+- 1 OIDC identity GET (`GET /api/v1/identity/me`): requires identity-authentication positive/negative coverage, not a tenant permission denial.
+- 38 tenant-permission GET routes: require proof of unauthenticated denial, wrong-tenant isolation, and permission-specific denial where the role matrix contains a role without the required permission. Avoid writing blanket viewer-denial tests for permissions that viewers legitimately possess.
+- 22 tenant-permission POST routes and 2 PATCH routes: require denied-role tests plus before/after domain and audit invariance where the operation is mutating. Existing module integration coverage may already exercise some of these; the contract currently does not point to it, so do not equate an empty mapping with proof that no test exists.
+
+**Important special case:** route #88 is a POST that currently uses `plant_health:read`, a permission granted to all six declared roles. A denial test cannot be meaningfully specified until the allowed writer role policy is decided. Keep it explicitly policy-blocked; do not change the permission or invent a denial expectation.
+
+**Recommended next execution order:** (1) classify the two public and one identity routes with the correct auth contract; (2) map existing integration tests to the 38 GET tenant routes and add only missing tenant/auth probes; (3) group the 24 mutating routes by module and add denied-write state/audit invariance assertions where absent; (4) resolve #88 policy before its role matrix. This reduces false gap counts and avoids duplicate tests.
+
+This is a traceability decomposition based on the A26 contract fields, not a claim that all 65 routes are untested. Security acceptance remains OPEN pending test-to-route mapping and exact-head CI evidence.
