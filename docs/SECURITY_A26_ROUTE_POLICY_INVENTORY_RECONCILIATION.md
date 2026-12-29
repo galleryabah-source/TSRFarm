@@ -844,3 +844,13 @@ Route review found that `POST /api/v1/tenants/:tenantId/plots/:plotId/soil-sampl
 Fixed the handler to validate the cycle using all three keys before inserting. Added an integration probe using a foreign-tenant cycle and asserted HTTP 404 plus unchanged soil-sample and audit counts. The composite FK remains as the database integrity backstop. No schema or RLS change was required.
 
 Exact-head CI is pending. This is a confirmed API error-handling/parent-scope validation gap, not evidence that cross-tenant data was persisted or disclosed.
+
+### A28 agricultural-engine integration review: weather cache durability
+
+Reviewed `apps/api/src/integrations/weather/open-meteo.ts` and its provider tests. The adapter validates coordinates, bounds the forecast to three days, normalizes provider values, includes attribution, rejects malformed responses and reports provider failures without fabricating measurements. These are positive adapter-level controls.
+
+A durability gap remains: its only cache is a process-local JavaScript `Map` with a 10-minute TTL. It is not persisted to PostgreSQL, has no durable provenance history, and cannot provide a last-known-good weather result after process restart. The reviewed adapter has no database dependency or repository interface. The repository tree at this candidate contains the adapter and provider unit tests, but no weather-specific migration or weather-specific database smoke test. Therefore PostgreSQL persistence, tenant/farm/plot scoping, spatial resolution metadata and stale-cache fallback are not yet evidenced by this implementation.
+
+This is an integration completeness gap, not a tenant data leak. Do not replace the current cache or add a speculative migration in this security PR. The correct follow-on is a dedicated weather persistence workstream: tenant-scoped farm/plot location lookup; provider adapter independent of persistence; PostgreSQL current-observation and forecast snapshots with provider, fetched_at, observed/forecast timestamps, coordinates, timezone, resolution and payload schema version; freshness and stale fallback policy; idempotent ingestion; and RLS/catalog/runtime tests. The application must continue to use last-known-good data or explicit manual input when the provider is unavailable.
+
+GIS spatial persistence and route/UI integration require separate inspection; no GIS completion claim is made here.
