@@ -585,7 +585,7 @@
       "additionalGuard": "withTenantContext requires care_task:complete; upload intent/confirmation validates tenant-owned care task and asset/storage state.",
       "sourceModule": "care-task-media.ts",
       "reviewStatus": "REVIEWED",
-      "negativeTest": null
+      "negativeTest": "operations.integration.test.ts — viewerUploadDenied returns 403; before/after upload-intent, asset and audit counts are equal"
     },
     {
       "number": 53,
@@ -596,7 +596,7 @@
       "additionalGuard": "withTenantContext requires care_task:complete; upload intent/confirmation validates tenant-owned care task and asset/storage state.",
       "sourceModule": "care-task-media.ts",
       "reviewStatus": "REVIEWED",
-      "negativeTest": null
+      "negativeTest": "operations.integration.test.ts — viewerConfirmDenied returns 403; before/after consumed-intent, asset and audit counts are equal"
     },
     {
       "number": 54,
