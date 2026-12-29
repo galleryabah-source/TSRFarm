@@ -42,6 +42,13 @@ BEGIN
     RAISE EXCEPTION 'Alpha care/inventory/costing visibility mismatch';
   END IF;
 
+  IF (SELECT count(*) FROM tsrfarm.sync_operations) <> 1
+     OR (SELECT count(*) FROM tsrfarm.sync_changes) <> 1
+     OR (SELECT count(*) FROM tsrfarm.sync_devices) <> 1
+     OR (SELECT count(*) FROM tsrfarm.sync_device_credentials) <> 1
+     OR (SELECT count(*) FROM tsrfarm.sync_device_enrollment_challenges) <> 1 THEN
+    RAISE EXCEPTION 'Alpha sync/device RLS visibility mismatch';
+  END IF;
   IF farm_count <> 1 OR audit_count <> 1 OR plot_count <> 1
      OR cycle_count <> 1 OR observation_count <> 1 THEN
     RAISE EXCEPTION
@@ -148,6 +155,13 @@ BEGIN
     RAISE EXCEPTION 'Beta care/inventory/costing visibility mismatch';
   END IF;
 
+  IF (SELECT count(*) FROM tsrfarm.sync_operations) <> 1
+     OR (SELECT count(*) FROM tsrfarm.sync_changes) <> 1
+     OR (SELECT count(*) FROM tsrfarm.sync_devices) <> 1
+     OR (SELECT count(*) FROM tsrfarm.sync_device_credentials) <> 1
+     OR (SELECT count(*) FROM tsrfarm.sync_device_enrollment_challenges) <> 1 THEN
+    RAISE EXCEPTION 'Beta sync/device RLS visibility mismatch';
+  END IF;
   IF farm_count <> 1 OR audit_count <> 1 OR plot_count <> 1
      OR cycle_count <> 1 OR observation_count <> 1 THEN
     RAISE EXCEPTION
@@ -188,6 +202,13 @@ BEGIN
     RAISE EXCEPTION 'No-context care/inventory/costing reads did not fail closed';
   END IF;
 
+  IF (SELECT count(*) FROM tsrfarm.sync_operations) <> 0
+     OR (SELECT count(*) FROM tsrfarm.sync_changes) <> 0
+     OR (SELECT count(*) FROM tsrfarm.sync_devices) <> 0
+     OR (SELECT count(*) FROM tsrfarm.sync_device_credentials) <> 0
+     OR (SELECT count(*) FROM tsrfarm.sync_device_enrollment_challenges) <> 0 THEN
+    RAISE EXCEPTION 'No-context sync/device reads did not fail closed';
+  END IF;
   IF farm_count <> 0 OR audit_count <> 0 OR plot_count <> 0
      OR cycle_count <> 0 OR observation_count <> 0 THEN
     RAISE EXCEPTION
