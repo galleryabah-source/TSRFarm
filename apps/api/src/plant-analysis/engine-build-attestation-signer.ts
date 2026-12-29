@@ -85,14 +85,34 @@ export function createSignedEngineBuildAttestation(input: {
       !buildArtifactUri.endsWith("@sha256:" + buildArtifactDigest)) {
     throw new Error("ATTESTATION_ARTIFACT_IDENTITY_INVALID");
   }
-  if (!/^[0-9a-f]{40}$/.test(buildInfo.sourceCommitSha) ||
+  if (buildInfo.schemaVersion !== "tsrfarm-build-info-v1" ||
+      !/^[0-9a-f]{40}$/.test(buildInfo.sourceCommitSha) ||
       !/^[0-9a-f]{40}$/.test(buildInfo.sourceTreeSha) ||
-      identity.sourceCommitSha !== buildInfo.sourceCommitSha ||
-      identity.eventName !== "push" ||
-      !identity.workflowRunUri.endsWith("/" + identity.runId) ||
-      !Number.isSafeInteger(identity.runAttempt) || identity.runAttempt < 1 ||
+      !/^[0-9a-f]{64}$/.test(buildInfo.dependencyLockSha256) ||
+      !/^[0-9a-f]{64}$/.test(buildInfo.runtimeContractSha256) ||
+      !/^[0-9a-f]{64}$/.test(buildInfo.baseImageLockSha256) ||
+      !/^sha256:[0-9a-f]{64}$/.test(buildInfo.baseImageIndexDigest) ||
+      buildInfo.baseImagePlatform !== "linux/amd64" ||
+      !/^sha256:[0-9a-f]{64}$/.test(buildInfo.baseImagePlatformManifestDigest) ||
+      !nonEmpty(buildInfo.engineVersion) || !nonEmpty(buildInfo.apiPackageName) ||
+      !nonEmpty(buildInfo.apiPackageVersion) ||
+      identity.issuer !== "https://token.actions.githubusercontent.com" ||
+      !nonEmpty(identity.audience) || !nonEmpty(identity.repository) ||
+      !nonEmpty(identity.repositoryOwner) ||
       !/^[0-9]+$/.test(identity.repositoryId) ||
-      !/^[0-9a-f]{40}$/.test(identity.workflowSha)) {
+      !/^[0-9]+$/.test(identity.repositoryOwnerId) ||
+      !identity.repository.startsWith(identity.repositoryOwner + "/") ||
+      !nonEmpty(identity.workflowRef) ||
+      !identity.workflowRef.startsWith(identity.repository + "/.github/workflows/") ||
+      !identity.workflowRef.endsWith("@" + identity.ref) ||
+      !/^refs\/heads\/[A-Za-z0-9._/-]+$/.test(identity.ref) ||
+      identity.sourceCommitSha !== buildInfo.sourceCommitSha ||
+      identity.eventName !== "push" || !nonEmpty(identity.environment) ||
+      identity.subject !== `repo:${identity.repository}:environment:${identity.environment}` ||
+      !positiveInteger(identity.runId) || !Number.isSafeInteger(identity.runAttempt) || identity.runAttempt < 1 ||
+      !nonEmpty(identity.tokenId) || !/^[0-9a-f]{40}$/.test(identity.workflowSha) ||
+      identity.workflowRunUri !== `https://github.com/${identity.repository}/actions/runs/${identity.runId}` ||
+      identity.builderIdentity !== `github-actions://${identity.repository}/${identity.workflowRef}`) {
     throw new Error("ATTESTATION_SOURCE_IDENTITY_MISMATCH");
   }
   if (!nonEmpty(signerKeyId) || !validTimestamp(buildStartedAt) ||
@@ -141,6 +161,10 @@ export function createSignedEngineBuildAttestation(input: {
     signatureAlgorithm: "ed25519",
     signatureBase64
   };
+}
+
+function positiveInteger(value: unknown): value is string {
+  return typeof value === "string" && /^[1-9][0-9]*$/.test(value);
 }
 
 function nonEmpty(value: unknown): value is string {
