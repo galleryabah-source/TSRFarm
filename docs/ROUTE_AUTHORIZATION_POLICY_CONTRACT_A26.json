@@ -1026,14 +1026,7 @@
       "sourceModule": "operations.ts",
       "reviewStatus": "REVIEWED",
       "negativeTest": null,
-      "testEvidence": [
-        {
-          "category": "positive_access",
-          "file": "apps/api/test/operations.integration.test.ts",
-          "test": "agricultural operations enforce role, assignment, cycle integrity and offline idempotency",
-          "assertion": "GET planting-cycle ledger is exercised after lifecycle ledger entries are created and reconciled"
-        }
-      ]
+      "testEvidence": []
     },
     {
       "number": 59,
@@ -1082,7 +1075,15 @@
       "additionalGuard": "withTenantContext enforces active tenant membership and the declared permission; handler verifies the referenced tenant-owned resource before access or mutation.",
       "sourceModule": "operations.ts",
       "reviewStatus": "REVIEWED",
-      "negativeTest": null
+      "negativeTest": null,
+      "testEvidence": [
+        {
+          "category": "positive_access_and_reconciliation",
+          "file": "apps/api/test/operations.integration.test.ts",
+          "test": "agricultural operations enforce role, assignment, cycle integrity and offline idempotency",
+          "assertion": "GET performance returns cycle status, observation/care counts, harvest quality, sales, inventory movement reconciliation and profitability ledger variance"
+        }
+      ]
     },
     {
       "number": 62,
@@ -1093,7 +1094,15 @@
       "additionalGuard": "withTenantContext enforces active tenant membership and the declared permission; handler verifies the referenced tenant-owned resource before access or mutation.",
       "sourceModule": "operations.ts",
       "reviewStatus": "REVIEWED",
-      "negativeTest": null
+      "negativeTest": null,
+      "testEvidence": [
+        {
+          "category": "positive_lifecycle_and_idempotency",
+          "file": "apps/api/test/operations.integration.test.ts",
+          "test": "agricultural operations enforce role, assignment, cycle integrity and offline idempotency",
+          "assertion": "POST harvest stock-lot succeeds once, replay is idempotent, duplicate receipt is rejected, and received/available quantity matches harvest net quantity"
+        }
+      ]
     },
     {
       "number": 63,
@@ -1104,7 +1113,15 @@
       "additionalGuard": "withTenantContext enforces active tenant membership and the declared permission; handler verifies the referenced tenant-owned resource before access or mutation.",
       "sourceModule": "operations.ts",
       "reviewStatus": "REVIEWED",
-      "negativeTest": null
+      "negativeTest": null,
+      "testEvidence": [
+        {
+          "category": "positive_access",
+          "file": "apps/api/test/operations.integration.test.ts",
+          "test": "agricultural operations enforce role, assignment, cycle integrity and offline idempotency",
+          "assertion": "GET stock-lots is accessible to viewer and reports available quantity before and after sale"
+        }
+      ]
     },
     {
       "number": 64,
@@ -1115,7 +1132,15 @@
       "additionalGuard": "withTenantContext enforces active tenant membership and the declared permission; handler verifies the referenced tenant-owned resource before access or mutation.",
       "sourceModule": "operations.ts",
       "reviewStatus": "REVIEWED",
-      "negativeTest": null
+      "negativeTest": null,
+      "testEvidence": [
+        {
+          "category": "positive_access_and_reconciliation",
+          "file": "apps/api/test/operations.integration.test.ts",
+          "test": "agricultural operations enforce role, assignment, cycle integrity and offline idempotency",
+          "assertion": "GET stock-lot sales is accessible to viewer and returns the sale amount and quantity"
+        }
+      ]
     },
     {
       "number": 65,
@@ -1126,7 +1151,15 @@
       "additionalGuard": "withTenantContext enforces active tenant membership and the declared permission; handler verifies the referenced tenant-owned resource before access or mutation.",
       "sourceModule": "operations.ts",
       "reviewStatus": "REVIEWED",
-      "negativeTest": null
+      "negativeTest": null,
+      "testEvidence": [
+        {
+          "category": "role_denial_and_atomic_stock",
+          "file": "apps/api/test/operations.integration.test.ts",
+          "test": "agricultural operations enforce role, assignment, cycle integrity and offline idempotency",
+          "assertion": "field-worker sale is denied; owner sale reduces available stock, creates sale movement and linked revenue ledger; replay is idempotent and oversell returns 409"
+        }
+      ]
     },
     {
       "number": 66,
@@ -1137,7 +1170,15 @@
       "additionalGuard": "withTenantContext enforces active tenant membership and the declared permission; handler verifies the referenced tenant-owned resource before access or mutation.",
       "sourceModule": "plant-health.ts",
       "reviewStatus": "REVIEWED",
-      "negativeTest": "cultivation.integration.test.ts — crossTenantCase returns 404 for foreign cycle plant-health cases"
+      "negativeTest": "cultivation.integration.test.ts — crossTenantCase returns 404 for foreign cycle plant-health cases",
+      "testEvidence": [
+        {
+          "category": "positive_access_and_cross_tenant_isolation",
+          "file": "apps/api/test/cultivation.integration.test.ts",
+          "test": "cultivation lifecycle enforces crop ownership, transitions, observations and idempotent retries",
+          "assertion": "GET plant-health cases returns the created triaged case; foreign-cycle case collection returns 404"
+        }
+      ]
     },
     {
       "number": 67,
@@ -1434,7 +1475,15 @@
       "additionalGuard": "withTenantContext enforces active tenant membership and the declared permission; handler verifies the referenced tenant-owned resource before access or mutation.",
       "sourceModule": "plant-health.ts",
       "reviewStatus": "REVIEWED",
-      "negativeTest": "cultivation.integration.test.ts — viewerCaseDenied returns 403; before/after tenant-scoped counts prove no plant_health_cases row or audit event is added"
+      "negativeTest": "cultivation.integration.test.ts — viewerCaseDenied returns 403; before/after tenant-scoped counts prove no plant_health_cases row or audit event is added",
+      "testEvidence": [
+        {
+          "category": "positive_lifecycle_and_idempotency",
+          "file": "apps/api/test/cultivation.integration.test.ts",
+          "test": "cultivation lifecycle enforces crop ownership, transitions, observations and idempotent retries",
+          "assertion": "POST plant-health case creates a case; identical client mutation replay returns the existing case and conflicting payload returns 409"
+        }
+      ]
     },
     {
       "number": 94,
@@ -1445,7 +1494,15 @@
       "additionalGuard": "withTenantContext enforces active tenant membership and the declared permission; handler verifies the referenced tenant-owned resource before access or mutation.",
       "sourceModule": "plant-health.ts",
       "reviewStatus": "REVIEWED",
-      "negativeTest": null
+      "negativeTest": null,
+      "testEvidence": [
+        {
+          "category": "positive_access",
+          "file": "apps/api/test/cultivation.integration.test.ts",
+          "test": "cultivation lifecycle enforces crop ownership, transitions, observations and idempotent retries",
+          "assertion": "GET assessment history returns the AI-assisted preliminary and agronomist expert-reviewed assessments"
+        }
+      ]
     },
     {
       "number": 95,
@@ -1456,7 +1513,15 @@
       "additionalGuard": "Conditional permission: plant_health:assess when diagnosisMethod=expert_review; otherwise plant_health:write. Expert-review path also restricts actor role to agronomist, owner, or admin.",
       "sourceModule": "plant-health.ts",
       "reviewStatus": "REVIEWED",
-      "negativeTest": "cultivation.integration.test.ts — viewer AI-assisted assessment and field-worker expert-review attempts return 403; before/after plant_health_assessments and audit_logs counts are equal"
+      "negativeTest": "cultivation.integration.test.ts — viewer AI-assisted assessment and field-worker expert-review attempts return 403; before/after plant_health_assessments and audit_logs counts are equal",
+      "testEvidence": [
+        {
+          "category": "role_matrix_and_write_invariance",
+          "file": "apps/api/test/cultivation.integration.test.ts",
+          "test": "cultivation lifecycle enforces crop ownership, transitions, observations and idempotent retries",
+          "assertion": "viewer assessment and field-worker expert confirmation are denied without assessment/audit mutations; field-worker AI-assisted preliminary assessment and agronomist expert review succeed"
+        }
+      ]
     },
     {
       "number": 96,
@@ -1500,7 +1565,15 @@
       "additionalGuard": "withTenantContext enforces active tenant membership and the declared permission; handler verifies the referenced tenant-owned resource before access or mutation.",
       "sourceModule": "soil-health.ts",
       "reviewStatus": "REVIEWED",
-      "negativeTest": "cultivation.integration.test.ts — soilCrossTenant returns 404 for foreign-tenant plot samples"
+      "negativeTest": "cultivation.integration.test.ts — soilCrossTenant returns 404 for foreign-tenant plot samples",
+      "testEvidence": [
+        {
+          "category": "positive_access_and_cross_tenant_isolation",
+          "file": "apps/api/test/cultivation.integration.test.ts",
+          "test": "cultivation lifecycle enforces crop ownership, transitions, observations and idempotent retries",
+          "assertion": "GET soil samples returns analyzed sample; foreign-tenant plot identifier returns 404"
+        }
+      ]
     },
     {
       "number": 100,
@@ -1511,7 +1584,15 @@
       "additionalGuard": "withTenantContext enforces active tenant membership and the declared permission; handler verifies the referenced tenant-owned resource before access or mutation.",
       "sourceModule": "soil-health.ts",
       "reviewStatus": "REVIEWED",
-      "negativeTest": "cultivation.integration.test.ts — soilSampleDenied returns 403; before/after tenant-scoped counts prove no soil_samples row or audit event is added"
+      "negativeTest": "cultivation.integration.test.ts — soilSampleDenied returns 403; before/after tenant-scoped counts prove no soil_samples row or audit event is added",
+      "testEvidence": [
+        {
+          "category": "role_matrix_and_idempotency",
+          "file": "apps/api/test/cultivation.integration.test.ts",
+          "test": "cultivation lifecycle enforces crop ownership, transitions, observations and idempotent retries",
+          "assertion": "viewer soil-sample creation returns 403 without sample/audit mutation; field worker creates sample and replay returns existing record"
+        }
+      ]
     },
     {
       "number": 101,
@@ -1522,7 +1603,15 @@
       "additionalGuard": "withTenantContext enforces active tenant membership and the declared permission; handler verifies the referenced tenant-owned resource before access or mutation.",
       "sourceModule": "soil-health.ts",
       "reviewStatus": "REVIEWED",
-      "negativeTest": null
+      "negativeTest": null,
+      "testEvidence": [
+        {
+          "category": "positive_access",
+          "file": "apps/api/test/cultivation.integration.test.ts",
+          "test": "cultivation lifecycle enforces crop ownership, transitions, observations and idempotent retries",
+          "assertion": "GET soil-test results returns the registered pH measurement"
+        }
+      ]
     },
     {
       "number": 102,
@@ -1533,7 +1622,15 @@
       "additionalGuard": "withTenantContext enforces active tenant membership and the declared permission; handler verifies the referenced tenant-owned resource before access or mutation.",
       "sourceModule": "soil-health.ts",
       "reviewStatus": "REVIEWED",
-      "negativeTest": "cultivation.integration.test.ts — soilResultDenied returns 403; before/after tenant-scoped counts prove no soil_test_results row or audit event is added"
+      "negativeTest": "cultivation.integration.test.ts — soilResultDenied returns 403; before/after tenant-scoped counts prove no soil_test_results row or audit event is added",
+      "testEvidence": [
+        {
+          "category": "role_denial_and_write_invariance",
+          "file": "apps/api/test/cultivation.integration.test.ts",
+          "test": "cultivation lifecycle enforces crop ownership, transitions, observations and idempotent retries",
+          "assertion": "field-worker soil-result creation returns 403 without result/audit mutation; agronomist result registration succeeds"
+        }
+      ]
     },
     {
       "number": 103,
@@ -1544,7 +1641,15 @@
       "additionalGuard": "withTenantContext enforces active tenant membership and the declared permission; handler verifies the referenced tenant-owned resource before access or mutation.",
       "sourceModule": "soil-health.ts",
       "reviewStatus": "REVIEWED",
-      "negativeTest": "cultivation.integration.test.ts — interpretationDenied returns 403 for viewer interpretation-context read"
+      "negativeTest": "cultivation.integration.test.ts — interpretationDenied returns 403 for viewer interpretation-context read",
+      "testEvidence": [
+        {
+          "category": "role_matrix_and_decision_boundary",
+          "file": "apps/api/test/cultivation.integration.test.ts",
+          "test": "cultivation lifecycle enforces crop ownership, transitions, observations and idempotent retries",
+          "assertion": "viewer interpretation request returns 403; agronomist receives measurement context and explicit no-diagnosis/no-nutrient-deficiency inference boundary"
+        }
+      ]
     },
     {
       "number": 104,
