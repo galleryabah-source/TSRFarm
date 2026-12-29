@@ -711,3 +711,17 @@ Recommended next hardening:
 - Keep global encyclopedia/read-model views on their existing explicit owner/security/dependency allowlist rather than accidentally classifying them as tenant-owned.
 
 This is a test-assurance gap, not a demonstrated cross-tenant disclosure. No RLS policy, migration, privilege, or application behavior was changed in this review.
+
+### Tenant-owned RLS baseline expanded from 27 to 52 relations
+
+A source review of migrations `0029`–`0064` confirmed 25 additional direct tenant-owned tables with `tenant_id`, ENABLE/FORCE RLS and tenant-scope policies. They are now included in the static expected-table baseline in `database/tests/tenant_rls_catalog_smoke.sql`.
+
+Newly pinned baseline entries:
+- Observation/plant/soil: `observation_media_assets`, `plant_health_cases`, `plant_health_assessments`, `soil_samples`, `soil_test_results`.
+- Care and inventory: `care_task_media_assets`, `care_task_media_upload_intents`, `harvest_stock_lots`, `harvest_stock_sales`, `harvest_stock_movements`, `farm_input_items`, `farm_input_movements`, `care_task_outcome_evaluations`.
+- Costing: `production_costing_policies`, `production_costing_policy_rules`, `costing_decision_evidence`, `costing_run_snapshots`, `costing_run_source_manifest`, `costing_run_denominator_snapshots`.
+- Plant-health / analysis: `plant_health_followups`, `plant_analysis_advisories`, `plant_analysis_advisory_events`, `plant_analysis_advisory_followup_evaluations`, `plant_analysis_advisory_followup_links`, `plant_analysis_verification_audits`.
+
+The static baseline now contains 52 expected relations; the dynamic `tenant_id` scan remains as an additional future-table guard. The change does not modify migration DDL, policies, grants, or runtime behavior. Exact-head PostgreSQL migration/RLS and disposable rehearsal CI must pass before acceptance.
+
+This is an inventory expansion for direct `tenant_id` relations. It does not yet claim that all parent-bound dependent relations without their own `tenant_id` have been fully mapped.
