@@ -144,7 +144,9 @@ for migration in \
   0064_plant_analysis_verification_audit_ledger.sql \
   0065_plant_analysis_verification_audit_chain_integrity.sql \
   0066_plant_analysis_verification_revision_continuity.sql \
-  0067_plant_analysis_engine_build_attestation_registry.sql; do
+  0067_plant_analysis_engine_build_attestation_registry.sql \\
+  0068_plant_analysis_run_engine_build_identity.sql \\
+  0069_plant_analysis_engine_build_admission_replay_ledger.sql; do
   psql_file "database/migrations/$migration"
 done
 
@@ -187,6 +189,7 @@ for test_file in \
   plant_analysis_verification_audit_chain_integrity_smoke.sql \
   plant_analysis_verification_revision_continuity_smoke.sql \
   plant_analysis_engine_build_attestation_registry_smoke.sql \
+  plant_analysis_engine_build_admission_replay_smoke.sql \\
   plant_analysis_advisory_followup_evidence_hash_integrity_smoke.sql \
   plant_analysis_advisory_followup_evidence_provenance_smoke.sql \
   plant_analysis_lifecycle_integrity_smoke.sql; do
