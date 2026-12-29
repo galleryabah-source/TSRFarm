@@ -222,3 +222,37 @@ The Database workflow was inspected directly at `.github/workflows/database-chec
 - The CI run's success is evidence for the exact commit on which it ran. The newest documentation-only commit must have its own completed workflow results before being cited as current-head CI evidence.
 
 **RLS evidence status:** meaningful catalog, simulated runtime-role, and actual runtime-login checks are present in CI. The audit still requires exact-head workflow confirmation and explicit linkage of the API negative-test gaps above. Do not close A26 solely because the Database workflow is green.
+
+
+## A26 negative-test evidence reconciliation — 29 December 2026
+
+A deeper line-level inspection of the existing integration tests found that the first route-family map understated coverage in several areas. The A26 JSON contract now links **9 route identities** to concrete existing negative-test assertions; this is a traceability improvement, not nine newly added tests.
+
+| A26 route | Existing assertion | Evidence and limit |
+|---|---|---|
+| #8 GET farm-input movements | `operations.integration.test.ts`: `crossTenantMovementRead` → 404 | Confirms foreign-tenant movement history is hidden; does not prove denied receipt/consumption writes |
+| #37 GET decision-support evidence | `cultivation.integration.test.ts`: six-role matrix plus foreign-cycle probe | Non-authorized roles receive 403; foreign cycle receives 404 |
+| #48 POST care-task outcome evaluations | `cultivation.integration.test.ts`: field-worker and viewer submissions → 403 | Direct role denial for the write endpoint |
+| #66 GET plant-health cases | `cultivation.integration.test.ts`: `crossTenantCase` → 404 | Confirms foreign-cycle case list is hidden |
+| #93 POST plant-health cases | `cultivation.integration.test.ts`: `viewerCaseDenied` → 403 | Direct role denial for case creation |
+| #99 GET soil samples | `cultivation.integration.test.ts`: `soilCrossTenant` → 404 | Confirms foreign-tenant samples are hidden |
+| #100 POST soil samples | `cultivation.integration.test.ts`: `soilSampleDenied` → 403 | Direct viewer denial |
+| #102 POST soil sample results | `cultivation.integration.test.ts`: `soilResultDenied` → 403 | Direct field-worker denial |
+| #103 GET soil interpretation context | `cultivation.integration.test.ts`: `interpretationDenied` → 403 | Direct viewer denial |
+
+Additional inspected coverage:
+- Care calendar (#40): owner, field-worker and viewer reads are accepted; tenant calendar response is checked not to disclose another tenant's cycle. This is a tenant-isolation assertion, not a role-denial assertion.
+- Care templates (#41–42), apply-template (#43), and farm-input create/receipt/consumption (#6–7, #9–10): happy-path behavior is covered in `operations.integration.test.ts`; the inspected lines do not prove role-denial behavior for those writes.
+- Care task media (#52–53): successful upload-intent/confirmation is covered for a field worker. A separate observation-media denial (#32) does not prove care-task media denial.
+- Plant-health case creation (#93), outcome evaluation (#48), soil sample create (#100), soil result create (#102), and soil interpretation read (#103) have direct 403 assertions, but these assertions do not all snapshot database state before and after denial. Add state/audit invariance assertions where mutation-denial coverage is intended.
+- Decision-support (#37) has a complete six-role status matrix and foreign-cycle 404, but it is read-only; no mutation invariant applies.
+
+### Corrected acceptance accounting
+
+- Route inventory and policy classification: **116/116 (100%)**.
+- Route identities with explicit negative-test traceability in the A26 JSON: **9/116 (7.8%)**.
+- This 7.8% is a strict traceability count, not a claim that the remaining 107 routes have no related coverage. Existing tests may cover route families, happy paths, tenant scoping or lifecycle constraints without a route-specific negative assertion.
+- Remaining priority gaps include explicit denied-write state/audit invariance for farm-input receipt and consumption, care-template mutations, care-task media confirmation, plant-health assessment/follow-up, and the broader plant-analysis integrity/verification-audit routes.
+- The A26 structural test validates route identity and metadata shape; it does not itself execute authorization-denial probes.
+
+The earlier statement that the JSON had zero populated `negativeTest` entries describes the pre-reconciliation contract only and is superseded by this update. The route-family gap analysis remains open; do not promote the PR from Draft or declare security acceptance complete based on this mapping alone.
