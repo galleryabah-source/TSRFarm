@@ -7,7 +7,6 @@ import test from "node:test";
 import {
   admitPlantAnalysisEngineBuild,
   type EngineAdmissionRecord,
-  type EngineAdmissionRepository
 } from "../src/plant-analysis/engine-build-admission-service.js";
 import {
   createSignedEngineBuildAttestation,
@@ -131,7 +130,7 @@ function repositoryStub(overrides: {
 }
 
 async function admit(overrides: Record<string, unknown> = {}) {
-  const repositoryValue = (overrides.repository as EngineAdmissionRepository | undefined) ?? repositoryStub();
+  const repositoryValue = (overrides.repository as ReturnType<typeof repositoryStub> | undefined) ?? repositoryStub();
   const result = await admitPlantAnalysisEngineBuild({
     oidcToken: await token(),
     oidcKeySet,
