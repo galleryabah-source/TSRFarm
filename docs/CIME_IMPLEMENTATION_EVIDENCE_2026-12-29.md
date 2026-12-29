@@ -23,8 +23,7 @@ CI evidence for branch head `7c013e1597325e757944fd97fb982ac7690582ce`:
 
 ## Open implementation gaps
 
-1. **Business producer is not evidenced.** The reviewed offline sync route `apps/api/src/routes/sync.ts` persists observation, metric, audit, and `sync_operations` records. The inspected route does not insert a corresponding `maintenance_outbox_events` row.
-2. **Worker runtime is not evidenced.** The repository tree inspected for this review contains SQL claim/ack/fail functions and staging tests, but no concrete application service that polls, dispatches, acknowledges, and shuts down the outbox worker.
+1. **Worker runtime is not evidenced.** The repository tree inspected for this review contains SQL claim/ack/fail functions and staging tests, but no concrete application service that polls, dispatches, acknowledges, and shuts down the outbox worker.
 3. **Consumer idempotency is not evidenced.** The outbox schema has a unique idempotency key, but that alone does not prove a downstream consumer safely deduplicates side effects after redelivery.
 4. **Documentation is inconsistent.** `docs/adr/0003-cime-durable-execution-and-outbox-security.md` describes later migration capabilities and remaining gaps, while `docs/CONTINUOUS_MAINTENANCE_STRATEGY.md` still characterizes the system as design-only. Reconcile these documents against code and tests in a dedicated documentation change.
 
@@ -32,7 +31,6 @@ CI evidence for branch head `7c013e1597325e757944fd97fb982ac7690582ce`:
 
 Before CIME is described as end-to-end operational, implement and test:
 
-- A business producer that inserts an event in the same PostgreSQL transaction as the business state change.
 - Rollback proof: if either business write or outbox insert fails, neither persists.
 - A worker service with a dedicated least-privilege LOGIN principal inheriting only the intended capability role.
 - Lease renewal/expiry handling, bounded retry, graceful shutdown, and stale-worker fencing at runtime.
