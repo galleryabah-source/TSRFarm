@@ -24,7 +24,7 @@ type AuditRow={
  id:string;evaluationId:string;verificationNo:number;verificationStatus:string;
  verifierVersion:string;checks:Check[];evidenceSchemaVersion:string;evidenceHash:string|null;
  verifiedAt:string;verifiedByMembershipId:string;previousAuditHash:string|null;auditHash:string;
- clientMutationId:string;
+ clientMutationId:string;requestHash:string;
 };
 type EvaluationRow={
  id:string;cycleId:string;advisoryId:string;runId:string;baselineObservationId:string;
@@ -124,22 +124,25 @@ export async function registerPlantAnalysisVerificationAuditRoutes(app:FastifyIn
  app.post<{Params:Params;Body:VerifyBody}>(base,
   {schema:{params:paramsSchema,body:bodySchema}},
   (req,reply)=>withTenantContext(req,reply,pool,req.params.tenantId,"plant_health:read",async(client,actor)=>{
-   const requestHash=sha256(canonicalJson({evaluationId:req.params.evaluationId,verifierVersion}));
+   const requestHash=sha256(canonicalJson({tenantId:actor.tenantId,cycleId:req.params.cycleId,runId:req.params.runId,advisoryId:req.params.advisoryId,evaluationId:req.params.evaluationId,verifierVersion}));
    await client.query("SELECT pg_advisory_xact_lock(hashtextextended($1,0))",
     [`${actor.tenantId}:verification-audit-mutation:${req.body.clientMutationId}`]);
    const prior=await client.query<AuditRow>(
-    `SELECT id,"evaluation_id" AS "evaluationId",verification_no AS "verificationNo",
+    `SELECT id,"evaluation_id" AS "evaluationId",planting_cycle_id AS "cycleId",
+      advisory_id AS "advisoryId",analysis_run_id AS "runId",verification_no AS "verificationNo",
       verification_status AS "verificationStatus",verifier_version AS "verifierVersion",
       checks,evidence_schema_version AS "evidenceSchemaVersion",btrim(evidence_hash) AS "evidenceHash",
       verified_at AS "verifiedAt",verified_by_membership_id AS "verifiedByMembershipId",
       btrim(previous_audit_hash) AS "previousAuditHash",btrim(audit_hash) AS "auditHash",
-      client_mutation_id AS "clientMutationId"
+      client_mutation_id AS "clientMutationId",btrim(request_hash) AS "requestHash"
      FROM plant_analysis_verification_audits
      WHERE tenant_id=$1 AND client_mutation_id=$2`,
     [actor.tenantId,req.body.clientMutationId]
    );
    if(prior.rows[0]){
-    if(prior.rows[0].evaluationId!==req.params.evaluationId||prior.rows[0].verifierVersion!==verifierVersion)
+    if(prior.rows[0].evaluationId!==req.params.evaluationId||prior.rows[0].cycleId!==req.params.cycleId
+      ||prior.rows[0].advisoryId!==req.params.advisoryId||prior.rows[0].runId!==req.params.runId
+      ||prior.rows[0].verifierVersion!==verifierVersion||prior.rows[0].requestHash!==requestHash)
      return fail(409,"A17_IDEMPOTENCY_CONFLICT","clientMutationId telah digunakan untuk audit verifikasi yang berbeda.");
     return{body:{data:{...prior.rows[0],replayed:true}}};
    }
