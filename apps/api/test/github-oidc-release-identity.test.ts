@@ -159,6 +159,19 @@ test("rejects an unapproved deployment environment and subject", async () => {
   assert.deepEqual(result, { status: "blocked", reasonCode: "OIDC_IDENTITY_MISMATCH" });
 });
 
+test("rejects run identifiers outside PostgreSQL bigint and integer bounds", async () => {
+  for (const claims of [
+    { run_id: "9223372036854775808" },
+    { run_attempt: "2147483648" },
+    { run_attempt: "9007199254740993" },
+  ]) {
+    const result = await verifyGitHubReleaseIdentity({
+      token: await token(claims), keySet, policy
+    });
+    assert.deepEqual(result, { status: "blocked", reasonCode: "OIDC_CLAIMS_INVALID" });
+  }
+});
+
 test("rejects malformed or oversized token input and malformed policy", async () => {
   assert.deepEqual(
     await verifyGitHubReleaseIdentity({ token: "x".repeat(16_385), keySet, policy }),
