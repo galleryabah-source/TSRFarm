@@ -43,6 +43,16 @@ test("agricultural operations enforce role, assignment, cycle integrity and offl
   const app=buildApp(pool);
   let stockApp:ReturnType<typeof buildApp>|undefined;
   const headers=(token:string)=>({authorization:`Bearer ${token}`});
+  const tenantQuery=async(sql:string,values:unknown[]=[] )=>{
+    const client=await pool.connect();
+    try{
+      await client.query("BEGIN");
+      await client.query("SELECT set_config('app.tenant_id',$1,true)",[tenantId]);
+      const result=await client.query(sql,values);
+      await client.query("COMMIT");
+      return result;
+    }finally{client.release();}
+  };
   try {
     const cropId=(await pool.query("SELECT id FROM crops WHERE code='rice'")).rows[0]?.id as string;
     assert.ok(cropId);
@@ -62,6 +72,24 @@ test("agricultural operations enforce role, assignment, cycle integrity and offl
     const farmInputApp=buildApp(pool);
     // Farm input inventory: actual receipt prices feed weighted-average costing;
     // consumption, stock decrement and cycle ledger posting commit atomically.
+    const deniedInputBefore=await tenantQuery(
+      "SELECT (SELECT count(*)::int FROM farm_input_items WHERE tenant_id=$1) AS items, (SELECT count(*)::int FROM audit_logs WHERE tenant_id=$1) AS audits",
+      [tenantId]
+    );
+    const viewerInputDenied=await farmInputApp.inject({
+      method:"POST",url:`/api/v1/tenants/${tenantId}/farm-inputs`,
+      headers:headers(viewerToken),payload:{
+        sku:"CI-FERTILIZER-DENIED",name:"Denied inventory item",category:"fertilizer",
+        quantityUnit:"kg",defaultUnitCost:100,currency:"IDR",reorderLevel:2
+      }
+    });
+    assert.equal(viewerInputDenied.statusCode,403);
+    const deniedInputAfter=await tenantQuery(
+      "SELECT (SELECT count(*)::int FROM farm_input_items WHERE tenant_id=$1) AS items, (SELECT count(*)::int FROM audit_logs WHERE tenant_id=$1) AS audits",
+      [tenantId]
+    );
+    assert.deepEqual(deniedInputAfter.rows[0],deniedInputBefore.rows[0],
+      "viewer-denied inventory creation must not create an item or audit event");
     const inputCreated=await farmInputApp.inject({
       method:"POST",url:`/api/v1/tenants/${tenantId}/farm-inputs`,
       headers:headers(ownerToken),payload:{
@@ -71,6 +99,24 @@ test("agricultural operations enforce role, assignment, cycle integrity and offl
     });
     assert.equal(inputCreated.statusCode,201);
     const inputId=inputCreated.json().data.id as string;
+    const deniedReceiptBefore=await tenantQuery(
+      "SELECT (SELECT count(*)::int FROM farm_input_movements WHERE tenant_id=$1) AS movements, (SELECT count(*)::int FROM audit_logs WHERE tenant_id=$1) AS audits FROM farm_input_items WHERE tenant_id=$1 AND id=$2",
+      [tenantId,inputId]
+    );
+    const viewerReceiptDenied=await farmInputApp.inject({
+      method:"POST",url:`/api/v1/tenants/${tenantId}/farm-inputs/${inputId}/receipts`,
+      headers:headers(viewerToken),payload:{
+        clientMutationId:"60000000-0000-4000-8000-000000000099",
+        quantity:5,unitCost:100,occurredAt:"2026-12-09T03:00:00.000Z"
+      }
+    });
+    assert.equal(viewerReceiptDenied.statusCode,403);
+    const deniedReceiptAfter=await tenantQuery(
+      "SELECT (SELECT count(*)::int FROM farm_input_movements WHERE tenant_id=$1) AS movements, (SELECT count(*)::int FROM audit_logs WHERE tenant_id=$1) AS audits FROM farm_input_items WHERE tenant_id=$1 AND id=$2",
+      [tenantId,inputId]
+    );
+    assert.deepEqual(deniedReceiptAfter.rows[0],deniedReceiptBefore.rows[0],
+      "viewer-denied stock receipt must not create a movement or audit event");
     const receiptOne=await farmInputApp.inject({
       method:"POST",url:`/api/v1/tenants/${tenantId}/farm-inputs/${inputId}/receipts`,
       headers:headers(ownerToken),payload:{
@@ -98,6 +144,21 @@ test("agricultural operations enforce role, assignment, cycle integrity and offl
       clientMutationId:"60000000-0000-4000-8000-000000000003",
       quantity:4,occurredAt:"2026-12-12T03:00:00.000Z",notes:"Pemupukan uji integrasi"
     };
+    const deniedConsumptionBefore=await tenantQuery(
+      "SELECT (SELECT count(*)::int FROM farm_input_movements WHERE tenant_id=$1) AS movements, (SELECT count(*)::int FROM farm_ledger_entries WHERE tenant_id=$1) AS ledger, (SELECT count(*)::int FROM audit_logs WHERE tenant_id=$1) AS audits, (SELECT quantity_on_hand FROM farm_input_items WHERE tenant_id=$1 AND id=$2) AS stock",
+      [tenantId,inputId]
+    );
+    const viewerConsumptionDenied=await farmInputApp.inject({
+      method:"POST",url:`/api/v1/tenants/${tenantId}/planting-cycles/${cycleId}/farm-inputs/${inputId}/consumptions`,
+      headers:headers(viewerToken),payload:{...consumptionPayload,clientMutationId:"60000000-0000-4000-8000-000000000098"}
+    });
+    assert.equal(viewerConsumptionDenied.statusCode,403);
+    const deniedConsumptionAfter=await tenantQuery(
+      "SELECT (SELECT count(*)::int FROM farm_input_movements WHERE tenant_id=$1) AS movements, (SELECT count(*)::int FROM farm_ledger_entries WHERE tenant_id=$1) AS ledger, (SELECT count(*)::int FROM audit_logs WHERE tenant_id=$1) AS audits, (SELECT quantity_on_hand FROM farm_input_items WHERE tenant_id=$1 AND id=$2) AS stock",
+      [tenantId,inputId]
+    );
+    assert.deepEqual(deniedConsumptionAfter.rows[0],deniedConsumptionBefore.rows[0],
+      "viewer-denied consumption must not alter stock, movements, ledger or audit events");
     const consumed=await farmInputApp.inject({
       method:"POST",url:`/api/v1/tenants/${tenantId}/planting-cycles/${cycleId}/farm-inputs/${inputId}/consumptions`,
       headers:headers(ownerToken),payload:consumptionPayload
@@ -155,6 +216,23 @@ test("agricultural operations enforce role, assignment, cycle integrity and offl
     assert.ok(Number(idrEconomics.totalCost)>=600,
       "farm input consumption must be reflected in cycle cost economics");
 
+    const deniedTemplateBefore=await tenantQuery(
+      "SELECT (SELECT count(*)::int FROM care_templates WHERE tenant_id=$1) AS templates, (SELECT count(*)::int FROM audit_logs WHERE tenant_id=$1) AS audits",
+      [tenantId]
+    );
+    const viewerTemplateDenied=await app.inject({
+      method:"POST",url:`/api/v1/tenants/${tenantId}/care-templates`,
+      headers:headers(viewerToken),payload:{cropId,name:"Denied CI template",items:[
+        {sequenceNo:1,offsetDays:0,taskType:"watering",title:"Denied task",priority:"normal"}
+      ]}
+    });
+    assert.equal(viewerTemplateDenied.statusCode,403);
+    const deniedTemplateAfter=await tenantQuery(
+      "SELECT (SELECT count(*)::int FROM care_templates WHERE tenant_id=$1) AS templates, (SELECT count(*)::int FROM audit_logs WHERE tenant_id=$1) AS audits",
+      [tenantId]
+    );
+    assert.deepEqual(deniedTemplateAfter.rows[0],deniedTemplateBefore.rows[0],
+      "viewer-denied care-template creation must not create a template or audit event");
     const templateResponse=await app.inject({
       method:"POST",url:`/api/v1/tenants/${tenantId}/care-templates`,
       headers:headers(ownerToken),payload:{
@@ -168,6 +246,20 @@ test("agricultural operations enforce role, assignment, cycle integrity and offl
     assert.equal(templateResponse.statusCode,201);
     const templateVersionId=templateResponse.json().data.versionId as string;
     const applyTemplateUrl=`/api/v1/tenants/${tenantId}/planting-cycles/${cycleId}/care-tasks/apply-template`;
+    const deniedApplyBefore=await tenantQuery(
+      "SELECT (SELECT count(*)::int FROM care_tasks WHERE tenant_id=$1 AND planting_cycle_id=$2) AS tasks, (SELECT count(*)::int FROM care_task_activities WHERE tenant_id=$1) AS activities, (SELECT count(*)::int FROM audit_logs WHERE tenant_id=$1) AS audits",
+      [tenantId,cycleId]
+    );
+    const viewerApplyDenied=await app.inject({
+      method:"POST",url:applyTemplateUrl,headers:headers(viewerToken),payload:{templateVersionId}
+    });
+    assert.equal(viewerApplyDenied.statusCode,403);
+    const deniedApplyAfter=await tenantQuery(
+      "SELECT (SELECT count(*)::int FROM care_tasks WHERE tenant_id=$1 AND planting_cycle_id=$2) AS tasks, (SELECT count(*)::int FROM care_task_activities WHERE tenant_id=$1) AS activities, (SELECT count(*)::int FROM audit_logs WHERE tenant_id=$1) AS audits",
+      [tenantId,cycleId]
+    );
+    assert.deepEqual(deniedApplyAfter.rows[0],deniedApplyBefore.rows[0],
+      "viewer-denied template application must not create tasks, activities or audit events");
     const appliedTemplate=await app.inject({
       method:"POST",url:applyTemplateUrl,headers:headers(ownerToken),payload:{templateVersionId}
     });
