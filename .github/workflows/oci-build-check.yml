@@ -48,6 +48,25 @@ jobs:
           node scripts/dependencies/verify-npm-lockfiles.mjs
           node -e 'const c=require("./release/plant-analysis-runtime-contract.json"); if(c.nodeVersion!=="v22.24.0"||c.npmVersion!=="10.9.4"||c.engineVersion!=="a3-engine-v1") process.exit(1)'
 
+      - name: Verify pinned base-image index and platform manifest against registry
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+          BASE_INDEX_DIGEST="$(node -p "require('./release/base-images.lock.json').images[0].indexDigest")"
+          EXPECTED_PLATFORM_DIGEST="$(node -p "require('./release/base-images.lock.json').images[0].platformManifestDigest")"
+          BASE_REF="docker.io/library/node:22.24.0-bookworm-slim@${BASE_INDEX_DIGEST}"
+          docker buildx imagetools inspect --raw "$BASE_REF" > /tmp/tsrfarm-node-index.json
+          ACTUAL_INDEX_DIGEST="sha256:$(sha256sum /tmp/tsrfarm-node-index.json | cut -d' ' -f1)"
+          test "$ACTUAL_INDEX_DIGEST" = "$BASE_INDEX_DIGEST"
+          ACTUAL_PLATFORM_DIGEST="$(node -e '
+            const index=require("/tmp/tsrfarm-node-index.json");
+            const match=index.manifests.find(x=>x.platform?.os==="linux"&&x.platform?.architecture==="amd64");
+            if(!match) process.exit(2);
+            process.stdout.write(match.digest);
+          ')"
+          test "$ACTUAL_PLATFORM_DIGEST" = "$EXPECTED_PLATFORM_DIGEST"
+          echo "Pinned Node OCI index and linux/amd64 manifest verified against registry."
+
       - name: Build OCI image without publishing
         env:
           SOURCE_COMMIT_SHA: ${{ steps.source.outputs.commit }}
