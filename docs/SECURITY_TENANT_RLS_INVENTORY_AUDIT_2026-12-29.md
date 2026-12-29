@@ -103,3 +103,56 @@ This confirms those workflows passed for that exact commit. It does not certify 
 - Keep changes on isolated feature branches. No merge to `main`, production migration, production configuration change or deployment is authorized.
 
 **Conclusion:** TSRFARM already has a useful catalog-driven RLS/FORCE regression test in its Database CI. The next security increment should strengthen policy-command/role assertions and add real-login, cross-domain adversarial data probes plus pool-context isolation—not recreate the existing catalog test.
+
+
+## 6. Follow-up evidence — actual runtime login (2026-12-29)
+
+A separate implementation branch, PR #293, has now added
+`database/tests/tenant_rls_runtime_login_smoke.sql`. Unlike the foundational
+`SET ROLE app_runtime` smoke, this test requires both `session_user` and
+`current_user` to be `app_runtime_ci` and runs Alpha, Beta and no-context
+transactions sequentially in the same physical psql session.
+
+The runtime-login probe currently exercises these five tenant-owned relations:
+`farms`, `audit_logs`, `plots`, `planting_cycles` and `observations`.
+It checks Alpha/Beta row visibility, cross-tenant farm INSERT rejection,
+cross-tenant farm UPDATE zero-row behavior, and clearing of transaction-local
+tenant context after each commit. This closes the previously stated gap for
+actual-login proof on these representative core relations and for single-session
+context reuse.
+
+Exact tested commit:
+`3358b0a45d30cb6edeb69924dd73be6d51bc5aa7` (PR #293).
+
+All six exact-head workflow runs completed successfully:
+- [API checks — pull request](https://github.com/galleryabah-source/TSRFarm/actions/runs/52493604406)
+- [Database checks — pull request](https://github.com/galleryabah-source/TSRFarm/actions/runs/52493604364)
+- [Local staging rehearsal — pull request](https://github.com/galleryabah-source/TSRFarm/actions/runs/52493604309)
+- [API checks — push](https://github.com/galleryabah-source/TSRFarm/actions/runs/52493597517)
+- [Database checks — push](https://github.com/galleryabah-source/TSRFarm/actions/runs/52493597486)
+- [Local staging rehearsal — push](https://github.com/galleryabah-source/TSRFarm/actions/runs/52493597474)
+
+### Remaining boundary
+
+This does **not** establish adversarial runtime row isolation for every
+tenant-owned table or domain. The five-table runtime-login probe does not yet
+cover care tasks/templates, health records, soil, devices/IoT, media, inventory,
+harvest, costing, sync receipts, outbox, or other tenant-owned relations.
+Cross-tenant write invariance is currently asserted directly for farms, not for
+all these domain families. The static catalog policy contract remains a
+regression check based on policy-expression inspection; it is not a semantic
+proof of SQL policy behavior.
+
+Therefore update the open items as follows:
+- Actual `app_runtime_ci` login and same-session tenant-context reuse:
+  **implemented and CI-verified for five representative relations**.
+- Full adversarial runtime RLS matrix across tenant-owned domain families:
+  **open**.
+- Per-domain denied-write snapshots covering domain, audit, ledger, sync and
+  outbox effects:
+  **open unless separately evidenced by the route-specific integration tests**.
+- Overall tenant RLS/security acceptance:
+  **OPEN**; no production sign-off.
+
+PR #293 remains Draft/Open and is not merged. Its successful CI does not
+authorize merge, production migration, or deployment.
