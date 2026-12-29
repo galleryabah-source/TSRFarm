@@ -1,7 +1,7 @@
 # TSRFARM — Route Authorization Matrix
 
 **Snapshot:** `integration/tsrfarm-plant-health-effectiveness`, 2026-12-24  
-**Status:** 99 route patterns are registered, including A1 immutable evidence snapshots, A2 governed knowledge matching, A3 immutable analysis runs and A4 human review ledger; full route × role × method × object integration acceptance remains OPEN.  
+**Status:** 111 route patterns are registered, including A1 immutable evidence snapshots, A2 governed knowledge matching, A3 immutable analysis runs and A4 human review ledger; full route × role × method × object integration acceptance remains OPEN.  
 **Purpose:** Enumerate every registered API route in the current API composition and bind it to its authentication, permission and object-scope requirements.
 
 This matrix is derived from route registration in `apps/api/src/app.ts` and route modules. It is not proof that every authorization branch has passing adversarial integration coverage. Update this inventory whenever a route is added, removed or changes its permission contract.
@@ -506,3 +506,11 @@ The request contains no free-form treatment text, dose, product or execution ins
 | GET | `/api/v1/tenants/:tenantId/planting-cycles/:cycleId/plant-analysis/runs/:runId/advisories/:advisoryId/followup-evaluations/:evaluationId/integrity` | `plant_health:read`; active tenant membership | Revalidates the evaluation's tenant/cycle/advisory/run scope, follow-up link, A1 baseline snapshot membership, observation chronology and canonical timestamps. Reconstructs metric comparisons and SHA-256 using PostgreSQL helpers. Read-only; returns explicit legacy/unsupported/incomplete/mismatch states and never repairs records. |
 
 The route inventory and PostgreSQL integration suite include this endpoint. Exact-head CI is required before acceptance; the broader route × role × object authorization matrix remains OPEN.
+
+## A16 Tenant Integrity Monitoring — draft, 2026-12-29
+
+| Method | Route | Permission / role | Boundary and control |
+|---|---|---|---|
+| GET | `/api/v1/tenants/:tenantId/plant-analysis/integrity-monitoring` | `plant_health:read`; active tenant membership | Returns at most 50 recent follow-up evaluation index records scoped by `actor.tenantId`; no evidence payload or inferred integrity state. Each item is verified on demand through the A14 exact evaluation route. Response is `no-store`; read-only. |
+
+Route inventory count is 111. This index does not treat an unchecked evaluation as valid or invalid. The A14 verifier remains the only source of integrity status.
