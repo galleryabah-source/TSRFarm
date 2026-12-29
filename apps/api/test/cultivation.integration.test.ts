@@ -2033,6 +2033,23 @@ test("cultivation lifecycle enforces crop ownership, transitions, observations a
     );
     assert.deepEqual(soilSampleDeniedAfter.rows[0],soilSampleDeniedBefore.rows[0],
       "viewer-denied soil sample creation must not mutate samples or append audit events");
+    const soilCrossTenantCycleBefore=await tenantQuery(
+      "SELECT (SELECT count(*)::int FROM soil_samples WHERE tenant_id=$1) AS samples, (SELECT count(*)::int FROM audit_logs WHERE tenant_id=$1) AS audits",
+      [tenantId]
+    );
+    const soilCrossTenantCycle=await soilApp.inject({
+      method:"POST",url:soilSamplesUrl,headers:{authorization:`Bearer ${roleTokens.field_worker}`},
+      payload:{...soilSamplePayload,clientMutationId:"81000000-0000-4000-8000-000000000099",plantingCycleId:betaCycleId}
+    });
+    assert.equal(soilCrossTenantCycle.statusCode,404,
+      "soil sample must reject a planting cycle outside the requested tenant/plot");
+    const soilCrossTenantCycleAfter=await tenantQuery(
+      "SELECT (SELECT count(*)::int FROM soil_samples WHERE tenant_id=$1) AS samples, (SELECT count(*)::int FROM audit_logs WHERE tenant_id=$1) AS audits",
+      [tenantId]
+    );
+    assert.deepEqual(soilCrossTenantCycleAfter.rows[0],soilCrossTenantCycleBefore.rows[0],
+      "foreign-cycle soil sample must not persist or append audit");
+
     const soilSampleCreated=await soilApp.inject({
       method:"POST",url:soilSamplesUrl,headers:{authorization:`Bearer ${roleTokens.field_worker}`},payload:soilSamplePayload
     });
