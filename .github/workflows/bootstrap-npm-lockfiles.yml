@@ -20,29 +20,31 @@ permissions:
   contents: write
 
 concurrency:
-  group: npm-lockfile-bootstrap-${{ inputs.target_branch || github.ref_name }}
+  group: npm-lockfile-bootstrap-${{ github.event.inputs.target_branch || github.ref_name }}
   cancel-in-progress: false
 
 jobs:
   generate-and-commit-lockfiles:
-    if: startsWith(inputs.target_branch || github.ref_name, 'feature/plant-analysis-a22-')
+    if: startsWith(github.event.inputs.target_branch || github.ref_name, 'feature/plant-analysis-a22-')
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
       - name: Validate target branch
+        id: validate_target
         env:
-          TARGET_BRANCH: ${{ inputs.target_branch || github.ref_name }}
+          TARGET_BRANCH: ${{ github.event.inputs.target_branch || github.ref_name }}
         run: |
           set -Eeuo pipefail
           [[ "$TARGET_BRANCH" =~ ^feature/plant-analysis-a22-[a-z0-9-]+$ ]] || {
             echo "Refusing target outside feature/plant-analysis-a22-*."
             exit 1
           }
+          echo "target_branch=$TARGET_BRANCH" >> "$GITHUB_OUTPUT"
 
       - name: Checkout target feature branch
         uses: actions/checkout@v4
         with:
-          ref: ${{ inputs.target_branch || github.ref_name }}
+          ref: ${{ steps.validate_target.outputs.target_branch }}
           persist-credentials: true
 
       - name: Setup Node.js and npm
@@ -71,7 +73,7 @@ jobs:
 
       - name: Commit only the two reviewed lockfiles
         env:
-          TARGET_BRANCH: ${{ inputs.target_branch || github.ref_name }}
+          TARGET_BRANCH: ${{ steps.validate_target.outputs.target_branch }}
         run: |
           set -Eeuo pipefail
           git add apps/api/package-lock.json apps/sync-client/package-lock.json
