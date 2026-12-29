@@ -367,3 +367,12 @@ Review records persist reviewer membership, role, rationale, selected candidate/
 - Adds a two-connection race test: exactly one concurrent correction may append the next revision; the stale competitor must receive HTTP 409.
 - Asserts contiguous revision history and preserved evidence provenance.
 - Exact-head API/PostgreSQL integration and staging CI required. No production deployment or migration.
+
+### A13 — Database-Enforced Evidence Hash Integrity — 2026-12-29
+
+- Adds migration `0062` with PostgreSQL canonical UTC timestamp, metric comparison and SHA-256 helper functions.
+- Database trigger independently reconstructs A9 metric evidence from canonical observations and rejects mismatched comparison payloads or hashes.
+- Freezes referenced observation metric records and baseline/follow-up timestamps after evaluation.
+- Adds direct PostgreSQL adversarial tests for forged hashes and evidence mutation.
+- Updates API CI, database CI and disposable staging runner to apply migration `0062` and run the A13 smoke test.
+- Exact-head CI required; no production deployment or migration.
