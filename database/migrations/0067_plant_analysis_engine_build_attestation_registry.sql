@@ -9,6 +9,9 @@ BEGIN
   IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname='tsrfarm_release_operator') THEN
     CREATE ROLE tsrfarm_release_operator NOLOGIN NOSUPERUSER NOBYPASSRLS NOCREATEDB NOCREATEROLE NOREPLICATION;
   END IF;
+  IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname='app_plant_analysis_engine_build_reader') THEN
+    CREATE ROLE app_plant_analysis_engine_build_reader NOLOGIN NOSUPERUSER NOBYPASSRLS NOCREATEDB NOCREATEROLE NOREPLICATION;
+  END IF;
 END
 $roles$;
 
@@ -121,6 +124,11 @@ REVOKE UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER ON
   plant_analysis_engine_build_attestations,
   plant_analysis_engine_build_attestation_revocations FROM tsrfarm_release_operator;
 GRANT USAGE ON SCHEMA tsrfarm TO tsrfarm_release_operator;
+GRANT USAGE ON SCHEMA tsrfarm TO app_plant_analysis_engine_build_reader;
+GRANT SELECT ON plant_analysis_engine_build_attestations,
+  plant_analysis_engine_build_attestation_revocations TO app_plant_analysis_engine_build_reader;
+ALTER VIEW published_plant_analysis_engine_build_attestations
+  OWNER TO app_plant_analysis_engine_build_reader;
 REVOKE ALL ON FUNCTION guard_plant_analysis_build_attestation_immutable() FROM PUBLIC;
 
 COMMIT;
