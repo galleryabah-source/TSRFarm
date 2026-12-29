@@ -156,7 +156,7 @@ export class IndexedDbOutbox implements OfflineOutbox {
   }
   async defer(operationId: string, nextAttemptAt: number, error: string, claimToken?: string): Promise<void> {
     const db=await this.openDatabase();
-    await this.update(db,operationId,item=>claimToken && item.claimToken!==claimToken ? item : ({...item,status:"pending",attempts:item.attempts+1,nextAttemptAt,lastError:error,claimToken:undefined}));
+    await this.update(db,operationId,item=>claimToken && item.claimToken!==claimToken ? item : (()=>{const {claimToken:_claimToken,...unclaimed}=item;return {...unclaimed,status:"pending" as const,attempts:item.attempts+1,nextAttemptAt,lastError:error};})());
   }
   private async update(db: IDBDatabase,id:string,change:(item:OfflineSyncOperation)=>OfflineSyncOperation):Promise<void>{
     await new Promise<void>((resolve,reject)=>{
