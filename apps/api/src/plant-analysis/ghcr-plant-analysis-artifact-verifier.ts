@@ -195,7 +195,7 @@ export type OciRegistryVerifierOptions = {
  */
 export class GhcrPlantAnalysisArtifactVerifier implements EngineArtifactVerifier {
   private readonly fetcher: typeof fetch;
-  private readonly bearerToken?: string;
+  private readonly bearerToken: string | undefined;
 
   constructor(options: OciRegistryVerifierOptions = {}) {
     this.fetcher = options.fetcher ?? fetch;
