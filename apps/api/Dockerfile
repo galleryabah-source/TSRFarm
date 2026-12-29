@@ -1,5 +1,5 @@
 # Build context: repository root.
-# Node and npm toolchains are version-pinned; OCI digest is captured separately by release admission.
+# Node/npm toolchains and both OCI base-image stages are pinned by reviewed digest.
 FROM node:22.24.0-bookworm-slim@sha256:c88745c2d38bc82ba20d2bdfdb18423b1d2b8968dbcfc6dbae140044ed14b31e AS build
 WORKDIR /workspace
 ARG SOURCE_COMMIT_SHA
