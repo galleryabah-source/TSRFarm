@@ -1428,9 +1428,53 @@ test("agricultural operations enforce role, assignment, cycle integrity and offl
         `audit failure must abort care task completion; response=${failedCompletion.body}`);
       assert.deepEqual(await readCompletionRollbackEvidence(),before,
         "failed completion must leave task status, completion evidence, activity and audit unchanged");
+
+      // Fail the outbox insert after the business state, activity and audit
+      // statements have executed. The outer tenant transaction must roll all
+      // of them back, proving the producer is atomic with the business write.
+      await completionRollbackAdminPool.query(`DROP TRIGGER IF EXISTS ${completionRollbackTrigger} ON tsrfarm.audit_logs`);
+      await completionRollbackAdminPool.query(`DROP FUNCTION IF EXISTS tsrfarm.${completionRollbackFunction}()`);
+      const outboxRollbackTrigger="ci_force_care_task_outbox_failure";
+      const outboxRollbackFunction="ci_force_care_task_outbox_failure_fn";
+      await completionRollbackAdminPool.query(`
+        CREATE OR REPLACE FUNCTION tsrfarm.${outboxRollbackFunction}()
+        RETURNS trigger LANGUAGE plpgsql AS $ci$
+        BEGIN
+          IF NEW.event_type='care_task.completed' THEN
+            RAISE EXCEPTION 'CI forced failure during transactional outbox insert';
+          END IF;
+          RETURN NEW;
+        END;
+        $ci$;
+      `);
+      await completionRollbackAdminPool.query(`
+        CREATE TRIGGER ${outboxRollbackTrigger}
+        BEFORE INSERT ON tsrfarm.maintenance_outbox_events
+        FOR EACH ROW EXECUTE FUNCTION tsrfarm.${outboxRollbackFunction}()
+      `);
+      const failedOutboxCompletion=await completionRollbackApp.inject({
+        method:"POST",
+        url:`/api/v1/tenants/${tenantId}/care-tasks/${completionRollbackTaskId}/complete`,
+        headers:headers(fieldWorkerToken),
+        payload:{completionSummary:"Uji kegagalan outbox harus membatalkan transaksi",
+          completionChecklist:["instruction_followed","result_verified"]}
+      });
+      assert.equal(failedOutboxCompletion.statusCode,500,
+        `outbox insert failure must abort care task completion; response=${failedOutboxCompletion.body}`);
+      assert.deepEqual(await readCompletionRollbackEvidence(),before,
+        "outbox insert failure must roll back task status, completion evidence, activity and audit");
+      const outboxEventCount=await completionRollbackAdminPool.query(
+        "SELECT count(*)::integer AS count FROM tsrfarm.maintenance_outbox_events WHERE idempotency_key=$1",
+        [`care_task.completed:${tenantId}:${completionRollbackTaskId}`]
+      );
+      assert.equal(outboxEventCount.rows[0].count,0,"failed care task transaction must not leave an outbox event");
+      await completionRollbackAdminPool.query(`DROP TRIGGER IF EXISTS ${outboxRollbackTrigger} ON tsrfarm.maintenance_outbox_events`);
+      await completionRollbackAdminPool.query(`DROP FUNCTION IF EXISTS tsrfarm.${outboxRollbackFunction}()`);
     }finally{
       await completionRollbackAdminPool.query(`DROP TRIGGER IF EXISTS ${completionRollbackTrigger} ON tsrfarm.audit_logs`).catch(()=>undefined);
       await completionRollbackAdminPool.query(`DROP FUNCTION IF EXISTS tsrfarm.${completionRollbackFunction}()`).catch(()=>undefined);
+      await completionRollbackAdminPool.query("DROP TRIGGER IF EXISTS ci_force_care_task_outbox_failure ON tsrfarm.maintenance_outbox_events").catch(()=>undefined);
+      await completionRollbackAdminPool.query("DROP FUNCTION IF EXISTS tsrfarm.ci_force_care_task_outbox_failure_fn()").catch(()=>undefined);
       await completionRollbackAdminPool.end();
       await completionRollbackApp.close();
     }
