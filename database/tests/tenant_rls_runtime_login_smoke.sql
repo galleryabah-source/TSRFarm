@@ -47,6 +47,7 @@ BEGIN
   END IF;
   IF (SELECT count(*) FROM tsrfarm.care_tasks) <> 1
      OR (SELECT count(*) FROM tsrfarm.farm_input_items) <> 1
+     OR (SELECT count(*) FROM tsrfarm.farm_ledger_entries) <> 1
      OR (SELECT count(*) FROM tsrfarm.production_costing_policies) <> 1
      OR (SELECT count(*) FROM tsrfarm.plant_health_cases) <> 1
      OR (SELECT count(*) FROM tsrfarm.plant_health_assessments) <> 1
@@ -240,6 +241,18 @@ BEGIN
       now(),1,1,'kg','20000000-0000-0000-0000-000000000222',
       '20000000-0000-0000-0000-000000000204',repeat('8',64));
     RAISE EXCEPTION 'Cross-tenant harvest record INSERT unexpectedly succeeded';
+  EXCEPTION WHEN insufficient_privilege THEN NULL;
+  END;
+  BEGIN
+    INSERT INTO tsrfarm.farm_ledger_entries
+      (tenant_id,planting_cycle_id,entry_type,category,amount,currency,occurred_at,
+       harvest_record_id,recorded_by_membership_id,client_mutation_id,request_hash)
+    VALUES ('20000000-0000-0000-0000-000000000002',
+      '20000000-0000-0000-0000-000000000042','revenue','rls-denied-probe',1,'IDR',now(),
+      '20000000-0000-0000-0000-000000000123',
+      '20000000-0000-0000-0000-000000000222',
+      '20000000-0000-0000-0000-000000000205',repeat('9',64));
+    RAISE EXCEPTION 'Cross-tenant farm ledger INSERT unexpectedly succeeded';
   EXCEPTION WHEN insufficient_privilege THEN NULL;
   END;
 
