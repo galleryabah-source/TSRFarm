@@ -555,6 +555,64 @@ test("cultivation lifecycle enforces crop ownership, transitions, observations a
     assert.equal(new Date(a7Evaluation.json().data.baselineObservedAt).toISOString(),"2026-12-20T03:00:00.000Z");
     assert.equal(new Date(a7Evaluation.json().data.followupObservedAt).toISOString(),
       new Date(a7FollowupObservation.json().data.observedAt).toISOString());
+
+    // A13 database authority: a forged SHA-256 value cannot be inserted even
+    // when the caller copies an otherwise valid evaluation payload.
+    const a13IntegrityClient=await pool.connect();
+    try{
+      await a13IntegrityClient.query("BEGIN");
+      await a13IntegrityClient.query("SELECT set_config('app.tenant_id',$1,true)",[tenantId]);
+      await a13IntegrityClient.query("SAVEPOINT forged_evidence_hash");
+      await assert.rejects(
+        a13IntegrityClient.query(
+          `INSERT INTO plant_analysis_advisory_followup_evaluations(
+            tenant_id,planting_cycle_id,advisory_id,analysis_run_id,baseline_observation_id,
+            followup_observation_id,outcome,summary,uncertainty_notes,metric_comparisons,
+            evaluated_by_membership_id,client_mutation_id,request_hash,followup_link_id,
+            revision_no,supersedes_evaluation_id,revision_reason,baseline_observed_at,
+            followup_observed_at,evidence_schema_version,evidence_hash
+          )
+          SELECT tenant_id,planting_cycle_id,advisory_id,analysis_run_id,baseline_observation_id,
+            followup_observation_id,outcome,summary,uncertainty_notes,metric_comparisons,
+            evaluated_by_membership_id,$2::uuid,repeat('a',64),followup_link_id,
+            2,id,'A13 forged hash rejection test',baseline_observed_at,followup_observed_at,
+            evidence_schema_version,repeat('0',64)
+          FROM plant_analysis_advisory_followup_evaluations
+          WHERE tenant_id=$1 AND id=$3`,
+          [tenantId,"a1300000-0000-4000-8000-000000000001",a7Evaluation.json().data.id]
+        ),
+        (error:unknown)=>Boolean(error&&typeof error==="object"&&(error as {code?:string}).code==="23514")
+      );
+      await a13IntegrityClient.query("ROLLBACK TO SAVEPOINT forged_evidence_hash");
+
+      await a13IntegrityClient.query("SAVEPOINT mutate_evidence_metric");
+      await assert.rejects(
+        a13IntegrityClient.query(
+          `UPDATE observation_metrics SET numeric_value=numeric_value+1
+           WHERE tenant_id=$1 AND observation_id=$2 AND id=$3`,
+          [tenantId,a7BaselineId,a8ComparableMetric.baselineMetricRecordId]
+        ),
+        (error:unknown)=>Boolean(error&&typeof error==="object"&&(error as {code?:string}).code==="55000")
+      );
+      await a13IntegrityClient.query("ROLLBACK TO SAVEPOINT mutate_evidence_metric");
+
+      await a13IntegrityClient.query("SAVEPOINT mutate_evidence_timestamp");
+      await assert.rejects(
+        a13IntegrityClient.query(
+          `UPDATE observations SET observed_at=observed_at+interval '1 second'
+           WHERE tenant_id=$1 AND id=$2`,
+          [tenantId,a7BaselineId]
+        ),
+        (error:unknown)=>Boolean(error&&typeof error==="object"&&(error as {code?:string}).code==="55000")
+      );
+      await a13IntegrityClient.query("ROLLBACK TO SAVEPOINT mutate_evidence_timestamp");
+      await a13IntegrityClient.query("COMMIT");
+    }catch(error){
+      await a13IntegrityClient.query("ROLLBACK").catch(()=>undefined);
+      throw error;
+    }finally{
+      a13IntegrityClient.release();
+    }
     const a7EvaluationReplayEvidence=await snapshotRegistryApp.inject({
       method:"POST",url:`/api/v1/tenants/${tenantId}/planting-cycles/${a7CycleId}/plant-analysis/runs/${a7RunId}/advisories/${a7AdvisoryId}/followup-evaluations`,
       headers:{authorization:`Bearer ${roleTokens.agronomist}`},payload:a7EvaluationPayload
