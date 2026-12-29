@@ -10,6 +10,7 @@ import {
 } from "../src/plant-analysis/engine-build-admission-service.js";
 import { createSignedEngineBuildAttestation } from "../src/plant-analysis/engine-build-attestation-signer.js";
 import type { EngineBuildInfo } from "../src/plant-analysis/engine-attestation-verifier.js";
+import type { VerifiedGitHubReleaseIdentity } from "../src/plant-analysis/github-oidc-release-identity.js";
 
 const repository = "galleryabah-source/TSRFarm";
 const repositoryId = "1489413865";
@@ -97,7 +98,7 @@ const signer = {
   async sign(input: Parameters<typeof createSignedEngineBuildAttestation>[0] extends never
     ? never : {
       buildInfo: EngineBuildInfo;
-      identity: import("../src/plant-analysis/github-oidc-release-identity.js").VerifiedGitHubReleaseIdentity;
+      identity: VerifiedGitHubReleaseIdentity;
       buildArtifactDigest: string;
       buildArtifactUri: string;
       buildStartedAt: string;
