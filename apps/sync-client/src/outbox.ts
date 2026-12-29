@@ -27,6 +27,7 @@ export type SyncAcknowledgement = {
 export interface OfflineOutbox {
   enqueue(operation: OfflineSyncOperation): Promise<void>;
   pending(now: number, limit: number): Promise<OfflineSyncOperation[]>;
+  claimPending?(now: number, limit: number, leaseMs: number, claimOwner: string): Promise<OfflineSyncOperation[]>;
   acknowledge(operationId: string, acknowledgement: SyncAcknowledgement): Promise<void>;
   defer(operationId: string, nextAttemptAt: number, error: string): Promise<void>;
 }
@@ -108,6 +109,39 @@ export class IndexedDbOutbox implements OfflineOutbox {
         && (item.status==="pending"||item.status==="inflight")&&item.nextAttemptAt<=now)
       .map(({tenantId: _tenantId, deviceId: _deviceId, ...operation}) => operation as OfflineSyncOperation)
       .sort((a,b)=>a.createdAt-b.createdAt).slice(0,Math.min(Math.max(limit,1),50));
+  }
+  async claimPending(now: number, limit: number, leaseMs: number, claimOwner: string): Promise<OfflineSyncOperation[]> {
+    if(!Number.isFinite(now)||!Number.isFinite(leaseMs)||leaseMs<=0||!claimOwner.trim()) {
+      throw new Error("A valid claim time, lease duration and owner are required");
+    }
+    const db=await this.openDatabase();
+    return new Promise((resolve,reject)=>{
+      const tx=db.transaction(STORE,"readwrite");
+      const store=tx.objectStore(STORE);
+      const request=store.getAll();
+      const claimed:OfflineSyncOperation[]=[];
+      request.onsuccess=()=>{
+        const records=request.result as Array<OfflineSyncOperation & {
+          tenantId?:string;deviceId?:string;claimOwner?:string;claimExpiresAt?:number
+        }>;
+        const eligible=records.filter(item=>item.tenantId===this.tenantId
+          && item.deviceId===this.deviceId
+          && (item.status==="pending" || item.status==="inflight")
+          && item.nextAttemptAt<=now
+          && (item.status!=="inflight" || (item.claimExpiresAt??0)<=now))
+          .sort((a,b)=>a.createdAt-b.createdAt)
+          .slice(0,Math.min(Math.max(limit,1),50));
+        for(const item of eligible) {
+          const updated={...item,status:"inflight" as const,claimOwner,claimExpiresAt:now+leaseMs};
+          store.put(updated);
+          const {tenantId:_tenantId,deviceId:_deviceId,claimOwner:_owner,claimExpiresAt:_expiry,...operation}=updated;
+          claimed.push(operation as OfflineSyncOperation);
+        }
+      };
+      tx.oncomplete=()=>resolve(claimed);
+      tx.onerror=()=>reject(tx.error??new Error("Outbox claim failed"));
+      tx.onabort=()=>reject(tx.error??new Error("Outbox claim aborted"));
+    });
   }
   async acknowledge(operationId: string, acknowledgement: SyncAcknowledgement): Promise<void> {
     const db=await this.openDatabase();
