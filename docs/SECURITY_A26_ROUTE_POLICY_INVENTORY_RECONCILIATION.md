@@ -1,0 +1,110 @@
+# A26 — Route Authorization Inventory Reconciliation
+
+**Status:** OPEN — audit finding documented; no authorization acceptance is implied.
+**Branch baseline:** `feature/plant-analysis-a25-runtime-admission-gate`
+**Scope:** reconcile the current Fastify route inventory, machine-readable route policy contract, role-permission registry, and security acceptance tests.
+**Change boundary:** this work is isolated to a feature branch. It does not alter `main`, production data, runtime permissions, or database migrations.
+
+## 1. Verified baseline
+
+The following source artifacts were inspected on the A25 review branch and the existing route-policy acceptance branch:
+
+| Artifact | Observed state |
+|---|---|
+| `apps/api/test/route-inventory.test.ts` | Declares 116 API method/path entries and asserts the expected count is 116. |
+| `apps/api/test/route-policy-contract.test.ts` on `security/route-policy-contract-acceptance` | Asserts a contract count of 91 and compares it with the route inventory source. |
+| `docs/ROUTE_AUTHORIZATION_POLICY_CONTRACT.json` on the route-policy acceptance branch | Declares `inventoryCount: 91`, references a 2026-12-24 manifest, and contains 91 policy entries. |
+| `docs/PHASE_6_1_16_RESOURCE_AUTHORIZATION_MATRIX.md` on A25 | Explicitly says full authorization acceptance remains open and requires reconciliation against all migrations and route SQL. |
+| `apps/api/src/auth/tenant-context.ts` on A25 | Contains the role-to-permission registry and a fail-closed `roleCan` lookup for unknown roles. |
+
+The 91-entry policy contract is therefore not a current acceptance baseline for the 116-entry A25 route inventory. It also contains analytics route entries that are not present in the 116-entry route inventory inspected. Do not treat that contract or its passing structural test as proof that the current route set is fully authorized.
+
+## 2. Security impact and interpretation
+
+This is an inventory drift and assurance gap. It is not, by itself, proof of an exploitable authorization bypass.
+
+Until reconciliation is complete:
+- Do not promote the route-policy contract to an accepted security gate.
+- Do not infer authorization from a route being present in the inventory.
+- Do not infer object ownership from a client-supplied resource ID.
+- Keep unknown roles denied.
+- Keep tenant membership and resource ownership checks in the same transaction as protected reads/writes.
+- Preserve the existing tenant-wide role model; do not silently introduce farm-assignment semantics.
+
+## 3. Required reconciliation
+
+### A. Canonical route inventory
+- [ ] Derive the method/path set from Fastify route registration, not by manually copying a test fixture.
+- [ ] Compare actual registered routes with `route-inventory.test.ts`.
+- [ ] Compare actual registered routes with the JSON policy contract.
+- [ ] Remove stale policy entries for routes that are not registered.
+- [ ] Add every registered route, including recently added plant-analysis, integrity, recovery, and evidence endpoints.
+- [ ] Fail CI on missing, extra, duplicate, or unclassified routes.
+
+### B. Per-route authorization classification
+For every method/path, record:
+- policy kind (public, verified identity, tenant permission, permission plus role guard, permission plus device credential, or conditional permission);
+- exact permission required by the handler;
+- additional role/device/business guard;
+- resource and parent-child ownership predicate;
+- source module and relevant handler;
+- negative-test identifier.
+
+Do not assign a permission from route naming alone. Confirm it from the actual handler and its SQL predicates.
+
+### C. Role/permission contract
+- [ ] Extract the current role-permission registry from `tenant-context.ts`.
+- [ ] Test every known role against every declared permission.
+- [ ] Test unknown roles and unknown permissions as denied.
+- [ ] Verify route-specific additional role guards independently of the base permission.
+- [ ] Reconcile policy claims with the existing role matrix; document any intentional deviations.
+
+### D. Negative authorization acceptance
+For every protected route family, cover:
+- missing/invalid identity;
+- unprovisioned or disabled user;
+- absent, suspended, or removed tenant membership;
+- inactive tenant;
+- unknown role;
+- foreign-tenant resource ID;
+- mismatched parent/child IDs;
+- revoked or wrong-tenant device credential where applicable;
+- denial causes no domain mutation and no success audit;
+- pooled connection is clean after commit and rollback.
+
+### E. RLS and schema reconciliation
+- [ ] Enumerate tenant-owned tables from the complete migration sequence on the candidate branch.
+- [ ] Verify ENABLE and FORCE ROW LEVEL SECURITY where required.
+- [ ] Inspect policies, USING/WITH CHECK predicates, table grants, sequence grants, function EXECUTE grants, and view ownership/security-invoker behavior.
+- [ ] Execute tests with the actual non-owner runtime database role.
+- [ ] Verify missing and incorrect tenant context fail closed.
+- [ ] Include all migrations after the older 0001–0016 baseline; do not treat that older inventory as complete.
+
+## 4. Acceptance evidence required before closure
+
+The finding can be closed only when all of the following are attached to the PR:
+1. A generated, complete route inventory matching Fastify registration exactly.
+2. A machine-readable policy contract with no stale or missing entries.
+3. A passing structural drift test.
+4. Passing route-level authorization tests for the declared role and additional-guard semantics.
+5. Passing PostgreSQL negative tests for cross-tenant and parent-child isolation.
+6. Passing RLS tests using the real runtime role.
+7. A reviewed table/function/view inventory reconciled to all candidate-branch migrations.
+8. CI evidence from the exact candidate commit.
+
+A passing route-count test alone is insufficient.
+
+## 5. Explicit non-goals
+
+This A26 reconciliation does not:
+- merge any draft PR;
+- modify `main`;
+- change the accepted role model;
+- introduce farm-level membership/assignment tables;
+- change production database grants or policies;
+- deploy the application;
+- certify the entire security posture before the evidence above exists.
+
+## 6. Next implementation slice
+
+Implement the route-set drift guard against Fastify's actual registered routes and make the policy contract's count and exact method/path set match the candidate branch. Then reconcile each policy entry against its handler before adding route-level authorization assertions. Keep the acceptance status OPEN until the negative tests and RLS evidence pass.
