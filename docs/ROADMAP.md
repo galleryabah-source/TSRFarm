@@ -497,3 +497,11 @@ Review records persist reviewer membership, role, rationale, selected candidate/
 - Defined canonical signed document, non-circular digest construction, key custody/rotation, A21 registry mapping and fail-closed admission.
 - Requires immutable OCI base-image digest pinning before any signature admission; current A22.3 Dockerfile still uses an exact version tag only.
 - Documentation-only. No signing key, external signer, OIDC secret, admission service or database credential provisioned.
+
+### A22.5 — Runtime engine admission and immutable run binding — 2026-12-29
+
+- Defined process-start verification of build-info, deployed OCI digest, A21 published attestation and Ed25519 trust store.
+- Requires request-time revocation recheck in the same transaction before a new analysis-run insert.
+- Admission failure blocks only plant-analysis run creation; non-analysis farm workflows remain available.
+- Defines immutable attestation/artifact/source/lock/runtime-contract binding on new run records and preserves legacy rows without fabricated provenance.
+- Contract only. Runtime code, database migration, trust store, signer, admitted artifact and production rollout remain pending A22.4 completion and explicit release gates.
