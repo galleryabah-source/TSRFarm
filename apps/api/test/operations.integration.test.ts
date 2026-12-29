@@ -1377,6 +1377,16 @@ test("agricultural operations enforce role, assignment, cycle integrity and offl
     assert.match(completionRollbackDatabaseName,/(?:^|_)(?:test|rehearsal)(?:_|$)/i,
       "completion rollback injection is restricted to a disposable test or rehearsal database");
     const completionRollbackAdminPool=new Pool({connectionString:completionRollbackAdminUrl,max:1});
+    const successfulCompletionEvent=await completionRollbackAdminPool.query(
+      "SELECT event_type,aggregate_type,aggregate_id,payload FROM tsrfarm.maintenance_outbox_events WHERE idempotency_key=$1",
+      [`care_task.completed:${tenantId}:${taskId}`]
+    );
+    assert.equal(successfulCompletionEvent.rows.length,1,"successful care completion must atomically create one outbox event");
+    assert.equal(successfulCompletionEvent.rows[0].event_type,"care_task.completed");
+    assert.equal(successfulCompletionEvent.rows[0].aggregate_type,"care_task");
+    assert.equal(successfulCompletionEvent.rows[0].aggregate_id,taskId);
+    assert.equal(successfulCompletionEvent.rows[0].payload.tenantId,tenantId);
+    assert.equal(successfulCompletionEvent.rows[0].payload.careTaskId,taskId);
     const completionRollbackTrigger="ci_force_care_task_completion_audit_failure";
     const completionRollbackFunction="ci_force_care_task_completion_audit_failure_fn";
     const readCompletionRollbackEvidence=async()=>{
