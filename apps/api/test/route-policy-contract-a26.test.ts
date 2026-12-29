@@ -10,6 +10,8 @@ type PolicyRoute = {
   path: string;
   policyKind: string;
   permission: string | null;
+  additionalGuard: string | null;
+  sourceModule: string | null;
   reviewStatus: string;
 };
 
