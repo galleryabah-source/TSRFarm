@@ -107,18 +107,18 @@ VALUES (
   '{"correlationId":"ci-outbox-retry"}'::jsonb,
   'queued', 0, 2, clock_timestamp()
 )
-RETURNING id AS outbox_retry_event_id \\gset
+RETURNING id AS outbox_retry_event_id \gset
 SELECT set_config('cime.outbox_retry_id', :'outbox_retry_event_id', false);
 
 SET ROLE cime_monitor_worker;
 SELECT event_id AS outbox_retry_first_id, lease_generation AS outbox_retry_first_generation
 FROM tsrfarm.cime_claim_outbox_events(5, 60)
 WHERE event_id = :'outbox_retry_event_id'::uuid
-\\gset
+\gset
 SELECT tsrfarm.cime_fail_outbox_event(
   :'outbox_retry_first_id'::uuid, :'outbox_retry_first_generation'::bigint,
   'CI_TRANSIENT_FAILURE', 'Disposable transient delivery failure.', true
-) AS outbox_retry_first_status \\gset
+) AS outbox_retry_first_status \gset
 SELECT set_config('cime.outbox_retry_first_status', :'outbox_retry_first_status', false);
 RESET ROLE;
 
@@ -130,7 +130,7 @@ SET ROLE cime_monitor_worker;
 SELECT event_id AS outbox_retry_second_id, lease_generation AS outbox_retry_second_generation
 FROM tsrfarm.cime_claim_outbox_events(5, 60)
 WHERE event_id = :'outbox_retry_event_id'::uuid
-\\gset
+\gset
 RESET ROLE;
 
 UPDATE tsrfarm.maintenance_outbox_events
@@ -141,7 +141,7 @@ SET ROLE cime_monitor_worker;
 SELECT count(*) AS outbox_retry_reclaim_count
 FROM tsrfarm.cime_claim_outbox_events(5, 60)
 WHERE event_id = :'outbox_retry_event_id'::uuid
-\\gset
+\gset
 SELECT set_config('cime.outbox_retry_reclaim_count', :'outbox_retry_reclaim_count', false);
 RESET ROLE;
 
