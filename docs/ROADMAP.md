@@ -497,3 +497,23 @@ Review records persist reviewer membership, role, rationale, selected candidate/
 - Defined canonical signed document, non-circular digest construction, key custody/rotation, A21 registry mapping and fail-closed admission.
 - Requires immutable OCI base-image digest pinning before any signature admission; current A22.3 Dockerfile still uses an exact version tag only.
 - Documentation-only. No signing key, external signer, OIDC secret, admission service or database credential provisioned.
+
+### A22.5 — Runtime engine admission and immutable run binding — 2026-12-29
+
+- Defined process-start verification of build-info, deployed OCI digest, A21 published attestation and Ed25519 trust store.
+- Requires request-time revocation recheck in the same transaction before a new analysis-run insert.
+- Admission failure blocks only plant-analysis run creation; non-analysis farm workflows remain available.
+- Defines immutable attestation/artifact/source/lock/runtime-contract binding on new run records and preserves legacy rows without fabricated provenance.
+- Added pure Ed25519/JCS verifier, process-start admission state, request-time revocation recheck and fail-closed run-creation gate.
+- Added migration 0068 to bind new immutable run rows and result documents to the exact admitted attestation, OCI artifact, source commit/tree, dependency lock, runtime contract, signature digest and signer key. Legacy rows remain nullable and unchanged.
+- Reproducibility manifest now verifies the new identity and reports build identity bound while artifact-retention proof remains pending; exact replay is not claimed.
+- Synthetic integration fixture and database fail-closed tests added. Final exact-head CI passed on `f2ae3fb8c387ab6ff09928f21245b09fac4f05e0`: API build/unit + PostgreSQL integration + Browser Sync E2E (run `52447416581`), database migration/RLS/security catalog (run `52447416588`), disposable PostgreSQL staging rehearsal (run `52447416621`) and OCI build identity checks (run `52447416595`). Active keys alone admit new runtimes; retired keys are accepted only when historical verification is explicitly requested. Test admission is injected explicitly; default application construction is fail-closed.
+- External OIDC signer/admission workflow, production trust-store provisioning, a legitimate admitted production artifact and explicit release approval remain pending. No merge or production rollout.
+
+### A22.4a — Immutable base-image pinning — 2026-12-29
+
+- Added `release/base-image-lock.json` with the official Node 22.24.0 Bookworm slim OCI index digest and linux/amd64 child manifest digest.
+- Both Docker build and runtime stages now use the exact index digest, not a mutable tag.
+- Build-info includes the base-image lock SHA-256, index digest, platform and platform manifest digest.
+- OCI CI verifies the registry index's linux/amd64 descriptor against the committed lock and builds explicitly for linux/amd64.
+- Exact-head OCI build verification passed in PR #284 before the A22.5 runtime-gate integration. No image publication, signing, admission or deployment.

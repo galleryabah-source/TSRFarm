@@ -1,0 +1,15 @@
+{
+  "schemaVersion": "tsrfarm-base-image-lock-v1",
+  "image": "docker.io/library/node",
+  "tag": "22.24.0-bookworm-slim",
+  "reference": "node:22.24.0-bookworm-slim",
+  "indexDigest": "sha256:c88745c2d38bc82ba20d2bdfdb18423b1d2b8968dbcfc6dbae140044ed14b31e",
+  "platform": {
+    "os": "linux",
+    "architecture": "amd64"
+  },
+  "platformManifestDigest": "sha256:3f85f6ebae3420802287ac84c5d8f12390b5b594d1348c23940151ea59a2e3e6",
+  "verificationSource": "https://hub.docker.com/layers/library/node/22.24.0-bookworm-slim/images/sha256-3f85f6ebae3420802287ac84c5d8f12390b5b594d1348c23940151ea59a2e3e6",
+  "verificationMethod": "Docker Hub official image tag page; exact OCI index digest and linux/amd64 manifest digest",
+  "reviewedAt": "2026-12-29"
+}

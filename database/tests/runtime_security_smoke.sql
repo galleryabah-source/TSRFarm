@@ -1048,8 +1048,8 @@ BEGIN
     RAISE EXCEPTION 'Restricted runtime role and CI login must inherit required identity lock EXECUTE';
   END IF;
 
-  -- The schema contains exactly forty-eight reviewed application functions, including three A13 evidence helpers and the A17/A18/A19 audit continuity helpers.
-  -- This includes costing and plant-analysis immutable snapshot/run/review/advisory/follow-up trigger functions.
+  -- The schema contains exactly forty-nine reviewed application functions, including three A13 evidence helpers, the A17/A18/A19 audit continuity helpers and the A22 run-build identity trigger guard.
+  -- This includes costing and plant-analysis immutable snapshot/run/review/advisory/follow-up trigger functions, including engine build admission binding.
   -- PostgreSQL grants EXECUTE to PUBLIC by default; migrations revoke that
   -- default. Runtime may execute only the two identity-lock entry points, three approved A13 evidence helpers, the A17 audit hash helper, the A18 chain integrity checker and the A19 revision continuity checker.
   IF (
@@ -1057,7 +1057,7 @@ BEGIN
     FROM pg_proc p
     JOIN pg_namespace n ON n.oid = p.pronamespace
     WHERE n.nspname = 'tsrfarm'
-  ) <> 48 THEN
+  ) <> 49 THEN
     RAISE EXCEPTION 'Unexpected application function inventory; review every new tsrfarm function';
   END IF;
 

@@ -56,6 +56,31 @@ test("cultivation lifecycle enforces crop ownership, transitions, observations a
   const pool = new Pool({ connectionString: databaseUrl, max: 1 });
   const adminDatabaseUrl=process.env.DATABASE_URL;
   const adminPool=adminDatabaseUrl?new Pool({connectionString:adminDatabaseUrl,max:1}):null;
+  assert.ok(adminPool, "Admin database connection is required for immutable build-attestation integration fixture");
+  await adminPool.query(`
+    INSERT INTO tsrfarm.plant_analysis_engine_build_attestations (
+      id,engine_version,source_commit_sha,source_tree_sha,build_artifact_sha256,
+      dependency_lock_sha256,runtime_contract_sha256,attestation_sha256,attestation_document,
+      signature_algorithm,attestation_signature,signer_key_id,builder_identity,workflow_run_uri,
+      build_started_at,build_finished_at,admission_verified_by,admission_verification_method,admission_verified_at
+    ) VALUES (
+      '00000000-0000-4000-8000-000000000000','a3-engine-v1',
+      repeat('0',40),repeat('0',40),repeat('0',64),repeat('0',64),repeat('0',64),repeat('0',64),
+      jsonb_build_object(
+        'engineVersion','a3-engine-v1','sourceCommitSha',repeat('0',40),
+        'sourceTreeSha',repeat('0',40),'buildArtifactSha256',repeat('0',64),
+        'dependencyLockSha256',repeat('0',64),'runtimeContractSha256',repeat('0',64),
+        'attestationSha256',repeat('0',64),
+        'workflowRunUri','https://github.com/galleryabah-source/TSRFarm/actions/runs/12345',
+        'signerKeyId','test-only'
+      ),
+      'ed25519',repeat('A',88),'test-only','github-actions://test-fixture',
+      'https://github.com/galleryabah-source/TSRFarm/actions/runs/12345',
+      TIMESTAMPTZ '2026-12-29 00:00:00+00',TIMESTAMPTZ '2026-12-29 00:01:00+00',
+      'test-fixture','github_actions_oidc_ed25519',TIMESTAMPTZ '2026-12-29 00:02:00+00'
+    )
+    ON CONFLICT (id) DO NOTHING
+  `);
   const tenantQuery = async (sql: string, values: unknown[] = []) => {
     const client = await pool.connect();
     try {
@@ -71,7 +96,21 @@ test("cultivation lifecycle enforces crop ownership, transitions, observations a
       client.release();
     }
   };
-  const app = buildApp(pool);
+  const testAdmissionGate = {
+    status: () => ({ status: "verified" as const, attestationId: "00000000-0000-4000-8000-000000000000", buildArtifactSha256: "0".repeat(64), signerKeyId: "test-only" }),
+    checkForNewRun: async () => ({
+      allowed: true as const,
+      attestationId: "00000000-0000-4000-8000-000000000000",
+      buildArtifactSha256: "0".repeat(64),
+      sourceCommitSha: "0".repeat(40),
+      sourceTreeSha: "0".repeat(40),
+      dependencyLockSha256: "0".repeat(64),
+      runtimeContractSha256: "0".repeat(64),
+      attestationSha256: "0".repeat(64),
+      signerKeyId: "test-only"
+    })
+  };
+  const app = buildApp(pool, testAdmissionGate);
   let outcomeEvaluationApp: ReturnType<typeof buildApp> | undefined;
   const headers = { authorization: `Bearer ${token}` };
   try {
@@ -134,7 +173,7 @@ test("cultivation lifecycle enforces crop ownership, transitions, observations a
     assert.match(noRuleDifferential.json().data.provenance.evidenceSnapshot.fingerprint, /^[0-9a-f]{64}$/);
     assert.match(noRuleDifferential.json().data.provenance.evaluationFingerprint, /^[0-9a-f]{64}$/);
 
-    const snapshotRegistryApp = buildApp(pool);
+    const snapshotRegistryApp = buildApp(pool, testAdmissionGate);
     try {
     const capturedSnapshot = await snapshotRegistryApp.inject({
       method: "POST",
@@ -192,6 +231,25 @@ test("cultivation lifecycle enforces crop ownership, transitions, observations a
       headers
     });
     assert.equal(crossTenantSnapshotDetail.statusCode, 404);
+
+    const blockedAdmissionApp = buildApp(pool, {
+      status: () => ({ status: "blocked", reasonCode: "ATTESTATION_NOT_FOUND" }),
+      checkForNewRun: async () => ({ allowed: false, reasonCode: "ENGINE_BUILD_NOT_ATTESTED" })
+    });
+    const blockedRun = await blockedAdmissionApp.inject({
+      method: "POST",
+      url: `/api/v1/tenants/${tenantId}/planting-cycles/${cycleId}/plant-analysis/evidence-snapshots/${snapshotId}/runs`,
+      headers,
+      payload: { clientMutationId: "f5000000-0000-4000-8000-000000000002" }
+    });
+    assert.equal(blockedRun.statusCode, 503);
+    assert.equal(blockedRun.json().error.code, "ENGINE_BUILD_NOT_ATTESTED");
+    const blockedRunCount = await adminPool.query(
+      "SELECT count(*)::int AS count FROM tsrfarm.plant_analysis_runs WHERE client_mutation_id=$1",
+      ["f5000000-0000-4000-8000-000000000002"]
+    );
+    assert.equal(blockedRunCount.rows[0].count, 0, "failed engine admission must not persist an analysis run");
+    await blockedAdmissionApp.close();
 
     const analysisRun = await snapshotRegistryApp.inject({
       method: "POST",
@@ -297,7 +355,10 @@ test("cultivation lifecycle enforces crop ownership, transitions, observations a
     assert.equal(reproducibilityManifest.json().data.sourceArtifacts.humanReviews[0].reviewSha256,
       agronomistReview.json().data.reviewSha256);
     assert.equal(reproducibilityManifest.json().data.completeness.complete,true);
-    assert.equal(reproducibilityManifest.json().data.replayability.status,"blocked_missing_engine_artifact_identity");
+    assert.equal(reproducibilityManifest.json().data.replayability.status,"build_identity_bound_replay_pending_artifact_retention");
+    assert.equal(reproducibilityManifest.json().data.replayability.sourceCommitSha,"0".repeat(40));
+    assert.equal(reproducibilityManifest.json().data.replayability.buildArtifactSha256,"0".repeat(64));
+    assert.equal(reproducibilityManifest.json().data.sourceArtifacts.analysisRun.engineBuild.signerKeyId,"test-only");
     assert.match(reproducibilityManifest.json().data.manifestSha256,/^[0-9a-f]{64}$/);
     assert.equal(reproducibilityManifest.headers["cache-control"]?.includes("no-store"),true);
     const reproducibilityManifestReplay=await snapshotRegistryApp.inject({
@@ -979,7 +1040,7 @@ test("cultivation lifecycle enforces crop ownership, transitions, observations a
     // latest revision. Exactly one may append revision 3; the loser must get a
     // deterministic 409 instead of a generic database 500.
     const concurrencyPool=new Pool({connectionString:databaseUrl,max:4});
-    const concurrencyApp=buildApp(concurrencyPool);
+    const concurrencyApp=buildApp(concurrencyPool, testAdmissionGate);
     try{
       const concurrentPayloads=[
         {
@@ -1293,7 +1354,7 @@ test("cultivation lifecycle enforces crop ownership, transitions, observations a
       "SELECT (SELECT count(*)::int FROM audit_logs WHERE tenant_id=$1) AS audits, (SELECT count(*)::int FROM plant_health_assessments WHERE tenant_id=$1) AS assessments, (SELECT count(*)::int FROM care_tasks WHERE tenant_id=$1) AS careTasks, (SELECT count(*)::int FROM plant_analysis_evidence_snapshots WHERE tenant_id=$1) AS snapshots, (SELECT count(*)::int FROM plant_analysis_runs WHERE tenant_id=$1) AS runs, (SELECT count(*)::int FROM plant_analysis_reviews WHERE tenant_id=$1) AS reviews, (SELECT count(*)::int FROM plant_analysis_advisories WHERE tenant_id=$1) AS advisories, (SELECT count(*)::int FROM plant_analysis_advisory_events WHERE tenant_id=$1) AS advisoryEvents",
       [tenantId]
     );
-    const readMatrixApp = buildApp(pool);
+    const readMatrixApp = buildApp(pool, testAdmissionGate);
     let roleSnapshotCaptureCount = 0;
     try {
       for (const [role, roleToken] of Object.entries(roleTokens)) {
@@ -1447,7 +1508,7 @@ test("cultivation lifecycle enforces crop ownership, transitions, observations a
 
     // Cycle creation is also a cycle:write operation. Use a fresh app to
     // isolate this six-role matrix from the shared rate-limit budget.
-    const cycleCreateMatrixApp = buildApp(pool);
+    const cycleCreateMatrixApp = buildApp(pool, testAdmissionGate);
     try {
       for (const roleCase of cycleWriteCases) {
         const before = await tenantQuery(
@@ -1718,7 +1779,7 @@ test("cultivation lifecycle enforces crop ownership, transitions, observations a
     const plantHealthCaseId=plantHealthCreated.json().data.id as string;
 
     // A follow-up observation may reference only a completed care task from this exact cycle.
-    outcomeEvaluationApp=buildApp(pool);
+    outcomeEvaluationApp=buildApp(pool, testAdmissionGate);
     const outcomeTask=await outcomeEvaluationApp.inject({
       method:"POST",url:`/api/v1/tenants/${tenantId}/planting-cycles/${cycleId}/care-tasks`,headers,
       payload:{clientMutationId:"82000000-0000-4000-8000-000000000001",taskType:"scouting",
@@ -1846,7 +1907,7 @@ test("cultivation lifecycle enforces crop ownership, transitions, observations a
     });
     assert.equal(crossTenantCase.statusCode,404);
 
-    const soilApp=buildApp(pool);
+    const soilApp=buildApp(pool, testAdmissionGate);
     const soilSamplesUrl=`/api/v1/tenants/${tenantId}/plots/${plotId}/soil-samples`;
     const soilSamplePayload={
       clientMutationId:"81000000-0000-4000-8000-000000000001",sampleCode:"CI-SOIL-RICE-01",
@@ -1897,7 +1958,7 @@ test("cultivation lifecycle enforces crop ownership, transitions, observations a
     assert.ok(["crop_not_linked","soil_results_missing","no_current_approved_evidence","evidence_available"].includes(interpretation.json().data.interpretationStatus));
     assert.match(interpretation.json().data.decisionBoundary,/No nutrient deficiency/);
 
-    const decisionSupportApp=buildApp(pool);
+    const decisionSupportApp=buildApp(pool, testAdmissionGate);
     try{
       const decisionSupportUrl=`/api/v1/tenants/${tenantId}/planting-cycles/${cycleId}/decision-support-evidence`;
       for(const [role,roleToken] of Object.entries(roleTokens)){
@@ -2141,7 +2202,7 @@ test("cultivation lifecycle enforces crop ownership, transitions, observations a
     assert.equal(delta.statusCode, 200);
     assert.ok(delta.json().data.some((change:{entityType:string})=>change.entityType==="observation"));
 
-    const timelineCursorApp=buildApp(pool);
+    const timelineCursorApp=buildApp(pool, testAdmissionGate);
     try {
       const sameObservedAt=new Date(Date.now()+3_600_000).toISOString();
       for(const mutationId of ["84000000-0000-4000-8000-000000000001","84000000-0000-4000-8000-000000000002"]){
@@ -2193,7 +2254,7 @@ test("cultivation lifecycle enforces crop ownership, transitions, observations a
       await timelineCursorApp.close();
     }
 
-    const lifecycleCloseApp=buildApp(pool);
+    const lifecycleCloseApp=buildApp(pool, testAdmissionGate);
     try {
       const events = await lifecycleCloseApp.inject({
         method: "GET", url: `/api/v1/tenants/${tenantId}/planting-cycles/${cycleId}/events`, headers

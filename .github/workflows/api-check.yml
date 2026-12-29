@@ -167,6 +167,7 @@ jobs:
           psql -v ON_ERROR_STOP=1 -f database/migrations/0065_plant_analysis_verification_audit_chain_integrity.sql
           psql -v ON_ERROR_STOP=1 -f database/migrations/0066_plant_analysis_verification_revision_continuity.sql
           psql -v ON_ERROR_STOP=1 -f database/migrations/0067_plant_analysis_engine_build_attestation_registry.sql
+          psql -v ON_ERROR_STOP=1 -f database/migrations/0068_plant_analysis_run_engine_build_identity.sql
           psql -v ON_ERROR_STOP=1 -f database/tests/plant_analysis_run_ledger_smoke.sql
           psql -v ON_ERROR_STOP=1 -f database/tests/plant_analysis_review_ledger_smoke.sql
           psql -v ON_ERROR_STOP=1 -f database/tests/plant_analysis_advisory_ledger_smoke.sql

@@ -144,7 +144,8 @@ for migration in \
   0064_plant_analysis_verification_audit_ledger.sql \
   0065_plant_analysis_verification_audit_chain_integrity.sql \
   0066_plant_analysis_verification_revision_continuity.sql \
-  0067_plant_analysis_engine_build_attestation_registry.sql; do
+  0067_plant_analysis_engine_build_attestation_registry.sql \
+  0068_plant_analysis_run_engine_build_identity.sql; do
   psql_file "database/migrations/$migration"
 done
 

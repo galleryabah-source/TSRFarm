@@ -32,8 +32,14 @@ import { registerSyncRoutes } from "./routes/sync.js";
 import { registerDeviceRoutes } from "./routes/devices.js";
 import { registerBootstrapRoutes } from "./routes/bootstrap.js";
 import { ProcessLocalRateLimiter, rateLimitPolicy } from "./security-controls.js";
+import type { EngineAdmissionGate } from "./plant-analysis/engine-admission-gate.js";
 
-export function buildApp(pool: Pool): FastifyInstance {
+export function buildApp(pool: Pool, configuredAdmissionGate?: EngineAdmissionGate): FastifyInstance {
+  const blockedAdmissionGate: EngineAdmissionGate = {
+    status: () => ({ status: "blocked", reasonCode: "ADMISSION_CONFIGURATION_MISSING" }),
+    checkForNewRun: async () => ({ allowed: false, reasonCode: "ENGINE_BUILD_NOT_ATTESTED" })
+  };
+  const admissionGate = configuredAdmissionGate ?? blockedAdmissionGate;
   const limiter = new ProcessLocalRateLimiter();
   const app = Fastify({
     logger: process.env.NODE_ENV !== "test" ? {
@@ -101,7 +107,8 @@ export function buildApp(pool: Pool): FastifyInstance {
   app.get("/readyz", async (_request, reply) => {
     try {
       await pool.query("SELECT 1");
-      return { status: "ready", dependencies: { postgres: "ok" } };
+      return { status: "ready", dependencies: { postgres: "ok" },
+        capabilities: { plantAnalysisEngine: admissionGate.status().status } };
     } catch {
       return reply.code(503).send({
         status: "not_ready",
@@ -130,7 +137,7 @@ export function buildApp(pool: Pool): FastifyInstance {
   app.register(async (instance) => registerPlantAnalysisKnowledgeRoutes(instance, pool));
   app.register(async (instance) => registerPlantAnalysisDifferentialRoutes(instance, pool));
   app.register(async (instance) => registerPlantAnalysisSnapshotRegistryRoutes(instance, pool));
-  app.register(async (instance) => registerPlantAnalysisRunLedgerRoutes(instance, pool));
+  app.register(async (instance) => registerPlantAnalysisRunLedgerRoutes(instance, pool, admissionGate));
   app.register(async (instance) => registerPlantAnalysisReviewRoutes(instance, pool));
   app.register(async (instance) => registerPlantAnalysisAdvisoryRoutes(instance, pool));
   app.register(async (instance) => registerPlantAnalysisAdvisoryFollowupRoutes(instance, pool));

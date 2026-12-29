@@ -31,6 +31,15 @@ BEGIN
   ) THEN
     RAISE EXCEPTION 'Analysis run immutability trigger is missing';
   END IF;
+  IF NOT EXISTS (
+    SELECT 1 FROM pg_trigger
+    WHERE tgname='plant_analysis_run_engine_build_identity_guard' AND NOT tgisinternal
+  ) THEN
+    RAISE EXCEPTION 'Analysis run engine-build identity guard is missing';
+  END IF;
+  IF has_function_privilege('app_runtime','tsrfarm.guard_plant_analysis_run_engine_build_identity()','EXECUTE') THEN
+    RAISE EXCEPTION 'Runtime must not execute the internal engine-build trigger function directly';
+  END IF;
 END;
 $run_ledger_catalog$;
 
@@ -67,17 +76,42 @@ INSERT INTO plant_analysis_evidence_snapshots (
  'plant-analysis-evidence-snapshot-v1','a1-differential-input-v1'
 );
 
+INSERT INTO plant_analysis_engine_build_attestations (
+ id,engine_version,source_commit_sha,source_tree_sha,build_artifact_sha256,
+ dependency_lock_sha256,runtime_contract_sha256,attestation_sha256,attestation_document,
+ signature_algorithm,attestation_signature,signer_key_id,builder_identity,workflow_run_uri,
+ build_started_at,build_finished_at,admission_verified_by,admission_verification_method,admission_verified_at
+) VALUES (
+ 'fa100000-0000-4000-8000-000000000001','a3-engine-v1',
+ repeat('a',40),repeat('b',40),repeat('c',64),repeat('d',64),repeat('e',64),repeat('f',64),
+ jsonb_build_object(
+  'engineVersion','a3-engine-v1','sourceCommitSha',repeat('a',40),'sourceTreeSha',repeat('b',40),
+  'buildArtifactSha256',repeat('c',64),'dependencyLockSha256',repeat('d',64),
+  'runtimeContractSha256',repeat('e',64),'attestationSha256',repeat('f',64),
+  'workflowRunUri','https://github.com/galleryabah-source/TSRFarm/actions/runs/12345',
+  'signerKeyId','test-key'
+ ),
+ 'ed25519',repeat('A',88),'test-key','github-actions://test-fixture',
+ 'https://github.com/galleryabah-source/TSRFarm/actions/runs/12345',
+ TIMESTAMPTZ '2026-12-29 00:00:00+00',TIMESTAMPTZ '2026-12-29 00:01:00+00',
+ 'test-admission-controller','github_actions_oidc_ed25519',TIMESTAMPTZ '2026-12-29 00:02:00+00'
+);
+
 INSERT INTO plant_analysis_runs (
  tenant_id,planting_cycle_id,evidence_snapshot_id,run_contract_version,
- snapshot_schema_version,snapshot_assembler_version,a2_contract_version,as_of_date,engine_version,analysis_status,client_mutation_id,snapshot_sha256,
+ snapshot_schema_version,snapshot_assembler_version,a2_contract_version,as_of_date,engine_version,engine_attestation_id,build_artifact_sha256,
+ source_commit_sha,source_tree_sha,dependency_lock_sha256,runtime_contract_sha256,
+ attestation_sha256,signer_key_id,analysis_status,client_mutation_id,snapshot_sha256,
  input_sha256,a2_result_sha256,rule_set_manifest_sha256,result_sha256,
  a2_result_document,rule_set_manifest,result_document,created_by_membership_id
 ) VALUES (
  'f1100000-0000-4000-8000-000000000001','f7100000-0000-4000-8000-000000000001',
  (SELECT id FROM plant_analysis_evidence_snapshots WHERE tenant_id='f1100000-0000-4000-8000-000000000001'),
  'plant-analysis-run-v1','plant-analysis-evidence-snapshot-v1','a1-differential-input-v1','a2-applicability-v1',
- DATE '2026-12-28','a3-engine-v1','no_rules_available',
- 'f9100000-0000-4000-8000-000000000001',repeat('a',64),repeat('b',64),
+ DATE '2026-12-28','a3-engine-v1',
+ 'fa100000-0000-4000-8000-000000000001',repeat('c',64),repeat('a',40),repeat('b',40),
+ repeat('d',64),repeat('e',64),repeat('f',64),'test-key',
+ 'no_rules_available','f9100000-0000-4000-8000-000000000001',repeat('a',64),repeat('b',64),
  repeat('c',64),repeat('d',64),repeat('e',64),
  jsonb_build_array(jsonb_build_object('historicalStageId',NULL,'applicability',jsonb_build_object('fingerprint',repeat('f',64)))),
  '[]'::jsonb,
@@ -90,12 +124,65 @@ INSERT INTO plant_analysis_runs (
   'snapshotSchemaVersion','plant-analysis-evidence-snapshot-v1',
   'snapshotAssemblerVersion','a1-differential-input-v1',
   'a2ContractVersion','a2-applicability-v1','asOfDate','2026-12-28',
-  'engineVersion','a3-engine-v1','analysisStatus','no_rules_available',
+  'engineVersion','a3-engine-v1',
+  'engineBuild',jsonb_build_object(
+   'engineAttestationId','fa100000-0000-4000-8000-000000000001',
+   'buildArtifactSha256',repeat('c',64),'sourceCommitSha',repeat('a',40),
+   'sourceTreeSha',repeat('b',40),'dependencyLockSha256',repeat('d',64),
+   'runtimeContractSha256',repeat('e',64),'attestationSha256',repeat('f',64),'signerKeyId','test-key'
+  ),
+  'analysisStatus','no_rules_available',
   'inputSha256',repeat('b',64),'a2ResultSha256',repeat('c',64),
   'ruleSetManifestSha256',repeat('d',64),'resultSha256',repeat('e',64)
  ),
  'f3100000-0000-4000-8000-000000000001'
 );
+
+DO $run_engine_build_identity$
+BEGIN
+  BEGIN
+    INSERT INTO plant_analysis_runs (
+      tenant_id,planting_cycle_id,evidence_snapshot_id,run_contract_version,
+      snapshot_schema_version,snapshot_assembler_version,a2_contract_version,as_of_date,
+      engine_version,analysis_status,client_mutation_id,snapshot_sha256,input_sha256,
+      a2_result_sha256,rule_set_manifest_sha256,result_sha256,a2_result_document,
+      rule_set_manifest,result_document,created_by_membership_id
+    ) SELECT tenant_id,planting_cycle_id,evidence_snapshot_id,run_contract_version,
+      snapshot_schema_version,snapshot_assembler_version,a2_contract_version,as_of_date,
+      engine_version,analysis_status,'fa300000-0000-4000-8000-000000000001',
+      snapshot_sha256,input_sha256,a2_result_sha256,rule_set_manifest_sha256,result_sha256,
+      a2_result_document,rule_set_manifest,result_document,created_by_membership_id
+      FROM plant_analysis_runs
+      WHERE tenant_id='f1100000-0000-4000-8000-000000000001';
+    RAISE EXCEPTION 'new analysis run without build identity unexpectedly succeeded';
+  EXCEPTION WHEN check_violation THEN NULL;
+  END;
+
+  BEGIN
+    INSERT INTO plant_analysis_runs (
+      tenant_id,planting_cycle_id,evidence_snapshot_id,run_contract_version,
+      snapshot_schema_version,snapshot_assembler_version,a2_contract_version,as_of_date,
+      engine_version,engine_attestation_id,build_artifact_sha256,source_commit_sha,
+      source_tree_sha,dependency_lock_sha256,runtime_contract_sha256,attestation_sha256,
+      signer_key_id,analysis_status,client_mutation_id,snapshot_sha256,input_sha256,
+      a2_result_sha256,rule_set_manifest_sha256,result_sha256,a2_result_document,
+      rule_set_manifest,result_document,created_by_membership_id
+    ) SELECT tenant_id,planting_cycle_id,evidence_snapshot_id,run_contract_version,
+      snapshot_schema_version,snapshot_assembler_version,a2_contract_version,as_of_date,
+      engine_version,engine_attestation_id,repeat('9',64),source_commit_sha,
+      source_tree_sha,dependency_lock_sha256,runtime_contract_sha256,attestation_sha256,
+      signer_key_id,analysis_status,'fa400000-0000-4000-8000-000000000001',
+      snapshot_sha256,input_sha256,a2_result_sha256,rule_set_manifest_sha256,result_sha256,
+      a2_result_document,rule_set_manifest,
+      jsonb_set(result_document,'{engineBuild,buildArtifactSha256}',to_jsonb(repeat('9',64))),
+      created_by_membership_id
+      FROM plant_analysis_runs
+      WHERE tenant_id='f1100000-0000-4000-8000-000000000001';
+    RAISE EXCEPTION 'analysis run with mismatched build digest unexpectedly succeeded';
+  EXCEPTION WHEN check_violation THEN NULL;
+  END;
+END;
+$run_engine_build_identity$;
 
 DO $run_ledger_immutability$
 BEGIN
@@ -114,11 +201,32 @@ BEGIN
   BEGIN
     INSERT INTO plant_analysis_runs (
       tenant_id,planting_cycle_id,evidence_snapshot_id,run_contract_version,
-      snapshot_schema_version,snapshot_assembler_version,a2_contract_version,as_of_date,engine_version,analysis_status,client_mutation_id,snapshot_sha256,
+      snapshot_schema_version,snapshot_assembler_version,a2_contract_version,as_of_date,engine_version,
+      analysis_status,client_mutation_id,snapshot_sha256,input_sha256,a2_result_sha256,
+      rule_set_manifest_sha256,result_sha256,a2_result_document,rule_set_manifest,
+      result_document,created_by_membership_id
+    ) SELECT tenant_id,planting_cycle_id,evidence_snapshot_id,run_contract_version,
+      snapshot_schema_version,snapshot_assembler_version,a2_contract_version,as_of_date,engine_version,
+      analysis_status,'fa300000-0000-4000-8000-000000000001',snapshot_sha256,input_sha256,
+      a2_result_sha256,rule_set_manifest_sha256,result_sha256,a2_result_document,
+      rule_set_manifest,result_document,created_by_membership_id
+      FROM plant_analysis_runs
+      WHERE tenant_id='f1100000-0000-4000-8000-000000000001';
+    RAISE EXCEPTION 'Run without admitted engine identity unexpectedly succeeded';
+  EXCEPTION WHEN check_violation THEN NULL;
+  END;
+  BEGIN
+    INSERT INTO plant_analysis_runs (
+      tenant_id,planting_cycle_id,evidence_snapshot_id,run_contract_version,
+      snapshot_schema_version,snapshot_assembler_version,a2_contract_version,as_of_date,engine_version,engine_attestation_id,build_artifact_sha256,
+ source_commit_sha,source_tree_sha,dependency_lock_sha256,runtime_contract_sha256,
+ attestation_sha256,signer_key_id,analysis_status,client_mutation_id,snapshot_sha256,
       input_sha256,a2_result_sha256,rule_set_manifest_sha256,result_sha256,
       a2_result_document,rule_set_manifest,result_document,created_by_membership_id
     ) SELECT tenant_id,planting_cycle_id,evidence_snapshot_id,run_contract_version,
-      snapshot_schema_version,snapshot_assembler_version,a2_contract_version,as_of_date,engine_version,analysis_status,client_mutation_id,snapshot_sha256,
+      snapshot_schema_version,snapshot_assembler_version,a2_contract_version,as_of_date,engine_version,engine_attestation_id,build_artifact_sha256,
+ source_commit_sha,source_tree_sha,dependency_lock_sha256,runtime_contract_sha256,
+ attestation_sha256,signer_key_id,analysis_status,client_mutation_id,snapshot_sha256,
       input_sha256,a2_result_sha256,rule_set_manifest_sha256,result_sha256,
       a2_result_document,rule_set_manifest,result_document,created_by_membership_id
       FROM plant_analysis_runs
@@ -129,12 +237,17 @@ BEGIN
   BEGIN
     INSERT INTO plant_analysis_runs (
       tenant_id,planting_cycle_id,evidence_snapshot_id,run_contract_version,
-      snapshot_schema_version,snapshot_assembler_version,a2_contract_version,as_of_date,engine_version,analysis_status,client_mutation_id,snapshot_sha256,
-      input_sha256,a2_result_sha256,rule_set_manifest_sha256,result_sha256,
-      a2_result_document,rule_set_manifest,result_document,created_by_membership_id
+      snapshot_schema_version,snapshot_assembler_version,a2_contract_version,as_of_date,engine_version,
+      engine_attestation_id,build_artifact_sha256,source_commit_sha,source_tree_sha,
+      dependency_lock_sha256,runtime_contract_sha256,attestation_sha256,signer_key_id,
+      analysis_status,client_mutation_id,snapshot_sha256,input_sha256,a2_result_sha256,
+      rule_set_manifest_sha256,result_sha256,a2_result_document,rule_set_manifest,
+      result_document,created_by_membership_id
     ) SELECT 'f1200000-0000-4000-8000-000000000001',planting_cycle_id,evidence_snapshot_id,
-      run_contract_version,snapshot_schema_version,snapshot_assembler_version,a2_contract_version,as_of_date,engine_version,analysis_status,
-      'fa100000-0000-4000-8000-000000000001',snapshot_sha256,input_sha256,
+      run_contract_version,snapshot_schema_version,snapshot_assembler_version,a2_contract_version,
+      as_of_date,engine_version,engine_attestation_id,build_artifact_sha256,source_commit_sha,
+      source_tree_sha,dependency_lock_sha256,runtime_contract_sha256,attestation_sha256,signer_key_id,
+      analysis_status,'fa200000-0000-4000-8000-000000000001',snapshot_sha256,input_sha256,
       a2_result_sha256,rule_set_manifest_sha256,result_sha256,a2_result_document,
       rule_set_manifest,result_document,'f3200000-0000-4000-8000-000000000001'
       FROM plant_analysis_runs
@@ -154,13 +267,19 @@ BEGIN
   IF n<>1 THEN RAISE EXCEPTION 'Tenant A run visibility mismatch: %',n; END IF;
   INSERT INTO plant_analysis_runs (
     tenant_id,planting_cycle_id,evidence_snapshot_id,run_contract_version,
-    snapshot_schema_version,snapshot_assembler_version,a2_contract_version,as_of_date,engine_version,analysis_status,client_mutation_id,snapshot_sha256,
-    input_sha256,a2_result_sha256,rule_set_manifest_sha256,result_sha256,
-    a2_result_document,rule_set_manifest,result_document,created_by_membership_id
+    snapshot_schema_version,snapshot_assembler_version,a2_contract_version,as_of_date,engine_version,
+    engine_attestation_id,build_artifact_sha256,source_commit_sha,source_tree_sha,
+    dependency_lock_sha256,runtime_contract_sha256,attestation_sha256,signer_key_id,
+    analysis_status,client_mutation_id,snapshot_sha256,input_sha256,a2_result_sha256,
+    rule_set_manifest_sha256,result_sha256,a2_result_document,rule_set_manifest,
+    result_document,created_by_membership_id
   ) SELECT tenant_id,planting_cycle_id,evidence_snapshot_id,run_contract_version,
-    snapshot_schema_version,snapshot_assembler_version,a2_contract_version,as_of_date,engine_version,analysis_status,'fb100000-0000-4000-8000-000000000001',
-    snapshot_sha256,input_sha256,a2_result_sha256,rule_set_manifest_sha256,result_sha256,
-    a2_result_document,rule_set_manifest,result_document,created_by_membership_id
+    snapshot_schema_version,snapshot_assembler_version,a2_contract_version,as_of_date,engine_version,
+    engine_attestation_id,build_artifact_sha256,source_commit_sha,source_tree_sha,
+    dependency_lock_sha256,runtime_contract_sha256,attestation_sha256,signer_key_id,
+    analysis_status,'fb100000-0000-4000-8000-000000000001',snapshot_sha256,input_sha256,
+    a2_result_sha256,rule_set_manifest_sha256,result_sha256,a2_result_document,
+    rule_set_manifest,result_document,created_by_membership_id
     FROM plant_analysis_runs WHERE tenant_id='f1100000-0000-4000-8000-000000000001'
     LIMIT 1;
 END;
