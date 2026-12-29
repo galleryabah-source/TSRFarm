@@ -52,6 +52,17 @@ CREATE TABLE tsrfarm.cime_care_task_completion_receipts (
 CREATE INDEX cime_consumer_inbox_received_idx
   ON tsrfarm.cime_consumer_inbox (received_at, id);
 
+-- The receipt is tenant-owned data. The consumer is a narrowly privileged
+-- cross-tenant service, so give only this capability role an explicit service
+-- policy while retaining ENABLE + FORCE RLS for every other access path.
+ALTER TABLE tsrfarm.cime_care_task_completion_receipts ENABLE ROW LEVEL SECURITY;
+ALTER TABLE tsrfarm.cime_care_task_completion_receipts FORCE ROW LEVEL SECURITY;
+CREATE POLICY cime_consumer_receipt_service_access
+  ON tsrfarm.cime_care_task_completion_receipts
+  FOR ALL TO cime_event_consumer
+  USING (true)
+  WITH CHECK (true);
+
 REVOKE ALL ON TABLE tsrfarm.cime_consumer_inbox FROM PUBLIC, app_runtime, cime_monitor_worker;
 REVOKE ALL ON TABLE tsrfarm.cime_care_task_completion_receipts FROM PUBLIC, app_runtime, cime_monitor_worker;
 GRANT SELECT, INSERT ON TABLE tsrfarm.cime_consumer_inbox TO cime_event_consumer;
