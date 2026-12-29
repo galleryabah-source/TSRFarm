@@ -64,8 +64,17 @@ test("A26 policy contract route identities exactly match Fastify registrations",
         assert.equal(route.permission, null, `unreviewed route must not claim a permission: ${route.method} ${route.path}`);
       } else {
         assert.notEqual(route.policyKind, "unclassified", `reviewed route must have an explicit policy: ${route.method} ${route.path}`);
+        assert.ok(route.sourceModule?.length, `reviewed route must identify its handler module: ${route.method} ${route.path}`);
+        assert.ok(route.additionalGuard?.length, `reviewed route must document its implemented guard: ${route.method} ${route.path}`);
+        if (route.policyKind.startsWith("tenant_permission")) {
+          assert.ok(route.permission?.length, `tenant route must declare its implemented permission: ${route.method} ${route.path}`);
+        } else {
+          assert.equal(route.permission, null, `non-tenant route must not declare a tenant permission: ${route.method} ${route.path}`);
+        }
       }
     }
+    assert.equal(contract.routes.filter(route => route.reviewStatus === "REVIEWED").length, contract.inventoryCount,
+      "every route identity must have a reviewed handler-derived authorization policy before A26 acceptance");
   } finally {
     await app.close();
   }
