@@ -1,4 +1,4 @@
-\\set ON_ERROR_STOP on
+\set ON_ERROR_STOP on
 BEGIN;
 SET LOCAL search_path TO tsrfarm;
 
@@ -92,4 +92,4 @@ $revoked_visibility$;
 RESET ROLE;
 
 ROLLBACK;
-\\echo 'Plant-analysis engine build attestation registry checks passed.'
+\echo 'Plant-analysis engine build attestation registry checks passed.'
