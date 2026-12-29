@@ -805,3 +805,23 @@ Added `database/migrations/0069_a19_revision_bridge_definer_owner.sql`:
 Extended `database/tests/runtime_security_smoke.sql` to require the exact A19 function owner, restricted role attributes, required SELECT/INSERT privileges, and absence of UPDATE/DELETE on the bridge table. Existing API PostgreSQL integration creates a revision-2 verification audit and asserts the trigger-generated bridge is present and continuity is intact; this now exercises the dedicated owner under the normal tenant request context.
 
 Acceptance remains pending exact-head PostgreSQL migration/RLS, API PostgreSQL integration, and disposable staging rehearsal. No production database was changed.
+
+### A3 rule-governance SECURITY DEFINER owner hardening (migration 0070)
+
+A further owner review found five SECURITY DEFINER trigger functions created by migration 0053 without an explicit owner assignment:
+- `guard_plant_analysis_rule_set_identity()`
+- `guard_plant_analysis_rule_revision()`
+- `guard_plant_analysis_rule_review()`
+- `guard_plant_analysis_rule_child_mutation()`
+- `record_plant_analysis_rule_lifecycle_event()`
+
+Added migration `0070_plant_analysis_rule_guard_definer_owner.sql` and dedicated role `app_plant_analysis_rule_guard` with NOLOGIN, NOINHERIT, NOSUPERUSER, NOBYPASSRLS, NOCREATEDB and NOCREATEROLE. The role receives:
+- SELECT on the rule-set, revision, source, review, fixture and approved-evidence relations.
+- Column-level UPDATE on `plant_analysis_rule_sets.id` only, required by the existing publication transition's `SELECT ... FOR UPDATE` row lock; no table-level UPDATE or other column UPDATE.
+- INSERT only on rule lifecycle events and maintenance audit events.
+- USAGE/SELECT only on the maintenance audit serial sequence used by the lifecycle audit trigger.
+- No schema CREATE after ownership transfer.
+
+All five SECURITY DEFINER functions are assigned to this role. The migration does not change API permissions or published rule content. Runtime security smoke now asserts the five exact function owners, restricted role attributes, membership isolation, reviewed relation grants, absence of unrelated write privileges, the single row-lock column privilege, and exact audit-sequence privileges.
+
+The API CI, Database CI and disposable staging migration runners now include migration 0070. The migration directory and all three runner inventories contain 69 canonical migrations (there is no migration 0027). Exact-head PostgreSQL migration/RLS, approved rule-set lifecycle smoke, API integration and disposable rehearsal are pending for this new candidate. No production database was changed.
