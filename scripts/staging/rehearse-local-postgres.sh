@@ -155,15 +155,21 @@ for test_file in \
   offline_sync_schema_smoke.sql \
   bootstrap_quota_lifecycle_smoke.sql \
   tenant_rls_smoke.sql \
+  sync_device_identity_smoke.sql \
   knowledge_maintenance_schema_smoke.sql \
   cime_monitor_worker_smoke.sql \
   cime_outbox_dispatcher_smoke.sql \
-  sync_device_identity_smoke.sql \
   production_costing_policy_smoke.sql \
   costing_decision_evidence_smoke.sql \
   costing_run_snapshot_registry_smoke.sql; do
   psql_file "database/tests/$test_file"
 done
+PGPASSWORD=ci-only-not-for-production PGOPTIONS="-c search_path=tsrfarm" \
+  docker exec -i \
+    -e PGPASSWORD=ci-only-not-for-production \
+    -e PGOPTIONS="-c search_path=tsrfarm" \
+    "$CONTAINER_NAME" psql -X -v ON_ERROR_STOP=1 -h 127.0.0.1 -U app_runtime_ci -d "$DB_NAME" \
+    < "$ROOT_DIR/database/tests/tenant_rls_runtime_login_smoke.sql"
 psql_file "database/tests/issuer_aware_identity_smoke.sql"
 psql_file "database/tests/tenant_rls_catalog_smoke.sql"
 PGHOST=127.0.0.1 PGPORT="$HOST_PORT" PGUSER=postgres PGPASSWORD="$POSTGRES_PASSWORD" PGDATABASE="$DB_NAME" \
