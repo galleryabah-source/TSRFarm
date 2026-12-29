@@ -484,3 +484,14 @@ The 65 unmapped entries decompose as:
 **Recommended next execution order:** (1) classify the two public and one identity routes with the correct auth contract; (2) map existing integration tests to the 38 GET tenant routes and add only missing tenant/auth probes; (3) group the 24 mutating routes by module and add denied-write state/audit invariance assertions where absent; (4) resolve #88 policy before its role matrix. This reduces false gap counts and avoids duplicate tests.
 
 This is a traceability decomposition based on the A26 contract fields, not a claim that all 65 routes are untested. Security acceptance remains OPEN pending test-to-route mapping and exact-head CI evidence.
+
+### Existing route-authentication evidence mapped after source inspection
+
+Inspected the exact-head API test sources rather than inferring coverage from filenames:
+
+- Routes #1 and #2 (`GET /api/v1/crops`, `GET /api/v1/crops/:code)): `apps/api/test/crops.test.ts` exercises unauthenticated requests and verifies published PostgreSQL view access, parameterized search, pagination, invalid query rejection before database access, and 404 for missing/unpublished crop profile. These are intentionally public routes; the meaningful negative assertions are input-validation and unpublished-resource behavior, not tenant-role denial.
+- Route #3 (`GET /api/v1/identity/me`): `apps/api/test/identity.test.ts` verifies missing and malformed bearer credentials return 401 before database access. `apps/api/test/identity.integration.test.ts` verifies issuer+subject binding, foreign issuer rejection, active membership/tenant filtering, suspended user denial and identity-lock serialization. `apps/api/test/oidc.test.ts` covers signature, issuer, audience, expiry, unknown key ID, missing subject, unsupported algorithm and malformed token rejection.
+
+These three routes therefore have concrete existing test evidence despite their empty `negativeTest` fields in the A26 route contract. This confirms that the 65-entry unmapped count is a contract traceability gap, not a count of untested routes. Do not add duplicate route tests merely to populate the field. A future contract enhancement should distinguish `authEvidence` / `positiveEvidence` from `negativeTest`, and should link exact test names rather than only a free-form description.
+
+No test source or runtime behavior was changed in this mapping pass.
