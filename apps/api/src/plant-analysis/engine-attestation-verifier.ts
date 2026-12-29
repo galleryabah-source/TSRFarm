@@ -124,6 +124,10 @@ function validBuildInfo(value: unknown): value is EngineBuildInfo {
     value.entrypoint === "apps/api/dist/server.js";
 }
 
+export function isValidEngineBuildInfo(value: unknown): value is EngineBuildInfo {
+  return validBuildInfo(value);
+}
+
 function parseTrustStore(raw: Uint8Array, expectedDigest: string): EngineTrustStore | null {
   if (!isDigest(expectedDigest) || sha256(raw) !== expectedDigest) return null;
   try {
