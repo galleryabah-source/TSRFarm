@@ -292,3 +292,15 @@ The operations integration test now also checks two media endpoints:
 - Upload confirmation: a viewer receives 403; the test compares consumed-intent state, media-asset rows and audit counts before/after. The assigned field worker then proceeds through the existing successful confirmation flow.
 
 The A26 contract links these checks to route #52 and #53. Explicit negative-test traceability is now **16/116 route identities (13.8%)**. This is route-level traceability only; exact-commit API PostgreSQL integration CI remains the execution proof.
+
+
+### Plant-health conditional assessment denial tests
+
+The cultivation integration test now verifies both sides of the conditional assessment policy on route #95:
+
+- A viewer attempting an AI-assisted differential assessment receives 403.
+- A field worker attempting an `expert_review` confirmation receives 403 because expert confirmation is restricted to agronomist, owner or admin roles.
+
+For both denials, tenant-scoped `plant_health_assessments` and `audit_logs` counts are compared before and after and must remain unchanged. The existing field-worker AI-assisted differential path and agronomist expert-review path remain as positive controls.
+
+Explicit negative-test traceability is now **17/116 route identities (14.7%)**. CI is still required to execute these additions on the exact candidate commit.
