@@ -168,7 +168,13 @@ BEGIN
      OR (SELECT count(*) FROM tsrfarm.sync_devices) <> 1
      OR (SELECT count(*) FROM tsrfarm.sync_device_credentials) <> 1
      OR (SELECT count(*) FROM tsrfarm.sync_device_enrollment_challenges) <> 1 THEN
-    RAISE EXCEPTION 'Beta sync/device RLS visibility mismatch';
+    RAISE EXCEPTION
+      'Beta sync/device RLS visibility mismatch: operations %, changes %, devices %, credentials %, challenges %',
+      (SELECT count(*) FROM tsrfarm.sync_operations),
+      (SELECT count(*) FROM tsrfarm.sync_changes),
+      (SELECT count(*) FROM tsrfarm.sync_devices),
+      (SELECT count(*) FROM tsrfarm.sync_device_credentials),
+      (SELECT count(*) FROM tsrfarm.sync_device_enrollment_challenges);
   END IF;
   IF farm_count <> 1 OR audit_count <> 1 OR plot_count <> 1
      OR cycle_count <> 1 OR observation_count <> 1 THEN
