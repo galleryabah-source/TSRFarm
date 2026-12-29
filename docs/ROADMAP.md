@@ -535,3 +535,6 @@ Review records persist reviewer membership, role, rationale, selected candidate/
 A22.4c sequencing note: PR #287 depends on the A21 registry (0067), not on the separate A22.5 runtime run-binding migration 0068 in PR #284. This keeps release admission and runtime enforcement independently reviewable; canonical migration runners in this PR include 0069 only after 0067.
 
 A22.4d test hardening: added deterministic synthetic-key coverage for active/retired key states, explicit historical verification, revoked/unpublished projection absence and trust-store digest tampering. Production key rotation/revocation drills remain pending.
+
+
+A22.4a base-image provenance: committed the official Node 22.24.0-bookworm-slim OCI index and linux/amd64 child-manifest digests in `release/base-images.lock.json`; both Docker stages are digest-pinned. The build-info generator embeds the base-image lock hash and platform metadata, OCI labels repeat the values, and OCI CI verifies the pinned index and platform manifest against the registry before the image build. Exact-head CI pending; no image publication or deployment.
