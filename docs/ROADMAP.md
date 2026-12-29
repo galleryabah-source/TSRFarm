@@ -520,3 +520,13 @@ Review records persist reviewer membership, role, rationale, selected candidate/
 - Synthetic tests use ephemeral in-memory keys and cover valid signature, source/artifact mismatch, invalid OIDC identity, invalid key type and invalid timestamps.
 - This is not a running signer service. Durable OIDC `jti` replay prevention, external key custody, independent OCI artifact verification and A21 release-operator insertion remain pending.
 - No paid service, key, secret, production credential, registry write, image publication, merge or deployment.
+
+
+### A22.4c — Independent admission and replay protection — 2026-12-29
+
+- Added a fail-closed admission orchestrator that verifies GitHub OIDC identity before artifact inspection, requires digest-qualified OCI references, validates embedded build-info/source identity, delegates signing to an isolated signer adapter, and independently verifies the detached Ed25519 signature against the pinned active trust store before persistence.
+- Added a PostgreSQL repository adapter that uses one transaction and `SET LOCAL ROLE tsrfarm_release_admission` to insert the A21 attestation and A22.4c replay event atomically; a failure rolls back both writes.
+- Added migration 0069 with immutable replay events and unique OIDC `jti`, repository/run/attempt and attestation constraints. The admission role has no revocation authority and no runtime access.
+- Added SQL smoke tests for replay uniqueness, runtime isolation and least privilege; added API, database and disposable staging migration-runner parity for migrations 0067–0069.
+- Added synthetic tests for invalid OIDC, artifact mismatch, invalid signature, replay conflict, database outage and atomic rollback.
+- External OCI registry verifier, isolated signer service, production workload identity, protected GitHub Environment and live integration remain pending. No private key, secret, database login, production registry write, image publication, merge or deployment was provisioned.
