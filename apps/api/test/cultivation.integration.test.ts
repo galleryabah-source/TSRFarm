@@ -644,6 +644,55 @@ test("cultivation lifecycle enforces crop ownership, transitions, observations a
       a13AdminClient.release();
       await a13AdminPool.end();
     }
+
+    // A15 race probe: a metric writer must wait for the observation parent
+    // lock held by an evaluation transaction, then reject after that evaluation
+    // commits. This proves the mutation trigger and API use the same lock fence.
+    const a15Pool=new Pool({connectionString:process.env.DATABASE_URL,max:2});
+    const a15EvaluationLocker=await a15Pool.connect();
+    const a15MetricWriter=await a15Pool.connect();
+    try{
+      await a15EvaluationLocker.query("BEGIN");
+      await a15EvaluationLocker.query("SELECT set_config('app.tenant_id',$1,true)",[tenantId]);
+      await a15EvaluationLocker.query(
+        "SELECT id FROM observations WHERE tenant_id=$1 AND id=$2 FOR UPDATE",
+        [tenantId,a7BaselineId]
+      );
+
+      await a15MetricWriter.query("BEGIN");
+      await a15MetricWriter.query("SELECT set_config('app.tenant_id',$1,true)",[tenantId]);
+      const writerPid=(await a15MetricWriter.query<{pid:number}>("SELECT pg_backend_pid() AS pid")).rows[0].pid;
+      const pendingMetricWrite=a15MetricWriter.query(
+        `UPDATE observation_metrics SET numeric_value=numeric_value+1
+         WHERE tenant_id=$1 AND observation_id=$2 AND id=$3`,
+        [tenantId,a7BaselineId,a8ComparableMetric.baselineMetricRecordId]
+      ).then(()=>null,(error:unknown)=>error);
+
+      let waitingOnParentLock=false;
+      for(let attempt=0;attempt<100;attempt++){
+        const activity=await a15EvaluationLocker.query<{waitEventType:string|null}>(
+          "SELECT wait_event_type AS \"waitEventType\" FROM pg_stat_activity WHERE pid=$1",
+          [writerPid]
+        );
+        if(activity.rows[0]?.waitEventType==="Lock"){waitingOnParentLock=true;break;}
+        await new Promise(resolve=>setTimeout(resolve,10));
+      }
+      assert.equal(waitingOnParentLock,true,"metric writer must block on the observation parent lock");
+
+      await a15EvaluationLocker.query("COMMIT");
+      const concurrentMutationError=await pendingMetricWrite;
+      assert.equal((concurrentMutationError as {code?:string}|null)?.code,"55000");
+      await a15MetricWriter.query("ROLLBACK");
+    }catch(error){
+      await a15EvaluationLocker.query("ROLLBACK").catch(()=>undefined);
+      await a15MetricWriter.query("ROLLBACK").catch(()=>undefined);
+      throw error;
+    }finally{
+      a15EvaluationLocker.release();
+      a15MetricWriter.release();
+      await a15Pool.end();
+    }
+
     const a7EvaluationReplayEvidence=await snapshotRegistryApp.inject({
       method:"POST",url:`/api/v1/tenants/${tenantId}/planting-cycles/${a7CycleId}/plant-analysis/runs/${a7RunId}/advisories/${a7AdvisoryId}/followup-evaluations`,
       headers:{authorization:`Bearer ${roleTokens.agronomist}`},payload:a7EvaluationPayload

@@ -386,3 +386,12 @@ Review records persist reviewer membership, role, rationale, selected candidate/
 - Adds PostgreSQL integration coverage for a valid end-to-end verification.
 - No automatic repair, diagnosis, causal treatment attribution or production mutation.
 - Exact-head CI required; no production deployment or merge.
+
+### A15 — Evidence Mutation Concurrency Fence — 2026-12-29
+
+- Updates the observation-metric immutability trigger to lock canonical observation parent rows before metric INSERT/UPDATE/DELETE.
+- Uses deterministic tenant/observation lock ordering for metric reassignment.
+- Serializes metric writes against the API's baseline/follow-up observation locks used during evidence assembly.
+- Adds database smoke coverage and a PostgreSQL integration race probe that verifies the metric writer waits and is rejected after evaluation commit.
+- No additional runtime function grants, production migration, or deployment.
+- Exact-head CI and owner review required.
