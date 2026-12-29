@@ -649,8 +649,6 @@ export async function registerOperationsRoutes(app: FastifyInstance, pool: Pool)
     (req,reply)=>withTenantContext(req,reply,pool,req.params.tenantId,"harvest:write",async(client,actor)=>{
       const cycle=await cycleState(client,actor.tenantId,req.params.cycleId);
       if(!cycle.rows[0]) return missing("Siklus tanam");
-      if(!["active","harvested"].includes(cycle.rows[0].status))
-        return invalid("CYCLE_NOT_STOCKABLE","Penerimaan stok hanya dapat dilakukan pada siklus aktif atau fase panen.",409);
       const b=req.body, requestHash=digest({cycleId:req.params.cycleId,harvestId:req.params.harvestId,...b});
       const replay=await client.query(
         "SELECT id,quantity_received AS \"quantityReceived\",quantity_available AS \"quantityAvailable\",quantity_unit AS \"quantityUnit\",status FROM harvest_stock_lots WHERE tenant_id=$1 AND client_mutation_id=$2",
@@ -661,6 +659,8 @@ export async function registerOperationsRoutes(app: FastifyInstance, pool: Pool)
           return invalid("IDEMPOTENCY_KEY_REUSED","clientMutationId telah digunakan untuk penerimaan stok berbeda.",409);
         return {body:{data:replay.rows[0],replayed:true}};
       }
+      if(!["active","harvested"].includes(cycle.rows[0].status))
+        return invalid("CYCLE_NOT_STOCKABLE","Penerimaan stok hanya dapat dilakukan pada siklus aktif atau fase panen.",409);
       const harvest=await client.query(
         `SELECT id,quantity_gross,quantity_net,rejected_quantity,quantity_unit,harvested_at
          FROM harvest_records WHERE tenant_id=$1 AND planting_cycle_id=$2 AND id=$3`,
