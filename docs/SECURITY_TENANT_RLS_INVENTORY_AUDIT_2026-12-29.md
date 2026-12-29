@@ -156,3 +156,45 @@ Therefore update the open items as follows:
 
 PR #293 remains Draft/Open and is not merged. Its successful CI does not
 authorize merge, production migration, or deployment.
+
+## 7. Follow-up evidence — expanded actual-login domain probes (2026-12-29)
+
+PR #293 extended the real `app_runtime_ci` session probe beyond the original
+five representative relations. The current test now also checks tenant-scoped
+visibility for:
+- `care_tasks`;
+- `farm_input_items`;
+- `production_costing_policies`;
+- `sync_operations`;
+- `sync_changes`;
+- `sync_devices`;
+- `sync_device_credentials`; and
+- `sync_device_enrollment_challenges`.
+
+For Alpha, it checks cross-tenant INSERT rejection for care tasks, inventory
+items and costing policies, plus unchanged row-count snapshots after those
+attempts. For both Alpha and Beta, it checks tenant-scoped reads of the sync
+and device relations. The no-context transaction checks fail-closed reads
+across these added domains. The same physical PostgreSQL session is reused
+sequentially for Alpha, Beta and no-context transactions.
+
+The test still does not directly assert cross-tenant write invariance for
+sync/device relations. It also does not yet provide full per-table adversarial
+write coverage for all health, soil, media, IoT telemetry, harvest/stock,
+outbox and other tenant-owned relations. These remain explicit open items.
+
+### Exact-head evidence
+
+Tested PR #293 commit:
+`b497eee911a371756d09d3f96832ae6958dcf0c4`
+
+All three push workflows completed successfully for that exact commit:
+- [Database checks — push](https://github.com/galleryabah-source/TSRFarm/actions/runs/52497671523)
+- [API checks — push](https://github.com/galleryabah-source/TSRFarm/actions/runs/52497671471)
+- [Local staging rehearsal — push](https://github.com/galleryabah-source/TSRFarm/actions/runs/52497671438)
+
+This evidence confirms the current test suite and staging rehearsal passed on
+the listed commit. It is not a blanket security acceptance or production
+release approval. PR #293 remains Draft/Open/unmerged; PR #292 remains a
+documentation-only Draft audit. Overall tenant RLS/security acceptance stays
+**OPEN** pending broader adversarial coverage and review.
