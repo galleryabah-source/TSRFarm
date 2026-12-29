@@ -279,7 +279,7 @@ AS $$
         'previousAuditHash',btrim(b.previous_audit_hash),
         'currentAuditHash',btrim(b.current_audit_hash)
       )) AS expected_bridge_hash,
-      plant_analysis_verification_audit_chain_integrity(p_tenant_id,l.id) AS internal_chain
+      internal_chain.chain_status AS internal_chain_status
     FROM lineage l
     LEFT JOIN plant_analysis_verification_revision_bridges b
       ON b.tenant_id=l.tenant_id AND b.current_evaluation_id=l.id
@@ -287,6 +287,8 @@ AS $$
       ON prev_a.tenant_id=b.tenant_id AND prev_a.id=b.previous_audit_id
     LEFT JOIN plant_analysis_verification_audits curr_a
       ON curr_a.tenant_id=b.tenant_id AND curr_a.id=b.current_audit_id
+    LEFT JOIN LATERAL plant_analysis_verification_audit_chain_integrity(p_tenant_id,l.id) internal_chain
+      ON true
   ),
   findings AS (
     SELECT c.*,
@@ -312,7 +314,6 @@ AS $$
               AND later.verification_no>c.actual_previous_audit_no
           )
       END AS bridge_matches,
-      c.internal_chain.chain_status AS internal_chain_status
     FROM checked c
   ),
   summary AS (
