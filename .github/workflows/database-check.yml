@@ -208,6 +208,9 @@ jobs:
       - name: Verify CIME consumer actual LOGIN, RLS and replay idempotency
         run: bash scripts/staging/test-cime-consumer-login-idempotency.sh
 
+      - name: Verify CIME consumer actual LOGIN, RLS and replay idempotency
+        run: bash scripts/staging/test-cime-consumer-login-idempotency.sh
+
       - name: Verify actual LOGIN worker identity and concurrent claim fencing
         run: bash scripts/staging/test-cime-worker-login-concurrency.sh
 
