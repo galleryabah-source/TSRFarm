@@ -665,3 +665,22 @@ Main-branch governance inspection:
 - Do not claim that main has required checks or PR review enforcement. Treat the observed unprotected flag as a release-governance risk. No branch-protection setting was changed because this requires repository-owner approval and adequate integration permission.
 
 A26 acceptance remains OPEN because route #88's least-privilege write policy is unresolved. Exact-head CI success does not resolve that policy decision. No runtime permission, production schema, main branch, or deployment was changed.
+
+### Follow-up static review — verification-audit authorization and database function inventory
+
+The exact route #88 source was re-read at this candidate:
+- POST `/verification-audits` calls `withTenantContext(..., "plant_health:read", ...)`.
+- The handler takes a tenant-scoped advisory transaction lock for the mutation ID, checks idempotent replay, evaluates the referenced evaluation, and inserts a verification audit under the actor membership.
+- Parent identity checks in the evaluation query constrain tenant, cycle, advisory, run and evaluation. The append ledger and idempotency design do not replace an HTTP write-specific permission.
+- The six-role registry grants `plant_health:read` to all six declared roles. Thus this route's current permission gate does not distinguish a read-only viewer from a role intended to append verification evidence.
+- Existing route evidence proves owner append/idempotency and chain behavior; it does not establish denied-write invariance for viewer, field_worker or farm_manager.
+- This is a confirmed least-privilege policy gap in the implemented route contract, not evidence of cross-tenant access or a proven tenant-isolation bypass. No policy change was made.
+
+Database function-security smoke review:
+- The test explicitly checks pinned search_path for a named set of 28 trigger/identity/CIME/costing functions and checks that exactly 28 names are present.
+- It separately enumerates every SECURITY DEFINER function dynamically, rejects unapproved privileged functions, checks the expected count of 16, and constrains PUBLIC and role EXECUTE grants.
+- Residual hardening opportunity: the pinned-search_path check for ordinary (non-SECURITY DEFINER) trigger helpers is name-inventory based. A newly introduced ordinary trigger function omitted from that list may not be detected by that particular assertion. The dynamic SECURITY DEFINER allowlist does not cover this non-SECURITY-DEFINER case.
+- Recommended follow-up is a catalog-driven scan of all trigger functions in schema `tsrfarm` that require pinned search_path, with an explicit reviewed exception allowlist only where technically justified. Do not broaden this to every ordinary SQL function without checking which function categories actually need the setting.
+- This finding is a test-coverage gap; no evidence currently demonstrates an exploitable function.
+
+The latest documentation candidate remains a Draft PR. Its exact-head CI is still running at the time of this review; API build/test, API PostgreSQL integration, build/inspect and both PostgreSQL migration/RLS runs have completed successfully, while browser sync E2E and disposable PostgreSQL rehearsal were still in progress. Do not mark the full seven-check set green until those two complete.
