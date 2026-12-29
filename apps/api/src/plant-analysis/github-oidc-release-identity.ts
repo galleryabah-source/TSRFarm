@@ -1,7 +1,8 @@
 import {
   createRemoteJWKSet,
   jwtVerify,
-  type JWTVerifyGetKey
+  type JWTVerifyGetKey,
+  type JWTPayload
 } from "jose";
 
 export const GITHUB_ACTIONS_OIDC_ISSUER = "https://token.actions.githubusercontent.com";
@@ -98,7 +99,7 @@ export async function verifyGitHubReleaseIdentity(input: {
     return { status: "blocked", reasonCode: "OIDC_CLAIMS_INVALID" };
   }
 
-  let payload;
+  let payload: JWTPayload;
   try {
     const verified = await jwtVerify(token, keySet, {
       issuer: GITHUB_ACTIONS_OIDC_ISSUER,
