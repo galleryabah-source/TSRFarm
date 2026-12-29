@@ -505,3 +505,11 @@ Review records persist reviewer membership, role, rationale, selected candidate/
 - Admission failure blocks only plant-analysis run creation; non-analysis farm workflows remain available.
 - Defines immutable attestation/artifact/source/lock/runtime-contract binding on new run records and preserves legacy rows without fabricated provenance.
 - Contract only. Runtime code, database migration, trust store, signer, admitted artifact and production rollout remain pending A22.4 completion and explicit release gates.
+
+### A22.4a — Immutable base-image pinning — 2026-12-29
+
+- Added `release/base-image-lock.json` with the official Node 22.24.0 Bookworm slim OCI index digest and linux/amd64 child manifest digest.
+- Both Docker build and runtime stages now use the exact index digest, not a mutable tag.
+- Build-info includes the base-image lock SHA-256, index digest, platform and platform manifest digest.
+- OCI CI verifies the registry index's linux/amd64 descriptor against the committed lock and builds explicitly for linux/amd64.
+- Exact-head CI pending. No image publication, signing, admission or deployment.
