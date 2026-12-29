@@ -853,8 +853,7 @@ BEGIN
         'cime_monitor_acknowledge_cancel',
         'cime_claim_outbox_events',
         'cime_ack_outbox_event',
-        'cime_fail_outbox_event',
-        'cime_enqueue_care_task_completed'
+        'cime_fail_outbox_event'
       )
       AND acl.grantee NOT IN (
         p.proowner,
