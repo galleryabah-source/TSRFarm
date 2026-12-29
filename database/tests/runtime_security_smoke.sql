@@ -835,7 +835,8 @@ BEGIN
         'guard_plant_analysis_advisory_followup_link',
         'guard_plant_analysis_advisory_followup_evaluation_link',
         'guard_plant_analysis_advisory_followup_evaluation_revision',
-        'guard_plant_analysis_advisory_followup_evidence_provenance'
+        'guard_plant_analysis_advisory_followup_evidence_provenance',
+        'guard_farm_weather_snapshot_immutability'
       )
   LOOP
     audited_count := audited_count + 1;
@@ -1066,7 +1067,7 @@ BEGIN
   END IF;
 
   IF audited_count <> 28 THEN
-    RAISE EXCEPTION 'Expected twenty-eight audited trigger/identity/CIME/costing functions, found %', audited_count;
+    RAISE EXCEPTION 'Expected twenty-nine audited trigger/identity/CIME/costing/weather functions, found %', audited_count;
   END IF;
 
   -- Enumerate every SECURITY DEFINER function in the application schema, including the fenced cancellation acknowledgement.
@@ -1215,7 +1216,7 @@ BEGIN
     RAISE EXCEPTION 'Restricted runtime role and CI login must inherit required identity lock EXECUTE';
   END IF;
 
-  -- The schema contains exactly forty-nine reviewed application functions, including three A13 evidence helpers, the A17/A18/A19 audit continuity helpers and the A22 run-build identity trigger guard.
+  -- The schema contains exactly fifty reviewed application functions, including three A13 evidence helpers, the A17/A18/A19 audit continuity helpers and the A22 run-build identity trigger guard.
   -- This includes costing and plant-analysis immutable snapshot/run/review/advisory/follow-up trigger functions, including engine build admission binding.
   -- PostgreSQL grants EXECUTE to PUBLIC by default; migrations revoke that
   -- default. Runtime may execute only the two identity-lock entry points, three approved A13 evidence helpers, the A17 audit hash helper, the A18 chain integrity checker and the A19 revision continuity checker.
@@ -1224,7 +1225,7 @@ BEGIN
     FROM pg_proc p
     JOIN pg_namespace n ON n.oid = p.pronamespace
     WHERE n.nspname = 'tsrfarm'
-  ) <> 49 THEN
+  ) <> 50 THEN
     RAISE EXCEPTION 'Unexpected application function inventory; review every new tsrfarm function';
   END IF;
 
