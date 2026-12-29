@@ -38,8 +38,13 @@ BEGIN
   SELECT count(*) INTO observation_count FROM tsrfarm.observations;
   IF (SELECT count(*) FROM tsrfarm.care_tasks) <> 1
      OR (SELECT count(*) FROM tsrfarm.farm_input_items) <> 1
-     OR (SELECT count(*) FROM tsrfarm.production_costing_policies) <> 1 THEN
-    RAISE EXCEPTION 'Alpha care/inventory/costing visibility mismatch';
+     OR (SELECT count(*) FROM tsrfarm.production_costing_policies) <> 1
+     OR (SELECT count(*) FROM tsrfarm.plant_health_cases) <> 1
+     OR (SELECT count(*) FROM tsrfarm.plant_health_assessments) <> 1
+     OR (SELECT count(*) FROM tsrfarm.soil_samples) <> 1
+     OR (SELECT count(*) FROM tsrfarm.soil_test_results) <> 1
+     OR (SELECT count(*) FROM tsrfarm.observation_media_assets) <> 1 THEN
+    RAISE EXCEPTION 'Alpha care/inventory/costing/health/soil/media visibility mismatch';
   END IF;
 
   -- The device identity smoke suite adds one verified Alpha receipt;
@@ -115,6 +120,41 @@ BEGIN
   EXCEPTION WHEN insufficient_privilege THEN NULL;
   END;
   BEGIN
+    INSERT INTO tsrfarm.plant_health_cases
+      (tenant_id,planting_cycle_id,severity,symptom_summary,first_observed_at,created_by_membership_id)
+    VALUES ('20000000-0000-0000-0000-000000000002','20000000-0000-0000-0000-000000000042',
+      'high','Unauthorized Beta health case',now(),'20000000-0000-0000-0000-000000000222');
+    RAISE EXCEPTION 'Cross-tenant plant health case INSERT unexpectedly succeeded';
+  EXCEPTION WHEN insufficient_privilege THEN NULL;
+  END;
+  BEGIN
+    INSERT INTO tsrfarm.soil_samples
+      (tenant_id,plot_id,sample_code,sampled_at,sampling_method,created_by_membership_id)
+    VALUES ('20000000-0000-0000-0000-000000000002','20000000-0000-0000-0000-000000000032',
+      'RLS-UNAUTH-SOIL',now(),'composite','20000000-0000-0000-0000-000000000222');
+    RAISE EXCEPTION 'Cross-tenant soil sample INSERT unexpectedly succeeded';
+  EXCEPTION WHEN insufficient_privilege THEN NULL;
+  END;
+  BEGIN
+    INSERT INTO tsrfarm.observation_media_assets
+      (id,tenant_id,planting_cycle_id,observation_id,storage_bucket,storage_path,content_type,size_bytes,created_by)
+    VALUES ('20000000-0000-0000-0000-000000000901','20000000-0000-0000-0000-000000000002',
+      '20000000-0000-0000-0000-000000000042','20000000-0000-0000-0000-000000000052',
+      'field-evidence','tenants/20000000-0000-0000-0000-000000000002/cycles/20000000-0000-0000-0000-000000000042/observations/unauthorized.jpg',
+      'image/jpeg',512,'20000000-0000-0000-0000-000000000202');
+    RAISE EXCEPTION 'Cross-tenant media INSERT unexpectedly succeeded';
+  EXCEPTION WHEN insufficient_privilege THEN NULL;
+  END;
+  BEGIN
+    INSERT INTO tsrfarm.plant_health_assessments
+      (tenant_id,case_id,assessment_kind,diagnosis_method,candidate_causes,evidence_summary,created_by_membership_id)
+    VALUES ('10000000-0000-0000-0000-000000000001','20000000-0000-0000-0000-000000000092',
+      'differential','manual',jsonb_build_array('fungal'),'Mismatched tenant parent',
+      '10000000-0000-0000-0000-000000000111');
+    RAISE EXCEPTION 'Cross-tenant assessment parent mismatch unexpectedly succeeded';
+  EXCEPTION WHEN foreign_key_violation THEN NULL;
+  END;
+  BEGIN
     INSERT INTO tsrfarm.sync_operations
       (tenant_id,device_id,operation_id,operation_type,payload_hash,status,result)
     VALUES
@@ -138,7 +178,12 @@ BEGIN
 
   IF (SELECT count(*) FROM tsrfarm.care_tasks) <> 1
      OR (SELECT count(*) FROM tsrfarm.farm_input_items) <> 1
-     OR (SELECT count(*) FROM tsrfarm.production_costing_policies) <> 1 THEN
+     OR (SELECT count(*) FROM tsrfarm.production_costing_policies) <> 1
+     OR (SELECT count(*) FROM tsrfarm.plant_health_cases) <> 1
+     OR (SELECT count(*) FROM tsrfarm.plant_health_assessments) <> 1
+     OR (SELECT count(*) FROM tsrfarm.soil_samples) <> 1
+     OR (SELECT count(*) FROM tsrfarm.soil_test_results) <> 1
+     OR (SELECT count(*) FROM tsrfarm.observation_media_assets) <> 1 THEN
     RAISE EXCEPTION 'Domain snapshots changed after denied cross-tenant inserts';
   END IF;
 
@@ -180,8 +225,13 @@ BEGIN
   SELECT count(*) INTO observation_count FROM tsrfarm.observations;
   IF (SELECT count(*) FROM tsrfarm.care_tasks) <> 1
      OR (SELECT count(*) FROM tsrfarm.farm_input_items) <> 1
-     OR (SELECT count(*) FROM tsrfarm.production_costing_policies) <> 1 THEN
-    RAISE EXCEPTION 'Beta care/inventory/costing visibility mismatch';
+     OR (SELECT count(*) FROM tsrfarm.production_costing_policies) <> 1
+     OR (SELECT count(*) FROM tsrfarm.plant_health_cases) <> 1
+     OR (SELECT count(*) FROM tsrfarm.plant_health_assessments) <> 1
+     OR (SELECT count(*) FROM tsrfarm.soil_samples) <> 1
+     OR (SELECT count(*) FROM tsrfarm.soil_test_results) <> 1
+     OR (SELECT count(*) FROM tsrfarm.observation_media_assets) <> 1 THEN
+    RAISE EXCEPTION 'Beta care/inventory/costing/health/soil/media visibility mismatch';
   END IF;
 
   IF (SELECT count(*) FROM tsrfarm.sync_operations) <> 1
@@ -233,8 +283,13 @@ BEGIN
   SELECT count(*) INTO observation_count FROM tsrfarm.observations;
   IF (SELECT count(*) FROM tsrfarm.care_tasks) <> 0
      OR (SELECT count(*) FROM tsrfarm.farm_input_items) <> 0
-     OR (SELECT count(*) FROM tsrfarm.production_costing_policies) <> 0 THEN
-    RAISE EXCEPTION 'No-context care/inventory/costing reads did not fail closed';
+     OR (SELECT count(*) FROM tsrfarm.production_costing_policies) <> 0
+     OR (SELECT count(*) FROM tsrfarm.plant_health_cases) <> 0
+     OR (SELECT count(*) FROM tsrfarm.plant_health_assessments) <> 0
+     OR (SELECT count(*) FROM tsrfarm.soil_samples) <> 0
+     OR (SELECT count(*) FROM tsrfarm.soil_test_results) <> 0
+     OR (SELECT count(*) FROM tsrfarm.observation_media_assets) <> 0 THEN
+    RAISE EXCEPTION 'No-context health/soil/media reads did not fail closed';
   END IF;
 
   IF (SELECT count(*) FROM tsrfarm.sync_operations) <> 0
