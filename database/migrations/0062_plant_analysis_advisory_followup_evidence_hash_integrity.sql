@@ -172,7 +172,7 @@ BEGIN
     NEW.evidence_schema_version,NEW.baseline_observation_id,canonical_baseline_time,
     NEW.followup_observation_id,canonical_followup_time,expected_metrics
   );
-  IF NEW.evidence_hash IS DISTINCT FROM expected_hash THEN
+  IF btrim(NEW.evidence_hash) IS DISTINCT FROM expected_hash THEN
     RAISE EXCEPTION 'A9 evidence hash does not match the canonical evidence payload'
       USING ERRCODE='23514';
   END IF;
