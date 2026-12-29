@@ -497,3 +497,15 @@ Review records persist reviewer membership, role, rationale, selected candidate/
 - Defined canonical signed document, non-circular digest construction, key custody/rotation, A21 registry mapping and fail-closed admission.
 - Requires immutable OCI base-image digest pinning before any signature admission; current A22.3 Dockerfile still uses an exact version tag only.
 - Documentation-only. No signing key, external signer, OIDC secret, admission service or database credential provisioned.
+
+
+### A22.4b.1 — GitHub Actions OIDC identity verifier — 2026-12-29
+
+- Added a reusable verifier using `jose` and GitHub's fixed OIDC JWKS endpoint.
+- Cryptographically validates issuer, audience, expiry, token age and RS256 signature before reading claims.
+- Enforces exact repository and immutable repository/owner IDs, workflow path and workflow revision SHA, protected branch ref, `push` event, branch ref type, GitHub Environment and source commit SHA.
+- Requires OIDC token ID (`jti`), run ID and run attempt; returns normalized builder identity and workflow run URI only after full policy match.
+- Added synthetic tests for valid identity, invalid signature, expiry, wrong audience, PR/fork/ref mismatch, workflow/source mismatch, environment mismatch and malformed input.
+- This is a reusable verification library only. It does not issue tokens, sign artifacts, provide durable replay protection, access the A21 release-operator role or admit a build.
+- No paid service, key, secret, production OIDC credential, registry write, image publication, merge or deployment.
+- Next: A22.4b.2 isolated signer design and durable replay ledger, subject to owner approval for key custody.
