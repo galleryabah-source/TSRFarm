@@ -389,3 +389,34 @@ Keep the outbox on its distinct CIME control-plane test track.
 
 No new runtime probe is claimed by this schema review. Overall tenant
 RLS/security acceptance remains **OPEN**.
+
+
+## 12. Follow-up evidence — expanded actual-login inventory and harvest probes (2026-12-29)
+
+PR #293 at commit `63cfcc7d1f3a860fdea0b818334b25da04045999` extends the actual `app_runtime_ci` session test to tenant-scoped visibility checks for:
+- `farm_input_movements`;
+- `harvest_records`;
+- `farm_ledger_entries`;
+- `harvest_stock_lots`;
+- `harvest_stock_sales`; and
+- `harvest_stock_movements`.
+
+The test checks Alpha and Beta visibility and no-context fail-closed reads for these relations. It also attempts cross-tenant INSERTs for farm input movements, harvest stock lots, harvest stock sales, harvest stock movements and harvest records. Stock-lot UPDATE checks exercise the permitted Alpha balance update and verify that an update targeting a Beta lot affects zero rows under Alpha context.
+
+### Exact-head completed CI evidence
+
+Tested commit:
+`63cfcc7d1f3a860fdea0b818334b25da04045999`
+
+Completed successful push workflow runs:
+- [Database checks](https://github.com/galleryabah-source/TSRFarm/actions/runs/52501055929) — including the actual runtime-login and pooled-session reuse step.
+- [API checks](https://github.com/galleryabah-source/TSRFarm/actions/runs/52501055885) — API build/unit tests, PostgreSQL integration, browser sync E2E and container image build.
+- [Local staging rehearsal](https://github.com/galleryabah-source/TSRFarm/actions/runs/52501055931).
+
+Additional runs for the same commit were observed in progress during this audit and are not represented as completed evidence here.
+
+### Remaining boundary
+
+This expands the actual-login probes but does not establish complete adversarial coverage for every tenant-owned relation. In particular, the current test does not yet provide full cross-tenant write and side-effect invariance coverage for every inventory, harvest, ledger, health, soil, media, IoT and synchronization operation. The CIME outbox remains a separate platform control-plane security concern, not a tenant-owned RLS table.
+
+PR #293 remains Draft/Open/unmerged. PR #292 remains Draft/Open and documentation-only. Overall tenant RLS/security acceptance remains **OPEN**. No merge, production migration, production configuration change or deployment is authorized by these test results.
