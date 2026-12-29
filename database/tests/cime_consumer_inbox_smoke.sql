@@ -1,6 +1,26 @@
 \set ON_ERROR_STOP on
 BEGIN;
 
+DO $rls$
+BEGIN
+  IF NOT EXISTS (
+    SELECT 1 FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace
+    WHERE n.nspname='tsrfarm' AND c.relname='cime_care_task_completion_receipts'
+      AND c.relrowsecurity AND c.relforcerowsecurity
+  ) THEN
+    RAISE EXCEPTION 'Tenant-owned CIME consumer receipts must ENABLE and FORCE RLS';
+  END IF;
+  IF NOT EXISTS (
+    SELECT 1 FROM pg_policies
+    WHERE schemaname='tsrfarm' AND tablename='cime_care_task_completion_receipts'
+      AND policyname='cime_consumer_receipt_service_access'
+      AND roles @> ARRAY['cime_event_consumer']::name[]
+  ) THEN
+    RAISE EXCEPTION 'Dedicated CIME consumer RLS service policy is missing';
+  END IF;
+END;
+$rls$;
+
 DO $privileges$
 BEGIN
   IF NOT has_table_privilege('cime_event_consumer','tsrfarm.cime_consumer_inbox','INSERT')
