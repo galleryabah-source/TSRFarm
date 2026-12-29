@@ -25,6 +25,7 @@ import { registerPlantAnalysisRunLedgerRoutes } from "./routes/plant-analysis-ru
 import { registerPlantAnalysisReviewRoutes } from "./routes/plant-analysis-review-ledger.js";
 import { registerPlantAnalysisAdvisoryRoutes } from "./routes/plant-analysis-advisory-ledger.js";
 import { registerPlantAnalysisAdvisoryFollowupRoutes } from "./routes/plant-analysis-advisory-followups.js";
+import { registerPlantAnalysisIntegrityMonitoringRoutes } from "./routes/plant-analysis-integrity-monitoring.js";
 import { registerSoilHealthRoutes } from "./routes/soil-health.js";
 import { registerSyncRoutes } from "./routes/sync.js";
 import { registerDeviceRoutes } from "./routes/devices.js";
@@ -132,6 +133,7 @@ export function buildApp(pool: Pool): FastifyInstance {
   app.register(async (instance) => registerPlantAnalysisReviewRoutes(instance, pool));
   app.register(async (instance) => registerPlantAnalysisAdvisoryRoutes(instance, pool));
   app.register(async (instance) => registerPlantAnalysisAdvisoryFollowupRoutes(instance, pool));
+  app.register(async (instance) => registerPlantAnalysisIntegrityMonitoringRoutes(instance, pool));
   app.register(async (instance) => registerSoilHealthRoutes(instance, pool));
   app.register(async (instance) => registerSyncRoutes(instance, pool));
   app.register(async (instance) => registerDeviceRoutes(instance, pool));
