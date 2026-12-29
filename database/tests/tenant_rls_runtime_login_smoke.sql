@@ -380,6 +380,7 @@ BEGIN
   SELECT count(*) INTO cycle_count FROM tsrfarm.planting_cycles;
   SELECT count(*) INTO observation_count FROM tsrfarm.observations;
 
+  IF (SELECT count(*) FROM tsrfarm.care_tasks) <> 0
      OR (SELECT count(*) FROM tsrfarm.farm_input_movements) <> 0
      OR (SELECT count(*) FROM tsrfarm.harvest_records) <> 0
      OR (SELECT count(*) FROM tsrfarm.farm_ledger_entries) <> 0
