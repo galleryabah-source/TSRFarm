@@ -466,3 +466,10 @@ Review records persist reviewer membership, role, rationale, selected candidate/
 - Bootstrap workflow generates both lockfiles with lifecycle scripts disabled, verifies them, proves clean `npm ci` installation, and commits only the two lockfiles.
 - A22.1 remains pending until the workflow produces and commits both lockfiles and exact-head CI subsequently passes.
 - CI workflows must not switch to `npm ci` before both lockfiles are present and verified.
+
+#### A22.1 execution update
+
+- Bootstrap workflow succeeded with Node.js `v22.24.0` and npm `10.9.4`.
+- Committed API and offline-sync npm lockfile v3 files (97 and 5 package entries respectively); both clean `npm ci --ignore-scripts` installs succeeded.
+- API build/unit, PostgreSQL integration and Browser Sync E2E workflow installation steps now verify lockfile parity and use `npm ci`.
+- Exact-head CI on the workflow migration is the remaining acceptance gate; no production dependency update or deployment.
