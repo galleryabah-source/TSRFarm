@@ -1770,10 +1770,20 @@ test("cultivation lifecycle enforces crop ownership, transitions, observations a
       symptomDetails:"Gejala diamati pada beberapa daun; penyebab belum dipastikan.",
       firstObservedAt:"2026-12-09T03:00:00.000Z"
     };
+    const plantHealthDeniedBefore=await tenantQuery(
+      "SELECT (SELECT count(*)::int FROM plant_health_cases WHERE tenant_id=$1) AS cases, (SELECT count(*)::int FROM audit_logs WHERE tenant_id=$1) AS audits",
+      [tenantId]
+    );
     const viewerCaseDenied=await app.inject({
       method:"POST",url:plantHealthUrl,headers:{authorization:`Bearer ${viewerToken}`},payload:plantHealthPayload
     });
     assert.equal(viewerCaseDenied.statusCode,403);
+    const plantHealthDeniedAfter=await tenantQuery(
+      "SELECT (SELECT count(*)::int FROM plant_health_cases WHERE tenant_id=$1) AS cases, (SELECT count(*)::int FROM audit_logs WHERE tenant_id=$1) AS audits",
+      [tenantId]
+    );
+    assert.deepEqual(plantHealthDeniedAfter.rows[0],plantHealthDeniedBefore.rows[0],
+      "viewer-denied plant-health case creation must not mutate cases or append audit events");
     const plantHealthCreated=await app.inject({method:"POST",url:plantHealthUrl,headers,payload:plantHealthPayload});
     assert.equal(plantHealthCreated.statusCode,201);
     const plantHealthCaseId=plantHealthCreated.json().data.id as string;
@@ -1914,10 +1924,20 @@ test("cultivation lifecycle enforces crop ownership, transitions, observations a
       plantingCycleId:cycleId,sampledAt:"2026-12-09T02:00:00.000Z",sampleDepthCm:20,
       samplingMethod:"composite",sampleNotes:"Five-point composite sample."
     };
+    const soilSampleDeniedBefore=await tenantQuery(
+      "SELECT (SELECT count(*)::int FROM soil_samples WHERE tenant_id=$1) AS samples, (SELECT count(*)::int FROM audit_logs WHERE tenant_id=$1) AS audits",
+      [tenantId]
+    );
     const soilSampleDenied=await soilApp.inject({
       method:"POST",url:soilSamplesUrl,headers:{authorization:`Bearer ${viewerToken}`},payload:soilSamplePayload
     });
     assert.equal(soilSampleDenied.statusCode,403);
+    const soilSampleDeniedAfter=await tenantQuery(
+      "SELECT (SELECT count(*)::int FROM soil_samples WHERE tenant_id=$1) AS samples, (SELECT count(*)::int FROM audit_logs WHERE tenant_id=$1) AS audits",
+      [tenantId]
+    );
+    assert.deepEqual(soilSampleDeniedAfter.rows[0],soilSampleDeniedBefore.rows[0],
+      "viewer-denied soil sample creation must not mutate samples or append audit events");
     const soilSampleCreated=await soilApp.inject({
       method:"POST",url:soilSamplesUrl,headers:{authorization:`Bearer ${roleTokens.field_worker}`},payload:soilSamplePayload
     });
@@ -1929,11 +1949,21 @@ test("cultivation lifecycle enforces crop ownership, transitions, observations a
     assert.equal(soilSampleReplay.statusCode,200);
     assert.equal(soilSampleReplay.json().replayed,true);
     const soilResultUrl=soilSamplesUrl+`/${soilSampleId}/results`;
+    const soilResultDeniedBefore=await tenantQuery(
+      "SELECT (SELECT count(*)::int FROM soil_test_results WHERE tenant_id=$1) AS results, (SELECT count(*)::int FROM audit_logs WHERE tenant_id=$1) AS audits",
+      [tenantId]
+    );
     const soilResultDenied=await soilApp.inject({
       method:"POST",url:soilResultUrl,headers:{authorization:`Bearer ${roleTokens.field_worker}`},
       payload:{parameterCode:"ph_water",parameterLabel:"pH H2O",numericValue:6.2,unit:"pH",analyticalMethod:"Glass electrode"}
     });
     assert.equal(soilResultDenied.statusCode,403);
+    const soilResultDeniedAfter=await tenantQuery(
+      "SELECT (SELECT count(*)::int FROM soil_test_results WHERE tenant_id=$1) AS results, (SELECT count(*)::int FROM audit_logs WHERE tenant_id=$1) AS audits",
+      [tenantId]
+    );
+    assert.deepEqual(soilResultDeniedAfter.rows[0],soilResultDeniedBefore.rows[0],
+      "field-worker-denied soil result creation must not mutate results or append audit events");
     const soilResult=await soilApp.inject({
       method:"POST",url:soilResultUrl,headers:{authorization:`Bearer ${roleTokens.agronomist}`},
       payload:{parameterCode:"ph_water",parameterLabel:"pH H2O",numericValue:6.2,unit:"pH",analyticalMethod:"Glass electrode",referenceMin:5.5,referenceMax:7}
