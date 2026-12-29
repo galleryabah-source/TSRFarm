@@ -222,7 +222,7 @@
       "additionalGuard": "Handler requires the declared tenant permission through withTenantContext and scopes the referenced record/query to actor.tenantId.",
       "sourceModule": "tenants.ts",
       "reviewStatus": "REVIEWED",
-      "negativeTest": null
+      "negativeTest": "tenant.integration.test.ts — requestAfterSuspension and requestAfterTenantSuspension return 403 after tenant membership or tenant status is suspended; role-downgrade serialization also denies the downgraded write with 403."
     },
     {
       "number": 20,
@@ -244,7 +244,7 @@
       "additionalGuard": "withTenantContext requires farm:write; farm reads/updates are constrained by tenant_id and the requested farm identifier.",
       "sourceModule": "tenants.ts",
       "reviewStatus": "REVIEWED",
-      "negativeTest": null
+      "negativeTest": "tenant.integration.test.ts — crossTenantFarmPatch returns 404 for a foreign-tenant farm identifier; before/after state and audit assertions verify no unauthorized mutation."
     },
     {
       "number": 22,
@@ -277,7 +277,7 @@
       "additionalGuard": "withTenantContext requires plot:write; farm and plot lookup predicates include tenant_id.",
       "sourceModule": "tenants.ts",
       "reviewStatus": "REVIEWED",
-      "negativeTest": null
+      "negativeTest": "tenant.integration.test.ts — crossTenantPlotPatch returns 404 for a foreign-tenant plot identifier; parent farm and tenant ownership are checked."
     },
     {
       "number": 25,
@@ -288,7 +288,7 @@
       "additionalGuard": "withTenantContext requires plot:archive; archive mutation is constrained by tenant_id, farm_id and plot_id.",
       "sourceModule": "tenants.ts",
       "reviewStatus": "REVIEWED",
-      "negativeTest": null
+      "negativeTest": "tenant.integration.test.ts — crossTenantPlotArchive returns 404 for a foreign-tenant plot identifier; unauthorized archive state and audit effects are checked."
     },
     {
       "number": 26,
