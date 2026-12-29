@@ -222,6 +222,7 @@ export function verifyEngineBuildAdmission(input: {
   trustStoreBytes: Uint8Array;
   expectedTrustStoreSha256: string;
   registryRow: EngineAttestationRegistryRow | null;
+  allowRetiredKeyForHistoricalVerification?: boolean;
 }): EngineAdmissionResult {
   if (!validBuildInfo(input.buildInfo)) return { status: "blocked", reasonCode: "BUILD_INFO_INVALID" };
   const deployed = input.deployedImageDigest;
@@ -260,7 +261,10 @@ export function verifyEngineBuildAdmission(input: {
     return { status: "blocked", reasonCode: "ATTESTATION_BUILD_IDENTITY_MISMATCH" };
   }
 
-  const signer = trustStore.keys.find(key => key.keyId === row.signer_key_id);
+  const signer = trustStore.keys.find(key =>
+    key.keyId === row.signer_key_id &&
+    (key.status === "active" || (input.allowRetiredKeyForHistoricalVerification === true && key.status === "retired"))
+  );
   if (!signer) return { status: "blocked", reasonCode: "ATTESTATION_KEY_NOT_TRUSTED" };
 
   try {
