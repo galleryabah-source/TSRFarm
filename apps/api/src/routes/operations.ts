@@ -616,6 +616,7 @@ export async function registerOperationsRoutes(app: FastifyInstance, pool: Pool)
                (COALESCE(sales.sold_quantity,0)-(COALESCE(sl.quantity_received,0)-COALESCE(sl.quantity_available,0)))::numeric(18,6) AS sales_variance,
                (COALESCE(movements.movement_sold_quantity,0)-COALESCE(sales.sold_quantity,0))::numeric(18,6) AS movement_sales_variance,
                CASE
+                 WHEN sl.id IS NULL AND COALESCE(orphan_receipt_movement.entry_count,0)>0 THEN 'mismatch'
                  WHEN sl.id IS NULL THEN 'not_received'
                  WHEN abs(COALESCE(sl.quantity_received,0)-COALESCE(h.quantity_net,h.quantity_gross-COALESCE(h.rejected_quantity,0)))>0.000001
                    OR abs(COALESCE(movements.movement_net_quantity,0)-COALESCE(sl.quantity_available,0))>0.000001
