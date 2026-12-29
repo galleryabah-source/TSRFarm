@@ -4,7 +4,7 @@
 BEGIN;
 SET LOCAL search_path TO tsrfarm;
 
-CREATE EXTENSION IF NOT EXISTS pgcrypto WITH SCHEMA tsrfarm;
+CREATE EXTENSION IF NOT EXISTS pgcrypto WITH SCHEMA public;
 
 CREATE FUNCTION plant_analysis_timestamp_utc_text(p_value timestamptz)
 RETURNS text
