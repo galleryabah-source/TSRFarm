@@ -1,6 +1,6 @@
 # A22.5 — Runtime Engine Admission and Immutable Run Binding
 
-**Status:** implementation contract; runtime activation is not enabled.  
+**Status:** runtime gate and immutable run binding implemented on the draft feature branch; exact-head CI and external signer/admission provisioning remain pending. Production analysis admission is not enabled.  
 **Parent:** A22.4 PR #283.  
 **Purpose:** allow a production process to create a new analysis run only when the exact running OCI artifact is admitted by the A21 registry and its Ed25519 signature verifies against an externally managed trust store.
 
@@ -146,12 +146,23 @@ Do not change or reinterpret existing rows.
 
 ## 9. Rollout sequence
 
-1. Implement signature and trust-store verification as pure tested module.
-2. Add process-start capability assessment and non-sensitive status.
-3. Add transaction-local request-time revocation check.
-4. Add forward-only run-ledger migration and immutable binding.
-5. Add integration tests for valid, invalid, revoked, unavailable and cross-tenant cases.
-6. Keep production analysis blocked until A22.4 signer/admission service and trust store are provisioned and at least one legitimate artifact has been admitted.
-7. Enable only after security review and qualified agronomy review of the active rule corpus.
+1. [x] Implement signature and trust-store verification as a pure tested module.
+2. [x] Add process-start capability assessment and non-sensitive status.
+3. [x] Add transaction-local request-time revocation check before run creation.
+4. [x] Add forward-only migration 0068 and immutable run-to-build identity binding.
+5. [x] Add synthetic integration fixture and run-ledger fail-closed database checks; full negative/revocation matrix remains to be expanded.
+6. [ ] Keep production analysis blocked until A22.4 external signer/admission service and trust store are provisioned and at least one legitimate artifact has been admitted.
+7. [ ] Enable only after security review and qualified agronomy review of the active rule corpus.
 
 No signing keys, secrets, production registry rows, deployment or diagnosis activation are created by this contract.
+
+
+## 10. Implementation notes — A22.5a
+
+- `engine-attestation-verifier.ts` performs strict build-info validation, trust-store byte digest validation, JCS digest reconstruction, Ed25519 verification and cross-checks A21 registry/document/deployment identity.
+- `engine-admission-gate.ts` loads build-info and a read-only public-key trust store at process start, verifies the selected published attestation and rechecks the same ID against the non-revoked view for each new run.
+- `/readyz` exposes only the non-sensitive capability state; other application workflows remain available if analysis admission is blocked.
+- New run creation checks admission before any analysis writes and stores the attestation ID, artifact digest, source commit/tree, dependency lock, runtime contract, attestation digest and signer key.
+- Migration 0068 adds nullable provenance fields for legacy rows and a BEFORE INSERT guard that requires a published non-revoked attestation, matches all identity columns and checks the result document's embedded engine identity.
+- The reproducibility manifest verifies the expanded input hash and engine identity. New runs report `build_identity_bound_replay_pending_artifact_retention`; legacy runs retain `blocked_missing_engine_artifact_identity`. Artifact retention is not yet proven, so exact replay is not claimed.
+- Tests use synthetic non-production fixtures only. No signing private key, production trust-store, production attestation, image push or deployment is created.
