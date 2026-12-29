@@ -40,7 +40,7 @@ The signing service must reject replayed/expired tokens and enforce a short vali
 
 The OCI image manifest digest is the artifact identity. Record the manifest digest as 64 lowercase hexadecimal characters in A21 `build_artifact_sha256`; the original OCI `sha256:` notation may be retained in the attestation document for clarity.
 
-A22.4 must close the A22.3 base-image limitation before any signature is admitted:
+A22.4a base-image digest pinning is implemented in the stacked A22.4a PR and must pass exact-head CI before any signature is admitted:
 
 - resolve the exact Node base-image OCI manifest digest for the required platform;
 - commit it in a reviewed base-image lock file;
@@ -161,7 +161,7 @@ The admission service uses the restricted release-operator database identity. Th
 ## 10. Delivery gates
 
 - A22.3: local OCI packaging and build-info verification — completed in CI; image not published.
-- A22.4a: pin and verify immutable base-image digests.
+- A22.4a: pin and verify immutable base-image digests — implementation committed; exact-head CI pending.
 - A22.4b: implement external OIDC-aware Ed25519 signer and trust-store lifecycle.
 - A22.4c: implement independent admission verifier and least-privilege A21 insert.
 - A22.4d: test negative identity, tampering, replay, key rotation and revocation cases.
