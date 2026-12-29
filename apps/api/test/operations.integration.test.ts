@@ -3493,7 +3493,7 @@ test("agricultural operations enforce role, assignment, cycle integrity and offl
       harvestRecordId:harvestId,grade:"A",unit:"kg",expectedStockQuantity:10,receivedQuantity:10,
       soldQuantity:4,availableQuantity:6,movementNetQuantity:6,movementSoldQuantity:4,
       receiptVariance:0,movementBalanceVariance:0,salesVariance:0,movementSalesVariance:0,
-      saleCount:2,salesLedgerEntryCount:2,salesLedgerMismatchCount:0,salesMovementMismatchCount:0,orphanSalesLedgerEntryCount:0,orphanSalesMovementCount:0,status:"balanced"
+      saleCount:2,salesLedgerEntryCount:2,salesLedgerMismatchCount:0,salesMovementMismatchCount:0,orphanSalesLedgerEntryCount:0,orphanSalesMovementCount:0,receiptMovementCount:1,receiptMovementVariance:0,orphanReceiptMovementCount:0,status:"balanced"
     }]);
     assert.ok(Array.isArray(performance.json().data.economics));
     const profitability=performance.json().data.profitabilityByCurrency.find((row:{currency:string})=>row.currency==="IDR");
