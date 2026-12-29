@@ -83,3 +83,19 @@ test("unknown acknowledgement defers the whole batch without accepting known ope
   assert.deepEqual(result,{sent:0,deferred:1,rejected:0});
   assert.equal(records.get("a").status,"pending");
 });
+
+
+test("null acknowledgement is treated as malformed and deferred", async () => {
+  const records = new Map([
+    ["a",{operationId:"a",status:"pending",attempts:0,nextAttemptAt:0,createdAt:1}]
+  ]);
+  const outbox = {
+    async pending(){ return [...records.values()]; },
+    async acknowledge(id,ack){ records.set(id,{...records.get(id),status:ack.status}); },
+    async defer(id,nextAttemptAt,lastError){ records.set(id,{...records.get(id),status:"pending",attempts:records.get(id).attempts+1,nextAttemptAt,lastError}); },
+    async enqueue(item){ records.set(item.operationId,item); }
+  };
+  const result=await flushOutbox(outbox,async()=>[null],100,25);
+  assert.deepEqual(result,{sent:0,deferred:1,rejected:0});
+  assert.equal(records.get("a").status,"pending");
+});
