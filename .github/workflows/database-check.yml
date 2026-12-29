@@ -201,7 +201,10 @@ jobs:
 
       - name: Verify CIME outbox dispatcher lease fencing
         run: psql -v ON_ERROR_STOP=1 -f database/tests/cime_outbox_dispatcher_smoke.sql
-\n      - name: Verify CIME consumer inbox idempotency and privilege boundary\n        run: psql -v ON_ERROR_STOP=1 -f database/tests/cime_consumer_inbox_smoke.sql\n
+
+      - name: Verify CIME consumer inbox idempotency and privilege boundary
+        run: psql -v ON_ERROR_STOP=1 -f database/tests/cime_consumer_inbox_smoke.sql
+
       - name: Verify actual LOGIN worker identity and concurrent claim fencing
         run: bash scripts/staging/test-cime-worker-login-concurrency.sh
 
