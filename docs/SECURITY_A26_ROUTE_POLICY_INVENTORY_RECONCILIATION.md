@@ -564,3 +564,16 @@ Added 14 route-level evidence items for #61–#66, #93–#95 and #99–#103. Ins
 - Foreign-tenant plot/cycle probes for plant-health and soil-sample collection.
 
 Evidence for routes #56 (GET harvest collection) and #58 (GET ledger collection) was deliberately removed because the inspected test excerpt did not establish a direct request/assertion for those read routes. They remain classified in the route inventory but are not counted as having structured evidence. This correction avoids overstating route-level test coverage.
+
+### Plant-analysis lifecycle route evidence — A26
+
+Added 26 structured evidence items for routes #67–#92 from direct inspection of the exact-head `cultivation.integration.test.ts` assertions. The evidence maps:
+- Read-only evidence snapshot, knowledge matching and differential responses across all six roles, including cross-tenant cycle denial.
+- Snapshot capture role matrix (owner/admin/agronomist allowed; farm_manager/field_worker/viewer denied), side-effect counts, snapshot detail, engine admission gate, and immutable run/idempotency behavior.
+- Run history, reproducibility manifest, human review authorization, advisory policy validation and advisory lifecycle history/transitions.
+- Follow-up candidate/link/history and evaluation lifecycle, parent-cycle/run binding, role denial, idempotency, revision ordering and concurrency.
+- Evaluation integrity, verification audit append/history, hash-chain tamper detection and revision-continuity bridge tamper detection.
+
+**Route #88 remains explicitly policy-blocked.** The inspected test proves the owner append path, sequential hash chaining and idempotent replay, but does not prove a least-privilege role matrix or denied-write invariance. The handler currently uses `plant_health:read`, which is granted to all six roles. Do not treat this structured positive-path evidence as acceptance of that permission design. The allowed writer-role policy must be decided before changing runtime permissions or asserting denials.
+
+The evidence categories distinguish successful access, role denials, cross-parent isolation, idempotency, and integrity checks. They do not claim that every role permutation or every failure branch is covered. Exact-head CI remains the execution gate.
