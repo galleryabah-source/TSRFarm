@@ -1,6 +1,9 @@
 #!/usr/bin/env node
 import { readFile } from "node:fs/promises";
-import { resolve } from "node:path";
+import { dirname, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+
+const repositoryRoot = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
 
 const roots = [
   { dir: "apps/api", lock: "apps/api/package-lock.json" },
@@ -13,10 +16,10 @@ function fail(message) {
 }
 
 for (const root of roots) {
-  const manifest = JSON.parse(await readFile(resolve(root.dir, "package.json"), "utf8"));
+  const manifest = JSON.parse(await readFile(resolve(repositoryRoot, root.dir, "package.json"), "utf8"));
   let lock;
   try {
-    lock = JSON.parse(await readFile(resolve(root.lock), "utf8"));
+    lock = JSON.parse(await readFile(resolve(repositoryRoot, root.lock), "utf8"));
   } catch {
     fail(`${root.lock} is missing or invalid JSON; generate and commit it before CI can use npm ci.`);
     continue;
