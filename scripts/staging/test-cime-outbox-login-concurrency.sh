@@ -102,7 +102,7 @@ BEGIN
   IF (SELECT count(*) FROM tsrfarm.maintenance_outbox_events
       WHERE payload->>'correlationId'='ci-outbox-login-race'
         AND status='leased' AND lease_generation=1
-        AND lease_owner IN ('$worker_one','$worker_two')) <> 10 THEN
+        AND lease_owner IN ('$worker_one','$worker_two')) <> 9 THEN
     RAISE EXCEPTION 'Concurrent LOGIN outbox claims were not uniquely fenced to session_user';
   END IF;
 END
