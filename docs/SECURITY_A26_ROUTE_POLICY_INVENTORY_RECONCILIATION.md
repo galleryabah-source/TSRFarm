@@ -429,3 +429,29 @@ A direct review of `apps/api/src/routes/plant-analysis-verification-audits.ts`, 
 - The append itself is transaction-scoped, uses a tenant-scoped ledger query, and relies on database append-only/hash-chain controls. These properties do not establish least-privilege authorization at the HTTP boundary.
 
 No code or permission was changed. Acceptance requires a product policy decision, followed by positive and negative role cases, database/audit invariance on denied requests, and exact-head CI. Until then route #88 remains an explicit open finding.
+
+### Migration-derived function and build-attestation review — 29 December 2026
+
+Reviewed migrations 0018–0020 and 0055, 0064–0068 on the exact candidate tree.
+
+**Function search-path and execution controls**
+- Migration 0018 pins the search path of the listed trigger and identity-lock functions to `pg_catalog, tsrfarm, pg_temp`, keeping the temporary schema last.
+- Migration 0019 revokes PUBLIC execution from the four pre-existing trigger functions it names. Its own comment correctly limits the claim: PostgreSQL's default global function EXECUTE privilege is not revoked per schema by this migration, and future functions require explicit ACL review.
+- Migration 0020 defines `lock_active_tenant_membership(uuid,uuid)` as SECURITY DEFINER with a pinned search path, assigns ownership to the non-login `app_identity_lock` role, revokes PUBLIC execution, and grants execution to `app_runtime`. The function takes tenant and membership share locks and validates issuer/subject-bound active identity before returning membership role.
+- Migration 0064 defines the verification hash helper with a pinned search path and revokes PUBLIC execution; runtime receives EXECUTE for use by the chain-integrity operation. The row guard is trigger-only and PUBLIC execution is revoked.
+- Migration 0065 pins the chain-integrity function search path, revokes PUBLIC execution, and grants runtime execution.
+- Migration 0066 pins the continuity-check and trigger-function search paths; PUBLIC execution is revoked from the bridge guard and SECURITY DEFINER bridge-link function. The continuity function is granted to runtime.
+
+**Build-attestation and run provenance**
+- Migration 0067 separates release admission from application runtime. The release operator is NOLOGIN and receives SELECT/INSERT on attestation and revocation ledgers, with mutation privileges revoked. Runtime receives SELECT only through the published, security-barrier view owned by a dedicated NOLOGIN reader role; the underlying tables are not granted to runtime.
+- The attestation migration explicitly states that Ed25519 signature verification occurs in the trusted release-admission workflow. PostgreSQL stores the verified attestation and enforces ledger controls; it does not independently verify the signature. This boundary is accurately documented and must remain explicit in operational claims.
+- Migration 0068 adds engine-build identity to new analysis runs and rejects inserts unless all identity fields match a currently published attestation and the embedded result-document identity. Historical rows remain nullable rather than receiving fabricated provenance.
+- Migration 0055 already applies an immutable-run trigger to UPDATE/DELETE and grants runtime SELECT/INSERT only. Therefore the 0068 insert-time engine identity check is protected from later mutation by the existing run immutability trigger.
+
+**Review boundary / remaining evidence**
+- Source review found consistent pinned search paths and explicit PUBLIC revocations for the inspected SECURITY DEFINER functions. This is not a complete catalog-derived inventory of every function, overload, owner, ACL, sequence, or inherited role across all migrations.
+- The RLS catalog smoke test's five-view allowlist includes the engine-build attestation view and validates its owner/security options. It does not, by itself, establish all base-table grants for every principal; the migration ACLs above were inspected as source.
+- The trusted release operator remains a privileged admission principal. Its credentials/workflow identity, least-privilege provisioning, and revocation authority require operational controls outside the SQL migration.
+- No database permissions, function definitions, runtime handlers, or production objects were changed by this review.
+
+**Assessment:** no confirmed bypass was identified in these inspected migration slices. The remaining assurance task is a catalog-executed function/sequence/ACL inventory on the exact candidate database, including effective privileges and role inheritance, plus exact-head RLS execution evidence. A26 acceptance remains OPEN; route #88 POST verification-audit permission remains a separate unresolved policy decision.
