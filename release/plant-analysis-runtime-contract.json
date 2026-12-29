@@ -20,6 +20,14 @@
     "sourceRevisionLabel": "org.opencontainers.image.revision",
     "engineVersionLabel": "io.tsrfarm.plant-analysis.engine-version",
     "runtimeContractDigestLabel": "io.tsrfarm.plant-analysis.runtime-contract-sha256",
-    "dependencyLockDigestLabel": "io.tsrfarm.plant-analysis.dependency-lock-sha256"
-  }
+    "dependencyLockDigestLabel": "io.tsrfarm.plant-analysis.dependency-lock-sha256",
+    "baseImageLockDigestLabel": "io.tsrfarm.plant-analysis.base-image-lock-sha256",
+    "baseImageIndexDigestLabel": "io.tsrfarm.plant-analysis.base-image-index-digest",
+    "baseImagePlatformLabel": "io.tsrfarm.plant-analysis.base-image-platform",
+    "baseImagePlatformManifestDigestLabel": "io.tsrfarm.plant-analysis.base-image-platform-manifest-digest"
+  },
+  "baseImageLockPath": "release/base-images.lock.json",
+  "baseImagePlatform": "linux/amd64",
+  "baseImageReference": "docker.io/library/node:22.24.0-bookworm-slim",
+  "baseImagePinning": "oci-index-digest-and-platform-manifest-digest"
 }
