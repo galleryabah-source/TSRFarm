@@ -507,7 +507,7 @@ Review records persist reviewer membership, role, rationale, selected candidate/
 - Added pure Ed25519/JCS verifier, process-start admission state, request-time revocation recheck and fail-closed run-creation gate.
 - Added migration 0068 to bind new immutable run rows and result documents to the exact admitted attestation, OCI artifact, source commit/tree, dependency lock, runtime contract, signature digest and signer key. Legacy rows remain nullable and unchanged.
 - Reproducibility manifest now verifies the new identity and reports build identity bound while artifact-retention proof remains pending; exact replay is not claimed.
-- Synthetic integration fixture and database fail-closed tests added. Latest exact-head CI is being repaired after an integration assertion and migration function-inventory mismatch; do not treat A22.5 as accepted until all workflows pass.
+- Synthetic integration fixture and database fail-closed tests added. Exact-head CI passed on `2a820d1ce327d3f78c7686ed3236205e09ee5477`: API build/unit + PostgreSQL integration + Browser Sync E2E, database migration/RLS/security catalog, disposable PostgreSQL staging rehearsal and OCI build identity checks. The PR-event duplicate API run was still pending with no jobs, but the push-triggered API run for the same exact SHA passed.
 - External OIDC signer/admission workflow, production trust-store provisioning, a legitimate admitted production artifact and explicit release approval remain pending. No merge or production rollout.
 
 ### A22.4a — Immutable base-image pinning — 2026-12-29
