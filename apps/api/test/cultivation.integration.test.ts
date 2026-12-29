@@ -56,6 +56,31 @@ test("cultivation lifecycle enforces crop ownership, transitions, observations a
   const pool = new Pool({ connectionString: databaseUrl, max: 1 });
   const adminDatabaseUrl=process.env.DATABASE_URL;
   const adminPool=adminDatabaseUrl?new Pool({connectionString:adminDatabaseUrl,max:1}):null;
+  assert.ok(adminPool, "Admin database connection is required for immutable build-attestation integration fixture");
+  await adminPool.query(`
+    INSERT INTO tsrfarm.plant_analysis_engine_build_attestations (
+      id,engine_version,source_commit_sha,source_tree_sha,build_artifact_sha256,
+      dependency_lock_sha256,runtime_contract_sha256,attestation_sha256,attestation_document,
+      signature_algorithm,attestation_signature,signer_key_id,builder_identity,workflow_run_uri,
+      build_started_at,build_finished_at,admission_verified_by,admission_verification_method,admission_verified_at
+    ) VALUES (
+      '00000000-0000-4000-8000-000000000000','a3-engine-v1',
+      repeat('0',40),repeat('0',40),repeat('0',64),repeat('0',64),repeat('0',64),repeat('0',64),
+      jsonb_build_object(
+        'engineVersion','a3-engine-v1','sourceCommitSha',repeat('0',40),
+        'sourceTreeSha',repeat('0',40),'buildArtifactSha256',repeat('0',64),
+        'dependencyLockSha256',repeat('0',64),'runtimeContractSha256',repeat('0',64),
+        'attestationSha256',repeat('0',64),
+        'workflowRunUri','https://github.com/galleryabah-source/TSRFarm/actions/runs/12345',
+        'signerKeyId','test-only'
+      ),
+      'ed25519',repeat('A',88),'test-only','github-actions://test-fixture',
+      'https://github.com/galleryabah-source/TSRFarm/actions/runs/12345',
+      TIMESTAMPTZ '2026-12-29 00:00:00+00',TIMESTAMPTZ '2026-12-29 00:01:00+00',
+      'test-fixture','github_actions_oidc_ed25519',TIMESTAMPTZ '2026-12-29 00:02:00+00'
+    )
+    ON CONFLICT (id) DO NOTHING
+  `);
   const tenantQuery = async (sql: string, values: unknown[] = []) => {
     const client = await pool.connect();
     try {
