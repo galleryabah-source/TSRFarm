@@ -347,3 +347,14 @@ The new traceability includes:
 **Current explicit negative-test traceability: 33/116 route identities (28.4%).** This is not a claim that only 33 routes have relevant tests or that the other 83 are untested. It is the number of route identities that now have a concrete named negative assertion linked in the A26 JSON. No runtime behavior or production permission was changed by this documentation-only reconciliation.
 
 The latest exact-head CI on the preceding documentation commit passed all four PR workflows, including API PostgreSQL integration and disposable staging rehearsal. The new traceability-only commit triggers a fresh CI cycle; A26 acceptance remains OPEN until that exact head passes and the outstanding policy findings are resolved.
+
+
+### Cross-tenant lifecycle route traceability — 29 December 2026
+
+Further inspection of existing integration assertions linked six additional route identities in the A26 JSON:
+- #4 command center: cross-tenant tenant access is denied (403); the field-worker response also proves financial/inventory fields are redacted.
+- #30 observations, #33 field-guide, #34 events, #35 recovery-timeline, and #36 recovery-intelligence: Alpha cannot read Beta-owned cycle identifiers; each cross-tenant parent-child probe returns 404.
+
+Explicit route-level negative-test traceability is now **39/116 (33.6%)**. These are links to existing assertions, not newly created runtime tests. The evidence map deliberately does not count a positive tenant-scoped response as a negative authorization test. The care-calendar cross-tenant scenario, for example, verifies data separation through an empty/filtered result and is not represented as a denial.
+
+The traceability-only update does not alter handlers, permissions, schema or runtime behavior. Latest exact-head CI before this update had API build/unit, API PostgreSQL integration, Database migration/RLS, OCI build and disposable staging rehearsal passing; browser sync E2E was still running at the time of the prior check. The new commit requires fresh exact-head CI.
