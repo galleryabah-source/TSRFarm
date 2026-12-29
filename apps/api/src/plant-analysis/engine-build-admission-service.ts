@@ -3,7 +3,7 @@ import type {
   EngineBuildInfo,
   EngineAttestationRegistryRow
 } from "./engine-attestation-verifier.js";
-import { isValidEngineBuildInfo, verifyEngineBuildAdmission } from "./engine-attestation-verifier.js";
+import { engineBuildInfoMatches, isValidEngineBuildInfo, verifyEngineBuildAdmission } from "./engine-attestation-verifier.js";
 import {
   verifyGitHubReleaseIdentity,
   type GitHubReleaseIdentityPolicy,
@@ -165,6 +165,8 @@ export async function admitPlantAnalysisEngineBuild(input: {
     return { status: "blocked", reasonCode: "ARTIFACT_VERIFICATION_FAILED" };
   }
   if (!validArtifact(artifact) ||
+      !isValidEngineBuildInfo(input.expectedBuildInfo) ||
+      !engineBuildInfoMatches(artifact.buildInfo, input.expectedBuildInfo) ||
       !/^.+@sha256:[0-9a-f]{64}$/.test(input.artifactReference) ||
       input.artifactReference !== artifact.immutableArtifactUri ||
       artifact.buildInfo.sourceCommitSha !== identity.sourceCommitSha ||
