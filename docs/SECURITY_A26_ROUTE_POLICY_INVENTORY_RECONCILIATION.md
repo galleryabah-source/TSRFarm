@@ -612,3 +612,13 @@ Focused integration assertions have now been added for the three previously unma
 - #96 PATCH plant-health case status: viewer denial with status/audit invariance, owner transition to monitoring, agronomist resolution with required summary, rejection of invalid terminal transition, and foreign-cycle 404.
 
 The tests were added to the existing production-costing, operations and cultivation integration suites. Structured evidence is now mapped to every A26 route identity. This establishes traceability to assertions; exact-head CI must still pass before the evidence is accepted as executed.
+
+### Exact-head CI failure triage — 29 December 2026
+
+The first full seven-check run on A26 evidence-mapping commit `53286c57f0223f6118b48538ea451bd06020b795` completed with five successes and two failures:
+- `api-postgres-integration`: failed in the newly added plant-health status assertions with `ReferenceError: ownerToken is not defined`.
+- `disposable-postgres-rehearsal`: reproduced the same test-code failure after applying the migrations and integration fixtures.
+
+Root cause: the cultivation integration suite names its Alpha owner JWT `token`, not `ownerToken`. The new status lifecycle assertions referenced the wrong local variable three times. Corrected all three references to the existing owner fixture token in commit `4c79225ac43a488bd7efd627b8abb6470d308582`. No production route, permission, migration, or schema was changed.
+
+Other checks on the failed candidate passed, including API build/test, browser sync E2E, build-and-inspect, and both PostgreSQL migration/RLS runs. Runtime RLS smoke, catalog coverage, restricted runtime login checks, and CIME fencing checks emitted passing markers. The two failing integration checks must be rerun on the corrected exact head; no pass is inferred from the prior candidate.
