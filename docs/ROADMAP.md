@@ -473,3 +473,11 @@ Review records persist reviewer membership, role, rationale, selected candidate/
 - Committed API and offline-sync npm lockfile v3 files (97 and 5 package entries respectively); both clean `npm ci --ignore-scripts` installs succeeded.
 - API build/unit, PostgreSQL integration and Browser Sync E2E workflow installation steps now verify lockfile parity and use `npm ci`.
 - Exact-head CI on the workflow migration is the remaining acceptance gate; no production dependency update or deployment.
+
+### A22.2 — Runtime Build Identity Contract — 2026-12-29
+
+- Defines deterministic build-info metadata, canonical runtime contract digest, and deployment-supplied OCI manifest digest.
+- Defines comparison against the admitted A21 published attestation projection.
+- Analysis capability is fail-closed when build identity is absent, revoked, invalid or mismatched; non-analysis farm workflows remain available.
+- Existing runs without artifact identity remain blocked for exact replay; no retroactive provenance is fabricated.
+- Documentation-only gate; no runtime behavior, schema, signing key, production attestation or deployment changes.
