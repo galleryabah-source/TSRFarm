@@ -863,6 +863,33 @@ BEGIN
     RAISE EXCEPTION 'CIME SECURITY DEFINER functions expose EXECUTE outside the monitor capability';
   END IF;
 
+  IF EXISTS (
+    SELECT 1
+    FROM pg_proc p
+    JOIN pg_namespace n ON n.oid = p.pronamespace
+    CROSS JOIN LATERAL aclexplode(
+      COALESCE(p.proacl, acldefault('f', p.proowner))
+    ) acl
+    WHERE n.nspname = 'tsrfarm'
+      AND p.oid = 'tsrfarm.cime_enqueue_care_task_completed(uuid,uuid,uuid,text)'::regprocedure
+      AND acl.grantee NOT IN (
+        p.proowner,
+        (SELECT oid FROM pg_roles WHERE rolname = 'app_runtime')
+      )
+      AND acl.privilege_type = 'EXECUTE'
+  ) THEN
+    RAISE EXCEPTION 'CIME business producer EXECUTE must be restricted to app_runtime and its owner';
+  END IF;
+
+  IF NOT has_function_privilege(
+       'app_runtime', 'tsrfarm.cime_enqueue_care_task_completed(uuid,uuid,uuid,text)', 'EXECUTE'
+     )
+     OR NOT has_function_privilege(
+       'app_runtime_ci', 'tsrfarm.cime_enqueue_care_task_completed(uuid,uuid,uuid,text)', 'EXECUTE'
+     ) THEN
+    RAISE EXCEPTION 'Runtime roles must inherit only the approved care-task outbox producer capability';
+  END IF;
+
   IF NOT has_function_privilege(
        'app_runtime', 'tsrfarm.lock_active_tenant_membership(uuid,uuid)', 'EXECUTE'
      )
