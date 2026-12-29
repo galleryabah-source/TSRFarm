@@ -204,7 +204,7 @@ function matchesBuildIdentity(
       typeof buildStartedAt !== "string" || typeof buildFinishedAt !== "string" ||
       !Number.isFinite(Date.parse(buildStartedAt)) || !Number.isFinite(Date.parse(buildFinishedAt)) ||
       Date.parse(buildFinishedAt) < Date.parse(buildStartedAt) ||
-      !/^https:\/\/github\\.com\/[^/]+\/[^/]+\/actions\/runs\/[1-9][0-9]*$/.test(row.workflow_run_uri) ||
+      !/^https:\/\/github\.com\/[^/]+\/[^/]+\/actions\/runs\/[1-9][0-9]*$/.test(row.workflow_run_uri) ||
       !row.workflow_run_uri.endsWith("/" + runId)) return false;
   return row.engine_version === build.engineVersion &&
     row.source_commit_sha === build.sourceCommitSha &&
