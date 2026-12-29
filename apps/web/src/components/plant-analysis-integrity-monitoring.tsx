@@ -16,6 +16,11 @@ type AuditRecord={
  evidenceSchemaVersion:string;evidenceHash:string|null;verifiedAt:string;
  verifiedByMembershipId:string;previousAuditHash:string|null;auditHash:string;clientMutationId:string;
 };
+type ChainIntegrity={
+ evaluationId:string;eventCount:number|string;validEventCount:number|string;anomalyCount:number|string;
+ chainStatus:"intact"|"tampered"|"empty";latestAuditHash:string|null;
+ anomalies:Array<{auditId:string;verificationNo:number;sequenceMatches:boolean;previousHashMatches:boolean;auditHashMatches:boolean}>;
+};
 type Integrity={
  evaluationId:string;status:"verified"|"integrity_mismatch"|"incomplete_provenance"|
   "legacy_unverifiable"|"unsupported_schema";
@@ -41,6 +46,7 @@ export function PlantAnalysisIntegrityMonitoring({tenantId,role}:{tenantId:strin
  const [items,setItems]=useState<Item[]>([]);
  const [results,setResults]=useState<Record<string,Integrity>>({});
  const [auditHistory,setAuditHistory]=useState<Record<string,AuditRecord[]>>({});
+ const [auditChains,setAuditChains]=useState<Record<string,ChainIntegrity>>({});
  const [busyId,setBusyId]=useState<string|null>(null);
  const [loading,setLoading]=useState(true);
  const [error,setError]=useState("");
@@ -91,8 +97,23 @@ export function PlantAnalysisIntegrityMonitoring({tenantId,role}:{tenantId:strin
    setResults(current=>({...current,[item.evaluationId]:integrity}));
    const history=await request<Envelope<AuditRecord[]>>(path+"?limit=10");
    setAuditHistory(current=>({...current,[item.evaluationId]:history.data}));
-   setNotice(`Audit verifikasi #${audit.verificationNo} tersimpan: ${statusLabels[audit.verificationStatus]??audit.verificationStatus}.`);
+   const chain=await request<Envelope<ChainIntegrity>>(path+"/integrity");
+   setAuditChains(current=>({...current,[item.evaluationId]:chain.data}));
+   setNotice(`Audit #${audit.verificationNo} tersimpan; rantai audit: ${chain.data.chainStatus}.`);
   }catch(e){setError(e instanceof Error?e.message:"Verifikasi bukti gagal dijalankan.");}
+  finally{setBusyId(null);}
+ }
+
+ async function verifyChain(item:Item){
+  setBusyId(item.evaluationId);setError("");setNotice("");
+  try{
+   const path=`/api/v1/tenants/${tenantId}/planting-cycles/${item.cycleId}/plant-analysis/runs/${item.runId}/advisories/${item.advisoryId}/followup-evaluations/${item.evaluationId}/verification-audits/integrity`;
+   const result=await request<Envelope<ChainIntegrity>>(path);
+   setAuditChains(current=>({...current,[item.evaluationId]:result.data}));
+   setNotice(result.data.chainStatus==="intact"
+    ?`Rantai audit utuh: ${result.data.validEventCount} event tervalidasi.`
+    :`PERINGATAN: rantai audit berstatus ${result.data.chainStatus}; anomali ${result.data.anomalyCount}.`);
+  }catch(e){setError(e instanceof Error?e.message:"Pemeriksaan rantai audit gagal.");}
   finally{setBusyId(null);}
  }
 
@@ -109,7 +130,7 @@ export function PlantAnalysisIntegrityMonitoring({tenantId,role}:{tenantId:strin
  if(!canRead)return null;
  return <section className="plant-integrity-monitor" aria-labelledby="plant-integrity-heading">
   <div className="plant-integrity-heading">
-   <div><p className="eyebrow">PLANT ANALYSIS · A17</p><h3 id="plant-integrity-heading">Monitoring integritas dan jejak audit</h3>
+   <div><p className="eyebrow">PLANT ANALYSIS · A18</p><h3 id="plant-integrity-heading">Monitoring integritas dan jejak audit</h3>
     <p className="muted">Indeks evaluasi tindak lanjut lintas siklus pada tenant aktif. Setiap verifikasi dijalankan ulang oleh A14 dan disimpan sebagai event audit immutable.</p></div>
    <button type="button" className="button-quiet" onClick={()=>void load()} disabled={loading||busyId!==null}>Muat ulang</button>
   </div>
@@ -136,6 +157,21 @@ export function PlantAnalysisIntegrityMonitoring({tenantId,role}:{tenantId:strin
       </div>
       <p>{item.summary}</p>
       <small className="muted">Evaluasi {item.evaluationId.slice(0,8)} · Schema {item.evidenceSchemaVersion}</small>
+      {auditChains[item.evaluationId]&&<div className="plant-integrity-checks">
+       <strong>Integritas rantai audit</strong>
+       <span className={auditChains[item.evaluationId].chainStatus==="intact"?"state-pill state-active":"state-pill"}>
+        {auditChains[item.evaluationId].chainStatus==="intact"?"Rantai utuh":
+         auditChains[item.evaluationId].chainStatus==="tampered"?"Terdeteksi anomali":"Belum ada audit"}
+       </span>
+       <small>{auditChains[item.evaluationId].validEventCount} / {auditChains[item.evaluationId].eventCount} event valid · {auditChains[item.evaluationId].anomalyCount} anomali</small>
+       {auditChains[item.evaluationId].anomalies.map(anomaly=><small key={anomaly.auditId}>
+        Event #{anomaly.verificationNo}: {[
+         !anomaly.sequenceMatches?"urutan":null,
+         !anomaly.previousHashMatches?"hash sebelumnya":null,
+         !anomaly.auditHashMatches?"hash event":null
+        ].filter(Boolean).join(", ")}
+       </small>)}
+      </div>}
       {(auditHistory[item.evaluationId]??[]).length>0&&<div className="plant-integrity-checks">
        <strong>Riwayat verifikasi · {(auditHistory[item.evaluationId]??[]).length} event</strong>
        <ul>{(auditHistory[item.evaluationId]??[]).map(audit=><li key={audit.id}>
@@ -155,9 +191,15 @@ export function PlantAnalysisIntegrityMonitoring({tenantId,role}:{tenantId:strin
        {result.verifiedAt&&<small className="muted">Diperiksa {dateLabel(result.verifiedAt)}</small>}
        {result.message&&<small className="muted">{result.message}</small>}
       </div>}
-      <button type="button" disabled={busyId!==null} onClick={()=>void verify(item)}>
-       {busyId===item.evaluationId?"Menyimpan…":result?"Verifikasi ulang & catat audit":"Verifikasi & catat audit"}
-      </button>
+      <div className="plant-integrity-actions">
+       <button type="button" disabled={busyId!==null} onClick={()=>void verify(item)}>
+        {busyId===item.evaluationId?"Menyimpan…":result?"Verifikasi ulang & catat audit":"Verifikasi & catat audit"}
+       </button>
+       {(auditHistory[item.evaluationId]??[]).length>0&&<button type="button" className="button-quiet"
+        disabled={busyId!==null} onClick={()=>void verifyChain(item)}>
+        Periksa rantai audit
+       </button>}
+      </div>
      </article>;
     })}
    </div>}
