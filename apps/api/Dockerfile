@@ -13,6 +13,7 @@ RUN npm ci --prefix apps/api --ignore-scripts --no-audit --no-fund
 COPY apps/api ./apps/api
 COPY release/plant-analysis-runtime-contract.json ./release/plant-analysis-runtime-contract.json
 COPY release/base-image-lock.json ./release/base-image-lock.json
+COPY apps/api/Dockerfile ./apps/api/Dockerfile
 COPY scripts/release/generate-build-info.mjs ./scripts/release/generate-build-info.mjs
 RUN npm run build --prefix apps/api \
  && SOURCE_COMMIT_SHA="$SOURCE_COMMIT_SHA" SOURCE_TREE_SHA="$SOURCE_TREE_SHA" \
