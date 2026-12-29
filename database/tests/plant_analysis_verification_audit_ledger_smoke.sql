@@ -87,9 +87,17 @@ BEGIN
     RAISE EXCEPTION 'A17 verification sequence and idempotency uniqueness constraints are missing';
   END IF;
 
-  PERFORM set_config('app.tenant_id','',true);
+END;
+$plant_analysis_a17_verification_audit_smoke$;
+
+BEGIN;
+SET LOCAL ROLE app_runtime;
+SELECT set_config('app.tenant_id','',true);
+DO $plant_analysis_a17_verification_audit_rls$
+BEGIN
   IF (SELECT count(*) FROM tsrfarm.plant_analysis_verification_audits)<>0 THEN
     RAISE EXCEPTION 'A17 verification audit RLS must fail closed without tenant context';
   END IF;
 END;
-$plant_analysis_a17_verification_audit_smoke$;
+$plant_analysis_a17_verification_audit_rls$;
+COMMIT;
