@@ -1058,7 +1058,7 @@
       "additionalGuard": "Conditional permission: plant_health:assess when diagnosisMethod=expert_review; otherwise plant_health:write. Expert-review path also restricts actor role to agronomist, owner, or admin.",
       "sourceModule": "plant-health.ts",
       "reviewStatus": "REVIEWED",
-      "negativeTest": null
+      "negativeTest": "cultivation.integration.test.ts — viewer AI-assisted assessment and field-worker expert-review attempts return 403; before/after plant_health_assessments and audit_logs counts are equal"
     },
     {
       "number": 96,
