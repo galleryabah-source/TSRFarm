@@ -530,3 +530,6 @@ Review records persist reviewer membership, role, rationale, selected candidate/
 - Added SQL smoke tests for replay uniqueness, runtime isolation and least privilege; added API, database and disposable staging migration-runner parity for migrations 0067–0069.
 - Added synthetic tests for invalid OIDC, artifact mismatch, invalid signature, replay conflict, database outage and atomic rollback.
 - External OCI registry verifier, isolated signer service, production workload identity, protected GitHub Environment and live integration remain pending. No private key, secret, database login, production registry write, image publication, merge or deployment was provisioned.
+
+
+A22.4c sequencing note: PR #287 depends on the A21 registry (0067), not on the separate A22.5 runtime run-binding migration 0068 in PR #284. This keeps release admission and runtime enforcement independently reviewable; canonical migration runners in this PR include 0069 only after 0067.
