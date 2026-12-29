@@ -176,7 +176,7 @@ for test_file in \
   plant_analysis_review_ledger_smoke.sql \
   plant_analysis_advisory_ledger_smoke.sql \
   plant_analysis_advisory_followup_smoke.sql \
-  plant_analysis_advisory_followup_revision_smoke.sql \ 
+  plant_analysis_advisory_followup_revision_smoke.sql \\
   plant_analysis_advisory_followup_evidence_hash_integrity_smoke.sql \
   plant_analysis_advisory_followup_evidence_provenance_smoke.sql \
   plant_analysis_lifecycle_integrity_smoke.sql; do
