@@ -584,6 +584,8 @@ export async function registerOperationsRoutes(app: FastifyInstance, pool: Pool)
             'movementNetQuantity',r.movement_net_quantity,'movementSoldQuantity',r.movement_sold_quantity,
             'receiptVariance',r.receipt_variance,'movementBalanceVariance',r.movement_balance_variance,
             'salesVariance',r.sales_variance,'movementSalesVariance',r.movement_sales_variance,
+            'saleCount',r.sale_count,'salesLedgerEntryCount',r.sales_ledger_entry_count,
+            'salesLedgerMismatchCount',r.sales_ledger_mismatch_count,
             'status',r.reconciliation_status
            ) ORDER BY r.harvested_at DESC,r.id),'[]'::jsonb)
            FROM (
@@ -594,6 +596,9 @@ export async function registerOperationsRoutes(app: FastifyInstance, pool: Pool)
                COALESCE(sl.quantity_available,0)::numeric(18,6) AS available_quantity,
                COALESCE(movements.movement_net_quantity,0)::numeric(18,6) AS movement_net_quantity,
                COALESCE(movements.movement_sold_quantity,0)::numeric(18,6) AS movement_sold_quantity,
+               COALESCE(sales.sale_count,0)::integer AS sale_count,
+               COALESCE(sales.ledger_entry_count,0)::integer AS sales_ledger_entry_count,
+               COALESCE(sales.ledger_mismatch_count,0)::integer AS sales_ledger_mismatch_count,
                (COALESCE(sl.quantity_received,0)-COALESCE(h.quantity_net,h.quantity_gross-COALESCE(h.rejected_quantity,0)))::numeric(18,6) AS receipt_variance,
                (COALESCE(movements.movement_net_quantity,0)-COALESCE(sl.quantity_available,0))::numeric(18,6) AS movement_balance_variance,
                (COALESCE(sales.sold_quantity,0)-(COALESCE(sl.quantity_received,0)-COALESCE(sl.quantity_available,0)))::numeric(18,6) AS sales_variance,
@@ -604,14 +609,33 @@ export async function registerOperationsRoutes(app: FastifyInstance, pool: Pool)
                    OR abs(COALESCE(movements.movement_net_quantity,0)-COALESCE(sl.quantity_available,0))>0.000001
                    OR abs(COALESCE(sales.sold_quantity,0)-(COALESCE(sl.quantity_received,0)-COALESCE(sl.quantity_available,0)))>0.000001
                    OR abs(COALESCE(movements.movement_sold_quantity,0)-COALESCE(sales.sold_quantity,0))>0.000001
+                   OR COALESCE(sales.ledger_mismatch_count,0)>0
                  THEN 'mismatch' ELSE 'balanced'
                END AS reconciliation_status
              FROM harvest_records h
              LEFT JOIN harvest_stock_lots sl ON sl.tenant_id=h.tenant_id
                AND sl.planting_cycle_id=h.planting_cycle_id AND sl.harvest_record_id=h.id
              LEFT JOIN LATERAL (
-               SELECT COALESCE(sum(quantity),0)::numeric(18,6) AS sold_quantity
-               FROM harvest_stock_sales s WHERE s.tenant_id=h.tenant_id
+               SELECT COALESCE(sum(s.quantity),0)::numeric(18,6) AS sold_quantity,
+                 count(*)::integer AS sale_count,
+                 COALESCE(sum(ledger.ledger_count),0)::integer AS ledger_entry_count,
+                 count(*) FILTER (WHERE ledger.ledger_count<>1
+                   OR abs(COALESCE(ledger.ledger_amount,0)-s.total_amount)>0.01
+                   OR ledger.ledger_currency_count<>1
+                   OR ledger.ledger_currency IS DISTINCT FROM s.currency
+                   OR ledger.harvest_sale_category_count<>1)::integer AS ledger_mismatch_count
+               FROM harvest_stock_sales s
+               LEFT JOIN LATERAL (
+                 SELECT count(*)::integer AS ledger_count,
+                   COALESCE(sum(e.amount),0)::numeric(18,2) AS ledger_amount,
+                   count(DISTINCT e.currency)::integer AS ledger_currency_count,
+                   min(e.currency) AS ledger_currency,
+                   count(*) FILTER (WHERE e.category='harvest-sale')::integer AS harvest_sale_category_count
+                 FROM farm_ledger_entries e
+                 WHERE e.tenant_id=s.tenant_id AND e.planting_cycle_id=s.planting_cycle_id
+                   AND e.entry_type='revenue' AND e.evidence->>'sourceSaleId'=s.id::text
+               ) ledger ON true
+               WHERE s.tenant_id=h.tenant_id
                  AND s.planting_cycle_id=h.planting_cycle_id AND s.stock_lot_id=sl.id
              ) sales ON true
              LEFT JOIN LATERAL (
