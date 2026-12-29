@@ -256,3 +256,14 @@ Additional inspected coverage:
 - The A26 structural test validates route identity and metadata shape; it does not itself execute authorization-denial probes.
 
 The earlier statement that the JSON had zero populated `negativeTest` entries describes the pre-reconciliation contract only and is superseded by this update. The route-family gap analysis remains open; do not promote the PR from Draft or declare security acceptance complete based on this mapping alone.
+
+
+### New denied-write invariance assertions
+
+The integration test `apps/api/test/cultivation.integration.test.ts` was hardened on the isolated A26 branch:
+
+- Plant-health case creation: after a viewer receives 403, compare tenant-scoped `plant_health_cases` and `audit_logs` counts before and after.
+- Soil sample creation: after a viewer receives 403, compare tenant-scoped `soil_samples` and `audit_logs` counts before and after.
+- Soil result creation: after a field worker receives 403, compare tenant-scoped `soil_test_results` and `audit_logs` counts before and after.
+
+Each assertion requires exact equality of the relevant data and audit counts, proving that the denied request created neither a domain row nor an audit event. The matching A26 `negativeTest` descriptions were updated to identify these stronger assertions. These are source changes awaiting exact-commit API PostgreSQL integration CI; they are not yet reported as passing.
