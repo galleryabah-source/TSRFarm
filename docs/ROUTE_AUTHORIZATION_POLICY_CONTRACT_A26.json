@@ -93,7 +93,15 @@
       "additionalGuard": "Care alerts are additionally gated by care_task:read; inventory, stock, sales and financial aggregates are additionally gated by ledger:read.",
       "sourceModule": "command-center.ts",
       "reviewStatus": "REVIEWED",
-      "negativeTest": "operations.integration.test.ts — foreignTenantCommandCenter returns 403 when an Alpha owner attempts to access the Beta tenant command center; field-worker response separately redacts finance and inventory fields."
+      "negativeTest": "operations.integration.test.ts — foreignTenantCommandCenter returns 403 when an Alpha owner attempts to access the Beta tenant command center; field-worker response separately redacts finance and inventory fields.",
+      "testEvidence": [
+        {
+          "category": "role_redaction_and_cross_tenant_denial",
+          "file": "apps/api/test/operations.integration.test.ts",
+          "test": "agricultural operations enforce role, assignment, cycle integrity and offline idempotency",
+          "assertion": "Owner receives command-center financial/inventory aggregates; field worker receives 200 with finance/profitability/inventory redacted; Alpha owner accessing Beta tenant returns 403"
+        }
+      ]
     },
     {
       "number": 5,
@@ -104,7 +112,15 @@
       "additionalGuard": "withTenantContext enforces the declared tenant permission; handler scopes referenced cycle/run/evidence records by tenant_id and parent identifiers.",
       "sourceModule": "plant-analysis-integrity-monitoring.ts",
       "reviewStatus": "REVIEWED",
-      "negativeTest": null
+      "negativeTest": null,
+      "testEvidence": [
+        {
+          "category": "positive_access_and_no_store",
+          "file": "apps/api/test/cultivation.integration.test.ts",
+          "test": "cultivation lifecycle enforces crop ownership, transitions, observations and idempotent retries",
+          "assertion": "GET tenant integrity-monitoring returns active_tenant scope, on-demand verification mode, the current evaluation and no-store cache policy"
+        }
+      ]
     },
     {
       "number": 6,
@@ -271,7 +287,15 @@
       "additionalGuard": "withTenantContext requires ledger:read; policy and rule queries are constrained by tenant_id and the requested policy identifier.",
       "sourceModule": "production-costing-policies.ts",
       "reviewStatus": "REVIEWED",
-      "negativeTest": null
+      "negativeTest": null,
+      "testEvidence": [
+        {
+          "category": "positive_access_and_cross_tenant_isolation",
+          "file": "apps/api/test/production-costing-policies.integration.test.ts",
+          "test": "production costing policy lifecycle enforces owner decisions and approval gates",
+          "assertion": "Viewer reads decision-evidence collection and sees owner decision history; foreign-tenant policy ID returns 404"
+        }
+      ]
     },
     {
       "number": 15,
@@ -282,7 +306,15 @@
       "additionalGuard": "withTenantContext requires costing:manage; mutations verify policy ownership by tenant_id and record approval/evidence through tenant-scoped operations.",
       "sourceModule": "production-costing-policies.ts",
       "reviewStatus": "REVIEWED",
-      "negativeTest": "production-costing-policies.integration.test.ts — adminOwnerEvidenceDenied returns 403 with OWNER_DECISION_REQUIRES_TENANT_OWNER for owner-decision evidence (additional role guard)."
+      "negativeTest": "production-costing-policies.integration.test.ts — adminOwnerEvidenceDenied returns 403 with OWNER_DECISION_REQUIRES_TENANT_OWNER for owner-decision evidence (additional role guard).",
+      "testEvidence": [
+        {
+          "category": "additional_role_guard_and_positive_write",
+          "file": "apps/api/test/production-costing-policies.integration.test.ts",
+          "test": "production costing policy lifecycle enforces owner decisions and approval gates",
+          "assertion": "Admin owner-decision evidence is denied with OWNER_DECISION_REQUIRES_TENANT_OWNER; tenant owner can append owner-decision evidence; accounting-review append remains blocked until authority is configured"
+        }
+      ]
     },
     {
       "number": 16,
@@ -293,7 +325,15 @@
       "additionalGuard": "withTenantContext requires costing:manage; mutations verify policy ownership by tenant_id and record approval/evidence through tenant-scoped operations.",
       "sourceModule": "production-costing-policies.ts",
       "reviewStatus": "REVIEWED",
-      "negativeTest": "production-costing-policies.integration.test.ts — farmManager deniedCreate returns 403 when creating a production-costing policy."
+      "negativeTest": "production-costing-policies.integration.test.ts — farmManager deniedCreate returns 403 when creating a production-costing policy.",
+      "testEvidence": [
+        {
+          "category": "role_denial_and_positive_create",
+          "file": "apps/api/test/production-costing-policies.integration.test.ts",
+          "test": "production costing policy lifecycle enforces owner decisions and approval gates",
+          "assertion": "Farm manager policy creation returns 403; owner creates draft policy; duplicate policy version returns 409"
+        }
+      ]
     },
     {
       "number": 17,
@@ -304,7 +344,15 @@
       "additionalGuard": "withTenantContext requires costing:manage; mutations verify policy ownership by tenant_id and record approval/evidence through tenant-scoped operations.",
       "sourceModule": "production-costing-policies.ts",
       "reviewStatus": "REVIEWED",
-      "negativeTest": null
+      "negativeTest": null,
+      "testEvidence": [
+        {
+          "category": "positive_write_and_immutability",
+          "file": "apps/api/test/production-costing-policies.integration.test.ts",
+          "test": "production costing policy lifecycle enforces owner decisions and approval gates",
+          "assertion": "Owner creates valid direct-source costing rule; missing/mismatched denominator returns 400, duplicate category returns 409, and rule mutation after approval is rejected as immutable"
+        }
+      ]
     },
     {
       "number": 18,
@@ -315,7 +363,15 @@
       "additionalGuard": "withTenantContext requires costing:manage; mutations verify policy ownership by tenant_id and record approval/evidence through tenant-scoped operations.",
       "sourceModule": "production-costing-policies.ts",
       "reviewStatus": "REVIEWED",
-      "negativeTest": "production-costing-policies.integration.test.ts — farmManager deniedApproval returns 403 for policy approval."
+      "negativeTest": "production-costing-policies.integration.test.ts — farmManager deniedApproval returns 403 for policy approval.",
+      "testEvidence": [
+        {
+          "category": "role_denial_and_state_transition",
+          "file": "apps/api/test/production-costing-policies.integration.test.ts",
+          "test": "production costing policy lifecycle enforces owner decisions and approval gates",
+          "assertion": "Farm manager approval returns 403; owner approval before required rule returns 409; admin approval succeeds after rule registration; repeated approval after transition returns 409"
+        }
+      ]
     },
     {
       "number": 19,
@@ -484,7 +540,15 @@
       "additionalGuard": "withTenantContext enforces active tenant membership and the declared permission; handler verifies the referenced tenant-owned resource before access or mutation.",
       "sourceModule": "cultivation.ts",
       "reviewStatus": "REVIEWED",
-      "negativeTest": null
+      "negativeTest": null,
+      "testEvidence": [
+        {
+          "category": "six_role_matrix_and_denied_write_invariance",
+          "file": "apps/api/test/cultivation.integration.test.ts",
+          "test": "cultivation lifecycle enforces crop ownership, transitions, observations and idempotent retries",
+          "assertion": "Planting-cycle creation matrix permits owner/admin/farm_manager/agronomist and denies field_worker/viewer; denied roles leave cycle and audit counts unchanged"
+        }
+      ]
     },
     {
       "number": 28,
@@ -495,7 +559,15 @@
       "additionalGuard": "withTenantContext enforces active tenant membership and the declared permission; handler verifies the referenced tenant-owned resource before access or mutation.",
       "sourceModule": "cultivation.ts",
       "reviewStatus": "REVIEWED",
-      "negativeTest": null
+      "negativeTest": null,
+      "testEvidence": [
+        {
+          "category": "six_role_matrix_and_denied_write_invariance",
+          "file": "apps/api/test/cultivation.integration.test.ts",
+          "test": "cultivation lifecycle enforces crop ownership, transitions, observations and idempotent retries",
+          "assertion": "Stage transition matrix permits owner/admin/farm_manager/agronomist and denies field_worker/viewer; denied roles leave cycle event and audit state unchanged"
+        }
+      ]
     },
     {
       "number": 29,
@@ -506,7 +578,15 @@
       "additionalGuard": "withTenantContext enforces active tenant membership and the declared permission; handler verifies the referenced tenant-owned resource before access or mutation.",
       "sourceModule": "cultivation.ts",
       "reviewStatus": "REVIEWED",
-      "negativeTest": null
+      "negativeTest": null,
+      "testEvidence": [
+        {
+          "category": "six_role_matrix_and_denied_write_invariance",
+          "file": "apps/api/test/cultivation.integration.test.ts",
+          "test": "cultivation lifecycle enforces crop ownership, transitions, observations and idempotent retries",
+          "assertion": "Status transition matrix permits owner/admin/farm_manager/agronomist and denies field_worker/viewer; before/after status, cycle-event and audit assertions confirm denied requests have no side effects"
+        }
+      ]
     },
     {
       "number": 30,
@@ -536,7 +616,15 @@
       "additionalGuard": "withTenantContext enforces active tenant membership and the declared permission; handler verifies the referenced tenant-owned resource before access or mutation.",
       "sourceModule": "cultivation.ts",
       "reviewStatus": "REVIEWED",
-      "negativeTest": null
+      "negativeTest": null,
+      "testEvidence": [
+        {
+          "category": "six_role_matrix_and_denied_write_invariance",
+          "file": "apps/api/test/cultivation.integration.test.ts",
+          "test": "cultivation lifecycle enforces crop ownership, transitions, observations and idempotent retries",
+          "assertion": "Observation creation matrix permits owner/admin/farm_manager/agronomist/field_worker and denies viewer; denied viewer request leaves observation and audit counts unchanged; idempotent replay and cross-crop metric rejection are checked"
+        }
+      ]
     },
     {
       "number": 32,
@@ -547,7 +635,15 @@
       "additionalGuard": "withTenantContext enforces active tenant membership and the declared permission; handler verifies the referenced tenant-owned resource before access or mutation.",
       "sourceModule": "cultivation.ts",
       "reviewStatus": "REVIEWED",
-      "negativeTest": null
+      "negativeTest": null,
+      "testEvidence": [
+        {
+          "category": "role_denial_and_idempotency",
+          "file": "apps/api/test/cultivation.integration.test.ts",
+          "test": "cultivation lifecycle enforces crop ownership, transitions, observations and idempotent retries",
+          "assertion": "Viewer observation-media registration returns 403; authorized registration succeeds, replay is idempotent, changed metadata conflicts with 409, and observation history links the media"
+        }
+      ]
     },
     {
       "number": 33,
@@ -691,7 +787,15 @@
       "additionalGuard": "withTenantContext enforces active tenant membership and the declared permission; handler verifies the referenced tenant-owned resource before access or mutation.",
       "sourceModule": "care-calendar.ts",
       "reviewStatus": "REVIEWED",
-      "negativeTest": null
+      "negativeTest": null,
+      "testEvidence": [
+        {
+          "category": "positive_role_access_and_tenant_scope",
+          "file": "apps/api/test/operations.integration.test.ts",
+          "test": "agricultural operations enforce role, assignment, cycle integrity and offline idempotency",
+          "assertion": "Owner, field worker and viewer can read care calendar; calendar filters status/date, enforces 90-day maximum, and Beta tenant result is isolated from Alpha cycle"
+        }
+      ]
     },
     {
       "number": 41,
