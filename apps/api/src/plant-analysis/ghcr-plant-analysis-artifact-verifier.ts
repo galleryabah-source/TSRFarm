@@ -206,7 +206,9 @@ export class GhcrPlantAnalysisArtifactVerifier implements EngineArtifactVerifier
     const headers = new Headers();
     if (accept) headers.set("accept", accept);
     if (this.bearerToken) headers.set("authorization", `Bearer ${this.bearerToken}`);
-    let response = await this.fetcher(url, { headers, redirect: "error" });
+    const blobRequest = new URL(url).pathname.includes("/blobs/");
+    const redirectMode: RequestRedirect = blobRequest ? "follow" : "error";
+    let response = await this.fetcher(url, { headers, redirect: redirectMode });
     if (response.status === 401 && !this.bearerToken) {
       const challenge = parseBearerChallenge(response.headers.get("www-authenticate"));
       const tokenUrl = new URL(challenge.realm);
@@ -221,9 +223,16 @@ export class GhcrPlantAnalysisArtifactVerifier implements EngineArtifactVerifier
       }
       const retryHeaders = new Headers(headers);
       retryHeaders.set("authorization", `Bearer ${token}`);
-      response = await this.fetcher(url, { headers: retryHeaders, redirect: "error" });
+      response = await this.fetcher(url, { headers: retryHeaders, redirect: redirectMode });
     }
     if (!response.ok) throw new Error(`OCI_REGISTRY_HTTP_${response.status}`);
+    if (blobRequest && response.url) {
+      const finalUrl = new URL(response.url);
+      if (finalUrl.protocol !== "https:" ||
+          !["ghcr.io", "pkg-containers.githubusercontent.com", "github-cloud.s3.amazonaws.com"].includes(finalUrl.hostname)) {
+        throw new Error("OCI_BLOB_REDIRECT_NOT_ALLOWLISTED");
+      }
+    }
     return readBounded(response, maxBytes);
   }
 
