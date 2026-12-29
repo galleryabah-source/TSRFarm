@@ -37,9 +37,15 @@ BEGIN
   IF NOT has_function_privilege('app_runtime','tsrfarm.plant_analysis_timestamp_utc_text(timestamptz)','EXECUTE')
      OR NOT has_function_privilege('app_runtime','tsrfarm.plant_analysis_followup_metric_comparisons(uuid,uuid,uuid,text,text)','EXECUTE')
      OR NOT has_function_privilege('app_runtime','tsrfarm.plant_analysis_followup_evidence_sha256(text,uuid,text,uuid,text,jsonb)','EXECUTE')
-     OR has_function_privilege('public','tsrfarm.plant_analysis_timestamp_utc_text(timestamptz)','EXECUTE')
-     OR has_function_privilege('public','tsrfarm.plant_analysis_followup_metric_comparisons(uuid,uuid,uuid,text,text)','EXECUTE')
-     OR has_function_privilege('public','tsrfarm.plant_analysis_followup_evidence_sha256(text,uuid,text,uuid,text,jsonb)','EXECUTE') THEN
+     OR EXISTS (
+       SELECT 1 FROM pg_proc p
+       CROSS JOIN LATERAL aclexplode(COALESCE(p.proacl,acldefault('f',p.proowner))) acl
+       WHERE p.oid IN (
+         'tsrfarm.plant_analysis_timestamp_utc_text(timestamptz)'::regprocedure,
+         'tsrfarm.plant_analysis_followup_metric_comparisons(uuid,uuid,uuid,text,text)'::regprocedure,
+         'tsrfarm.plant_analysis_followup_evidence_sha256(text,uuid,text,uuid,text,jsonb)'::regprocedure
+       ) AND acl.grantee=0 AND acl.privilege_type='EXECUTE'
+     ) THEN
     RAISE EXCEPTION 'A13 helper function ACLs are not least-privilege';
   END IF;
 
