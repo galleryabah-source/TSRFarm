@@ -1026,6 +1026,24 @@ BEGIN
     RAISE EXCEPTION 'A3 rule-governance owner has unexpected write privileges';
   END IF;
 
+  IF NOT has_sequence_privilege(
+       'app_plant_analysis_rule_guard',
+       pg_get_serial_sequence('tsrfarm.maintenance_audit_events', 'id'),
+       'USAGE'
+     )
+     OR NOT has_sequence_privilege(
+       'app_plant_analysis_rule_guard',
+       pg_get_serial_sequence('tsrfarm.maintenance_audit_events', 'id'),
+       'SELECT'
+     )
+     OR has_sequence_privilege(
+       'app_plant_analysis_rule_guard',
+       pg_get_serial_sequence('tsrfarm.maintenance_audit_events', 'id'),
+       'UPDATE'
+     ) THEN
+    RAISE EXCEPTION 'A3 rule-governance owner audit sequence privileges are not least-privilege';
+  END IF;
+
   IF EXISTS (
     SELECT 1
     FROM pg_auth_members m
