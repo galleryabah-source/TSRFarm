@@ -24,7 +24,7 @@ type AuditRow={
  id:string;evaluationId:string;verificationNo:number;verificationStatus:string;
  verifierVersion:string;checks:Check[];evidenceSchemaVersion:string;evidenceHash:string|null;
  verifiedAt:string;verifiedByMembershipId:string;previousAuditHash:string|null;auditHash:string;
- clientMutationId:string;requestHash:string;
+ clientMutationId:string;requestHash:string;cycleId?:string;advisoryId?:string;runId?:string;
 };
 type EvaluationRow={
  id:string;cycleId:string;advisoryId:string;runId:string;baselineObservationId:string;
