@@ -414,3 +414,14 @@ Review records persist reviewer membership, role, rationale, selected candidate/
 - Adds POST to re-run canonical A14 checks and persist the result; GET returns bounded per-evaluation history.
 - Adds API tests for verification, idempotent replay, sequential hash chaining and route isolation; schema smoke verifies FORCE RLS and least-privilege grants.
 - Exact-head API, database/RLS, web and disposable staging CI required. No production migration, merge or deployment.
+
+### A18 — Verification Audit Chain Integrity & Tamper Detection — 2026-12-29
+
+- Adds migration `0065` with a SECURITY INVOKER read-only PostgreSQL chain checker.
+- Recomputes the exact A17 event payload hash for every audit record.
+- Checks monotonic sequence, predecessor hash linkage and stored event hash; returns bounded anomaly details.
+- Adds exact-object GET API endpoint and no-store response.
+- Adds dashboard chain status and manual recheck action.
+- Adds PostgreSQL integration tests for intact chain, modified payload, broken predecessor and sequence gap; tamper fixtures run in rollback-only transaction using isolated admin connection.
+- Adds migration/RLS/runtime function allowlist and disposable staging parity.
+- Diagnosis remains human-governed; A18 reports anomalies and never repairs audit history.
