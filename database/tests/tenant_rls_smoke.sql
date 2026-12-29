@@ -51,6 +51,25 @@ INSERT INTO observations (id, tenant_id, planting_cycle_id, crop_id, observed_at
   ('10000000-0000-0000-0000-000000000051', '10000000-0000-0000-0000-000000000001', '10000000-0000-0000-0000-000000000041', '30000000-0000-0000-0000-000000000001', now(), 'Alpha RLS probe observation'),
   ('20000000-0000-0000-0000-000000000052', '20000000-0000-0000-0000-000000000002', '20000000-0000-0000-0000-000000000042', '30000000-0000-0000-0000-000000000001', now(), 'Beta RLS probe observation');
 
+-- Representative tenant-owned domain fixtures for actual-login RLS probes.
+INSERT INTO care_tasks (
+  id, tenant_id, planting_cycle_id, task_type, title, status, created_by_membership_id
+) VALUES
+  ('10000000-0000-0000-0000-000000000061','10000000-0000-0000-0000-000000000001','10000000-0000-0000-0000-000000000041','watering','Alpha RLS care task','open','10000000-0000-0000-0000-000000000111'),
+  ('20000000-0000-0000-0000-000000000062','20000000-0000-0000-0000-000000000042','20000000-0000-0000-0000-000000000042','watering','Beta RLS care task','open','20000000-0000-0000-0000-000000000222');
+
+INSERT INTO farm_input_items (
+  id, tenant_id, sku, name, category, quantity_unit, created_by_membership_id
+) VALUES
+  ('10000000-0000-0000-0000-000000000071','10000000-0000-0000-0000-000000000001','RLS-ALPHA','Alpha RLS fertilizer','fertilizer','kg','10000000-0000-0000-0000-000000000111'),
+  ('20000000-0000-0000-0000-000000000072','20000000-0000-0000-0000-000000000002','RLS-BETA','Beta RLS fertilizer','fertilizer','kg','20000000-0000-0000-0000-000000000222');
+
+INSERT INTO production_costing_policies (
+  id, tenant_id, policy_code, version, name, currency, effective_from, created_by_membership_id
+) VALUES
+  ('10000000-0000-0000-0000-000000000081','10000000-0000-0000-0000-000000000001','RLS-PROBE',1,'Alpha RLS costing policy','IDR',DATE '2026-01-01','10000000-0000-0000-0000-000000000111'),
+  ('20000000-0000-0000-0000-000000000082','20000000-0000-0000-0000-000000000002','RLS-PROBE',1,'Beta RLS costing policy','IDR',DATE '2026-01-01','20000000-0000-0000-0000-000000000222');
+
 INSERT INTO audit_logs (tenant_id, action, resource_type) VALUES
   ('10000000-0000-0000-0000-000000000001', 'seed', 'tenant'),
   ('20000000-0000-0000-0000-000000000002', 'seed', 'tenant');
