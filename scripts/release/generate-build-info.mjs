@@ -20,14 +20,37 @@ const digest = bytes => createHash("sha256").update(bytes).digest("hex");
 const packageBytes = await readFile(resolve(root, "apps/api/package.json"));
 const lockBytes = await readFile(resolve(root, "apps/api/package-lock.json"));
 const contractBytes = await readFile(resolve(root, "release/plant-analysis-runtime-contract.json"));
+const baseImageLockBytes = await readFile(resolve(root, "release/base-images.lock.json"));
 const pkg = JSON.parse(packageBytes.toString("utf8"));
 const lock = JSON.parse(lockBytes.toString("utf8"));
 const contract = JSON.parse(contractBytes.toString("utf8"));
+const baseImageLock = JSON.parse(baseImageLockBytes.toString("utf8"));
 if (lock.lockfileVersion !== 3) throw new Error("API dependency lockfile must use npm lockfile v3.");
 if (lock.name !== pkg.name || lock.version !== pkg.version) throw new Error("API lockfile root identity differs from package manifest.");
 if (contract.engineVersion !== engineVersion) throw new Error("ENGINE_VERSION differs from runtime contract.");
 if (contract.nodeVersion !== process.version) throw new Error("Node.js version differs from runtime contract.");
 if (contract.entrypoint !== "apps/api/dist/server.js") throw new Error("Unexpected runtime entrypoint.");
+if (contract.baseImageLockPath !== "release/base-images.lock.json" ||
+    contract.baseImagePlatform !== "linux/amd64" ||
+    contract.baseImagePinning !== "oci-index-digest-and-platform-manifest-digest") {
+  throw new Error("Runtime contract base-image policy is invalid.");
+}
+if (baseImageLock.schemaVersion !== "tsrfarm-base-image-lock-v1" ||
+    baseImageLock.platform !== contract.baseImagePlatform ||
+    !Array.isArray(baseImageLock.images)) {
+  throw new Error("Base-image lock schema or platform is invalid.");
+}
+const nodeBase = baseImageLock.images.find(image =>
+  image && image.name === "node" &&
+  Array.isArray(image.stages) &&
+  image.stages.includes("build") && image.stages.includes("runtime")
+);
+if (!nodeBase || nodeBase.reference !== contract.baseImageReference ||
+    nodeBase.platform?.os !== "linux" || nodeBase.platform?.architecture !== "amd64" ||
+    !/^sha256:[0-9a-f]{64}$/.test(nodeBase.indexDigest) ||
+    !/^sha256:[0-9a-f]{64}$/.test(nodeBase.platformManifestDigest)) {
+  throw new Error("Node base-image lock entry is invalid or incomplete.");
+}
 const npmVersion = process.env.NPM_VERSION;
 if (npmVersion !== contract.npmVersion) throw new Error("NPM_VERSION differs from runtime contract.");
 const buildInfo = {
@@ -39,6 +62,10 @@ const buildInfo = {
   apiPackageVersion: pkg.version,
   dependencyLockSha256: digest(lockBytes),
   runtimeContractSha256: digest(contractBytes),
+  baseImageLockSha256: digest(baseImageLockBytes),
+  baseImageIndexDigest: nodeBase.indexDigest,
+  baseImagePlatform: baseImageLock.platform,
+  baseImagePlatformManifestDigest: nodeBase.platformManifestDigest,
   nodeVersion: process.version,
   npmVersion,
   entrypoint: contract.entrypoint

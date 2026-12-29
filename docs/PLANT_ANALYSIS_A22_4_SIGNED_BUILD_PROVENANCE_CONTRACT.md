@@ -1,6 +1,6 @@
 # A22.4 — Signed OCI Build Provenance and Admission Contract
 
-**Status:** OIDC identity-verification library implemented and synthetically tested on PR #285; external signer, trust-store provisioning, admission endpoint and registry write remain unconfigured.  
+**Status:** OIDC verifier (PR #285), detached Ed25519 signing core (PR #286), independent admission orchestration and replay ledger (PR #287) are implemented and exact-head CI verified. External signer, OCI verifier, base-image lock, trust-store provisioning, workload identity and production registry write remain unconfigured.  
 **Parent:** A22.3 PR #282.  
 **Purpose:** bind an OCI manifest digest to an authenticated GitHub Actions build identity and a detached Ed25519 signature, then admit only verified provenance into the existing A21 append-only registry.
 
@@ -161,11 +161,38 @@ The admission service uses the restricted release-operator database identity. Th
 ## 10. Delivery gates
 
 - A22.3: local OCI packaging and build-info verification — completed in CI; image not published.
-- A22.4a: pin and verify immutable base-image digests.
-- A22.4b.1: implement and test strict GitHub Actions OIDC JWT identity verifier — delivered on PR #285; this is a library only, not an external signer.
-- A22.4b.2: implement isolated Ed25519 signing service and trust-store lifecycle — pending separate key custody and owner approval.
-- A22.4c: implement independent admission verifier and least-privilege A21 insert — pending.
-- A22.4d: test negative identity, tampering, replay, key rotation and revocation cases end to end — pending.
+- A22.4a: **implemented and exact-head CI verified** — pin Node base-image OCI index and linux/amd64 manifest digests, embed their lock hash and metadata in build-info, repeat them as OCI labels, and verify the index/child-manifest pair against the registry before building. Production admission remains blocked until the full exact-head OCI build and downstream integration gates pass.
+- A22.4b.1: **implemented** — strict GitHub Actions OIDC JWT identity verifier, PR #285; library only, not an external signer.
+- A22.4b.2: **partially implemented** — detached Ed25519 signing core, PR #286; isolated external signer and production trust-store lifecycle remain pending separate key custody and owner approval.
+- A22.4c: **implemented in code** — independent admission orchestrator, atomic least-privilege A21 insert and immutable replay ledger, PR #287; external OCI and signer adapters remain deployment gates.
+- A22.4d: **synthetic regression coverage implemented** — negative identity, artifact/build-info mismatch, replay, trust-store tampering, active/retired key behavior and revoked/unpublished projection. Live key rotation and revocation drills remain pending.
 - A22.5: runtime admission gate and immutable run binding.
 
 This document authorizes no signing key creation, secret provisioning, production registry write, image publication or deployment.
+
+
+## A22.4a implementation update — digest-pinned Node base image
+
+The repository now contains `release/base-images.lock.json` for the official `docker.io/library/node:22.24.0-bookworm-slim` image and the fixed `linux/amd64` target:
+
+- OCI index digest: `sha256:c88745c2d38bc82ba20d2bdfdb18423b1d2b8968dbcfc6dbae140044ed14b31e`
+- linux/amd64 platform manifest digest: `sha256:3f85f6ebae3420802287ac84c5d8f12390b5b594d1348c23940151ea59a2e3e6`
+- Both Docker build and runtime stages use the index digest, with the build explicitly targeting `linux/amd64`.
+- The build-info generator hashes the lock file and embeds index digest, platform and platform manifest digest.
+- OCI labels repeat these values; the runtime image retains the lock file beside `/app/build-info.json`.
+- OCI CI fetches the immutable index from Docker Registry v2 via Buildx, checks the index digest and confirms the amd64 child manifest matches the committed lock before building.
+
+The digest pair was resolved against the official Docker Registry v2 manifest response for the pinned tag. The workflow repeats that verification against the live registry on every relevant CI run. This update does not publish the image or deploy it.
+
+
+### A22.4a exact-head CI result
+
+The digest-pinned OCI build and runtime metadata chain passed on source head `0b1990428d7426961a0d2465e046e58e4156494d`:
+- Registry index digest and linux/amd64 child manifest match the live Docker Registry response.
+- Both Docker stages resolve the pinned OCI index digest.
+- The actual Docker image build completed; generated `build-info.json` includes the base-image lock hash and both OCI digests.
+- Runtime image contains `/app/build-info.json` and `/app/base-images.lock.json`.
+- Embedded build identity and all OCI config labels match.
+- OCI build identity workflow passed, along with API, database/RLS and disposable PostgreSQL rehearsal workflows.
+
+This closes the previous build-info schema mismatch. It does not yet implement a production registry-fetching OCI verifier or external signer.

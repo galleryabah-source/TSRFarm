@@ -48,6 +48,25 @@ jobs:
           node scripts/dependencies/verify-npm-lockfiles.mjs
           node -e 'const c=require("./release/plant-analysis-runtime-contract.json"); if(c.nodeVersion!=="v22.24.0"||c.npmVersion!=="10.9.4"||c.engineVersion!=="a3-engine-v1") process.exit(1)'
 
+      - name: Verify pinned base-image index and platform manifest against registry
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+          BASE_INDEX_DIGEST="$(node -p "require('./release/base-images.lock.json').images[0].indexDigest")"
+          EXPECTED_PLATFORM_DIGEST="$(node -p "require('./release/base-images.lock.json').images[0].platformManifestDigest")"
+          BASE_REF="docker.io/library/node:22.24.0-bookworm-slim@${BASE_INDEX_DIGEST}"
+          docker buildx imagetools inspect --raw "$BASE_REF" > /tmp/tsrfarm-node-index.json
+          ACTUAL_INDEX_DIGEST="sha256:$(sha256sum /tmp/tsrfarm-node-index.json | cut -d' ' -f1)"
+          test "$ACTUAL_INDEX_DIGEST" = "$BASE_INDEX_DIGEST"
+          ACTUAL_PLATFORM_DIGEST="$(node -e '
+            const index=require("/tmp/tsrfarm-node-index.json");
+            const match=index.manifests.find(x=>x.platform?.os==="linux"&&x.platform?.architecture==="amd64");
+            if(!match) process.exit(2);
+            process.stdout.write(match.digest);
+          ')"
+          test "$ACTUAL_PLATFORM_DIGEST" = "$EXPECTED_PLATFORM_DIGEST"
+          echo "Pinned Node OCI index and linux/amd64 manifest verified against registry."
+
       - name: Build OCI image without publishing
         env:
           SOURCE_COMMIT_SHA: ${{ steps.source.outputs.commit }}
@@ -56,12 +75,19 @@ jobs:
           set -Eeuo pipefail
           LOCK_SHA="$(sha256sum apps/api/package-lock.json | cut -d' ' -f1)"
           CONTRACT_SHA="$(sha256sum release/plant-analysis-runtime-contract.json | cut -d' ' -f1)"
-          docker build --pull --file apps/api/Dockerfile --tag tsrfarm-api:ci \
+          BASE_LOCK_SHA="$(sha256sum release/base-images.lock.json | cut -d' ' -f1)"
+          BASE_INDEX_DIGEST="$(node -p "require('./release/base-images.lock.json').images[0].indexDigest")"
+          BASE_PLATFORM_DIGEST="$(node -p "require('./release/base-images.lock.json').images[0].platformManifestDigest")"
+          docker build --pull --platform linux/amd64 --file apps/api/Dockerfile --tag tsrfarm-api:ci \
             --build-arg SOURCE_COMMIT_SHA="$SOURCE_COMMIT_SHA" \
             --build-arg SOURCE_TREE_SHA="$SOURCE_TREE_SHA" \
             --build-arg ENGINE_VERSION=a3-engine-v1 \
             --build-arg DEPENDENCY_LOCK_SHA256="$LOCK_SHA" \
-            --build-arg RUNTIME_CONTRACT_SHA256="$CONTRACT_SHA" .
+            --build-arg RUNTIME_CONTRACT_SHA256="$CONTRACT_SHA" \
+            --build-arg BASE_IMAGE_LOCK_SHA256="$BASE_LOCK_SHA" \
+            --build-arg BASE_IMAGE_INDEX_DIGEST="$BASE_INDEX_DIGEST" \
+            --build-arg BASE_IMAGE_PLATFORM=linux/amd64 \
+            --build-arg BASE_IMAGE_PLATFORM_MANIFEST_DIGEST="$BASE_PLATFORM_DIGEST" .
 
       - name: Verify embedded build identity and OCI labels
         env:
@@ -74,7 +100,11 @@ jobs:
             const b=JSON.parse(fs.readFileSync("/app/build-info.json","utf8"));
             const expected={schemaVersion:"tsrfarm-build-info-v1",engineVersion:"a3-engine-v1",sourceCommitSha:process.env.SOURCE_COMMIT_SHA,sourceTreeSha:process.env.SOURCE_TREE_SHA,nodeVersion:"v22.24.0",npmVersion:"10.9.4",entrypoint:"apps/api/dist/server.js"};
             for(const [k,v] of Object.entries(expected)){if(b[k]!==v)throw new Error("build-info mismatch: "+k)}
-            for(const k of ["dependencyLockSha256","runtimeContractSha256"]){if(!/^[0-9a-f]{64}$/.test(b[k]))throw new Error("invalid digest: "+k)}
+            const lock=JSON.parse(fs.readFileSync("/app/base-images.lock.json","utf8"));
+            const base=lock.images.find(x=>x.name==="node");
+            const expectedBase={baseImageLockSha256:require("node:crypto").createHash("sha256").update(fs.readFileSync("/app/base-images.lock.json")).digest("hex"),baseImageIndexDigest:base.indexDigest,baseImagePlatform:lock.platform,baseImagePlatformManifestDigest:base.platformManifestDigest};
+            for(const [k,v] of Object.entries(expectedBase)){if(b[k]!==v)throw new Error("base image build-info mismatch: "+k)}
+            for(const k of ["dependencyLockSha256","runtimeContractSha256","baseImageLockSha256"]){if(!/^[0-9a-f]{64}$/.test(b[k]))throw new Error("invalid digest: "+k)}
             console.log("Embedded build identity verified.");
           '
           docker image inspect tsrfarm-api:ci --format '{{json .Config.Labels}}' > /tmp/tsrfarm-oci-labels.json
@@ -86,6 +116,10 @@ jobs:
             const b=JSON.parse(require("node:fs").readFileSync("/tmp/tsrfarm-build-info.json","utf8"));
             if(l["io.tsrfarm.plant-analysis.runtime-contract-sha256"]!==b.runtimeContractSha256) throw new Error("OCI runtime contract label mismatch");
             if(l["io.tsrfarm.plant-analysis.dependency-lock-sha256"]!==b.dependencyLockSha256) throw new Error("OCI lockfile label mismatch");
+            if(l["io.tsrfarm.plant-analysis.base-image-lock-sha256"]!==b.baseImageLockSha256) throw new Error("OCI base-image lock label mismatch");
+            if(l["io.tsrfarm.plant-analysis.base-image-index-digest"]!==b.baseImageIndexDigest) throw new Error("OCI base-image index label mismatch");
+            if(l["io.tsrfarm.plant-analysis.base-image-platform"]!==b.baseImagePlatform) throw new Error("OCI base-image platform label mismatch");
+            if(l["io.tsrfarm.plant-analysis.base-image-platform-manifest-digest"]!==b.baseImagePlatformManifestDigest) throw new Error("OCI base-image platform manifest label mismatch");
             console.log("OCI labels verified against embedded build identity.");
           '
 

@@ -520,3 +520,24 @@ Review records persist reviewer membership, role, rationale, selected candidate/
 - Synthetic tests use ephemeral in-memory keys and cover valid signature, source/artifact mismatch, invalid OIDC identity, invalid key type and invalid timestamps.
 - This is not a running signer service. Durable OIDC `jti` replay prevention, external key custody, independent OCI artifact verification and A21 release-operator insertion remain pending.
 - No paid service, key, secret, production credential, registry write, image publication, merge or deployment.
+
+
+### A22.4c — Independent admission and replay protection — 2026-12-29
+
+- Added a fail-closed admission orchestrator that verifies GitHub OIDC identity before artifact inspection, requires digest-qualified OCI references, validates embedded build-info/source identity, delegates signing to an isolated signer adapter, and independently verifies the detached Ed25519 signature against the pinned active trust store before persistence.
+- Added a PostgreSQL repository adapter that uses one transaction and `SET LOCAL ROLE tsrfarm_release_admission` to insert the A21 attestation and A22.4c replay event atomically; a failure rolls back both writes.
+- Added migration 0069 with immutable replay events and unique OIDC `jti`, repository/run/attempt and attestation constraints. The admission role has no revocation authority and no runtime access.
+- Added SQL smoke tests for replay uniqueness, runtime isolation and least privilege; added API, database and disposable staging migration-runner parity for migrations 0067–0069.
+- Added synthetic tests for invalid OIDC, artifact mismatch, invalid signature, replay conflict, database outage and atomic rollback.
+- External OCI registry verifier, isolated signer service, production workload identity, protected GitHub Environment and live integration remain pending. No private key, secret, database login, production registry write, image publication, merge or deployment was provisioned.
+
+
+A22.4c sequencing note: PR #287 depends on the A21 registry (0067), not on the separate A22.5 runtime run-binding migration 0068 in PR #284. This keeps release admission and runtime enforcement independently reviewable; canonical migration runners in this PR include 0069 only after 0067.
+
+A22.4d test hardening: added deterministic synthetic-key coverage for active/retired key states, explicit historical verification, revoked/unpublished projection absence and trust-store digest tampering. Production key rotation/revocation drills remain pending.
+
+
+A22.4a base-image provenance: committed the official Node 22.24.0-bookworm-slim OCI index and linux/amd64 child-manifest digests in `release/base-images.lock.json`; both Docker stages are digest-pinned. The build-info generator embeds the base-image lock hash and platform metadata, OCI labels repeat the values, and OCI CI verifies the pinned index and platform manifest against the registry before the image build. Exact-head CI pending; no image publication or deployment.
+
+
+A22.4a exact-head verification passed at `0b1990428d7426961a0d2465e046e58e4156494d`: live registry index/amd64 child-manifest validation, digest-pinned multi-stage Docker build, generated build-info, runtime lock inclusion and OCI label equality. API, database/RLS and disposable PostgreSQL workflows also passed. Next: implement a real independent OCI registry artifact verifier; external signing remains unconfigured.
