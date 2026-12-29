@@ -26,15 +26,22 @@ DO $alpha_runtime_isolation$
 DECLARE
   farm_count integer;
   audit_count integer;
+  plot_count integer;
+  cycle_count integer;
+  observation_count integer;
   affected_rows integer;
 BEGIN
   SELECT count(*) INTO farm_count FROM tsrfarm.farms;
   SELECT count(*) INTO audit_count FROM tsrfarm.audit_logs;
+  SELECT count(*) INTO plot_count FROM tsrfarm.plots;
+  SELECT count(*) INTO cycle_count FROM tsrfarm.planting_cycles;
+  SELECT count(*) INTO observation_count FROM tsrfarm.observations;
 
-  IF farm_count <> 1 OR audit_count <> 1 THEN
+  IF farm_count <> 1 OR audit_count <> 1 OR plot_count <> 1
+     OR cycle_count <> 1 OR observation_count <> 1 THEN
     RAISE EXCEPTION
-      'Alpha runtime visibility mismatch: farms %, audit rows %',
-      farm_count, audit_count;
+      'Alpha runtime visibility mismatch: farms %, audit %, plots %, cycles %, observations %',
+      farm_count, audit_count, plot_count, cycle_count, observation_count;
   END IF;
 
   -- A direct cross-tenant INSERT must be rejected by WITH CHECK.
@@ -86,14 +93,21 @@ DO $beta_runtime_isolation$
 DECLARE
   farm_count integer;
   audit_count integer;
+  plot_count integer;
+  cycle_count integer;
+  observation_count integer;
 BEGIN
   SELECT count(*) INTO farm_count FROM tsrfarm.farms;
   SELECT count(*) INTO audit_count FROM tsrfarm.audit_logs;
+  SELECT count(*) INTO plot_count FROM tsrfarm.plots;
+  SELECT count(*) INTO cycle_count FROM tsrfarm.planting_cycles;
+  SELECT count(*) INTO observation_count FROM tsrfarm.observations;
 
-  IF farm_count <> 1 OR audit_count <> 1 THEN
+  IF farm_count <> 1 OR audit_count <> 1 OR plot_count <> 1
+     OR cycle_count <> 1 OR observation_count <> 1 THEN
     RAISE EXCEPTION
-      'Beta runtime visibility mismatch: farms %, audit rows %',
-      farm_count, audit_count;
+      'Beta runtime visibility mismatch: farms %, audit %, plots %, cycles %, observations %',
+      farm_count, audit_count, plot_count, cycle_count, observation_count;
   END IF;
 END;
 $beta_runtime_isolation$;
@@ -114,14 +128,21 @@ DO $runtime_no_context$
 DECLARE
   farm_count integer;
   audit_count integer;
+  plot_count integer;
+  cycle_count integer;
+  observation_count integer;
 BEGIN
   SELECT count(*) INTO farm_count FROM tsrfarm.farms;
   SELECT count(*) INTO audit_count FROM tsrfarm.audit_logs;
+  SELECT count(*) INTO plot_count FROM tsrfarm.plots;
+  SELECT count(*) INTO cycle_count FROM tsrfarm.planting_cycles;
+  SELECT count(*) INTO observation_count FROM tsrfarm.observations;
 
-  IF farm_count <> 0 OR audit_count <> 0 THEN
+  IF farm_count <> 0 OR audit_count <> 0 OR plot_count <> 0
+     OR cycle_count <> 0 OR observation_count <> 0 THEN
     RAISE EXCEPTION
-      'No-context runtime did not fail closed: farms %, audit rows %',
-      farm_count, audit_count;
+      'No-context runtime did not fail closed: farms %, audit %, plots %, cycles %, observations %',
+      farm_count, audit_count, plot_count, cycle_count, observation_count;
   END IF;
 END;
 $runtime_no_context$;
