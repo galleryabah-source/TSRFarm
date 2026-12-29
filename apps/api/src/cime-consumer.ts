@@ -115,8 +115,7 @@ async function persistDelivery(client: PoolClient, event: Delivery): Promise<{ d
     }>(
       `SELECT id,event_id,idempotency_key,event_type,schema_version,payload
        FROM tsrfarm.cime_consumer_inbox
-       WHERE event_id=$1::uuid OR idempotency_key=$2::text
-       FOR SHARE`,
+       WHERE event_id=$1::uuid OR idempotency_key=$2::text`,
       [event.eventId,event.idempotencyKey]
     );
     const row = existing.rows[0];
