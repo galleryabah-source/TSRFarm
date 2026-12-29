@@ -32,3 +32,21 @@ Snapshots are append-only. The runtime role has SELECT and INSERT only; RLS is e
 - No production database is changed.
 
 Follow-on work must add a tenant-scoped repository and service that stores normalized and raw provenance in one transaction, validates provider response and coordinate identity, applies idempotency, and returns fresh → last-known-good → explicit manual data without fabricating observations. Integration tests must cover provider outage, stale fallback, tenant isolation, replay conflict and no-write behavior on invalid payload.
+
+## A28 follow-on service implementation
+
+The API now includes `apps/api/src/services/farm-weather.ts`:
+- reads farm coordinates through the caller's tenant-scoped transaction;
+- calls the existing Open-Meteo adapter with a bounded request timeout;
+- stores normalized current conditions, a bounded daily forecast and the raw provider payload in one INSERT;
+- derives SHA-256 payload and deterministic ingestion keys for replay-safe idempotency;
+- returns the last persisted snapshot when the provider is unavailable or the response is invalid;
+- does not update or relabel an old snapshot as a new observation.
+
+The adapter now retains raw provider payload and source URI as provenance. The service deliberately leaves `forecast_generated_at` NULL because the current adapter does not receive an authoritative provider generation timestamp; fetched time is not substituted for forecast generation time.
+
+Unit tests cover successful persistence, provider-outage fallback and the no-snapshot state.
+
+## Remaining application integration
+
+The service is not yet called by an HTTP route or scheduled worker. A future route must be added to the reviewed route inventory and A26 authorization contract before exposure. Manual observation entry is also not implemented. Exact-head CI must pass before considering this service accepted.
