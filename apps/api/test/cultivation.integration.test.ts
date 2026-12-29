@@ -587,6 +587,50 @@ test("cultivation lifecycle enforces crop ownership, transitions, observations a
     ));
     assert.ok(a16IntegrityIndex.headers["cache-control"]?.includes("no-store"));
 
+    const a17AuditPath=`/api/v1/tenants/${tenantId}/planting-cycles/${a7CycleId}/plant-analysis/runs/${a7RunId}/advisories/${a7AdvisoryId}/followup-evaluations/${a7Evaluation.json().data.id}/verification-audits`;
+    const a17FirstAudit=await snapshotRegistryApp.inject({
+      method:"POST",url:a17AuditPath,headers,
+      payload:{clientMutationId:"a1700000-0000-4000-8000-000000000001"}
+    });
+    assert.equal(a17FirstAudit.statusCode,201);
+    assert.equal(a17FirstAudit.json().data.verificationStatus,"verified");
+    assert.equal(a17FirstAudit.json().data.verificationNo,1);
+    assert.match(a17FirstAudit.json().data.auditHash,/^[0-9a-f]{64}$/);
+    assert.equal(a17FirstAudit.json().data.previousAuditHash,null);
+
+    const a17Replay=await snapshotRegistryApp.inject({
+      method:"POST",url:a17AuditPath,headers,
+      payload:{clientMutationId:"a1700000-0000-4000-8000-000000000001"}
+    });
+    assert.equal(a17Replay.statusCode,200);
+    assert.equal(a17Replay.json().data.replayed,true);
+    assert.equal(a17Replay.json().data.auditHash,a17FirstAudit.json().data.auditHash);
+
+    const a17SecondAudit=await snapshotRegistryApp.inject({
+      method:"POST",url:a17AuditPath,headers,
+      payload:{clientMutationId:"a1700000-0000-4000-8000-000000000002"}
+    });
+    assert.equal(a17SecondAudit.statusCode,201);
+    assert.equal(a17SecondAudit.json().data.verificationNo,2);
+    assert.equal(a17SecondAudit.json().data.previousAuditHash,a17FirstAudit.json().data.auditHash);
+    assert.notEqual(a17SecondAudit.json().data.auditHash,a17FirstAudit.json().data.auditHash);
+
+    const a17AuditHistory=await snapshotRegistryApp.inject({
+      method:"GET",url:a17AuditPath+"?limit=10",headers
+    });
+    assert.equal(a17AuditHistory.statusCode,200);
+    assert.equal(a17AuditHistory.json().data.length,2);
+    assert.equal(a17AuditHistory.json().data[0].verificationNo,2);
+    assert.equal(a17AuditHistory.json().data[1].verificationNo,1);
+
+    const a17MutationConflict=await snapshotRegistryApp.inject({
+      method:"POST",
+      url:`/api/v1/tenants/${tenantId}/planting-cycles/${betaCycleId}/plant-analysis/runs/${a7RunId}/advisories/${a7AdvisoryId}/followup-evaluations/${a7Evaluation.json().data.id}/verification-audits`,
+      headers,payload:{clientMutationId:"a1700000-0000-4000-8000-000000000001"}
+    });
+    assert.equal(a17MutationConflict.statusCode,409);
+    assert.equal(a17MutationConflict.json().error.code,"A17_IDEMPOTENCY_CONFLICT");
+
     // A13 database authority: a forged SHA-256 value cannot be inserted even
     // when the caller copies an otherwise valid evaluation payload.
     const a13IntegrityClient=await pool.connect();
