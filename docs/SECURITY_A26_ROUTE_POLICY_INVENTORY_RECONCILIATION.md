@@ -645,3 +645,23 @@ Reconciled contract snapshot at the same head:
 - Legacy `negativeTest` field: 51/116 (44.0%); this is a separate, narrower classification and must not be conflated with structured evidence coverage.
 
 This does not close the policy issue on route #88. Its POST handler still uses `plant_health:read`, and its mapped evidence explicitly documents the lack of a role matrix and denied-write invariance. The application permission has not been changed. A26 remains Draft pending the explicit least-privilege decision for who may append verification-audit records and any follow-up tests for that policy. No merge to main, deployment, production migration, or runtime permission change has occurred.
+
+### Current exact-head CI and main-branch governance review — 29 December 2026
+
+The documentation-only candidate `c9fc460039c36229e3c7bab90d36da584242e4ad` completed all seven exact-head checks successfully:
+- API build/test — success.
+- API PostgreSQL integration — success.
+- Browser sync E2E — success.
+- Build and inspect — success.
+- Disposable PostgreSQL rehearsal — success.
+- PostgreSQL migration/RLS — success in both runs.
+
+This exact-head result supersedes earlier pending snapshots. The underlying corrected code candidate `ec7ac96293539fcff3713d72069b50c8743c1f75` also had seven of seven checks pass.
+
+Main-branch governance inspection:
+- GitHub branch metadata reports `main.protected=false`.
+- The branch-protection detail endpoint returned HTTP 403 (integration permission unavailable), so required status-check names and enforcement configuration could not be independently read.
+- Workflow source review confirms API checks, database checks, local staging rehearsal, OCI build identity checks and web checks are defined with read-only `contents: read` permissions. Workflow definitions alone do not enforce branch protection.
+- Do not claim that main has required checks or PR review enforcement. Treat the observed unprotected flag as a release-governance risk. No branch-protection setting was changed because this requires repository-owner approval and adequate integration permission.
+
+A26 acceptance remains OPEN because route #88's least-privilege write policy is unresolved. Exact-head CI success does not resolve that policy decision. No runtime permission, production schema, main branch, or deployment was changed.
