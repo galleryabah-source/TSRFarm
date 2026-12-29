@@ -750,3 +750,15 @@ Within the diagnostic's defined scope (ordinary/partitioned relations in `tsrfar
 The diagnostic completed before the catalog smoke success marker; the same job then executed `runtime_security_smoke.sql` using `app_runtime_ci` and reported restricted runtime security checks passed. All seven check runs for the candidate completed successfully.
 
 No additional dependent-table RLS policy was added because the diagnostic found no relation within the defined category. No runtime permission or schema behavior changed.
+
+### Runtime function ACL inventory — exact allowlist review
+
+Reviewed the current `database/tests/runtime_security_smoke.sql` function-security block (49 application functions):
+
+- The catalog assertion requires exactly 49 functions in schema `tsrfarm`; a new function causes a fail-closed inventory mismatch until reviewed.
+- The test rejects any effective `PUBLIC EXECUTE` ACL across the schema.
+- It checks the exact effective `app_runtime_ci` EXECUTE allowlist: eight named functions (two identity-lock entry points, three approved A13 evidence helpers, and three A17/A18/A19 verification integrity helpers). All other application functions must be non-executable by that runtime login.
+- SECURITY DEFINER functions have a separate exact allowlist of sixteen, with owner/mode checks for the identity-lock and CIME groups; PUBLIC EXECUTE is rejected.
+- A catalog-driven check separately requires pinned trusted `search_path` on all SQL/PLpgSQL trigger functions. The named 28-function check additionally covers selected non-trigger identity/CIME/costing routines.
+
+This provides an exact effective runtime EXECUTE boundary for the tested CI login, rather than relying only on a few positive privilege checks. Residual limits: the static count and named allowlists require maintenance when legitimate functions are added; ACL review is not a substitute for semantic review of every function body and its SECURITY DEFINER call graph. No function grant or definition was changed.
