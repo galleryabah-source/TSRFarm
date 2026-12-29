@@ -371,3 +371,18 @@ A line-level review of `tenant.integration.test.ts` identified four additional r
 Explicit negative-test traceability is now **43/116 (37.1%)**. These links point to existing assertions; no new runtime behavior or test cases were introduced in this documentation-only update. The tenant integration suite also contains direct PostgreSQL lock/concurrency scenarios for membership and tenant suspension, which are important authorization lifecycle evidence but are not counted as separate HTTP routes beyond the route whose request is denied after suspension.
 
 The verification-audit mutation permission concern remains open: the POST handler uses `plant_health:read`. No permission was changed without a policy decision. Current exact-head CI status must be rechecked after this update.
+
+
+### Verification-audit ledger and RLS review — 29 December 2026
+
+Reviewed migrations 0064–0066 and the corresponding route handlers/tests:
+- `plant_analysis_verification_audits` has ENABLE and FORCE RLS with a tenant_id policy, composite tenant-scoped foreign keys, and runtime grants limited to SELECT/INSERT. Runtime UPDATE/DELETE/TRUNCATE/REFERENCES/TRIGGER are revoked.
+- The audit-row trigger enforces immutable ledger/hash behavior; migration 0065 adds a tenant-parameterized chain-integrity function with PUBLIC execute revoked and app_runtime execute granted.
+- `plant_analysis_verification_revision_bridges` also has ENABLE/FORCE RLS and tenant-scoped policy. Runtime receives SELECT only; direct INSERT/UPDATE/DELETE/TRUNCATE/REFERENCES/TRIGGER are revoked. The bridge is populated through a SECURITY DEFINER trigger function whose public execute is revoked.
+- Existing integration coverage verifies audit creation, idempotent replay, chained hashes, tamper detection and cross-tenant parent-cycle 404s for integrity and revision-continuity reads.
+
+The route contract now links the existing cross-tenant integrity/revision-continuity probes for routes #90 and #91. Traceability is **45/116 (38.8%)**.
+
+**Unresolved policy gap (not silently changed):** route #88 POST verification-audits currently enters `withTenantContext` using `plant_health:read`. The integration scenario that creates/replays audit rows uses the owner token; it does not prove that viewer or field_worker are denied, nor establish which role should be allowed to append a verification audit. The permission registry has `plant_health:review` for agronomist, but not owner/admin, so replacing the current permission with that value would change role semantics and could deny existing owner/admin workflows. A deliberate policy decision is required before runtime changes. The database-level append-only ledger controls are strong, but they do not substitute for the API authorization decision.
+
+Latest exact-head CI is still running at the time of this review; no green claim is made for the newest commit.
