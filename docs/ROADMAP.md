@@ -376,3 +376,13 @@ Review records persist reviewer membership, role, rationale, selected candidate/
 - Adds direct PostgreSQL adversarial tests for forged hashes and evidence mutation.
 - Updates API CI, database CI and disposable staging runner to apply migration `0062` and run the A13 smoke test.
 - Exact-head CI required; no production deployment or migration.
+
+### A14 — Evidence Integrity Verification Engine — 2026-12-29
+
+- Adds tenant-scoped, read-only endpoint to verify persisted A9 follow-up evaluations against canonical source records.
+- Verifies A1 baseline snapshot membership, advisory/run/link relationships, observation chronology and timestamp consistency.
+- Reconstructs metric comparison payload from canonical PostgreSQL records and recomputes the SHA-256 fingerprint.
+- Exposes explicit verified, integrity mismatch, incomplete provenance, legacy unverifiable and unsupported schema states.
+- Adds PostgreSQL integration coverage for a valid end-to-end verification.
+- No automatic repair, diagnosis, causal treatment attribution or production mutation.
+- Exact-head CI required; no production deployment or merge.

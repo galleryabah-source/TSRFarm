@@ -297,4 +297,126 @@ export async function registerPlantAnalysisAdvisoryFollowupRoutes(app:FastifyIns
    return{body:{data:rows.rows}};
   })
  );
+ app.get<{Params:Params & {evaluationId:string}}>(
+  base+"/followup-evaluations/:evaluationId/integrity",
+  {schema:{params:{...paramsSchema,required:[...paramsSchema.required,"evaluationId"],
+    properties:{...paramsSchema.properties,evaluationId:uuid}}}},
+  (req,reply)=>withTenantContext(req,reply,pool,req.params.tenantId,"plant_health:read",async(client,actor)=>{
+   const result=await client.query<{
+    id:string;cycleId:string;advisoryId:string;runId:string;baselineObservationId:string;
+    followupObservationId:string;followupLinkId:string;evidenceSchemaVersion:string;
+    storedEvidenceHash:string|null;metricComparisons:unknown;
+    baselineObservedAt:string;followupObservedAt:string;
+    currentBaselineObservedAt:string|null;currentFollowupObservedAt:string|null;
+    linkObservationId:string|null;linkAdvisoryId:string|null;linkCycleId:string|null;
+    advisoryRunId:string|null;snapshotDocument:unknown|null;
+   }>(
+    `SELECT e.id,e.planting_cycle_id AS "cycleId",e.advisory_id AS "advisoryId",
+      e.analysis_run_id AS "runId",e.baseline_observation_id AS "baselineObservationId",
+      e.followup_observation_id AS "followupObservationId",e.followup_link_id AS "followupLinkId",
+      e.evidence_schema_version AS "evidenceSchemaVersion",btrim(e.evidence_hash) AS "storedEvidenceHash",
+      e.metric_comparisons AS "metricComparisons",
+      plant_analysis_timestamp_utc_text(e.baseline_observed_at) AS "baselineObservedAt",
+      plant_analysis_timestamp_utc_text(e.followup_observed_at) AS "followupObservedAt",
+      plant_analysis_timestamp_utc_text(b.observed_at) AS "currentBaselineObservedAt",
+      plant_analysis_timestamp_utc_text(f.observed_at) AS "currentFollowupObservedAt",
+      l.observation_id AS "linkObservationId",l.advisory_id AS "linkAdvisoryId",
+      l.planting_cycle_id AS "linkCycleId",a.analysis_run_id AS "advisoryRunId",
+      s.snapshot_document AS "snapshotDocument"
+     FROM plant_analysis_advisory_followup_evaluations e
+     LEFT JOIN observations b ON b.tenant_id=e.tenant_id
+       AND b.planting_cycle_id=e.planting_cycle_id AND b.id=e.baseline_observation_id
+     LEFT JOIN observations f ON f.tenant_id=e.tenant_id
+       AND f.planting_cycle_id=e.planting_cycle_id AND f.id=e.followup_observation_id
+     LEFT JOIN plant_analysis_advisory_followup_links l ON l.tenant_id=e.tenant_id
+       AND l.planting_cycle_id=e.planting_cycle_id AND l.id=e.followup_link_id
+     LEFT JOIN plant_analysis_advisories a ON a.tenant_id=e.tenant_id
+       AND a.planting_cycle_id=e.planting_cycle_id AND a.id=e.advisory_id
+     LEFT JOIN plant_analysis_runs r ON r.tenant_id=e.tenant_id
+       AND r.planting_cycle_id=e.planting_cycle_id AND r.id=e.analysis_run_id
+     LEFT JOIN plant_analysis_evidence_snapshots s ON s.tenant_id=r.tenant_id
+       AND s.planting_cycle_id=r.planting_cycle_id AND s.id=r.evidence_snapshot_id
+     WHERE e.tenant_id=$1 AND e.planting_cycle_id=$2 AND e.advisory_id=$3
+       AND e.analysis_run_id=$4 AND e.id=$5`,
+    [actor.tenantId,req.params.cycleId,req.params.advisoryId,req.params.runId,req.params.evaluationId]
+   );
+   const row=result.rows[0];
+   if(!row)return fail(404,"RESOURCE_NOT_FOUND","Evaluasi tindak lanjut tidak ditemukan.");
+
+   const checks:Array<{code:string;status:"pass"|"fail"|"not_applicable"|"unknown"}>=[];
+   const add=(code:string,status:"pass"|"fail"|"not_applicable"|"unknown")=>checks.push({code,status});
+   const snapshot=row.snapshotDocument as {observations?:Array<{id?:string}>}|null;
+   const baselineInSnapshot=Array.isArray(snapshot?.observations)
+    &&snapshot.observations.some(item=>item.id===row.baselineObservationId);
+
+   add("baseline_observation_exists",row.currentBaselineObservedAt?"pass":"fail");
+   add("followup_observation_exists",row.currentFollowupObservedAt?"pass":"fail");
+   add("followup_link_consistency",
+    row.linkObservationId===row.followupObservationId
+     &&row.linkAdvisoryId===row.advisoryId&&row.linkCycleId===row.cycleId?"pass":"fail");
+   add("advisory_run_consistency",row.advisoryRunId===row.runId?"pass":"fail");
+   add("a1_snapshot_baseline_membership",baselineInSnapshot?"pass":"fail");
+   add("baseline_timestamp_consistency",
+    row.currentBaselineObservedAt===row.baselineObservedAt?"pass":"fail");
+   add("followup_timestamp_consistency",
+    row.currentFollowupObservedAt===row.followupObservedAt?"pass":"fail");
+
+   if(row.currentBaselineObservedAt&&row.currentFollowupObservedAt){
+    add("observation_chronology",
+     Date.parse(row.currentFollowupObservedAt)>Date.parse(row.currentBaselineObservedAt)?"pass":"fail");
+   }else add("observation_chronology","unknown");
+
+   if(row.evidenceSchemaVersion==="a7-legacy-v1"){
+    add("evidence_hash","not_applicable");
+    add("metric_payload_recomputation","not_applicable");
+    return{body:{data:{evaluationId:row.id,status:"legacy_unverifiable",
+      evidenceSchemaVersion:row.evidenceSchemaVersion,checks,
+      message:"Evaluasi legacy tidak memiliki fingerprint A9; catatan dipertahankan tanpa dianggap rusak."}}};
+   }
+   if(row.evidenceSchemaVersion!=="a9-evidence-provenance-v1"){
+    add("evidence_hash","unknown");
+    add("metric_payload_recomputation","unknown");
+    return{body:{data:{evaluationId:row.id,status:"unsupported_schema",
+      evidenceSchemaVersion:row.evidenceSchemaVersion,checks}}};
+   }
+
+   if(!row.currentBaselineObservedAt||!row.currentFollowupObservedAt){
+    add("metric_payload_recomputation","unknown");
+    add("evidence_hash","unknown");
+   }else{
+    const recomputed=await client.query<{metricComparisons:unknown}>(
+     `SELECT plant_analysis_followup_metric_comparisons(
+       $1,$2,$3,$4,$5
+      ) AS "metricComparisons"`,
+     [actor.tenantId,row.baselineObservationId,row.followupObservationId,
+      row.currentBaselineObservedAt,row.currentFollowupObservedAt]
+    );
+    const expectedMetrics=recomputed.rows[0]?.metricComparisons;
+    const metricsMatch=expectedMetrics!==undefined
+     &&canonicalJson(expectedMetrics)===canonicalJson(row.metricComparisons);
+    add("metric_payload_recomputation",metricsMatch?"pass":"fail");
+
+    if(expectedMetrics===undefined){
+     add("evidence_hash","unknown");
+    }else{
+     const hash=await client.query<{evidenceHash:string}>(
+      `SELECT plant_analysis_followup_evidence_sha256(
+       $1,$2,$3,$4,$5,$6::jsonb
+      ) AS "evidenceHash"`,
+      [row.evidenceSchemaVersion,row.baselineObservationId,row.currentBaselineObservedAt,
+       row.followupObservationId,row.currentFollowupObservedAt,JSON.stringify(expectedMetrics)]
+     );
+     const expectedHash=hash.rows[0]?.evidenceHash;
+     add("evidence_hash",expectedHash&&row.storedEvidenceHash===expectedHash?"pass":"fail");
+    }
+   }
+
+   const failed=checks.some(check=>check.status==="fail");
+   const unknown=checks.some(check=>check.status==="unknown");
+   const status=failed?"integrity_mismatch":unknown?"incomplete_provenance":"verified";
+   return{body:{data:{evaluationId:row.id,status,evidenceSchemaVersion:row.evidenceSchemaVersion,
+    storedEvidenceHash:row.storedEvidenceHash,checks,verifiedAt:new Date().toISOString()}}};
+  })
+ );
+
 }
