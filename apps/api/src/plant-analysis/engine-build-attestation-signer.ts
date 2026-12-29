@@ -1,6 +1,23 @@
 import { createHash, sign, type KeyObject } from "node:crypto";
-import type { EngineBuildInfo } from "./engine-attestation-verifier.js";
 import type { VerifiedGitHubReleaseIdentity } from "./github-oidc-release-identity.js";
+
+export type EngineBuildInfoForSigning = {
+  schemaVersion: "tsrfarm-build-info-v1";
+  engineVersion: string;
+  sourceCommitSha: string;
+  sourceTreeSha: string;
+  dependencyLockSha256: string;
+  runtimeContractSha256: string;
+  baseImageLockSha256: string;
+  baseImageIndexDigest: string;
+  baseImagePlatform: string;
+  baseImagePlatformManifestDigest: string;
+  apiPackageName: string;
+  apiPackageVersion: string;
+  nodeVersion: string;
+  npmVersion: string;
+  entrypoint: string;
+};
 
 export type SignedEngineBuildAttestation = {
   document: Record<string, unknown>;
@@ -47,7 +64,7 @@ function validTimestamp(value: string): boolean {
  * This function never generates, reads, exports, persists or transmits private keys.
  */
 export function createSignedEngineBuildAttestation(input: {
-  buildInfo: EngineBuildInfo;
+  buildInfo: EngineBuildInfoForSigning;
   identity: VerifiedGitHubReleaseIdentity;
   buildArtifactDigest: string;
   buildArtifactUri: string;
