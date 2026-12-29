@@ -24,6 +24,45 @@ INSERT INTO plant_analysis_engine_build_attestations (
  'test-admission-controller','github_actions_oidc_ed25519',TIMESTAMPTZ '2026-12-29 01:02:00+00'
 );
 
+
+INSERT INTO plant_analysis_engine_build_attestations (
+ id,engine_version,source_commit_sha,source_tree_sha,build_artifact_sha256,
+ dependency_lock_sha256,runtime_contract_sha256,attestation_sha256,attestation_document,
+ signature_algorithm,attestation_signature,signer_key_id,builder_identity,workflow_run_uri,
+ build_started_at,build_finished_at,admission_verified_by,admission_verification_method,admission_verified_at
+)
+SELECT
+ 'a2190000-0000-4000-8000-000000000002',engine_version||'-2',repeat('8',40),source_tree_sha,
+ repeat('9',64),dependency_lock_sha256,runtime_contract_sha256,repeat('7',64),
+ jsonb_set(jsonb_set(jsonb_set(jsonb_set(attestation_document,
+  '{engineVersion}',to_jsonb(engine_version||'-2')),
+  '{sourceCommitSha}',to_jsonb(repeat('8',40))),
+  '{buildArtifactSha256}',to_jsonb(repeat('9',64))),
+  '{attestationSha256}',to_jsonb(repeat('7',64))),
+ signature_algorithm,attestation_signature,signer_key_id,builder_identity,workflow_run_uri,
+ build_started_at,build_finished_at,admission_verified_by,admission_verification_method,admission_verified_at
+FROM plant_analysis_engine_build_attestations
+WHERE id='a2190000-0000-4000-8000-000000000001';
+
+INSERT INTO plant_analysis_engine_build_attestations (
+ id,engine_version,source_commit_sha,source_tree_sha,build_artifact_sha256,
+ dependency_lock_sha256,runtime_contract_sha256,attestation_sha256,attestation_document,
+ signature_algorithm,attestation_signature,signer_key_id,builder_identity,workflow_run_uri,
+ build_started_at,build_finished_at,admission_verified_by,admission_verification_method,admission_verified_at
+)
+SELECT
+ 'a2190000-0000-4000-8000-000000000003',engine_version||'-3',repeat('9',40),source_tree_sha,
+ repeat('8',64),dependency_lock_sha256,runtime_contract_sha256,repeat('6',64),
+ jsonb_set(jsonb_set(jsonb_set(jsonb_set(attestation_document,
+  '{engineVersion}',to_jsonb(engine_version||'-3')),
+  '{sourceCommitSha}',to_jsonb(repeat('9',40))),
+  '{buildArtifactSha256}',to_jsonb(repeat('8',64))),
+  '{attestationSha256}',to_jsonb(repeat('6',64))),
+ signature_algorithm,attestation_signature,signer_key_id,builder_identity,workflow_run_uri,
+ build_started_at,build_finished_at,admission_verified_by,admission_verification_method,admission_verified_at
+FROM plant_analysis_engine_build_attestations
+WHERE id='a2190000-0000-4000-8000-000000000001';
+
 SET LOCAL ROLE tsrfarm_release_admission;
 INSERT INTO plant_analysis_engine_build_admission_events (
  attestation_id,oidc_issuer,oidc_jti,repository_id,workflow_run_id,
@@ -41,7 +80,7 @@ BEGIN
       attestation_id,oidc_issuer,oidc_jti,repository_id,workflow_run_id,
       workflow_run_attempt,source_commit_sha,artifact_sha256,admitted_by,admission_policy_sha256
     ) VALUES (
-      'a2190000-0000-4000-8000-000000000001',
+      'a2190000-0000-4000-8000-000000000002',
       'https://token.actions.githubusercontent.com','synthetic-oidc-jti-001','1489413865',
       123456790,1,repeat('a',40),repeat('c',64),'test-admission-controller',repeat('1',64)
     );
@@ -54,7 +93,7 @@ BEGIN
       attestation_id,oidc_issuer,oidc_jti,repository_id,workflow_run_id,
       workflow_run_attempt,source_commit_sha,artifact_sha256,admitted_by,admission_policy_sha256
     ) VALUES (
-      'a2190000-0000-4000-8000-000000000001',
+      'a2190000-0000-4000-8000-000000000003',
       'https://token.actions.githubusercontent.com','synthetic-oidc-jti-002','1489413865',
       123456789,1,repeat('a',40),repeat('c',64),'test-admission-controller',repeat('1',64)
     );
