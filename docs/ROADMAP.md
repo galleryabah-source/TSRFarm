@@ -457,3 +457,12 @@ Review records persist reviewer membership, role, rationale, selected candidate/
 - Exact repository inspection found no committed package lockfile and API CI currently uses npm install without a lockfile. No build attestation can be issued until dependency resolution is pinned.
 - Adds migration-order parity and disposable staging smoke coverage for immutability, least privilege and revocation filtering.
 - A21 is registry groundwork; no engine-run binding, diagnosis activation, production deployment or merge. A22 must deliver deterministic dependency locking, signed build generation/admission and immutable run binding.
+
+### A22.1 — Deterministic npm dependencies — 2026-12-29
+
+- Audited API and offline-sync package manifests; both use semver ranges and neither had a committed lockfile.
+- Added a pinned npm 10.9.4 / Node 22 bootstrap workflow restricted to isolated `feature/plant-analysis-a22-*` branches.
+- Added lockfile verifier requiring npm lockfile v3, matching root manifest specifications, canonical npm registry URLs and integrity digests.
+- Bootstrap workflow generates both lockfiles with lifecycle scripts disabled, verifies them, proves clean `npm ci` installation, and commits only the two lockfiles.
+- A22.1 remains pending until the workflow produces and commits both lockfiles and exact-head CI subsequently passes.
+- CI workflows must not switch to `npm ci` before both lockfiles are present and verified.
