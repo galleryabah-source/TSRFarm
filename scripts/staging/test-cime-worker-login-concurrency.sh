@@ -9,8 +9,8 @@ set -euo pipefail
 
 # Use isolated per-run LOGIN principals and a throwaway random password.
 # Never reuse or rotate a persistent staging credential from this test.
-run_suffix="$(date +%s)_$"
-worker_password="$(od -An -N24 -tx1 /dev/urandom | tr -d ' \\n')"
+run_suffix="$(date +%s)_${BASHPID}"
+worker_password="$(od -An -N24 -tx1 /dev/urandom | tr -d '[:space:]')"
 worker_one="cime_monitor_ci_${run_suffix}"
 worker_two="cime_monitor_ci_alt_${run_suffix}"
 tmp_dir="$(mktemp -d)"
@@ -38,6 +38,7 @@ psql_worker() {
   PGPASSWORD="$worker_password" psql -X -v ON_ERROR_STOP=1 -h "$PGHOST" -p "$PGPORT" -U "$username" -d "$PGDATABASE" "$@"
 }
 
+roles_created=1
 psql_admin <<SQL
 CREATE ROLE $worker_one LOGIN INHERIT NOSUPERUSER NOBYPASSRLS NOCREATEDB NOCREATEROLE NOREPLICATION PASSWORD '$worker_password';
 CREATE ROLE $worker_two LOGIN INHERIT NOSUPERUSER NOBYPASSRLS NOCREATEDB NOCREATEROLE NOREPLICATION PASSWORD '$worker_password';
@@ -68,7 +69,6 @@ BEGIN
 END
 \$least_privilege\$;
 SQL
-roles_created=1
 
 PGPASSWORD="$worker_password" psql -X -v ON_ERROR_STOP=1 -h "$PGHOST" -p "$PGPORT" -U "$worker_one" -d "$PGDATABASE" -At -F '|' \
   -c "SELECT job_id,lease_generation FROM tsrfarm.cime_claim_monitor_jobs(5,120) ORDER BY job_id" > "$tmp_dir/worker-one.txt" &
