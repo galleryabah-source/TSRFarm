@@ -115,7 +115,15 @@
       "additionalGuard": "withTenantContext; query scoped by actor tenant; item and movement join uses tenant_id.",
       "sourceModule": "farm-inputs.ts",
       "reviewStatus": "REVIEWED",
-      "negativeTest": null
+      "negativeTest": null,
+      "testEvidence": [
+        {
+          "category": "positive_role_access",
+          "file": "apps/api/test/operations.integration.test.ts",
+          "test": "agricultural operations enforce role, assignment, cycle integrity and offline idempotency",
+          "assertion": "owner reads farm-input list and verifies computed quantityOnHand after receipts and consumption"
+        }
+      ]
     },
     {
       "number": 7,
@@ -126,7 +134,15 @@
       "additionalGuard": "withTenantContext; tenant assigned from actor; unique SKU scoped to tenant; audit insert in same transaction.",
       "sourceModule": "farm-inputs.ts",
       "reviewStatus": "REVIEWED",
-      "negativeTest": "operations.integration.test.ts — viewerInputDenied returns 403; before/after farm_input_items and audit_logs counts are equal"
+      "negativeTest": "operations.integration.test.ts — viewerInputDenied returns 403; before/after farm_input_items and audit_logs counts are equal",
+      "testEvidence": [
+        {
+          "category": "denied_write_invariance",
+          "file": "apps/api/test/operations.integration.test.ts",
+          "test": "agricultural operations enforce role, assignment, cycle integrity and offline idempotency",
+          "assertion": "viewerInputDenied returns 403; before/after farm_input_items and audit_logs counts are equal"
+        }
+      ]
     },
     {
       "number": 8,
@@ -137,7 +153,15 @@
       "additionalGuard": "withTenantContext; verifies item belongs to actor tenant; movements and cycle join constrained by tenant.",
       "sourceModule": "farm-inputs.ts",
       "reviewStatus": "REVIEWED",
-      "negativeTest": "operations.integration.test.ts — crossTenantMovementRead returns 404 for foreign-tenant input movement history"
+      "negativeTest": "operations.integration.test.ts — crossTenantMovementRead returns 404 for foreign-tenant input movement history",
+      "testEvidence": [
+        {
+          "category": "cross_tenant_isolation",
+          "file": "apps/api/test/operations.integration.test.ts",
+          "test": "agricultural operations enforce role, assignment, cycle integrity and offline idempotency",
+          "assertion": "crossTenantMovementRead returns 404 for Beta owner requesting Alpha input movement history"
+        }
+      ]
     },
     {
       "number": 9,
@@ -148,7 +172,15 @@
       "additionalGuard": "withTenantContext; locks active tenant-owned item; idempotency key and movement/audit writes are transactional.",
       "sourceModule": "farm-inputs.ts",
       "reviewStatus": "REVIEWED",
-      "negativeTest": "operations.integration.test.ts — viewerReceiptDenied returns 403; before/after farm_input_movements and audit_logs counts are equal"
+      "negativeTest": "operations.integration.test.ts — viewerReceiptDenied returns 403; before/after farm_input_movements and audit_logs counts are equal",
+      "testEvidence": [
+        {
+          "category": "denied_write_invariance",
+          "file": "apps/api/test/operations.integration.test.ts",
+          "test": "agricultural operations enforce role, assignment, cycle integrity and offline idempotency",
+          "assertion": "viewerReceiptDenied returns 403; before/after movement and audit counts are equal"
+        }
+      ]
     },
     {
       "number": 10,
@@ -159,7 +191,15 @@
       "additionalGuard": "withTenantContext; validates active tenant-owned cycle and active tenant-owned item; transactional stock/ledger/audit path and idempotency.",
       "sourceModule": "farm-inputs.ts",
       "reviewStatus": "REVIEWED",
-      "negativeTest": "operations.integration.test.ts — viewerConsumptionDenied returns 403; before/after movement, ledger, audit and derived stock balance are equal"
+      "negativeTest": "operations.integration.test.ts — viewerConsumptionDenied returns 403; before/after movement, ledger, audit and derived stock balance are equal",
+      "testEvidence": [
+        {
+          "category": "denied_write_invariance",
+          "file": "apps/api/test/operations.integration.test.ts",
+          "test": "agricultural operations enforce role, assignment, cycle integrity and offline idempotency",
+          "assertion": "viewerConsumptionDenied returns 403; movement, ledger, audit and derived stock balance remain unchanged"
+        }
+      ]
     },
     {
       "number": 11,
@@ -286,7 +326,15 @@
       "additionalGuard": "Handler requires the declared tenant permission through withTenantContext and scopes the referenced record/query to actor.tenantId.",
       "sourceModule": "tenants.ts",
       "reviewStatus": "REVIEWED",
-      "negativeTest": "tenant.integration.test.ts — requestAfterSuspension and requestAfterTenantSuspension return 403 after tenant membership or tenant status is suspended; role-downgrade serialization also denies the downgraded write with 403."
+      "negativeTest": "tenant.integration.test.ts — requestAfterSuspension and requestAfterTenantSuspension return 403 after tenant membership or tenant status is suspended; role-downgrade serialization also denies the downgraded write with 403.",
+      "testEvidence": [
+        {
+          "category": "positive_role_access",
+          "file": "apps/api/test/tenant.integration.test.ts",
+          "test": "tenant farm and plot API enforces membership, role permissions and RLS with pooled connections",
+          "assertion": "all six tenant roles receive 200 for GET farms"
+        }
+      ]
     },
     {
       "number": 20,
@@ -297,7 +345,15 @@
       "additionalGuard": "withTenantContext requires farm:write; farm reads/updates are constrained by tenant_id and the requested farm identifier.",
       "sourceModule": "tenants.ts",
       "reviewStatus": "REVIEWED",
-      "negativeTest": null
+      "negativeTest": null,
+      "testEvidence": [
+        {
+          "category": "role_matrix_and_write_invariance",
+          "file": "apps/api/test/tenant.integration.test.ts",
+          "test": "tenant farm and plot API enforces membership, role permissions and RLS with pooled connections",
+          "assertion": "owner/admin/farm_manager create farm with 201; agronomist/field_worker/viewer receive 403 and farm/audit counts remain unchanged"
+        }
+      ]
     },
     {
       "number": 21,
@@ -308,7 +364,15 @@
       "additionalGuard": "withTenantContext requires farm:write; farm reads/updates are constrained by tenant_id and the requested farm identifier.",
       "sourceModule": "tenants.ts",
       "reviewStatus": "REVIEWED",
-      "negativeTest": "tenant.integration.test.ts — crossTenantFarmPatch returns 404 for a foreign-tenant farm identifier; before/after state and audit assertions verify no unauthorized mutation."
+      "negativeTest": "tenant.integration.test.ts — crossTenantFarmPatch returns 404 for a foreign-tenant farm identifier; before/after state and audit assertions verify no unauthorized mutation.",
+      "testEvidence": [
+        {
+          "category": "role_matrix_and_write_invariance",
+          "file": "apps/api/test/tenant.integration.test.ts",
+          "test": "tenant farm and plot API enforces membership, role permissions and RLS with pooled connections",
+          "assertion": "farm PATCH role matrix returns 200 or 403 as specified; denied roles preserve farm state and audit count; foreign tenant farm patch returns 404"
+        }
+      ]
     },
     {
       "number": 22,
@@ -319,7 +383,15 @@
       "additionalGuard": "withTenantContext requires plot:read; farm and plot lookup predicates include tenant_id.",
       "sourceModule": "tenants.ts",
       "reviewStatus": "REVIEWED",
-      "negativeTest": null
+      "negativeTest": null,
+      "testEvidence": [
+        {
+          "category": "positive_role_access",
+          "file": "apps/api/test/tenant.integration.test.ts",
+          "test": "tenant farm and plot API enforces membership, role permissions and RLS with pooled connections",
+          "assertion": "all six tenant roles receive 200 for GET farm plots"
+        }
+      ]
     },
     {
       "number": 23,
@@ -330,7 +402,15 @@
       "additionalGuard": "withTenantContext requires plot:write; farm and plot lookup predicates include tenant_id.",
       "sourceModule": "tenants.ts",
       "reviewStatus": "REVIEWED",
-      "negativeTest": null
+      "negativeTest": null,
+      "testEvidence": [
+        {
+          "category": "role_matrix_and_write_invariance",
+          "file": "apps/api/test/tenant.integration.test.ts",
+          "test": "tenant farm and plot API enforces membership, role permissions and RLS with pooled connections",
+          "assertion": "owner/admin/farm_manager/agronomist can create plots; field_worker/viewer denied with 403 and no plot/audit change"
+        }
+      ]
     },
     {
       "number": 24,
@@ -341,7 +421,15 @@
       "additionalGuard": "withTenantContext requires plot:write; farm and plot lookup predicates include tenant_id.",
       "sourceModule": "tenants.ts",
       "reviewStatus": "REVIEWED",
-      "negativeTest": "tenant.integration.test.ts — crossTenantPlotPatch returns 404 for a foreign-tenant plot identifier; parent farm and tenant ownership are checked."
+      "negativeTest": "tenant.integration.test.ts — crossTenantPlotPatch returns 404 for a foreign-tenant plot identifier; parent farm and tenant ownership are checked.",
+      "testEvidence": [
+        {
+          "category": "role_matrix_and_write_invariance",
+          "file": "apps/api/test/tenant.integration.test.ts",
+          "test": "tenant farm and plot API enforces membership, role permissions and RLS with pooled connections",
+          "assertion": "plot PATCH role matrix returns 200 or 403 as specified; denied roles preserve plot state and audit log; foreign tenant patch returns 404"
+        }
+      ]
     },
     {
       "number": 25,
@@ -352,7 +440,15 @@
       "additionalGuard": "withTenantContext requires plot:archive; archive mutation is constrained by tenant_id, farm_id and plot_id.",
       "sourceModule": "tenants.ts",
       "reviewStatus": "REVIEWED",
-      "negativeTest": "tenant.integration.test.ts — crossTenantPlotArchive returns 404 for a foreign-tenant plot identifier; unauthorized archive state and audit effects are checked."
+      "negativeTest": "tenant.integration.test.ts — crossTenantPlotArchive returns 404 for a foreign-tenant plot identifier; unauthorized archive state and audit effects are checked.",
+      "testEvidence": [
+        {
+          "category": "role_matrix_and_write_invariance",
+          "file": "apps/api/test/tenant.integration.test.ts",
+          "test": "tenant farm and plot API enforces membership, role permissions and RLS with pooled connections",
+          "assertion": "plot archive is allowed only for owner/admin/farm_manager; denied roles preserve active status and archive audit count"
+        }
+      ]
     },
     {
       "number": 26,
@@ -363,7 +459,21 @@
       "additionalGuard": "withTenantContext enforces active tenant membership and the declared permission; handler verifies the referenced tenant-owned resource before access or mutation.",
       "sourceModule": "cultivation.ts",
       "reviewStatus": "REVIEWED",
-      "negativeTest": null
+      "negativeTest": null,
+      "testEvidence": [
+        {
+          "category": "positive_role_access",
+          "file": "apps/api/test/cultivation.integration.test.ts",
+          "test": "cultivation lifecycle enforces crop ownership, transitions, observations and idempotent retries",
+          "assertion": "owner and viewer both receive 200 for GET planting cycles; six-role read matrix exercises cycle collection"
+        },
+        {
+          "category": "cross_tenant_isolation",
+          "file": "apps/api/test/cultivation.integration.test.ts",
+          "test": "cultivation lifecycle enforces crop ownership, transitions, observations and idempotent retries",
+          "assertion": "Alpha request using Beta plot identifier returns 404"
+        }
+      ]
     },
     {
       "number": 27,
@@ -407,7 +517,15 @@
       "additionalGuard": "withTenantContext enforces active tenant membership and the declared permission; handler verifies the referenced tenant-owned resource before access or mutation.",
       "sourceModule": "cultivation.ts",
       "reviewStatus": "REVIEWED",
-      "negativeTest": "cultivation.integration.test.ts — cross-tenant cycle probe returns 404 for GET observations when Alpha supplies a Beta-owned cycle identifier."
+      "negativeTest": "cultivation.integration.test.ts — cross-tenant cycle probe returns 404 for GET observations when Alpha supplies a Beta-owned cycle identifier.",
+      "testEvidence": [
+        {
+          "category": "cross_tenant_isolation",
+          "file": "apps/api/test/cultivation.integration.test.ts",
+          "test": "cultivation lifecycle enforces crop ownership, transitions, observations and idempotent retries",
+          "assertion": "Alpha request using Beta cycle identifier returns 404 for GET observations"
+        }
+      ]
     },
     {
       "number": 31,
@@ -440,7 +558,15 @@
       "additionalGuard": "withTenantContext enforces active tenant membership and the declared permission; handler verifies the referenced tenant-owned resource before access or mutation.",
       "sourceModule": "cultivation.ts",
       "reviewStatus": "REVIEWED",
-      "negativeTest": "cultivation.integration.test.ts — cross-tenant cycle probe returns 404 for GET field-guide when Alpha supplies a Beta-owned cycle identifier."
+      "negativeTest": "cultivation.integration.test.ts — cross-tenant cycle probe returns 404 for GET field-guide when Alpha supplies a Beta-owned cycle identifier.",
+      "testEvidence": [
+        {
+          "category": "cross_tenant_isolation",
+          "file": "apps/api/test/cultivation.integration.test.ts",
+          "test": "cultivation lifecycle enforces crop ownership, transitions, observations and idempotent retries",
+          "assertion": "Alpha request using Beta cycle identifier returns 404 for GET field-guide"
+        }
+      ]
     },
     {
       "number": 34,
@@ -451,7 +577,15 @@
       "additionalGuard": "withTenantContext enforces active tenant membership and the declared permission; handler verifies the referenced tenant-owned resource before access or mutation.",
       "sourceModule": "cultivation.ts",
       "reviewStatus": "REVIEWED",
-      "negativeTest": "cultivation.integration.test.ts — cross-tenant cycle probe returns 404 for GET events when Alpha supplies a Beta-owned cycle identifier."
+      "negativeTest": "cultivation.integration.test.ts — cross-tenant cycle probe returns 404 for GET events when Alpha supplies a Beta-owned cycle identifier.",
+      "testEvidence": [
+        {
+          "category": "cross_tenant_isolation",
+          "file": "apps/api/test/cultivation.integration.test.ts",
+          "test": "cultivation lifecycle enforces crop ownership, transitions, observations and idempotent retries",
+          "assertion": "Alpha request using Beta cycle identifier returns 404 for GET events"
+        }
+      ]
     },
     {
       "number": 35,
@@ -462,7 +596,15 @@
       "additionalGuard": "withTenantContext requires cycle:read; cycle lookup and recovery evidence are tenant-scoped.",
       "sourceModule": "recovery-timeline.ts / recovery-intelligence.ts",
       "reviewStatus": "REVIEWED",
-      "negativeTest": "cultivation.integration.test.ts — cross-tenant cycle probe returns 404 for GET recovery-timeline when Alpha supplies a Beta-owned cycle identifier."
+      "negativeTest": "cultivation.integration.test.ts — cross-tenant cycle probe returns 404 for GET recovery-timeline when Alpha supplies a Beta-owned cycle identifier.",
+      "testEvidence": [
+        {
+          "category": "cross_tenant_isolation",
+          "file": "apps/api/test/cultivation.integration.test.ts",
+          "test": "cultivation lifecycle enforces crop ownership, transitions, observations and idempotent retries",
+          "assertion": "Alpha request using Beta cycle identifier returns 404 for GET recovery-timeline"
+        }
+      ]
     },
     {
       "number": 36,
@@ -473,7 +615,15 @@
       "additionalGuard": "withTenantContext requires cycle:read; cycle lookup and recovery evidence are tenant-scoped.",
       "sourceModule": "recovery-timeline.ts / recovery-intelligence.ts",
       "reviewStatus": "REVIEWED",
-      "negativeTest": "cultivation.integration.test.ts — cross-tenant cycle probe returns 404 for GET recovery-intelligence when Alpha supplies a Beta-owned cycle identifier."
+      "negativeTest": "cultivation.integration.test.ts — cross-tenant cycle probe returns 404 for GET recovery-intelligence when Alpha supplies a Beta-owned cycle identifier.",
+      "testEvidence": [
+        {
+          "category": "cross_tenant_isolation",
+          "file": "apps/api/test/cultivation.integration.test.ts",
+          "test": "cultivation lifecycle enforces crop ownership, transitions, observations and idempotent retries",
+          "assertion": "Alpha request using Beta cycle identifier returns 404 for GET recovery-intelligence"
+        }
+      ]
     },
     {
       "number": 37,
@@ -484,7 +634,15 @@
       "additionalGuard": "withTenantContext requires plant_health:read; decision-support read model is tenant-scoped and applies additional role/domain checks in the handler.",
       "sourceModule": "decision-support-evidence.ts",
       "reviewStatus": "REVIEWED",
-      "negativeTest": "cultivation.integration.test.ts — decisionSupportApp role matrix denies non-authorized roles with 403 and hides foreign cycle with 404"
+      "negativeTest": "cultivation.integration.test.ts — decisionSupportApp role matrix denies non-authorized roles with 403 and hides foreign cycle with 404",
+      "testEvidence": [
+        {
+          "category": "role_matrix_and_cross_tenant_isolation",
+          "file": "apps/api/test/cultivation.integration.test.ts",
+          "test": "cultivation lifecycle enforces crop ownership, transitions, observations and idempotent retries",
+          "assertion": "decision-support evidence allows owner/admin/agronomist, denies other roles with 403, and hides foreign cycle with 404"
+        }
+      ]
     },
     {
       "number": 38,
