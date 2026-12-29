@@ -156,7 +156,7 @@ export function PlantAnalysisIntegrityMonitoring({tenantId,role}:{tenantId:strin
        {result.message&&<small className="muted">{result.message}</small>}
       </div>}
       <button type="button" disabled={busyId!==null} onClick={()=>void verify(item)}>
-       {busyId===item.evaluationId?"Memeriksa…":result?"Periksa ulang integritas":"Verifikasi integritas"}
+       {busyId===item.evaluationId?"Menyimpan…":result?"Verifikasi ulang & catat audit":"Verifikasi & catat audit"}
       </button>
      </article>;
     })}
