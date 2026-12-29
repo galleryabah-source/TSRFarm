@@ -178,7 +178,7 @@
       "additionalGuard": "withTenantContext requires costing:manage; mutations verify policy ownership by tenant_id and record approval/evidence through tenant-scoped operations.",
       "sourceModule": "production-costing-policies.ts",
       "reviewStatus": "REVIEWED",
-      "negativeTest": null
+      "negativeTest": "production-costing-policies.integration.test.ts — adminOwnerEvidenceDenied returns 403 with OWNER_DECISION_REQUIRES_TENANT_OWNER for owner-decision evidence (additional role guard)."
     },
     {
       "number": 16,
@@ -189,7 +189,7 @@
       "additionalGuard": "withTenantContext requires costing:manage; mutations verify policy ownership by tenant_id and record approval/evidence through tenant-scoped operations.",
       "sourceModule": "production-costing-policies.ts",
       "reviewStatus": "REVIEWED",
-      "negativeTest": null
+      "negativeTest": "production-costing-policies.integration.test.ts — farmManager deniedCreate returns 403 when creating a production-costing policy."
     },
     {
       "number": 17,
@@ -211,7 +211,7 @@
       "additionalGuard": "withTenantContext requires costing:manage; mutations verify policy ownership by tenant_id and record approval/evidence through tenant-scoped operations.",
       "sourceModule": "production-costing-policies.ts",
       "reviewStatus": "REVIEWED",
-      "negativeTest": null
+      "negativeTest": "production-costing-policies.integration.test.ts — farmManager deniedApproval returns 403 for policy approval."
     },
     {
       "number": 19,
@@ -1157,7 +1157,7 @@
       "additionalGuard": "withTenantContext enforces active tenant membership and the declared permission; handler verifies the referenced tenant-owned resource before access or mutation.",
       "sourceModule": "devices.ts",
       "reviewStatus": "REVIEWED",
-      "negativeTest": null
+      "negativeTest": "devices.integration.test.ts — six-role deviceReaders matrix denies farm_manager, agronomist, field_worker and viewer with 403 for device listing."
     },
     {
       "number": 105,
@@ -1168,7 +1168,7 @@
       "additionalGuard": "withTenantContext requires device:manage; additionally handler enforces owner/admin role. Device and membership lookups/updates are constrained by actor tenant.",
       "sourceModule": "devices.ts",
       "reviewStatus": "REVIEWED",
-      "negativeTest": null
+      "negativeTest": "devices.integration.test.ts — viewer deniedCreate returns 403; six-role matrix plus before/after device and audit counts proves denied creation has no side effects."
     },
     {
       "number": 106,
@@ -1179,7 +1179,7 @@
       "additionalGuard": "withTenantContext requires device:manage; additionally handler enforces owner/admin role. Device and membership lookups/updates are constrained by actor tenant.",
       "sourceModule": "devices.ts",
       "reviewStatus": "REVIEWED",
-      "negativeTest": null
+      "negativeTest": "devices.integration.test.ts — non-owner/admin role matrix denies enrollment reissue with 403; before/after device, challenge, credential and audit state remains equal."
     },
     {
       "number": 107,
@@ -1190,7 +1190,7 @@
       "additionalGuard": "withTenantContext requires device:manage; additionally handler enforces owner/admin role. Device and membership lookups/updates are constrained by actor tenant.",
       "sourceModule": "devices.ts",
       "reviewStatus": "REVIEWED",
-      "negativeTest": null
+      "negativeTest": "devices.integration.test.ts — non-owner/admin role matrix denies device activation with 403; before/after device, challenge, credential and audit state remains equal."
     },
     {
       "number": 108,
@@ -1201,7 +1201,7 @@
       "additionalGuard": "withTenantContext requires device:manage; additionally handler enforces owner/admin role. Device and membership lookups/updates are constrained by actor tenant.",
       "sourceModule": "devices.ts",
       "reviewStatus": "REVIEWED",
-      "negativeTest": null
+      "negativeTest": "devices.integration.test.ts — non-owner/admin role matrix denies credential rotation with 403; before/after device, challenge, credential and audit state remains equal."
     },
     {
       "number": 109,
@@ -1212,7 +1212,7 @@
       "additionalGuard": "withTenantContext requires device:manage; additionally handler enforces owner/admin role. Device and membership lookups/updates are constrained by actor tenant.",
       "sourceModule": "devices.ts",
       "reviewStatus": "REVIEWED",
-      "negativeTest": null
+      "negativeTest": "devices.integration.test.ts — non-owner/admin role matrix denies assignment change with 403; before/after device, challenge, credential and audit state remains equal."
     },
     {
       "number": 110,
@@ -1223,7 +1223,7 @@
       "additionalGuard": "withTenantContext requires device:manage; additionally handler enforces owner/admin role. Device and membership lookups/updates are constrained by actor tenant.",
       "sourceModule": "devices.ts",
       "reviewStatus": "REVIEWED",
-      "negativeTest": null
+      "negativeTest": "devices.integration.test.ts — non-owner/admin role matrix denies device revocation with 403; before/after device, challenge, credential and audit state remains equal."
     },
     {
       "number": 111,
@@ -1234,7 +1234,7 @@
       "additionalGuard": "withTenantContext requires sync:push and authenticateSyncDevice validates an active tenant-bound device credential before accepting a batch.",
       "sourceModule": "sync.ts",
       "reviewStatus": "REVIEWED",
-      "negativeTest": null
+      "negativeTest": "devices.integration.test.ts — sync role matrix denies unauthorized sync push with 403 before device authentication; before/after sync operations, bootstrap sessions/items and audit counts remain equal."
     },
     {
       "number": 112,
@@ -1245,7 +1245,7 @@
       "additionalGuard": "withTenantContext requires sync:pull and authenticateSyncDevice validates an active tenant-bound device credential before returning changes.",
       "sourceModule": "sync.ts",
       "reviewStatus": "REVIEWED",
-      "negativeTest": null
+      "negativeTest": "devices.integration.test.ts — sync role matrix denies unauthorized sync pull with 403 before device authentication; before/after sync/bootstrap/audit state remains equal."
     },
     {
       "number": 113,
@@ -1256,7 +1256,7 @@
       "additionalGuard": "withTenantContext requires sync:pull; authenticateSyncDevice validates active tenant-bound device credentials and bootstrap session/item queries are tenant-scoped.",
       "sourceModule": "bootstrap.ts",
       "reviewStatus": "REVIEWED",
-      "negativeTest": null
+      "negativeTest": "devices.integration.test.ts — sync role matrix denies unauthorized bootstrap creation with 403 before device authentication; before/after sync/bootstrap/audit state remains equal."
     },
     {
       "number": 114,
@@ -1267,7 +1267,7 @@
       "additionalGuard": "withTenantContext requires sync:pull; authenticateSyncDevice validates active tenant-bound device credentials and bootstrap session/item queries are tenant-scoped.",
       "sourceModule": "bootstrap.ts",
       "reviewStatus": "REVIEWED",
-      "negativeTest": null
+      "negativeTest": "devices.integration.test.ts — sync role matrix denies unauthorized bootstrap completion with 403 before device authentication; before/after sync/bootstrap/audit state remains equal."
     },
     {
       "number": 115,
@@ -1278,7 +1278,7 @@
       "additionalGuard": "withTenantContext requires device:manage; additionally restricted to owner/admin; bootstrap session invalidation is tenant-scoped and audited.",
       "sourceModule": "bootstrap.ts",
       "reviewStatus": "REVIEWED",
-      "negativeTest": null
+      "negativeTest": "devices.integration.test.ts — sync role matrix denies non-owner/admin bootstrap invalidation with 403; before/after sync/bootstrap/audit state remains equal."
     },
     {
       "number": 116,
@@ -1289,7 +1289,7 @@
       "additionalGuard": "withTenantContext requires sync:pull; authenticateSyncDevice validates active tenant-bound device credentials and bootstrap session/item queries are tenant-scoped.",
       "sourceModule": "bootstrap.ts",
       "reviewStatus": "REVIEWED",
-      "negativeTest": null
+      "negativeTest": "devices.integration.test.ts — sync role matrix denies unauthorized bootstrap item read with 403 before device authentication; before/after sync/bootstrap/audit state remains equal."
     }
   ]
 }
