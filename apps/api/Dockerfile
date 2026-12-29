@@ -1,5 +1,5 @@
 # Build context: repository root.
-# Node and npm toolchains are version-pinned; OCI digest is captured separately by release admission.
+# Both stages are pinned to the verified OCI index; the lock records the selected platform manifest.
 FROM docker.io/library/node:22.24.0-bookworm-slim@sha256:c88745c2d38bc82ba20d2bdfdb18423b1d2b8968dbcfc6dbae140044ed14b31e AS build
 WORKDIR /workspace
 ARG SOURCE_COMMIT_SHA
@@ -40,6 +40,7 @@ RUN npm ci --prefix apps/api --omit=dev --ignore-scripts --no-audit --no-fund \
  && npm cache clean --force
 COPY --from=build /workspace/apps/api/dist ./apps/api/dist
 COPY --from=build --chown=node:node /workspace/build-info.json ./build-info.json
+COPY --from=build --chown=node:node /workspace/release/base-images.lock.json ./base-images.lock.json
 LABEL org.opencontainers.image.revision="$SOURCE_COMMIT_SHA" \
       io.tsrfarm.plant-analysis.engine-version="$ENGINE_VERSION" \
       io.tsrfarm.plant-analysis.runtime-contract-sha256="$RUNTIME_CONTRACT_SHA256" \
