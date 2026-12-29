@@ -226,7 +226,15 @@
       "additionalGuard": "withTenantContext requires ledger:read; policy and rule queries are constrained by tenant_id and the requested policy identifier.",
       "sourceModule": "production-costing-policies.ts",
       "reviewStatus": "REVIEWED",
-      "negativeTest": null
+      "negativeTest": null,
+      "testEvidence": [
+        {
+          "category": "positive_role_access_and_tenant_collection_isolation",
+          "file": "apps/api/test/production-costing-policies.integration.test.ts",
+          "test": "production costing policy API enforces tenant scope, owner/admin authority and immutable approval",
+          "assertion": "Viewer reads the policy collection and sees the newly created tenant policy with ruleCount zero; Beta tenant owner reads only an empty Beta collection, with no Alpha policy disclosure"
+        }
+      ]
     },
     {
       "number": 12,
@@ -1130,7 +1138,14 @@
       "sourceModule": "operations.ts",
       "reviewStatus": "REVIEWED",
       "negativeTest": null,
-      "testEvidence": []
+      "testEvidence": [
+        {
+          "category": "positive_read_and_foreign_cycle_denial",
+          "file": "apps/api/test/operations.integration.test.ts",
+          "test": "agricultural operations enforce role, assignment, cycle integrity and offline idempotency",
+          "assertion": "Viewer reads the cycle ledger and sees the owner-created harvest-sale entry; a request for a foreign-tenant cycle ledger returns 404"
+        }
+      ]
     },
     {
       "number": 59,
@@ -1844,7 +1859,15 @@
       "additionalGuard": "withTenantContext enforces active tenant membership and the declared permission; handler verifies the referenced tenant-owned resource before access or mutation.",
       "sourceModule": "plant-health.ts",
       "reviewStatus": "REVIEWED",
-      "negativeTest": null
+      "negativeTest": null,
+      "testEvidence": [
+        {
+          "category": "role_denial_state_invariance_and_lifecycle_guard",
+          "file": "apps/api/test/cultivation.integration.test.ts",
+          "test": "cultivation lifecycle enforces crop ownership, transitions, observations and idempotent retries",
+          "assertion": "Viewer PATCH denial leaves case status and audit count unchanged; owner transitions triaged to monitoring; agronomist resolves with mandatory resolution summary; invalid post-resolution transition returns 409 and foreign-cycle status update returns 404"
+        }
+      ]
     },
     {
       "number": 97,
