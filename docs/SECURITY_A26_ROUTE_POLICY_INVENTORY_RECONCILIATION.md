@@ -577,3 +577,14 @@ Added 26 structured evidence items for routes #67–#92 from direct inspection o
 **Route #88 remains explicitly policy-blocked.** The inspected test proves the owner append path, sequential hash chaining and idempotent replay, but does not prove a least-privilege role matrix or denied-write invariance. The handler currently uses `plant_health:read`, which is granted to all six roles. Do not treat this structured positive-path evidence as acceptance of that permission design. The allowed writer-role policy must be decided before changing runtime permissions or asserting denials.
 
 The evidence categories distinguish successful access, role denials, cross-parent isolation, idempotency, and integrity checks. They do not claim that every role permutation or every failure branch is covered. Exact-head CI remains the execution gate.
+
+### Remaining operational and costing route evidence
+
+Added 13 structured evidence items for routes #4, #5, #14–#18, #27–#29, #31–#32 and #40:
+- Command center: owner financial/inventory visibility, field-worker redaction and cross-tenant denial.
+- Integrity monitoring: tenant-scoped index read and no-store response.
+- Costing decisions: viewer read, tenant-owner-only owner-decision append, farm-manager denials, rule validation/immutability and approval state transitions.
+- Cultivation writes: six-role cycle create/stage/status matrices and observation write matrix with denied-write state/audit invariance; observation media denial and idempotent registration.
+- Care calendar: role access, bounded date range and tenant isolation.
+
+The policy contract's test-title references were checked against the literal test declarations, including the costing suite's exact title. Routes #11 (GET costing-policy collection), #58 (GET cycle ledger collection) and #96–#98 (plant-health status/follow-up routes) remain without structured evidence because the reviewed excerpts did not yet establish matching route-level assertions. Route #88 remains a separate permission-policy blocker.
