@@ -13,7 +13,10 @@ import {
   type EngineBuildInfoForSigning
 } from "../src/plant-analysis/engine-build-attestation-signer.js";
 import type { EngineBuildInfo } from "../src/plant-analysis/engine-attestation-verifier.js";
-import type { VerifiedGitHubReleaseIdentity } from "../src/plant-analysis/github-oidc-release-identity.js";
+import {
+  verifyGitHubReleaseIdentity,
+  type VerifiedGitHubReleaseIdentity
+} from "../src/plant-analysis/github-oidc-release-identity.js";
 
 const repository = "galleryabah-source/TSRFarm";
 const repositoryId = "1489413865";
@@ -150,9 +153,28 @@ async function admit(overrides: Record<string, unknown> = {}) {
   return { result, repository: repositoryValue };
 }
 
+test("verified OIDC identity is accepted by the detached signer boundary", async () => {
+  const verified = await verifyGitHubReleaseIdentity({
+    token: await token(), keySet: oidcKeySet, policy: identityPolicy
+  });
+  assert.equal(verified.status, "verified", JSON.stringify(verified));
+  if (verified.status === "verified") {
+    assert.doesNotThrow(() => createSignedEngineBuildAttestation({
+      buildInfo,
+      identity: verified.identity,
+      buildArtifactDigest: artifactDigest,
+      buildArtifactUri: artifactUri,
+      buildStartedAt: "2026-12-29T01:00:00Z",
+      buildFinishedAt: "2026-12-29T01:02:00Z",
+      signerKeyId,
+      signerPrivateKey
+    }));
+  }
+});
+
 test("admits only after OIDC, artifact metadata and Ed25519 verification", async () => {
   const { result, repository } = await admit();
-  assert.equal(result.status, "admitted");
+  assert.equal(result.status, "admitted", JSON.stringify(result));
   assert.equal(repository.calls.length, 1);
   assert.equal(repository.calls[0]?.identity.sourceCommitSha, sourceSha);
   assert.equal(repository.calls[0]?.artifact.manifestDigest, manifestDigest);
