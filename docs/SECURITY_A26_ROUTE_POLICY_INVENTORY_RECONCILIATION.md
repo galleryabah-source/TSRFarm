@@ -528,3 +528,14 @@ Evidence was grounded in inspected assertions:
 - #12 and #13: viewer-positive read and foreign-tenant 404 on production-costing policy detail/readiness.
 
 Updated `route-policy-contract-a26.test.ts` to validate the shape and non-empty values of every supplied evidence item. The new field is additive and optional, so existing route entries remain valid while further mappings are added incrementally. This is the first machine-validated route-level evidence slice; it does not claim all route evidence is complete. Exact-head CI is required before acceptance.
+
+### Additional route-level evidence mapping — farm, plot, cultivation and input inventory
+
+Expanded machine-readable `testEvidence` coverage using exact test titles and inspected assertions. Added 20 evidence items across 19 routes:
+- #6–#10: farm-input list, creation, movement history, receipt and consumption; evidence includes viewer-denied write invariance and foreign-tenant movement 404.
+- #19–#25: farm and plot list/create/update/archive; evidence includes six-role read access, role-specific write matrices, denied state/audit invariance and foreign-tenant object probes.
+- #26: planting-cycle collection positive access and foreign-tenant plot isolation.
+- #30, #33–#36: foreign-tenant cycle isolation for observations, field-guide, events, recovery timeline and recovery intelligence.
+- #37: decision-support evidence role matrix and foreign-cycle isolation.
+
+The mapping deliberately records the exact assertion category, source test file, stable test title and observed assertion. A module-level test mention is not counted as route evidence unless the route-specific method/path assertion was inspected. The optional evidence schema is validated by the A26 contract test. This is a traceability improvement only; no runtime permissions or production data were changed.
