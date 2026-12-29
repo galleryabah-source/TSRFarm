@@ -292,7 +292,7 @@
         {
           "category": "positive_access_and_cross_tenant_isolation",
           "file": "apps/api/test/production-costing-policies.integration.test.ts",
-          "test": "production costing policy lifecycle enforces owner decisions and approval gates",
+          "test": "production costing policy API enforces tenant scope, owner/admin authority and immutable approval",
           "assertion": "Viewer reads decision-evidence collection and sees owner decision history; foreign-tenant policy ID returns 404"
         }
       ]
@@ -311,7 +311,7 @@
         {
           "category": "additional_role_guard_and_positive_write",
           "file": "apps/api/test/production-costing-policies.integration.test.ts",
-          "test": "production costing policy lifecycle enforces owner decisions and approval gates",
+          "test": "production costing policy API enforces tenant scope, owner/admin authority and immutable approval",
           "assertion": "Admin owner-decision evidence is denied with OWNER_DECISION_REQUIRES_TENANT_OWNER; tenant owner can append owner-decision evidence; accounting-review append remains blocked until authority is configured"
         }
       ]
@@ -330,7 +330,7 @@
         {
           "category": "role_denial_and_positive_create",
           "file": "apps/api/test/production-costing-policies.integration.test.ts",
-          "test": "production costing policy lifecycle enforces owner decisions and approval gates",
+          "test": "production costing policy API enforces tenant scope, owner/admin authority and immutable approval",
           "assertion": "Farm manager policy creation returns 403; owner creates draft policy; duplicate policy version returns 409"
         }
       ]
@@ -349,7 +349,7 @@
         {
           "category": "positive_write_and_immutability",
           "file": "apps/api/test/production-costing-policies.integration.test.ts",
-          "test": "production costing policy lifecycle enforces owner decisions and approval gates",
+          "test": "production costing policy API enforces tenant scope, owner/admin authority and immutable approval",
           "assertion": "Owner creates valid direct-source costing rule; missing/mismatched denominator returns 400, duplicate category returns 409, and rule mutation after approval is rejected as immutable"
         }
       ]
@@ -368,7 +368,7 @@
         {
           "category": "role_denial_and_state_transition",
           "file": "apps/api/test/production-costing-policies.integration.test.ts",
-          "test": "production costing policy lifecycle enforces owner decisions and approval gates",
+          "test": "production costing policy API enforces tenant scope, owner/admin authority and immutable approval",
           "assertion": "Farm manager approval returns 403; owner approval before required rule returns 409; admin approval succeeds after rule registration; repeated approval after transition returns 409"
         }
       ]
