@@ -127,3 +127,10 @@ This A26 reconciliation does not:
 ## 6. Next implementation slice
 
 A26 now has a 116-entry candidate policy inventory and a new test that checks its route identities against actual Fastify registration. All entries remain deliberately UNREVIEWED. Next, classify the remaining 107 handlers from their implementation and SQL ownership predicates, then add route-level negative authorization assertions. Keep acceptance OPEN until exact-commit CI and PostgreSQL/RLS evidence pass.
+
+
+## A26 follow-up review — 29 December 2026
+
+The candidate contract now records 62 of 116 routes as reviewed (53.4%). This batch covers cultivation lifecycle and observations, care tasks/calendar/templates/outcome evaluations, treatment and harvest/ledger operations, plant-health cases, soil-health routes, and device administration. The route policies are taken from each handler's `withTenantContext` permission argument and inspected tenant predicates. Device administration additionally enforces owner/admin role; plant-health expert review uses a conditional permission and role gate. The remaining 54 routes stay explicitly `UNREVIEWED` with null permission; no permission is inferred for them.
+
+This is route-contract classification evidence, not a declaration that every security acceptance criterion is closed. Negative authorization tests for each reviewed route, full tenant RLS runtime evidence, and final acceptance remain outstanding. CI status must be evaluated against the latest PR head SHA.
