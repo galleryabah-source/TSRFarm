@@ -116,6 +116,7 @@ GRANT SELECT,INSERT ON plant_analysis_engine_build_attestations,
 REVOKE UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER ON
   plant_analysis_engine_build_attestations,
   plant_analysis_engine_build_attestation_revocations FROM tsrfarm_release_operator;
+GRANT USAGE ON SCHEMA tsrfarm TO tsrfarm_release_operator;
 REVOKE ALL ON FUNCTION guard_plant_analysis_build_attestation_immutable() FROM PUBLIC;
 
 COMMIT;
