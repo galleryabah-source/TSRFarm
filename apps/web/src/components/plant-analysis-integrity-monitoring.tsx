@@ -16,6 +16,11 @@ type AuditRecord={
  evidenceSchemaVersion:string;evidenceHash:string|null;verifiedAt:string;
  verifiedByMembershipId:string;previousAuditHash:string|null;auditHash:string;clientMutationId:string;
 };
+type RevisionContinuity={
+ evaluationId:string;rootEvaluationId:string|null;revisionCount:number|string;bridgeCount:number|string;
+ anomalyCount:number|string;continuityStatus:"single_revision"|"intact"|"incomplete"|"tampered"|"empty";
+ anomalies:Array<{evaluationId:string;revisionNo:number;bridgePresent:boolean;bridgeMatches:boolean;internalAuditChainStatus:string}>;
+};
 type ChainIntegrity={
  evaluationId:string;eventCount:number|string;validEventCount:number|string;anomalyCount:number|string;
  chainStatus:"intact"|"tampered"|"empty";latestAuditHash:string|null;
@@ -47,6 +52,7 @@ export function PlantAnalysisIntegrityMonitoring({tenantId,role}:{tenantId:strin
  const [results,setResults]=useState<Record<string,Integrity>>({});
  const [auditHistory,setAuditHistory]=useState<Record<string,AuditRecord[]>>({});
  const [auditChains,setAuditChains]=useState<Record<string,ChainIntegrity>>({});
+ const [revisionContinuity,setRevisionContinuity]=useState<Record<string,RevisionContinuity>>({});
  const [busyId,setBusyId]=useState<string|null>(null);
  const [loading,setLoading]=useState(true);
  const [error,setError]=useState("");
@@ -101,6 +107,19 @@ export function PlantAnalysisIntegrityMonitoring({tenantId,role}:{tenantId:strin
    setAuditChains(current=>({...current,[item.evaluationId]:chain.data}));
    setNotice(`Audit #${audit.verificationNo} tersimpan; rantai audit: ${chain.data.chainStatus}.`);
   }catch(e){setError(e instanceof Error?e.message:"Verifikasi bukti gagal dijalankan.");}
+  finally{setBusyId(null);}
+ }
+
+ async function verifyRevisionContinuity(item:Item){
+  setBusyId(item.evaluationId);setError("");setNotice("");
+  try{
+   const path=`/api/v1/tenants/${tenantId}/planting-cycles/${item.cycleId}/plant-analysis/runs/${item.runId}/advisories/${item.advisoryId}/followup-evaluations/${item.evaluationId}/verification-audits/revision-continuity`;
+   const result=await request<Envelope<RevisionContinuity>>(path);
+   setRevisionContinuity(current=>({...current,[item.evaluationId]:result.data}));
+   setNotice(result.data.continuityStatus==="intact"
+    ?`Riwayat ${result.data.revisionCount} revisi terhubung dan tervalidasi.`
+    :`Kontinuitas revisi: ${result.data.continuityStatus}; anomali ${result.data.anomalyCount}.`);
+  }catch(e){setError(e instanceof Error?e.message:"Pemeriksaan kontinuitas revisi gagal.");}
   finally{setBusyId(null);}
  }
 
@@ -172,6 +191,16 @@ export function PlantAnalysisIntegrityMonitoring({tenantId,role}:{tenantId:strin
         ].filter(Boolean).join(", ")}
        </small>)}
       </div>}
+      {revisionContinuity[item.evaluationId]&&<div className="plant-integrity-checks">
+       <strong>Kontinuitas revisi evaluasi</strong>
+       <span className={revisionContinuity[item.evaluationId].continuityStatus==="intact"||revisionContinuity[item.evaluationId].continuityStatus==="single_revision"?"state-pill state-active":"state-pill"}>
+        {revisionContinuity[item.evaluationId].continuityStatus}
+       </span>
+       <small>{revisionContinuity[item.evaluationId].revisionCount} revisi · {revisionContinuity[item.evaluationId].bridgeCount} bridge · {revisionContinuity[item.evaluationId].anomalyCount} anomali</small>
+       {revisionContinuity[item.evaluationId].anomalies.map(finding=><small key={finding.evaluationId}>
+        Revisi #{finding.revisionNo}: bridge {finding.bridgePresent?(finding.bridgeMatches?"valid":"tidak valid"):"hilang"} · audit {finding.internalAuditChainStatus}
+       </small>)}
+      </div>}
       {(auditHistory[item.evaluationId]??[]).length>0&&<div className="plant-integrity-checks">
        <strong>Riwayat verifikasi · {(auditHistory[item.evaluationId]??[]).length} event</strong>
        <ul>{(auditHistory[item.evaluationId]??[]).map(audit=><li key={audit.id}>
@@ -198,6 +227,10 @@ export function PlantAnalysisIntegrityMonitoring({tenantId,role}:{tenantId:strin
        {(auditHistory[item.evaluationId]??[]).length>0&&<button type="button" className="button-quiet"
         disabled={busyId!==null} onClick={()=>void verifyChain(item)}>
         Periksa rantai audit
+       </button>}
+       {(auditHistory[item.evaluationId]??[]).length>0&&<button type="button" className="button-quiet"
+        disabled={busyId!==null} onClick={()=>void verifyRevisionContinuity(item)}>
+        Periksa kontinuitas revisi
        </button>}
       </div>
      </article>;
