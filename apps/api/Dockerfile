@@ -1,6 +1,6 @@
 # Build context: repository root.
 # Node and npm toolchains are version-pinned; OCI digest is captured separately by release admission.
-FROM node:22.24.0-bookworm-slim AS build
+FROM node:22.24.0-bookworm-slim@sha256:c88745c2d38bc82ba20d2bdfdb18423b1d2b8968dbcfc6dbae140044ed14b31e AS build
 WORKDIR /workspace
 ARG SOURCE_COMMIT_SHA
 ARG SOURCE_TREE_SHA
@@ -12,18 +12,20 @@ COPY apps/api/package.json apps/api/package-lock.json ./apps/api/
 RUN npm ci --prefix apps/api --ignore-scripts --no-audit --no-fund
 COPY apps/api ./apps/api
 COPY release/plant-analysis-runtime-contract.json ./release/plant-analysis-runtime-contract.json
+COPY release/base-image-lock.json ./release/base-image-lock.json
 COPY scripts/release/generate-build-info.mjs ./scripts/release/generate-build-info.mjs
 RUN npm run build --prefix apps/api \
  && SOURCE_COMMIT_SHA="$SOURCE_COMMIT_SHA" SOURCE_TREE_SHA="$SOURCE_TREE_SHA" \
     ENGINE_VERSION="$ENGINE_VERSION" NPM_VERSION="$NPM_VERSION" \
     node scripts/release/generate-build-info.mjs
 
-FROM node:22.24.0-bookworm-slim AS runtime
+FROM node:22.24.0-bookworm-slim@sha256:c88745c2d38bc82ba20d2bdfdb18423b1d2b8968dbcfc6dbae140044ed14b31e AS runtime
 WORKDIR /app
 ARG SOURCE_COMMIT_SHA
 ARG ENGINE_VERSION=a3-engine-v1
 ARG RUNTIME_CONTRACT_SHA256
 ARG DEPENDENCY_LOCK_SHA256
+ARG BASE_IMAGE_LOCK_SHA256
 ENV NODE_ENV=production
 ENV HOST=0.0.0.0
 ENV PORT=8080
@@ -38,7 +40,9 @@ COPY --from=build --chown=node:node /workspace/build-info.json ./build-info.json
 LABEL org.opencontainers.image.revision="$SOURCE_COMMIT_SHA" \
       io.tsrfarm.plant-analysis.engine-version="$ENGINE_VERSION" \
       io.tsrfarm.plant-analysis.runtime-contract-sha256="$RUNTIME_CONTRACT_SHA256" \
-      io.tsrfarm.plant-analysis.dependency-lock-sha256="$DEPENDENCY_LOCK_SHA256"
+      io.tsrfarm.plant-analysis.dependency-lock-sha256="$DEPENDENCY_LOCK_SHA256" \\
+      io.tsrfarm.plant-analysis.base-image-lock-sha256="$BASE_IMAGE_LOCK_SHA256" \\
+      io.tsrfarm.plant-analysis.base-image-index-digest="sha256:c88745c2d38bc82ba20d2bdfdb18423b1d2b8968dbcfc6dbae140044ed14b31e"
 USER node
 EXPOSE 8080
 CMD ["node", "apps/api/dist/server.js"]
