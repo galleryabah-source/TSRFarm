@@ -725,3 +725,15 @@ Newly pinned baseline entries:
 The static baseline now contains 52 expected relations; the dynamic `tenant_id` scan remains as an additional future-table guard. The change does not modify migration DDL, policies, grants, or runtime behavior. Exact-head PostgreSQL migration/RLS and disposable rehearsal CI must pass before acceptance.
 
 This is an inventory expansion for direct `tenant_id` relations. It does not yet claim that all parent-bound dependent relations without their own `tenant_id` have been fully mapped.
+
+### Classification of relations without a local tenant_id
+
+A targeted review of migrations `0001`, `0053`, `0060`, and `0061` distinguished shared reference data from tenant-owned child records:
+
+- The six `plant_analysis_rule_*` governance tables created by migration `0053` (`plant_analysis_rule_sets`, `plant_analysis_rule_set_revisions`, `plant_analysis_rule_revision_sources`, `plant_analysis_rule_reviews`, `plant_analysis_rule_fixtures`, `plant_analysis_rule_lifecycle_events`) have no local `tenant_id`. Migration 0053 explicitly describes this as **global A3 rule governance**. They must not be incorrectly counted as tenant-owned RLS tables without a separate product/data-ownership decision.
+- Their access boundary is instead explicit ACL isolation: direct access is revoked from `PUBLIC`, `anon`, `authenticated`, `app_runtime`, and `service_role`; a dedicated non-login `app_plant_analysis_rule_reader` receives SELECT on the reviewed rule-set/revision/source/fixture tables and approved evidence projection; `app_runtime` receives SELECT only on the published security-barrier view. The role's schema CREATE grant is revoked after view ownership is assigned.
+- `plant_analysis_rule_reviews` and `plant_analysis_rule_lifecycle_events` are not granted to the dedicated reader role; they remain outside the runtime published read projection.
+- The later A7/A9 migrations `0060` and `0061` alter `plant_analysis_advisory_followup_evaluations`, which is already a tenant-owned table with `tenant_id` and FORCE RLS. These migrations do not create separate tenant-owned child tables.
+- Core `crops`, `crop_varieties`, and `growth_stages` are shared reference catalogs; their lack of `tenant_id` is not itself a missing tenant RLS policy. Tenant-owned planting and operational records bind to those reference IDs through their schema constraints.
+
+This classification is based on migration DDL and ACL statements, not an assumption that every table lacking `tenant_id` is global. Other no-tenant tables must be individually classified before acceptance. No runtime access or ownership changes were made.
