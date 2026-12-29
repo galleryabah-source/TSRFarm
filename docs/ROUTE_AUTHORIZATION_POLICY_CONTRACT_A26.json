@@ -1189,7 +1189,15 @@
       "additionalGuard": "withTenantContext requires cycle:read; snapshot builder scopes observations, media, soil and health evidence to the tenant/cycle and uses roleCan to redact plant-health or soil details when the actor lacks those domain permissions.",
       "sourceModule": "plant-analysis-evidence-snapshot.ts",
       "reviewStatus": "REVIEWED",
-      "negativeTest": null
+      "negativeTest": null,
+      "testEvidence": [
+        {
+          "category": "role_matrix_and_cross_tenant_isolation",
+          "file": "apps/api/test/cultivation.integration.test.ts",
+          "test": "cultivation lifecycle enforces crop ownership, transitions, observations and idempotent retries",
+          "assertion": "All six roles read evidence-snapshot successfully with no-store and redacted storage internals; Alpha credentials receive 404 for Beta cycle"
+        }
+      ]
     },
     {
       "number": 68,
@@ -1200,7 +1208,15 @@
       "additionalGuard": "withTenantContext enforces the declared tenant permission; handler scopes referenced cycle/run/evidence records by tenant_id and parent identifiers.",
       "sourceModule": "plant-analysis-knowledge-matches.ts",
       "reviewStatus": "REVIEWED",
-      "negativeTest": null
+      "negativeTest": null,
+      "testEvidence": [
+        {
+          "category": "role_matrix_and_cross_tenant_isolation",
+          "file": "apps/api/test/cultivation.integration.test.ts",
+          "test": "cultivation lifecycle enforces crop ownership, transitions, observations and idempotent retries",
+          "assertion": "All six roles read knowledge-matches; response exposes applicability contract, date, coverage and limitations; foreign-tenant cycle returns 404"
+        }
+      ]
     },
     {
       "number": 69,
@@ -1211,7 +1227,15 @@
       "additionalGuard": "withTenantContext enforces the declared tenant permission; handler scopes referenced cycle/run/evidence records by tenant_id and parent identifiers.",
       "sourceModule": "plant-analysis-differential.ts",
       "reviewStatus": "REVIEWED",
-      "negativeTest": null
+      "negativeTest": null,
+      "testEvidence": [
+        {
+          "category": "role_matrix_and_cross_tenant_isolation",
+          "file": "apps/api/test/cultivation.integration.test.ts",
+          "test": "cultivation lifecycle enforces crop ownership, transitions, observations and idempotent retries",
+          "assertion": "All six roles read differential evidence; no-rules response preserves provenance fingerprints and no-persistence boundary; foreign-tenant cycle returns 404"
+        }
+      ]
     },
     {
       "number": 70,
@@ -1222,7 +1246,15 @@
       "additionalGuard": "withTenantContext enforces the declared tenant permission; handler scopes referenced cycle/run/evidence records by tenant_id and parent identifiers.",
       "sourceModule": "plant-analysis-snapshot-registry.ts",
       "reviewStatus": "REVIEWED",
-      "negativeTest": null
+      "negativeTest": null,
+      "testEvidence": [
+        {
+          "category": "role_matrix_and_write_invariance",
+          "file": "apps/api/test/cultivation.integration.test.ts",
+          "test": "cultivation lifecycle enforces crop ownership, transitions, observations and idempotent retries",
+          "assertion": "Snapshot capture succeeds only for owner/admin/agronomist (three roles); farm_manager/field_worker/viewer receive 403; before/after counts confirm only three snapshots appended and no run/review/advisory/audit side effects"
+        }
+      ]
     },
     {
       "number": 71,
@@ -1233,7 +1265,15 @@
       "additionalGuard": "withTenantContext enforces the declared tenant permission; handler scopes referenced cycle/run/evidence records by tenant_id and parent identifiers.",
       "sourceModule": "plant-analysis-snapshot-registry.ts",
       "reviewStatus": "REVIEWED",
-      "negativeTest": null
+      "negativeTest": null,
+      "testEvidence": [
+        {
+          "category": "positive_access_and_cross_tenant_isolation",
+          "file": "apps/api/test/cultivation.integration.test.ts",
+          "test": "cultivation lifecycle enforces crop ownership, transitions, observations and idempotent retries",
+          "assertion": "GET snapshot detail returns persisted document and matching content SHA; foreign-cycle snapshot detail returns 404"
+        }
+      ]
     },
     {
       "number": 72,
@@ -1244,7 +1284,15 @@
       "additionalGuard": "withTenantContext enforces the declared tenant permission; handler scopes referenced cycle/run/evidence records by tenant_id and parent identifiers.",
       "sourceModule": "plant-analysis-run-ledger.ts",
       "reviewStatus": "REVIEWED",
-      "negativeTest": null
+      "negativeTest": null,
+      "testEvidence": [
+        {
+          "category": "admission_gate_and_idempotency",
+          "file": "apps/api/test/cultivation.integration.test.ts",
+          "test": "cultivation lifecycle enforces crop ownership, transitions, observations and idempotent retries",
+          "assertion": "Unattested engine admission returns 503 and persists no run; attested run creates immutable result identity; replay returns same run and changed snapshot reuse conflicts with 409"
+        }
+      ]
     },
     {
       "number": 73,
@@ -1255,7 +1303,15 @@
       "additionalGuard": "withTenantContext enforces the declared tenant permission; handler scopes referenced cycle/run/evidence records by tenant_id and parent identifiers.",
       "sourceModule": "plant-analysis-run-ledger.ts",
       "reviewStatus": "REVIEWED",
-      "negativeTest": null
+      "negativeTest": null,
+      "testEvidence": [
+        {
+          "category": "role_matrix_and_cross_tenant_isolation",
+          "file": "apps/api/test/cultivation.integration.test.ts",
+          "test": "cultivation lifecycle enforces crop ownership, transitions, observations and idempotent retries",
+          "assertion": "GET run history succeeds for owner and viewer, validates limit bounds, and returns 404 for foreign cycle"
+        }
+      ]
     },
     {
       "number": 74,
@@ -1266,7 +1322,15 @@
       "additionalGuard": "withTenantContext enforces the declared tenant permission; handler scopes referenced cycle/run/evidence records by tenant_id and parent identifiers.",
       "sourceModule": "plant-analysis-run-ledger.ts",
       "reviewStatus": "REVIEWED",
-      "negativeTest": null
+      "negativeTest": null,
+      "testEvidence": [
+        {
+          "category": "positive_access_and_cross_tenant_isolation",
+          "file": "apps/api/test/cultivation.integration.test.ts",
+          "test": "cultivation lifecycle enforces crop ownership, transitions, observations and idempotent retries",
+          "assertion": "GET reproducibility manifest reports verified integrity, passing checks, completeness and stable manifest hash; repeat read is stable and foreign-cycle run returns 404"
+        }
+      ]
     },
     {
       "number": 75,
@@ -1277,7 +1341,15 @@
       "additionalGuard": "withTenantContext enforces the declared tenant permission; handler scopes referenced cycle/run/evidence records by tenant_id and parent identifiers.",
       "sourceModule": "plant-analysis-review-ledger.ts",
       "reviewStatus": "REVIEWED",
-      "negativeTest": "cultivation.integration.test.ts — viewerCannotReview POST /reviews returns 403."
+      "negativeTest": "cultivation.integration.test.ts — viewerCannotReview POST /reviews returns 403.",
+      "testEvidence": [
+        {
+          "category": "role_denial_and_positive_review",
+          "file": "apps/api/test/cultivation.integration.test.ts",
+          "test": "cultivation lifecycle enforces crop ownership, transitions, observations and idempotent retries",
+          "assertion": "Agronomist review creates signed/hash-bound review and idempotent replay; owner and viewer review attempts return 403"
+        }
+      ]
     },
     {
       "number": 76,
@@ -1288,7 +1360,15 @@
       "additionalGuard": "withTenantContext enforces the declared tenant permission; handler scopes referenced cycle/run/evidence records by tenant_id and parent identifiers.",
       "sourceModule": "plant-analysis-review-ledger.ts",
       "reviewStatus": "REVIEWED",
-      "negativeTest": null
+      "negativeTest": null,
+      "testEvidence": [
+        {
+          "category": "positive_access_and_cross_tenant_isolation",
+          "file": "apps/api/test/cultivation.integration.test.ts",
+          "test": "cultivation lifecycle enforces crop ownership, transitions, observations and idempotent retries",
+          "assertion": "GET review history returns the persisted review hash; foreign-cycle review history returns 404"
+        }
+      ]
     },
     {
       "number": 77,
@@ -1299,7 +1379,15 @@
       "additionalGuard": "withTenantContext enforces the declared tenant permission; handler scopes referenced cycle/run/evidence records by tenant_id and parent identifiers.",
       "sourceModule": "plant-analysis-advisory-ledger.ts",
       "reviewStatus": "REVIEWED",
-      "negativeTest": "cultivation.integration.test.ts — viewerCannotCreateAdvisory POST /advisories returns 403."
+      "negativeTest": "cultivation.integration.test.ts — viewerCannotCreateAdvisory POST /advisories returns 403.",
+      "testEvidence": [
+        {
+          "category": "positive_policy_and_idempotency",
+          "file": "apps/api/test/cultivation.integration.test.ts",
+          "test": "cultivation lifecycle enforces crop ownership, transitions, observations and idempotent retries",
+          "assertion": "Agronomist advisory creation accepts policy-approved expert/lab review action; disallowed explain_evidence action returns 422 ADVISORY_POLICY_DENIED; replay returns existing advisory"
+        }
+      ]
     },
     {
       "number": 78,
@@ -1310,7 +1398,15 @@
       "additionalGuard": "withTenantContext enforces the declared tenant permission; handler scopes referenced cycle/run/evidence records by tenant_id and parent identifiers.",
       "sourceModule": "plant-analysis-advisory-ledger.ts",
       "reviewStatus": "REVIEWED",
-      "negativeTest": null
+      "negativeTest": null,
+      "testEvidence": [
+        {
+          "category": "positive_access",
+          "file": "apps/api/test/cultivation.integration.test.ts",
+          "test": "cultivation lifecycle enforces crop ownership, transitions, observations and idempotent retries",
+          "assertion": "GET advisory history returns the advisory, linked review hash and ordered lifecycle events after acknowledgement"
+        }
+      ]
     },
     {
       "number": 79,
@@ -1321,7 +1417,15 @@
       "additionalGuard": "withTenantContext enforces the declared tenant permission; handler scopes referenced cycle/run/evidence records by tenant_id and parent identifiers.",
       "sourceModule": "plant-analysis-advisory-ledger.ts",
       "reviewStatus": "REVIEWED",
-      "negativeTest": "cultivation.integration.test.ts — viewerCannotAcknowledge POST /advisories/:advisoryId/acknowledge returns 403."
+      "negativeTest": "cultivation.integration.test.ts — viewerCannotAcknowledge POST /advisories/:advisoryId/acknowledge returns 403.",
+      "testEvidence": [
+        {
+          "category": "positive_lifecycle_and_idempotency",
+          "file": "apps/api/test/cultivation.integration.test.ts",
+          "test": "cultivation lifecycle enforces crop ownership, transitions, observations and idempotent retries",
+          "assertion": "Owner acknowledges advisory successfully; replay is idempotent and history records acknowledged state"
+        }
+      ]
     },
     {
       "number": 80,
@@ -1332,7 +1436,15 @@
       "additionalGuard": "withTenantContext enforces the declared tenant permission; handler scopes referenced cycle/run/evidence records by tenant_id and parent identifiers.",
       "sourceModule": "plant-analysis-advisory-ledger.ts",
       "reviewStatus": "REVIEWED",
-      "negativeTest": "cultivation.integration.test.ts — viewerCannotComplete POST /advisories/:advisoryId/complete returns 403."
+      "negativeTest": "cultivation.integration.test.ts — viewerCannotComplete POST /advisories/:advisoryId/complete returns 403.",
+      "testEvidence": [
+        {
+          "category": "positive_lifecycle_and_idempotency",
+          "file": "apps/api/test/cultivation.integration.test.ts",
+          "test": "cultivation lifecycle enforces crop ownership, transitions, observations and idempotent retries",
+          "assertion": "Owner completes advisory with rationale; replay is idempotent and history records completed state"
+        }
+      ]
     },
     {
       "number": 81,
@@ -1343,7 +1455,15 @@
       "additionalGuard": "withTenantContext enforces the declared tenant permission; handler scopes referenced cycle/run/evidence records by tenant_id and parent identifiers.",
       "sourceModule": "plant-analysis-advisory-ledger.ts",
       "reviewStatus": "REVIEWED",
-      "negativeTest": "cultivation.integration.test.ts — viewerCannotWithdraw POST /advisories/:advisoryId/withdraw returns 403."
+      "negativeTest": "cultivation.integration.test.ts — viewerCannotWithdraw POST /advisories/:advisoryId/withdraw returns 403.",
+      "testEvidence": [
+        {
+          "category": "positive_lifecycle_and_state_transition",
+          "file": "apps/api/test/cultivation.integration.test.ts",
+          "test": "cultivation lifecycle enforces crop ownership, transitions, observations and idempotent retries",
+          "assertion": "Owner withdraws advisory and history retains lifecycle event; repeated/invalid terminal transitions are rejected without replacing completed state"
+        }
+      ]
     },
     {
       "number": 82,
@@ -1354,7 +1474,15 @@
       "additionalGuard": "withTenantContext enforces the declared tenant permission; handler scopes referenced cycle/run/evidence records by tenant_id and parent identifiers.",
       "sourceModule": "plant-analysis-advisory-followups.ts",
       "reviewStatus": "REVIEWED",
-      "negativeTest": null
+      "negativeTest": null,
+      "testEvidence": [
+        {
+          "category": "cross_parent_isolation",
+          "file": "apps/api/test/cultivation.integration.test.ts",
+          "test": "cultivation lifecycle enforces crop ownership, transitions, observations and idempotent retries",
+          "assertion": "GET follow-up candidates using a different cycle for the same run/advisory returns 404"
+        }
+      ]
     },
     {
       "number": 83,
@@ -1365,7 +1493,15 @@
       "additionalGuard": "withTenantContext enforces the declared tenant permission; handler scopes referenced cycle/run/evidence records by tenant_id and parent identifiers.",
       "sourceModule": "plant-analysis-advisory-followups.ts",
       "reviewStatus": "REVIEWED",
-      "negativeTest": null
+      "negativeTest": null,
+      "testEvidence": [
+        {
+          "category": "positive_lifecycle_idempotency_and_parent_integrity",
+          "file": "apps/api/test/cultivation.integration.test.ts",
+          "test": "cultivation lifecycle enforces crop ownership, transitions, observations and idempotent retries",
+          "assertion": "POST follow-up links a field observation to advisory; replay returns same link; wrong cycle/run/tenant parent combinations return 404; changed payload under same mutation ID returns 409"
+        }
+      ]
     },
     {
       "number": 84,
@@ -1376,7 +1512,15 @@
       "additionalGuard": "withTenantContext enforces the declared tenant permission; handler scopes referenced cycle/run/evidence records by tenant_id and parent identifiers.",
       "sourceModule": "plant-analysis-advisory-followups.ts",
       "reviewStatus": "REVIEWED",
-      "negativeTest": null
+      "negativeTest": null,
+      "testEvidence": [
+        {
+          "category": "positive_access_and_cross_parent_isolation",
+          "file": "apps/api/test/cultivation.integration.test.ts",
+          "test": "cultivation lifecycle enforces crop ownership, transitions, observations and idempotent retries",
+          "assertion": "GET follow-up history returns linked observation; mismatched tenant/cycle path returns empty history without disclosing evaluations"
+        }
+      ]
     },
     {
       "number": 85,
@@ -1387,7 +1531,15 @@
       "additionalGuard": "withTenantContext enforces the declared tenant permission; handler scopes referenced cycle/run/evidence records by tenant_id and parent identifiers.",
       "sourceModule": "plant-analysis-advisory-followups.ts",
       "reviewStatus": "REVIEWED",
-      "negativeTest": "cultivation.integration.test.ts — viewerCannotEvaluateA7 POST /followup-evaluations returns 403."
+      "negativeTest": "cultivation.integration.test.ts — viewerCannotEvaluateA7 POST /followup-evaluations returns 403.",
+      "testEvidence": [
+        {
+          "category": "role_denial_revision_and_idempotency",
+          "file": "apps/api/test/cultivation.integration.test.ts",
+          "test": "cultivation lifecycle enforces crop ownership, transitions, observations and idempotent retries",
+          "assertion": "Agronomist creates follow-up evaluation with evidence provenance; viewer receives 403; revisions enforce latest-parent ordering, serialize concurrent revisions as 201/409, and idempotency conflicts return 409"
+        }
+      ]
     },
     {
       "number": 86,
@@ -1398,7 +1550,15 @@
       "additionalGuard": "withTenantContext enforces the declared tenant permission; handler scopes referenced cycle/run/evidence records by tenant_id and parent identifiers.",
       "sourceModule": "plant-analysis-advisory-followups.ts",
       "reviewStatus": "REVIEWED",
-      "negativeTest": null
+      "negativeTest": null,
+      "testEvidence": [
+        {
+          "category": "positive_access_and_revision_history",
+          "file": "apps/api/test/cultivation.integration.test.ts",
+          "test": "cultivation lifecycle enforces crop ownership, transitions, observations and idempotent retries",
+          "assertion": "GET follow-up evaluation history returns ordered revisions with revision numbers and provenance"
+        }
+      ]
     },
     {
       "number": 87,
@@ -1409,7 +1569,15 @@
       "additionalGuard": "withTenantContext enforces the declared tenant permission; handler scopes referenced cycle/run/evidence records by tenant_id and parent identifiers.",
       "sourceModule": "plant-analysis-advisory-followups.ts",
       "reviewStatus": "REVIEWED",
-      "negativeTest": null
+      "negativeTest": null,
+      "testEvidence": [
+        {
+          "category": "integrity_verification_and_cross_tenant_isolation",
+          "file": "apps/api/test/cultivation.integration.test.ts",
+          "test": "cultivation lifecycle enforces crop ownership, transitions, observations and idempotent retries",
+          "assertion": "GET evaluation integrity returns verified status with all checks passing; foreign-cycle evaluation integrity returns 404"
+        }
+      ]
     },
     {
       "number": 88,
@@ -1420,7 +1588,15 @@
       "additionalGuard": "withTenantContext requires plant_health:read; audit and integrity records are constrained to tenant, cycle, run, advisory and evaluation identities. Note: the POST verification-audits handler intentionally uses a read permission in current source; classify as implemented, flag for least-privilege policy review rather than silently changing it.",
       "sourceModule": "plant-analysis-verification-audits.ts",
       "reviewStatus": "REVIEWED",
-      "negativeTest": null
+      "negativeTest": null,
+      "testEvidence": [
+        {
+          "category": "positive_append_and_idempotency_policy_gap",
+          "file": "apps/api/test/cultivation.integration.test.ts",
+          "test": "cultivation lifecycle enforces crop ownership, transitions, observations and idempotent retries",
+          "assertion": "Owner token appends verification audit rows with sequential numbering, chained hashes and idempotent replay; existing test does not include role matrix or denied-write invariance, and handler permission plant_health:read remains an unresolved least-privilege policy issue"
+        }
+      ]
     },
     {
       "number": 89,
@@ -1431,7 +1607,15 @@
       "additionalGuard": "withTenantContext requires plant_health:read; audit and integrity records are constrained to tenant, cycle, run, advisory and evaluation identities. Note: the POST verification-audits handler intentionally uses a read permission in current source; classify as implemented, flag for least-privilege policy review rather than silently changing it.",
       "sourceModule": "plant-analysis-verification-audits.ts",
       "reviewStatus": "REVIEWED",
-      "negativeTest": null
+      "negativeTest": null,
+      "testEvidence": [
+        {
+          "category": "positive_access_and_hash_chain",
+          "file": "apps/api/test/cultivation.integration.test.ts",
+          "test": "cultivation lifecycle enforces crop ownership, transitions, observations and idempotent retries",
+          "assertion": "GET verification audit history returns ordered immutable ledger rows with verification numbers and hash-chain links"
+        }
+      ]
     },
     {
       "number": 90,
@@ -1442,7 +1626,15 @@
       "additionalGuard": "withTenantContext requires plant_health:read; audit and integrity records are constrained to tenant, cycle, run, advisory and evaluation identities. Note: the POST verification-audits handler intentionally uses a read permission in current source; classify as implemented, flag for least-privilege policy review rather than silently changing it.",
       "sourceModule": "plant-analysis-verification-audits.ts",
       "reviewStatus": "REVIEWED",
-      "negativeTest": "cultivation.integration.test.ts — a18WrongCycle / a19WrongCycle supplies a foreign-tenant cycle identifier and receives 404, confirming tenant/parent scoping for the integrity or revision-continuity read."
+      "negativeTest": "cultivation.integration.test.ts — a18WrongCycle / a19WrongCycle supplies a foreign-tenant cycle identifier and receives 404, confirming tenant/parent scoping for the integrity or revision-continuity read.",
+      "testEvidence": [
+        {
+          "category": "integrity_chain_verification_and_tamper_detection",
+          "file": "apps/api/test/cultivation.integration.test.ts",
+          "test": "cultivation lifecycle enforces crop ownership, transitions, observations and idempotent retries",
+          "assertion": "GET verification audit integrity reports intact chain; adversarial payload/hash-link/sequence tampering is detected; foreign-cycle integrity request returns 404"
+        }
+      ]
     },
     {
       "number": 91,
@@ -1453,7 +1645,15 @@
       "additionalGuard": "withTenantContext requires plant_health:read; audit and integrity records are constrained to tenant, cycle, run, advisory and evaluation identities. Note: the POST verification-audits handler intentionally uses a read permission in current source; classify as implemented, flag for least-privilege policy review rather than silently changing it.",
       "sourceModule": "plant-analysis-verification-audits.ts",
       "reviewStatus": "REVIEWED",
-      "negativeTest": "cultivation.integration.test.ts — a18WrongCycle / a19WrongCycle supplies a foreign-tenant cycle identifier and receives 404, confirming tenant/parent scoping for the integrity or revision-continuity read."
+      "negativeTest": "cultivation.integration.test.ts — a18WrongCycle / a19WrongCycle supplies a foreign-tenant cycle identifier and receives 404, confirming tenant/parent scoping for the integrity or revision-continuity read.",
+      "testEvidence": [
+        {
+          "category": "revision_continuity_and_tamper_detection",
+          "file": "apps/api/test/cultivation.integration.test.ts",
+          "test": "cultivation lifecycle enforces crop ownership, transitions, observations and idempotent retries",
+          "assertion": "GET revision continuity reports intact two-revision bridge; bridge-hash tampering is detected and foreign-cycle request returns 404"
+        }
+      ]
     },
     {
       "number": 92,
@@ -1464,7 +1664,15 @@
       "additionalGuard": "withTenantContext enforces the declared tenant permission; handler scopes referenced cycle/run/evidence records by tenant_id and parent identifiers.",
       "sourceModule": "plant-analysis-run-ledger.ts",
       "reviewStatus": "REVIEWED",
-      "negativeTest": null
+      "negativeTest": null,
+      "testEvidence": [
+        {
+          "category": "positive_access_and_cross_tenant_isolation",
+          "file": "apps/api/test/cultivation.integration.test.ts",
+          "test": "cultivation lifecycle enforces crop ownership, transitions, observations and idempotent retries",
+          "assertion": "GET evidence-snapshot run detail returns immutable result and role-specific review eligibility; viewer read succeeds and foreign-cycle read returns 404"
+        }
+      ]
     },
     {
       "number": 93,
