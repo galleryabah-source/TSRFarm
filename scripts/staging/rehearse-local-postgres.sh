@@ -141,7 +141,7 @@ for migration in \
   0061_plant_analysis_advisory_followup_evidence_provenance.sql \
   0062_plant_analysis_advisory_followup_evidence_hash_integrity.sql \
   0063_plant_analysis_evidence_mutation_concurrency_fence.sql \
-  0064_plant_analysis_verification_audit_ledger.sql \\
+  0064_plant_analysis_verification_audit_ledger.sql \
   0065_plant_analysis_verification_audit_chain_integrity.sql; do
   psql_file "database/migrations/$migration"
 done
