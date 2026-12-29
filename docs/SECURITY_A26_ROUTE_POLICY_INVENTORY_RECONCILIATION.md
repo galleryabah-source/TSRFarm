@@ -775,3 +775,17 @@ The harness is now hardened:
 - Retains the actual LOGIN-based concurrent claim, session_user ownership, wrong-worker heartbeat denial, owner heartbeat and completion assertions.
 
 The change is confined to the test harness. It does not alter the production CIME capability role, SECURITY DEFINER functions, grants, or worker behavior. Exact-head API/PostgreSQL CI and disposable rehearsal are required before this harness change is accepted.
+
+### A19 trigger SECURITY DEFINER owner — residual least-privilege finding
+
+Reviewed migration `0066_plant_analysis_verification_revision_continuity.sql` and the runtime function ACL smoke assertions.
+
+The trigger function `link_plant_analysis_verification_revision_bridge_after_audit()` is intentionally SECURITY DEFINER because it inserts the immutable revision bridge while direct INSERT is revoked from `app_runtime`. The runtime smoke correctly:
+- includes this exact signature in the SECURITY DEFINER allowlist (16 total);
+- rejects PUBLIC EXECUTE;
+- pins the function search_path;
+- rejects runtime principals as function owners.
+
+However, unlike identity-lock and CIME functions, the smoke does **not** assert a dedicated NOLOGIN, NOSUPERUSER, NOBYPASSRLS owner for this A19 trigger function. Migration 0066 also does not explicitly ALTER its owner. Therefore the least-privilege owner boundary for this trigger remains unproven and may inherit the migration executor's owner. This is a privilege-hardening gap, not evidence of an exploitable route or cross-tenant bypass.
+
+Do not silently change ownership: a correct fix must introduce a dedicated NOLOGIN/NOSUPERUSER/NOBYPASSRLS role, grant only SELECT on the evaluation/audit sources and SELECT/INSERT on the bridge table, grant EXECUTE on the hash helper, preserve FORCE RLS tenant context for trigger writes, and add catalog plus runtime tests proving tenant-scoped bridge insertion and denied cross-tenant insertion. This needs its own migration and disposable PostgreSQL rehearsal. The current branch records the finding only; no production grant/owner changes were made.
