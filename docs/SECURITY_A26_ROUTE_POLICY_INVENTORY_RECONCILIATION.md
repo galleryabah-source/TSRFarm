@@ -455,3 +455,16 @@ Reviewed migrations 0018–0020 and 0055, 0064–0068 on the exact candidate tre
 - No database permissions, function definitions, runtime handlers, or production objects were changed by this review.
 
 **Assessment:** no confirmed bypass was identified in these inspected migration slices. The remaining assurance task is a catalog-executed function/sequence/ACL inventory on the exact candidate database, including effective privileges and role inheritance, plus exact-head RLS execution evidence. A26 acceptance remains OPEN; route #88 POST verification-audit permission remains a separate unresolved policy decision.
+
+### Runtime security smoke-test reconciliation — 29 December 2026
+
+A further inspection of `database/tests/runtime_security_smoke.sql` corrects and narrows the earlier evidence boundary:
+
+- The existing runtime smoke test already checks effective relation privileges (including inherited grants and PUBLIC), a reviewed relation allowlist, column-level privileges, schema CREATE boundaries, and runtime ownership of relations, routines, types and databases.
+- It inventories effective sequence privileges and allows only sequences owned by the explicitly named append-only runtime tables. It also checks default privileges for future objects in `tsrfarm`.
+- Its function-security block pins search paths for a named set of 28 trigger/identity/CIME/costing functions, rejects unexpected SECURITY DEFINER functions, asserts the expected SECURITY DEFINER count and allowlist, and checks that SECURITY DEFINER functions do not grant EXECUTE to PUBLIC. It also constrains EXECUTE grantees for identity-lock and CIME SECURITY DEFINER entry points.
+- This is materially broader than the RLS catalog test alone. The prior statement that no catalog-derived function/sequence/ACL review existed was too broad: these controls already exist in the runtime smoke suite and must not be duplicated.
+- The function inventory is nevertheless partly explicit/name-based: the pinned-search-path loop covers a named set, while the SECURITY DEFINER check dynamically scans all functions. A newly added non-SECURITY-DEFINER trigger helper outside the named list could require explicit inventory maintenance. The test also does not establish every function's complete intended EXECUTE matrix; its detailed grantee restrictions apply to the identity and CIME SECURITY DEFINER groups.
+- The exact candidate CI must execute this test using the actual runtime login. Source presence is not execution proof. The PostgreSQL migration/RLS workflow is green on head `b25eb2d8320bf4b41da4641294212f3ac65e567b`; API PostgreSQL integration, browser sync E2E and disposable staging rehearsal were still in progress at the latest check.
+
+**Revised assessment:** the repository already has meaningful runtime catalog controls for relation, sequence, function ownership, SECURITY DEFINER search paths, PUBLIC EXECUTE, selected function grantees and default privileges. Remaining work is to verify exact-head execution and inspect any uncovered ordinary-function EXECUTE grants/trigger-helper inventory gaps without duplicating existing guards. Route #88 remains a separate API least-privilege policy issue. A26 acceptance remains OPEN.
