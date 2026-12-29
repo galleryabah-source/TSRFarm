@@ -1,6 +1,6 @@
 # CIME Durable Execution and Outbox Security Design
 
-**Status:** Schema foundation implemented in migration 0023; worker runtime and capability grants remain proposed  
+**Status:** Database protocol implemented through migrations 0023–0025 and 0049; worker application runtime, atomic business producers and idempotent consumers remain unproven  
 **Date:** 2026-12-19  
 **Scope:** Platform-level CIME job execution, worker isolation, event dispatch and auditability  
 **Related:** ADR 0002, `docs/CONTINUOUS_MAINTENANCE_STRATEGY.md`, migrations 0001–0023
@@ -198,3 +198,34 @@ Migration `0025_cime_cancellation_recovery.sql` closes the cancellation gap in t
 The disposable smoke suite covers queued cancellation without attempt consumption, audit evidence, active-worker acknowledgement, heartbeat rejection and lease clearing. Runtime security smoke explicitly inventories the new privileged function and its grants.
 
 This migration does not create a public cancellation-request API or grant tenant runtime access to CIME control-plane tables. A separately authenticated administrative cancellation workflow remains a distinct authorization decision. LOGIN worker identity and true concurrent multi-session claim race remain open.
+
+
+## 13. Status reconciliation — 2026-12-29
+
+This section supersedes earlier status statements in this ADR where they describe the state before migrations 0024, 0025 and 0049. Sections 10–12 remain historical implementation notes and should be read with this reconciliation.
+
+### Verified database capabilities
+
+- Migration 0023 creates the platform outbox table and durable lease metadata.
+- Migration 0024 implements monitor-job claim, heartbeat, completion and failure functions with lease-generation fencing and a NOLOGIN capability role.
+- Migration 0025 implements cancellation recovery and worker cancellation acknowledgement.
+- Migration 0049 implements outbox claim, acknowledgement, retry and dead-letter functions, with a NOLOGIN capability role and function-only grants.
+- Staging scripts exercise actual LOGIN identities and concurrent multi-session claim behavior for monitor jobs and outbox events.
+- Disposable PostgreSQL CI validates migration/RLS, PostGIS capability, API integration and staging rehearsal.
+
+### Remaining end-to-end gaps
+
+The database protocol is not equivalent to a running CIME service. The following are not yet evidenced as implemented:
+
+1. A production-shaped worker process that polls the outbox, dispatches only allowlisted event types, heartbeats/handles lease loss, shuts down gracefully and reports bounded operational metrics.
+2. Business producers that insert outbox events in the same transaction as the business state transition they represent.
+3. Consumer-side deduplication and side-effect idempotency across redelivery and crash-after-side-effect/before-ack windows.
+4. End-to-end tests proving the producer → outbox → worker → consumer path and transaction rollback invariants.
+
+The offline sync route reviewed for the 2026-12-29 evidence snapshot persists observations, observation metrics, audit rows and sync operation receipts, but does not currently insert an outbox event. Do not infer an atomic producer from the presence of the outbox table or dispatcher functions.
+
+### Acceptance gate
+
+CIME must remain classified as **database protocol implemented; end-to-end runtime incomplete** until the gaps above have implementation and automated evidence. Any producer contract must define event type, schema version, aggregate identity, idempotency key, payload minimization, consumer authorization and transaction boundary before code is added. Tenant identifiers and business payloads must not be exposed to a platform worker without a separately reviewed tenant-scoped capability.
+
+No production credentials, deployment adapter, production migration or deployment is authorized by this status reconciliation.
