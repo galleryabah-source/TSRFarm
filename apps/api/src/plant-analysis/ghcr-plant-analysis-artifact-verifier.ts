@@ -207,7 +207,7 @@ export class GhcrPlantAnalysisArtifactVerifier implements EngineArtifactVerifier
     if (accept) headers.set("accept", accept);
     if (this.bearerToken) headers.set("authorization", `Bearer ${this.bearerToken}`);
     const blobRequest = new URL(url).pathname.includes("/blobs/");
-    const redirectMode: RequestRedirect = blobRequest ? "follow" : "error";
+    const redirectMode: RequestRedirect = blobRequest ? "manual" : "error";
     let response = await this.fetcher(url, { headers, redirect: redirectMode });
     if (response.status === 401 && !this.bearerToken) {
       const challenge = parseBearerChallenge(response.headers.get("www-authenticate"));
@@ -226,15 +226,42 @@ export class GhcrPlantAnalysisArtifactVerifier implements EngineArtifactVerifier
       retryHeaders.set("authorization", `Bearer ${token}`);
       response = await this.fetcher(url, { headers: retryHeaders, redirect: redirectMode });
     }
+    if (blobRequest) response = await this.followTrustedBlobRedirects(response, url, accept);
     if (!response.ok) throw new Error(`OCI_REGISTRY_HTTP_${response.status}`);
-    if (blobRequest && response.url) {
-      const finalUrl = new URL(response.url);
-      if (finalUrl.protocol !== "https:" ||
-          !["ghcr.io", "pkg-containers.githubusercontent.com", "github-cloud.s3.amazonaws.com"].includes(finalUrl.hostname)) {
+    return readBounded(response, maxBytes);
+  }
+
+  private async followTrustedBlobRedirects(
+    initial: Response,
+    requestUrl: string,
+    accept?: string
+  ): Promise<Response> {
+    let response = initial;
+    let currentUrl = requestUrl;
+    const allowedHosts = new Set([
+      "ghcr.io",
+      "pkg-containers.githubusercontent.com",
+      "github-cloud.s3.amazonaws.com"
+    ]);
+    for (let hop = 0; hop < 3; hop++) {
+      if (![301, 302, 303, 307, 308].includes(response.status)) return response;
+      const location = response.headers.get("location");
+      if (!location) throw new Error("OCI_BLOB_REDIRECT_LOCATION_MISSING");
+      const nextUrl = new URL(location, currentUrl);
+      if (nextUrl.protocol !== "https:" || nextUrl.username || nextUrl.password ||
+          nextUrl.port || !allowedHosts.has(nextUrl.hostname)) {
         throw new Error("OCI_BLOB_REDIRECT_NOT_ALLOWLISTED");
       }
+      const redirectHeaders = new Headers();
+      if (accept) redirectHeaders.set("accept", accept);
+      // Never forward the GHCR bearer token to a blob CDN.
+      response = await this.fetcher(nextUrl, { headers: redirectHeaders, redirect: "manual" });
+      currentUrl = nextUrl.toString();
     }
-    return readBounded(response, maxBytes);
+    if ([301, 302, 303, 307, 308].includes(response.status)) {
+      throw new Error("OCI_BLOB_REDIRECT_LIMIT_EXCEEDED");
+    }
+    return response;
   }
 
   async verify(input: {
