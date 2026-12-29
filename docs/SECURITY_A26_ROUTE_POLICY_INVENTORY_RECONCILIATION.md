@@ -267,3 +267,18 @@ The integration test `apps/api/test/cultivation.integration.test.ts` was hardene
 - Soil result creation: after a field worker receives 403, compare tenant-scoped `soil_test_results` and `audit_logs` counts before and after.
 
 Each assertion requires exact equality of the relevant data and audit counts, proving that the denied request created neither a domain row nor an audit event. The matching A26 `negativeTest` descriptions were updated to identify these stronger assertions. These are source changes awaiting exact-commit API PostgreSQL integration CI; they are not yet reported as passing.
+
+
+### Inventory and care-operation denial invariance tests
+
+The operations integration test was extended with five additional denied-write probes. Each expects HTTP 403 and compares tenant-scoped database evidence before and after the denied request:
+
+- Farm-input item creation: `farm_input_items` and `audit_logs` counts.
+- Farm-input receipt: `farm_input_movements` and `audit_logs` counts.
+- Farm-input consumption: `farm_input_movements`, `farm_ledger_entries`, `audit_logs`, and derived stock balance (sum of immutable movement deltas).
+- Care-template creation: `care_templates` and `audit_logs` counts.
+- Care-template application: `care_tasks`, `care_task_activities`, and `audit_logs` counts.
+
+Stock balance is deliberately derived from the append-only movement ledger; no mutable `quantity_on_hand` column is assumed. The A26 JSON now links these assertions to route identities #7, #9, #10, #42 and #43.
+
+A26 explicit negative-test traceability is now **14/116 route identities (12.1%)**. This is a count of routes with a named negative-test assertion in the contract, not a global estimate of all test coverage. These latest integration changes remain subject to exact-commit CI.
