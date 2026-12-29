@@ -13,6 +13,12 @@ type PolicyRoute = {
   additionalGuard: string | null;
   sourceModule: string | null;
   reviewStatus: string;
+  testEvidence?: Array<{
+    category: string;
+    file: string;
+    test: string;
+    assertion: string;
+  }>;
 };
 
 type PolicyContract = {
@@ -61,6 +67,15 @@ test("A26 policy contract route identities exactly match Fastify registrations",
       assert.ok(route.reviewStatus === "UNREVIEWED" || route.reviewStatus === "REVIEWED",
         `invalid review status for ${route.method} ${route.path}`);
       assert.ok(route.policyKind.length > 0, `missing policy kind for ${route.method} ${route.path}`);
+      if (route.testEvidence !== undefined) {
+        assert.ok(Array.isArray(route.testEvidence), `testEvidence must be an array for ${route.method} ${route.path}`);
+        for (const evidence of route.testEvidence) {
+          assert.ok(evidence.category.trim().length > 0, `test evidence category is required for ${route.method} ${route.path}`);
+          assert.ok(evidence.file.trim().length > 0, `test evidence file is required for ${route.method} ${route.path}`);
+          assert.ok(evidence.test.trim().length > 0, `test evidence title is required for ${route.method} ${route.path}`);
+          assert.ok(evidence.assertion.trim().length > 0, `test evidence assertion is required for ${route.method} ${route.path}`);
+        }
+      }
       if (route.reviewStatus === "UNREVIEWED") {
         assert.equal(route.policyKind, "unclassified", `unreviewed route must not claim a policy: ${route.method} ${route.path}`);
         assert.equal(route.permission, null, `unreviewed route must not claim a permission: ${route.method} ${route.path}`);
