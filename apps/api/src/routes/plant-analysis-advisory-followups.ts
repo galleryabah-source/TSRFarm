@@ -232,8 +232,10 @@ export async function registerPlantAnalysisAdvisoryFollowupRoutes(app:FastifyIns
       plant_analysis_timestamp_utc_text($2::timestamptz) AS "followupObservedAt"`,
     [baseline.rows[0].observedAt,linkRow.observedAt]
    );
-   const baselineObservedAt=canonicalTimes.rows[0].baselineObservedAt;
-   const followupObservedAt=canonicalTimes.rows[0].followupObservedAt;
+   const canonicalTimeRow=canonicalTimes.rows[0];
+   if(!canonicalTimeRow)return fail(500,"A9_TIMESTAMP_CANONICALIZATION_FAILED","Timestamp bukti kanonis tidak dapat dibentuk.");
+   const baselineObservedAt=canonicalTimeRow.baselineObservedAt;
+   const followupObservedAt=canonicalTimeRow.followupObservedAt;
    const metrics=await client.query<{metricComparisons:unknown}>(
     `SELECT plant_analysis_followup_metric_comparisons(
       $1,$2,$3,$4,$5
@@ -241,7 +243,9 @@ export async function registerPlantAnalysisAdvisoryFollowupRoutes(app:FastifyIns
     [actor.tenantId,req.body.baselineObservationId,linkRow.observationId,
      baselineObservedAt,followupObservedAt]
    );
-   const metricComparisons=metrics.rows[0].metricComparisons;
+   const metricsRow=metrics.rows[0];
+   if(!metricsRow)return fail(500,"A13_EVIDENCE_ASSEMBLY_FAILED","Perbandingan bukti kanonis tidak dapat dibentuk.");
+   const metricComparisons=metricsRow.metricComparisons;
    const hashResult=await client.query<{evidenceHash:string}>(
     `SELECT plant_analysis_followup_evidence_sha256(
       $1,$2,$3,$4,$5,$6::jsonb
@@ -249,7 +253,9 @@ export async function registerPlantAnalysisAdvisoryFollowupRoutes(app:FastifyIns
     [evidenceSchemaVersion,req.body.baselineObservationId,baselineObservedAt,
      linkRow.observationId,followupObservedAt,JSON.stringify(metricComparisons)]
    );
-   const evidenceHash=hashResult.rows[0].evidenceHash;
+   const hashRow=hashResult.rows[0];
+   if(!hashRow)return fail(500,"A13_EVIDENCE_HASH_FAILED","Fingerprint bukti tidak dapat dihitung.");
+   const evidenceHash=hashRow.evidenceHash;
    const inserted=await client.query(
     `INSERT INTO plant_analysis_advisory_followup_evaluations(
       tenant_id,planting_cycle_id,advisory_id,analysis_run_id,baseline_observation_id,followup_observation_id,
