@@ -1,0 +1,77 @@
+name: Bootstrap deterministic npm lockfiles
+
+on:
+  workflow_dispatch:
+    inputs:
+      target_branch:
+        description: Existing feature branch to receive generated lockfiles
+        required: true
+        type: string
+        default: feature/plant-analysis-a22-deterministic-dependencies
+
+permissions:
+  contents: write
+
+concurrency:
+  group: npm-lockfile-bootstrap-${{ inputs.target_branch }}
+  cancel-in-progress: false
+
+jobs:
+  generate-and-commit-lockfiles:
+    if: startsWith(inputs.target_branch, 'feature/plant-analysis-a22-')
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Validate target branch
+        env:
+          TARGET_BRANCH: ${{ inputs.target_branch }}
+        run: |
+          set -Eeuo pipefail
+          [[ "$TARGET_BRANCH" =~ ^feature/plant-analysis-a22-[a-z0-9-]+$ ]] || {
+            echo "Refusing target outside feature/plant-analysis-a22-*."
+            exit 1
+          }
+          [[ "$TARGET_BRANCH" != "feature/plant-analysis-a22-deterministic-dependencies" ]] || true
+
+      - name: Checkout target feature branch
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.target_branch }}
+          persist-credentials: true
+
+      - name: Setup Node.js and npm
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Pin npm lockfile generator
+        run: |
+          npm install --global npm@10.9.4 --ignore-scripts --no-audit --no-fund
+          test "$(npm --version)" = "10.9.4"
+          node --version
+          npm --version
+
+      - name: Generate lockfiles without lifecycle scripts
+        run: |
+          set -Eeuo pipefail
+          npm install --package-lock-only --ignore-scripts --no-audit --no-fund --prefix apps/api
+          npm install --package-lock-only --ignore-scripts --no-audit --no-fund --prefix apps/sync-client
+
+      - name: Verify generated lockfiles and clean installs
+        run: |
+          node scripts/dependencies/verify-npm-lockfiles.mjs
+          npm ci --ignore-scripts --no-audit --no-fund --prefix apps/api
+          npm ci --ignore-scripts --no-audit --no-fund --prefix apps/sync-client
+
+      - name: Commit only the two reviewed lockfiles
+        env:
+          TARGET_BRANCH: ${{ inputs.target_branch }}
+        run: |
+          set -Eeuo pipefail
+          git add apps/api/package-lock.json apps/sync-client/package-lock.json
+          if git diff --cached --quiet; then
+            echo "No lockfile changes to commit."
+            exit 0
+          fi
+          git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" commit -m "build: pin API and offline-sync npm dependencies"
+          git push origin "HEAD:refs/heads/$TARGET_BRANCH"
