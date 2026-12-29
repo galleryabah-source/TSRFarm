@@ -143,6 +143,7 @@ The consumer inserts the inbox row and the durable care-task completion receipt 
 Required environment:
 - `DATABASE_URL`: dedicated consumer database login.
 - `CIME_CONSUMER_BEARER_TOKEN`: at least 32 characters, supplied through secret management.
+- `CIME_OUTBOX_DELIVERY_TOKEN` on the worker must be set to the same secret value as `CIME_CONSUMER_BEARER_TOKEN`; otherwise the consumer rejects delivery with HTTP 401. Keep both values in secret management and rotate them together.
 - `CIME_CONSUMER_HOST` and `CIME_CONSUMER_PORT`: listener binding; defaults to loopback and port 8091.
 
 Do not expose the consumer publicly or enable production delivery until actual LOGIN privilege tests, duplicate/replay tests, crash-window tests and TLS/network policy review pass.
