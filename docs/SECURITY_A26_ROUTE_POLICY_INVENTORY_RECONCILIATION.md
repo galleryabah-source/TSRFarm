@@ -762,3 +762,16 @@ Reviewed the current `database/tests/runtime_security_smoke.sql` function-securi
 - A catalog-driven check separately requires pinned trusted `search_path` on all SQL/PLpgSQL trigger functions. The named 28-function check additionally covers selected non-trigger identity/CIME/costing routines.
 
 This provides an exact effective runtime EXECUTE boundary for the tested CI login, rather than relying only on a few positive privilege checks. Residual limits: the static count and named allowlists require maintenance when legitimate functions are added; ACL review is not a substitute for semantic review of every function body and its SECURITY DEFINER call graph. No function grant or definition was changed.
+
+### CIME LOGIN concurrency harness — temporary-principal lifecycle hardening
+
+Review of `scripts/staging/test-cime-worker-login-concurrency.sh` found that the test previously reused two fixed LOGIN role names, reset their passwords to a static CI string, and did not drop the roles at exit. The workflow currently invokes this script in PostgreSQL CI, but the script's location/name made accidental reuse against persistent staging unsafe.
+
+The harness is now hardened:
+- Creates two unique per-run LOGIN principals using timestamp plus Bash process ID.
+- Generates a throwaway random password from `/dev/urandom`; no static credential is embedded.
+- Never alters or reuses a pre-existing principal.
+- Installs an EXIT cleanup trap before role creation, terminates any remaining sessions for the two unique principals, and drops both roles even if setup fails partway through.
+- Retains the actual LOGIN-based concurrent claim, session_user ownership, wrong-worker heartbeat denial, owner heartbeat and completion assertions.
+
+The change is confined to the test harness. It does not alter the production CIME capability role, SECURITY DEFINER functions, grants, or worker behavior. Exact-head API/PostgreSQL CI and disposable rehearsal are required before this harness change is accepted.
