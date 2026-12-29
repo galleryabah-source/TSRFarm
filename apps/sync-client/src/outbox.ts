@@ -15,6 +15,7 @@ export type OfflineSyncOperation = {
   nextAttemptAt: number;
   lastError?: string;
   createdAt: number;
+  claimToken?: string;
 };
 export type SyncAcknowledgement = {
   operationId: string;
@@ -28,8 +29,8 @@ export interface OfflineOutbox {
   enqueue(operation: OfflineSyncOperation): Promise<void>;
   pending(now: number, limit: number): Promise<OfflineSyncOperation[]>;
   claimPending?(now: number, limit: number, leaseMs: number, claimOwner: string): Promise<OfflineSyncOperation[]>;
-  acknowledge(operationId: string, acknowledgement: SyncAcknowledgement): Promise<void>;
-  defer(operationId: string, nextAttemptAt: number, error: string): Promise<void>;
+  acknowledge(operationId: string, acknowledgement: SyncAcknowledgement, claimToken?: string): Promise<void>;
+  defer(operationId: string, nextAttemptAt: number, error: string, claimToken?: string): Promise<void>;
 }
 export type SyncTransport = (operations: OfflineSyncOperation[]) => Promise<SyncAcknowledgement[]>;
 export type SyncCheckpoint = () => Promise<void>;
@@ -132,7 +133,7 @@ export class IndexedDbOutbox implements OfflineOutbox {
           .sort((a,b)=>a.createdAt-b.createdAt)
           .slice(0,Math.min(Math.max(limit,1),50));
         for(const item of eligible) {
-          const updated={...item,status:"inflight" as const,claimOwner,claimExpiresAt:now+leaseMs};
+          const updated={...item,status:"inflight" as const,claimOwner,claimExpiresAt:now+leaseMs,claimToken:claimOwner};
           store.put(updated);
           const {tenantId:_tenantId,deviceId:_deviceId,claimOwner:_owner,claimExpiresAt:_expiry,...operation}=updated;
           claimed.push(operation as OfflineSyncOperation);
@@ -143,18 +144,19 @@ export class IndexedDbOutbox implements OfflineOutbox {
       tx.onabort=()=>reject(tx.error??new Error("Outbox claim aborted"));
     });
   }
-  async acknowledge(operationId: string, acknowledgement: SyncAcknowledgement): Promise<void> {
+  async acknowledge(operationId: string, acknowledgement: SyncAcknowledgement, claimToken?: string): Promise<void> {
     const db=await this.openDatabase();
     await this.update(db,operationId,item=>{
+      if(claimToken && item.claimToken!==claimToken) return item;
       const updated={...item,status:acknowledgement.status==="accepted"?"accepted" as const:"rejected" as const};
       if(acknowledgement.message!==undefined) updated.lastError=acknowledgement.message;
       else delete updated.lastError;
       return updated;
     });
   }
-  async defer(operationId: string, nextAttemptAt: number, error: string): Promise<void> {
+  async defer(operationId: string, nextAttemptAt: number, error: string, claimToken?: string): Promise<void> {
     const db=await this.openDatabase();
-    await this.update(db,operationId,item=>({...item,status:"pending",attempts:item.attempts+1,nextAttemptAt,lastError:error}));
+    await this.update(db,operationId,item=>claimToken && item.claimToken!==claimToken ? item : ({...item,status:"pending",attempts:item.attempts+1,nextAttemptAt,lastError:error,claimToken:undefined}));
   }
   private async update(db: IDBDatabase,id:string,change:(item:OfflineSyncOperation)=>OfflineSyncOperation):Promise<void>{
     await new Promise<void>((resolve,reject)=>{
@@ -185,7 +187,8 @@ export async function flushOutbox(
   checkpoint?: SyncCheckpoint
 ): Promise<{sent:number;deferred:number;rejected:number}> {
   await checkpoint?.();
-  const batch=await outbox.pending(now,batchSize);
+  const claimToken=globalThis.crypto?.randomUUID?.() ?? `claim-${now}-${Math.random().toString(36).slice(2)}`;
+  const batch=outbox.claimPending ? await outbox.claimPending(now,batchSize,30_000,claimToken) : await outbox.pending(now,batchSize);
   if(!batch.length) return {sent:0,deferred:0,rejected:0};
 
   await checkpoint?.();
@@ -195,7 +198,7 @@ export async function flushOutbox(
   } catch(error) {
     for(const operation of batch) {
       await checkpoint?.();
-      await outbox.defer(operation.operationId,now+retryDelay(operation.attempts),error instanceof Error?error.message:"Network unavailable");
+      await outbox.defer(operation.operationId,now+retryDelay(operation.attempts),error instanceof Error?error.message:"Network unavailable",outbox.claimPending?claimToken:undefined);
     }
     return {sent:0,deferred:batch.length,rejected:0};
   }
@@ -217,7 +220,7 @@ export async function flushOutbox(
   if(malformedAcknowledgements){
     for(const operation of batch){
       await checkpoint?.();
-      await outbox.defer(operation.operationId,now+retryDelay(operation.attempts),"Invalid or incomplete server acknowledgement");
+      await outbox.defer(operation.operationId,now+retryDelay(operation.attempts),"Invalid or incomplete server acknowledgement",outbox.claimPending?claimToken:undefined);
     }
     return {sent:0,deferred:batch.length,rejected:0};
   }
@@ -227,11 +230,11 @@ export async function flushOutbox(
     await checkpoint?.();
     const ack=byId.get(operation.operationId);
     if(!ack){
-      await outbox.defer(operation.operationId,now+retryDelay(operation.attempts),"Missing server acknowledgement");
+      await outbox.defer(operation.operationId,now+retryDelay(operation.attempts),"Missing server acknowledgement",outbox.claimPending?claimToken:undefined);
       deferred++;
       continue;
     }
-    await outbox.acknowledge(operation.operationId,ack);
+    await outbox.acknowledge(operation.operationId,ack,outbox.claimPending?claimToken:undefined);
     if(ack.status==="accepted") sent++; else rejected++;
   }
   return {sent,deferred,rejected};
