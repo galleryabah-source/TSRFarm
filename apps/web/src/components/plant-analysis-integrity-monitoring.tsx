@@ -55,7 +55,7 @@ export function PlantAnalysisIntegrityMonitoring({tenantId,role}:{tenantId:strin
  const load=useCallback(async()=>{
   setLoading(true);setError("");setNotice("");
   try{
-   const response=await request<{items:Item[];limit:number;scope:string;verificationMode:string}>(
+   const response=await request<Envelope<{items:Item[];limit:number;scope:string;verificationMode:string}>>(
     `/api/v1/tenants/${tenantId}/plant-analysis/integrity-monitoring?limit=25`
    );
    setItems(response.data.items);
@@ -71,7 +71,7 @@ export function PlantAnalysisIntegrityMonitoring({tenantId,role}:{tenantId:strin
  async function verify(item:Item){
   setBusyId(item.evaluationId);setError("");setNotice("");
   try{
-   const result=await request<Integrity>(
+   const result=await request<Envelope<Integrity>>(
     `/api/v1/tenants/${tenantId}/planting-cycles/${item.cycleId}/plant-analysis/runs/${item.runId}/advisories/${item.advisoryId}/followup-evaluations/${item.evaluationId}/integrity`
    );
    setResults(current=>({...current,[item.evaluationId]:result.data}));
