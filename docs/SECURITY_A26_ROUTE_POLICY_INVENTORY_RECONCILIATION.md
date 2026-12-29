@@ -825,3 +825,14 @@ Added migration `0070_plant_analysis_rule_guard_definer_owner.sql` and dedicated
 All five SECURITY DEFINER functions are assigned to this role. The migration does not change API permissions or published rule content. Runtime security smoke now asserts the five exact function owners, restricted role attributes, membership isolation, reviewed relation grants, absence of unrelated write privileges, the single row-lock column privilege, and exact audit-sequence privileges.
 
 The API CI, Database CI and disposable staging migration runners now include migration 0070. The migration directory and all three runner inventories contain 69 canonical migrations (there is no migration 0027). Exact-head PostgreSQL migration/RLS, approved rule-set lifecycle smoke, API integration and disposable rehearsal are pending for this new candidate. No production database was changed.
+
+### A19 owner membership isolation and main-branch recovery
+
+A review action intended for the A26 feature branch was briefly committed to `main` as `38dae68a100d94cffa66aff5b6c9bf70b3d875cf`. The commit only added `NOINHERIT` to the A19 dedicated owner role in migration 0069; it did not apply the migration to any database. Following explicit owner approval, `main` was restored by a forward-only revert commit `780ad79d9a4a670045fe827250d6dcdf9e11821e`, whose tree matches the pre-incident baseline commit `f6190cfc8f44320ce7e973c2fe6db61848a8b8e3`. No force push was used. Main's current tree is therefore restored; its history contains the original accidental commit and the compensating revert.
+
+The intended change is now isolated on the A26 feature branch:
+- Migration 0069 creates and normalizes `app_plant_analysis_bridge_writer` as NOLOGIN and NOINHERIT, in addition to the existing restricted attributes.
+- `runtime_security_smoke.sql` now asserts NOINHERIT, rejects any membership where this owner is a member of another role, and checks NOBYPASSRLS/NOLOGIN and restricted attributes.
+- This is a feature-branch-only candidate change and requires fresh exact-head CI. It is not applied to production.
+
+The PR remains Draft. Do not infer that main branch protection is active: the repository API still reports `main.protected=false`. No branch-protection setting was changed.
