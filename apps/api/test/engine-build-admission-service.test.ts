@@ -112,7 +112,7 @@ const signer = {
     return createSignedEngineBuildAttestation({
       ...input,
       signerKeyId,
-      signingPrivateKey
+      signerPrivateKey: signingPrivateKey
     });
   }
 };
@@ -167,7 +167,7 @@ test("verified OIDC identity is accepted by the detached signer boundary", async
       buildStartedAt: "2026-12-29T01:00:00Z",
       buildFinishedAt: "2026-12-29T01:02:00Z",
       signerKeyId,
-      signingPrivateKey
+      signerPrivateKey: signingPrivateKey
     }));
   }
 });
