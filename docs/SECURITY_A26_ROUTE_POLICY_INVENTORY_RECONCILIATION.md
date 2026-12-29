@@ -401,3 +401,20 @@ A line-level review of the existing cultivation integration test linked six furt
 Explicit route-level negative-test traceability is now **51/116 (44.0%)**. These are links to existing tests; they do not represent six newly added runtime tests. The existing assertions prove viewer role denial but do not all assert before/after database and audit invariance. That stronger mutation-safety evidence remains a separate acceptance criterion.
 
 The verification-audit POST (#88) remains unresolved because its current permission is `plant_health:read`. Do not infer its intended role policy from the other Plant Analysis mutation routes. It needs an explicit least-privilege decision and dedicated role matrix.
+
+### RLS catalog guard review — exact-head follow-up, 29 December 2026
+
+Reviewed `database/tests/tenant_rls_catalog_smoke.sql` and `database/tests/tenant_rls_smoke.sql` against the migration-derived security model:
+
+- The static core-table list is an explicit presence check for 27 named tenant-owned tables. It is not the full tenant-table inventory.
+- The subsequent catalog scan enumerates every ordinary/partitioned relation in schema `tsrfarm` with a live `tenant_id` column and requires both ENABLE and FORCE RLS. It also requires at least one permissive policy and rejects permissive policies that do not reference `app.tenant_id`, with narrowly scoped exceptions for the two identity-lock policies on `tenants` and `tenant_memberships`.
+- `app_users` is separately required to have ENABLE/FORCE RLS and every permissive policy must bind both `app.auth_issuer` and `app.auth_subject`.
+- The catalog guard rejects runtime/identity roles with SUPERUSER or BYPASSRLS, checks inherited bypass roles for `app_runtime_ci`, and rejects application relations owned by runtime roles.
+- The view inventory is intentionally fail-closed: exactly five reviewed views, expected owner identities, `security_barrier=true`, and `security_invoker=false`. The published crop encyclopedia additionally has an explicit dependency allowlist and materialized-view drift check.
+- Runtime smoke scenarios exercise identity bootstrap before tenant selection, tenant read isolation, cross-tenant insert denial, core-record delete denial, append-only audit behavior, and fail-closed behavior without tenant/auth context.
+
+**Boundary of the evidence:** the dynamic `tenant_id` scan is the broad future-table RLS guard; the 27-entry list is not. These tests do not by themselves prove every table's complete column-level ACL, every SECURITY DEFINER function's intended caller matrix, or every HTTP route's authorization. Those remain separate migration/function/route review workstreams. The SQL source has been reviewed here; this note does not claim a fresh local execution. The exact-head Database workflow is green on `a2a20da74e5060a6365a23f4675169404156372a`.
+
+### Exact-head CI confirmation — 29 December 2026
+
+GitHub Actions runs associated with candidate commit `a2a20da74e5060a6365a23f4675169404156372a` are completed successfully for all four workflows: API checks, Database checks, OCI build identity checks, and Local staging rehearsal. This confirms workflow success for this exact candidate, not security acceptance. The verification-audit POST permission concern on route #88 remains open and requires an explicit role-policy decision before runtime authorization can be changed.
