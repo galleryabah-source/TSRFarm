@@ -562,7 +562,6 @@ test("cultivation lifecycle enforces crop ownership, transitions, observations a
     try{
       await a13IntegrityClient.query("BEGIN");
       await a13IntegrityClient.query("SELECT set_config('app.tenant_id',$1,true)",[tenantId]);
-      await a13IntegrityClient.query("SAVEPOINT forged_evidence_hash");
       await assert.rejects(
         a13IntegrityClient.query(
           `INSERT INTO plant_analysis_advisory_followup_evaluations(
@@ -583,35 +582,49 @@ test("cultivation lifecycle enforces crop ownership, transitions, observations a
         ),
         (error:unknown)=>Boolean(error&&typeof error==="object"&&(error as {code?:string}).code==="23514")
       );
-      await a13IntegrityClient.query("ROLLBACK TO SAVEPOINT forged_evidence_hash");
-
-      await a13IntegrityClient.query("SAVEPOINT mutate_evidence_metric");
-      await assert.rejects(
-        a13IntegrityClient.query(
-          `UPDATE observation_metrics SET numeric_value=numeric_value+1
-           WHERE tenant_id=$1 AND observation_id=$2 AND id=$3`,
-          [tenantId,a7BaselineId,a8ComparableMetric.baselineMetricRecordId]
-        ),
-        (error:unknown)=>Boolean(error&&typeof error==="object"&&(error as {code?:string}).code==="55000")
-      );
-      await a13IntegrityClient.query("ROLLBACK TO SAVEPOINT mutate_evidence_metric");
-
-      await a13IntegrityClient.query("SAVEPOINT mutate_evidence_timestamp");
-      await assert.rejects(
-        a13IntegrityClient.query(
-          `UPDATE observations SET observed_at=observed_at+interval '1 second'
-           WHERE tenant_id=$1 AND id=$2`,
-          [tenantId,a7BaselineId]
-        ),
-        (error:unknown)=>Boolean(error&&typeof error==="object"&&(error as {code?:string}).code==="55000")
-      );
-      await a13IntegrityClient.query("ROLLBACK TO SAVEPOINT mutate_evidence_timestamp");
       await a13IntegrityClient.query("COMMIT");
     }catch(error){
       await a13IntegrityClient.query("ROLLBACK").catch(()=>undefined);
       throw error;
     }finally{
       a13IntegrityClient.release();
+    }
+
+    // Use the isolated migration-owner connection for adversarial UPDATE probes:
+    // app_runtime intentionally lacks UPDATE on observation_metrics.
+    const a13AdminPool=new Pool({connectionString:process.env.DATABASE_URL,max:1});
+    const a13AdminClient=await a13AdminPool.connect();
+    try{
+      await a13AdminClient.query("BEGIN");
+      await a13AdminClient.query("SELECT set_config('app.tenant_id',$1,true)",[tenantId]);
+      await a13AdminClient.query("SAVEPOINT mutate_evidence_metric");
+      await assert.rejects(
+        a13AdminClient.query(
+          `UPDATE observation_metrics SET numeric_value=numeric_value+1
+           WHERE tenant_id=$1 AND observation_id=$2 AND id=$3`,
+          [tenantId,a7BaselineId,a8ComparableMetric.baselineMetricRecordId]
+        ),
+        (error:unknown)=>Boolean(error&&typeof error==="object"&&(error as {code?:string}).code==="55000")
+      );
+      await a13AdminClient.query("ROLLBACK TO SAVEPOINT mutate_evidence_metric");
+
+      await a13AdminClient.query("SAVEPOINT mutate_evidence_timestamp");
+      await assert.rejects(
+        a13AdminClient.query(
+          `UPDATE observations SET observed_at=observed_at+interval '1 second'
+           WHERE tenant_id=$1 AND id=$2`,
+          [tenantId,a7BaselineId]
+        ),
+        (error:unknown)=>Boolean(error&&typeof error==="object"&&(error as {code?:string}).code==="55000")
+      );
+      await a13AdminClient.query("ROLLBACK TO SAVEPOINT mutate_evidence_timestamp");
+      await a13AdminClient.query("COMMIT");
+    }catch(error){
+      await a13AdminClient.query("ROLLBACK").catch(()=>undefined);
+      throw error;
+    }finally{
+      a13AdminClient.release();
+      await a13AdminPool.end();
     }
     const a7EvaluationReplayEvidence=await snapshotRegistryApp.inject({
       method:"POST",url:`/api/v1/tenants/${tenantId}/planting-cycles/${a7CycleId}/plant-analysis/runs/${a7RunId}/advisories/${a7AdvisoryId}/followup-evaluations`,
