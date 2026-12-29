@@ -47,9 +47,9 @@ SELECT
   'planned'
 FROM crops WHERE code = 'rls-probe-crop';
 
-INSERT INTO observations (id, tenant_id, planting_cycle_id, observed_at, summary) VALUES
-  ('10000000-0000-0000-0000-000000000051', '10000000-0000-0000-0000-000000000001', '10000000-0000-0000-0000-000000000041', now(), 'Alpha RLS probe observation'),
-  ('20000000-0000-0000-0000-000000000052', '20000000-0000-0000-0000-000000000002', '20000000-0000-0000-0000-000000000042', now(), 'Beta RLS probe observation');
+INSERT INTO observations (id, tenant_id, planting_cycle_id, crop_id, observed_at, summary) VALUES
+  ('10000000-0000-0000-0000-000000000051', '10000000-0000-0000-0000-000000000001', '10000000-0000-0000-0000-000000000041', '30000000-0000-0000-0000-000000000001', now(), 'Alpha RLS probe observation'),
+  ('20000000-0000-0000-0000-000000000052', '20000000-0000-0000-0000-000000000002', '20000000-0000-0000-0000-000000000042', '30000000-0000-0000-0000-000000000001', now(), 'Beta RLS probe observation');
 
 INSERT INTO audit_logs (tenant_id, action, resource_type) VALUES
   ('10000000-0000-0000-0000-000000000001', 'seed', 'tenant'),
