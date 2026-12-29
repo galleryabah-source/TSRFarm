@@ -513,3 +513,18 @@ Inspected the exact-head integration suites and their assertions. The following 
 **Remaining evidence gap:** these suites are broad integration scenarios, but their assertions do not establish a complete 38-route tenant GET matrix. Some GET routes have positive role tests without unauthenticated/foreign-tenant negative probes; others are exercised as part of a workflow without explicit role-boundary assertions. The JSON contract's `negativeTest` field is too narrow to represent positive access evidence, foreign-tenant evidence, and denied-write invariance separately.
 
 **Next contract change should be additive and evidence-based:** introduce structured evidence references (test file + stable test title + assertion category) for `positiveAuth`, `unauthenticatedDenial`, `roleDenial`, `crossTenantIsolation`, and `deniedWriteInvariance`. Populate only after matching the exact route path/method in the test source. Do not mark an entire module covered because one endpoint in that module is covered. No test code or runtime authorization policy was changed in this pass.
+
+### Structured route-level test evidence introduced
+
+Added optional `testEvidence` arrays to A26 route entries #1, #2, #3, #12 and #13. Each evidence item carries:
+- `category`: the kind of evidence (for example unauthenticated denial, OIDC validation, positive role access or cross-tenant isolation);
+- `file`: exact integration/unit test file;
+- `test`: stable test title;
+- `assertion`: concise assertion actually verified in the test source.
+
+Evidence was grounded in inspected assertions:
+- #1 and #2: public crop input validation and missing/unpublished profile behavior;
+- #3: missing/malformed bearer rejection, OIDC claim/signature validation, issuer+subject identity isolation, and suspended membership/tenant/user behavior;
+- #12 and #13: viewer-positive read and foreign-tenant 404 on production-costing policy detail/readiness.
+
+Updated `route-policy-contract-a26.test.ts` to validate the shape and non-empty values of every supplied evidence item. The new field is additive and optional, so existing route entries remain valid while further mappings are added incrementally. This is the first machine-validated route-level evidence slice; it does not claim all route evidence is complete. Exact-head CI is required before acceptance.
