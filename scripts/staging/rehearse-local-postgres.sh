@@ -177,6 +177,7 @@ psql_file "database/tests/issuer_aware_identity_smoke.sql"
 psql_file "database/tests/tenant_rls_catalog_smoke.sql"
 PGHOST=127.0.0.1 PGPORT="$HOST_PORT" PGUSER=postgres PGPASSWORD="$POSTGRES_PASSWORD" PGDATABASE="$DB_NAME" \
   bash "$ROOT_DIR/scripts/staging/test-cime-worker-login-concurrency.sh"
+PGHOST=127.0.0.1 PGPORT="$HOST_PORT" PGUSER=postgres PGPASSWORD="$POSTGRES_PASSWORD" PGDATABASE="$DB_NAME" \
   bash "$ROOT_DIR/scripts/staging/test-cime-consumer-login-idempotency.sh"
 psql_admin "CREATE TABLE public.runtime_security_probe (id integer); REVOKE ALL ON public.runtime_security_probe FROM PUBLIC, app_runtime, app_runtime_ci;"
 docker exec -i \
