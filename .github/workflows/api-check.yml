@@ -41,8 +41,11 @@ jobs:
         with:
           node-version: 22
 
-      - name: Install dependencies
-        run: npm install --no-package-lock --ignore-scripts
+      - name: Verify committed npm lockfiles
+        run: node ../../scripts/dependencies/verify-npm-lockfiles.mjs
+
+      - name: Install dependencies with npm ci
+        run: npm ci --ignore-scripts --no-audit --no-fund
 
       - name: TypeScript build
         run: npm run build
@@ -208,15 +211,18 @@ jobs:
           psql -v ON_ERROR_STOP=1 -f database/tests/seed_tenant_api_integration_fixture.sql
           psql -v ON_ERROR_STOP=1 -f database/tests/seed_cultivation_api_integration_fixture.sql
 
-      - name: Install API dependencies
-        run: npm install --prefix apps/api --no-package-lock --ignore-scripts
+      - name: Verify committed npm lockfiles
+        run: node scripts/dependencies/verify-npm-lockfiles.mjs
+
+      - name: Install API dependencies with npm ci
+        run: npm ci --prefix apps/api --ignore-scripts --no-audit --no-fund
 
       - name: Run API against PostgreSQL with no AI provider configured
         run: npm --prefix apps/api test
 
       - name: Build browser offline sync client
         run: |
-          npm install --prefix apps/sync-client --no-package-lock --ignore-scripts
+          npm ci --prefix apps/sync-client --ignore-scripts --no-audit --no-fund
           npm --prefix apps/sync-client test
 
   browser-sync-e2e:
@@ -234,8 +240,11 @@ jobs:
         with:
           node-version: 22
 
-      - name: Install sync client and Playwright
-        run: npm install --no-package-lock --ignore-scripts
+      - name: Verify committed npm lockfiles
+        run: node ../../scripts/dependencies/verify-npm-lockfiles.mjs
+
+      - name: Install sync client and Playwright with npm ci
+        run: npm ci --ignore-scripts --no-audit --no-fund
 
       - name: Install Chromium
         run: npx playwright install --with-deps chromium
