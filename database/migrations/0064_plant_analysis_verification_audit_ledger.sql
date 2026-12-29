@@ -55,7 +55,7 @@ CREATE POLICY plant_analysis_verification_audits_tenant_scope
 CREATE FUNCTION plant_analysis_verification_audit_sha256(p_payload jsonb)
 RETURNS text
 LANGUAGE plpgsql
-IMMUTABLE
+STABLE
 SET search_path = pg_catalog, tsrfarm, pg_temp
 AS $$
 DECLARE
@@ -99,12 +99,12 @@ BEGIN
   END IF;
 
   IF EXISTS (
-    SELECT 1 FROM jsonb_array_elements(NEW.checks) item
-    WHERE jsonb_typeof(item)<>'object'
-      OR NOT (item ? 'code')
-      OR NOT (item ? 'status')
-      OR item->>'status' NOT IN ('pass','fail','unknown','not_applicable')
-      OR length(COALESCE(item->>'code','')) NOT BETWEEN 1 AND 100
+    SELECT 1 FROM jsonb_array_elements(NEW.checks) AS entries(value)
+    WHERE jsonb_typeof(value)<>'object'
+      OR NOT (value ? 'code')
+      OR NOT (value ? 'status')
+      OR value->>'status' NOT IN ('pass','fail','unknown','not_applicable')
+      OR length(COALESCE(value->>'code','')) NOT BETWEEN 1 AND 100
   ) THEN
     RAISE EXCEPTION 'A17 verification check entries are malformed'
       USING ERRCODE='23514';
