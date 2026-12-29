@@ -539,3 +539,12 @@ Expanded machine-readable `testEvidence` coverage using exact test titles and in
 - #37: decision-support evidence role matrix and foreign-cycle isolation.
 
 The mapping deliberately records the exact assertion category, source test file, stable test title and observed assertion. A module-level test mention is not counted as route evidence unless the route-specific method/path assertion was inspected. The optional evidence schema is validated by the A26 contract test. This is a traceability improvement only; no runtime permissions or production data were changed.
+
+### Sync-device and bootstrap authorization evidence
+
+Added 13 structured evidence items for routes #104–#110 and #111–#116 from the inspected `devices.integration.test.ts` suite:
+- Device listing and management: owner/admin-only access, denied-role state/audit invariance.
+- Enrollment reissue, activation, credential rotation, assignment and revocation: foreign-tenant probes verify object-level isolation and expected non-disclosing outcomes; fixture-side checks verify no credential, challenge or lifecycle-audit side effects.
+- Sync push/pull and bootstrap create/complete/invalidate/items: role matrix verifies permission checks occur before device-credential authentication (401 versus 403), and before/after database counts remain unchanged.
+
+The 401 responses are intentional test-boundary evidence: the test omits a device credential to prove the request passed tenant-role authorization and stopped at device authentication. They are not interpreted as successful device operations. The evidence records the precise boundary and does not claim an authenticated-device end-to-end success for every route.
