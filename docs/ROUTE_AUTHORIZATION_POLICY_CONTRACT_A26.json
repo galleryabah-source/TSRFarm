@@ -1379,7 +1379,15 @@
       "additionalGuard": "withTenantContext enforces active tenant membership and the declared permission; handler verifies the referenced tenant-owned resource before access or mutation.",
       "sourceModule": "devices.ts",
       "reviewStatus": "REVIEWED",
-      "negativeTest": "devices.integration.test.ts — six-role deviceReaders matrix denies farm_manager, agronomist, field_worker and viewer with 403 for device listing."
+      "negativeTest": "devices.integration.test.ts — six-role deviceReaders matrix denies farm_manager, agronomist, field_worker and viewer with 403 for device listing.",
+      "testEvidence": [
+        {
+          "category": "role_matrix",
+          "file": "apps/api/test/devices.integration.test.ts",
+          "test": "shared sync device enrollment, assignment, credential rotation and revocation",
+          "assertion": "GET sync/devices returns 200 only for owner/admin; farm_manager, agronomist, field_worker and viewer receive 403"
+        }
+      ]
     },
     {
       "number": 105,
@@ -1390,7 +1398,15 @@
       "additionalGuard": "withTenantContext requires device:manage; additionally handler enforces owner/admin role. Device and membership lookups/updates are constrained by actor tenant.",
       "sourceModule": "devices.ts",
       "reviewStatus": "REVIEWED",
-      "negativeTest": "devices.integration.test.ts — viewer deniedCreate returns 403; six-role matrix plus before/after device and audit counts proves denied creation has no side effects."
+      "negativeTest": "devices.integration.test.ts — viewer deniedCreate returns 403; six-role matrix plus before/after device and audit counts proves denied creation has no side effects.",
+      "testEvidence": [
+        {
+          "category": "denied_write_invariance",
+          "file": "apps/api/test/devices.integration.test.ts",
+          "test": "shared sync device enrollment, assignment, credential rotation and revocation",
+          "assertion": "viewer device creation is denied; six-role management matrix verifies denied roles cannot create devices and device/audit counts remain unchanged"
+        }
+      ]
     },
     {
       "number": 106,
@@ -1401,7 +1417,15 @@
       "additionalGuard": "withTenantContext requires device:manage; additionally handler enforces owner/admin role. Device and membership lookups/updates are constrained by actor tenant.",
       "sourceModule": "devices.ts",
       "reviewStatus": "REVIEWED",
-      "negativeTest": "devices.integration.test.ts — non-owner/admin role matrix denies enrollment reissue with 403; before/after device, challenge, credential and audit state remains equal."
+      "negativeTest": "devices.integration.test.ts — non-owner/admin role matrix denies enrollment reissue with 403; before/after device, challenge, credential and audit state remains equal.",
+      "testEvidence": [
+        {
+          "category": "cross_tenant_isolation",
+          "file": "apps/api/test/devices.integration.test.ts",
+          "test": "shared sync device enrollment, assignment, credential rotation and revocation",
+          "assertion": "foreign-tenant enrollment/reissue probe returns expected DEVICE_NOT_PENDING and does not alter Beta challenge/credential/audit state"
+        }
+      ]
     },
     {
       "number": 107,
@@ -1412,7 +1436,15 @@
       "additionalGuard": "withTenantContext requires device:manage; additionally handler enforces owner/admin role. Device and membership lookups/updates are constrained by actor tenant.",
       "sourceModule": "devices.ts",
       "reviewStatus": "REVIEWED",
-      "negativeTest": "devices.integration.test.ts — non-owner/admin role matrix denies device activation with 403; before/after device, challenge, credential and audit state remains equal."
+      "negativeTest": "devices.integration.test.ts — non-owner/admin role matrix denies device activation with 403; before/after device, challenge, credential and audit state remains equal.",
+      "testEvidence": [
+        {
+          "category": "cross_tenant_isolation",
+          "file": "apps/api/test/devices.integration.test.ts",
+          "test": "shared sync device enrollment, assignment, credential rotation and revocation",
+          "assertion": "foreign-tenant activation probe returns INVALID_ENROLLMENT_CODE; Beta device remains pending until Beta owner activates it"
+        }
+      ]
     },
     {
       "number": 108,
@@ -1423,7 +1455,15 @@
       "additionalGuard": "withTenantContext requires device:manage; additionally handler enforces owner/admin role. Device and membership lookups/updates are constrained by actor tenant.",
       "sourceModule": "devices.ts",
       "reviewStatus": "REVIEWED",
-      "negativeTest": "devices.integration.test.ts — non-owner/admin role matrix denies credential rotation with 403; before/after device, challenge, credential and audit state remains equal."
+      "negativeTest": "devices.integration.test.ts — non-owner/admin role matrix denies credential rotation with 403; before/after device, challenge, credential and audit state remains equal.",
+      "testEvidence": [
+        {
+          "category": "cross_tenant_isolation",
+          "file": "apps/api/test/devices.integration.test.ts",
+          "test": "shared sync device enrollment, assignment, credential rotation and revocation",
+          "assertion": "foreign-tenant credential rotation returns ACTIVE_DEVICE_NOT_FOUND and creates no credential or lifecycle audit"
+        }
+      ]
     },
     {
       "number": 109,
@@ -1434,7 +1474,15 @@
       "additionalGuard": "withTenantContext requires device:manage; additionally handler enforces owner/admin role. Device and membership lookups/updates are constrained by actor tenant.",
       "sourceModule": "devices.ts",
       "reviewStatus": "REVIEWED",
-      "negativeTest": "devices.integration.test.ts — non-owner/admin role matrix denies assignment change with 403; before/after device, challenge, credential and audit state remains equal."
+      "negativeTest": "devices.integration.test.ts — non-owner/admin role matrix denies assignment change with 403; before/after device, challenge, credential and audit state remains equal.",
+      "testEvidence": [
+        {
+          "category": "cross_tenant_isolation",
+          "file": "apps/api/test/devices.integration.test.ts",
+          "test": "shared sync device enrollment, assignment, credential rotation and revocation",
+          "assertion": "foreign-tenant assignment PATCH returns DEVICE_NOT_FOUND; Beta device assigned membership remains unchanged"
+        }
+      ]
     },
     {
       "number": 110,
@@ -1445,7 +1493,15 @@
       "additionalGuard": "withTenantContext requires device:manage; additionally handler enforces owner/admin role. Device and membership lookups/updates are constrained by actor tenant.",
       "sourceModule": "devices.ts",
       "reviewStatus": "REVIEWED",
-      "negativeTest": "devices.integration.test.ts — non-owner/admin role matrix denies device revocation with 403; before/after device, challenge, credential and audit state remains equal."
+      "negativeTest": "devices.integration.test.ts — non-owner/admin role matrix denies device revocation with 403; before/after device, challenge, credential and audit state remains equal.",
+      "testEvidence": [
+        {
+          "category": "cross_tenant_isolation",
+          "file": "apps/api/test/devices.integration.test.ts",
+          "test": "shared sync device enrollment, assignment, credential rotation and revocation",
+          "assertion": "foreign-tenant revoke returns DEVICE_NOT_FOUND; Beta device status and lifecycle audit remain unchanged"
+        }
+      ]
     },
     {
       "number": 111,
@@ -1456,7 +1512,15 @@
       "additionalGuard": "withTenantContext requires sync:push and authenticateSyncDevice validates an active tenant-bound device credential before accepting a batch.",
       "sourceModule": "sync.ts",
       "reviewStatus": "REVIEWED",
-      "negativeTest": "devices.integration.test.ts — sync role matrix denies unauthorized sync push with 403 before device authentication; before/after sync operations, bootstrap sessions/items and audit counts remain equal."
+      "negativeTest": "devices.integration.test.ts — sync role matrix denies unauthorized sync push with 403 before device authentication; before/after sync operations, bootstrap sessions/items and audit counts remain equal.",
+      "testEvidence": [
+        {
+          "category": "role_matrix_and_no_side_effects",
+          "file": "apps/api/test/devices.integration.test.ts",
+          "test": "shared sync device enrollment, assignment, credential rotation and revocation",
+          "assertion": "sync push authorization matrix distinguishes permitted roles (401 at device credential boundary) from viewer (403); sync operation/session/item/audit counts remain unchanged"
+        }
+      ]
     },
     {
       "number": 112,
@@ -1467,7 +1531,15 @@
       "additionalGuard": "withTenantContext requires sync:pull and authenticateSyncDevice validates an active tenant-bound device credential before returning changes.",
       "sourceModule": "sync.ts",
       "reviewStatus": "REVIEWED",
-      "negativeTest": "devices.integration.test.ts — sync role matrix denies unauthorized sync pull with 403 before device authentication; before/after sync/bootstrap/audit state remains equal."
+      "negativeTest": "devices.integration.test.ts — sync role matrix denies unauthorized sync pull with 403 before device authentication; before/after sync/bootstrap/audit state remains equal.",
+      "testEvidence": [
+        {
+          "category": "role_matrix_and_no_side_effects",
+          "file": "apps/api/test/devices.integration.test.ts",
+          "test": "shared sync device enrollment, assignment, credential rotation and revocation",
+          "assertion": "sync changes GET matrix distinguishes pull-authorized roles (401 at device credential boundary) from denied roles (403); no sync/bootstrap/audit state is created"
+        }
+      ]
     },
     {
       "number": 113,
@@ -1478,7 +1550,15 @@
       "additionalGuard": "withTenantContext requires sync:pull; authenticateSyncDevice validates active tenant-bound device credentials and bootstrap session/item queries are tenant-scoped.",
       "sourceModule": "bootstrap.ts",
       "reviewStatus": "REVIEWED",
-      "negativeTest": "devices.integration.test.ts — sync role matrix denies unauthorized bootstrap creation with 403 before device authentication; before/after sync/bootstrap/audit state remains equal."
+      "negativeTest": "devices.integration.test.ts — sync role matrix denies unauthorized bootstrap creation with 403 before device authentication; before/after sync/bootstrap/audit state remains equal.",
+      "testEvidence": [
+        {
+          "category": "role_matrix_and_no_side_effects",
+          "file": "apps/api/test/devices.integration.test.ts",
+          "test": "shared sync device enrollment, assignment, credential rotation and revocation",
+          "assertion": "bootstrap POST returns 401 for roles allowed to pull pending device authentication and 403 for viewer; no session/item/audit state mutation"
+        }
+      ]
     },
     {
       "number": 114,
@@ -1489,7 +1569,15 @@
       "additionalGuard": "withTenantContext requires sync:pull; authenticateSyncDevice validates active tenant-bound device credentials and bootstrap session/item queries are tenant-scoped.",
       "sourceModule": "bootstrap.ts",
       "reviewStatus": "REVIEWED",
-      "negativeTest": "devices.integration.test.ts — sync role matrix denies unauthorized bootstrap completion with 403 before device authentication; before/after sync/bootstrap/audit state remains equal."
+      "negativeTest": "devices.integration.test.ts — sync role matrix denies unauthorized bootstrap completion with 403 before device authentication; before/after sync/bootstrap/audit state remains equal.",
+      "testEvidence": [
+        {
+          "category": "role_matrix_and_no_side_effects",
+          "file": "apps/api/test/devices.integration.test.ts",
+          "test": "shared sync device enrollment, assignment, credential rotation and revocation",
+          "assertion": "bootstrap completion POST enforces pull permission before device authentication; role matrix and before/after sync state assertions"
+        }
+      ]
     },
     {
       "number": 115,
@@ -1500,7 +1588,15 @@
       "additionalGuard": "withTenantContext requires device:manage; additionally restricted to owner/admin; bootstrap session invalidation is tenant-scoped and audited.",
       "sourceModule": "bootstrap.ts",
       "reviewStatus": "REVIEWED",
-      "negativeTest": "devices.integration.test.ts — sync role matrix denies non-owner/admin bootstrap invalidation with 403; before/after sync/bootstrap/audit state remains equal."
+      "negativeTest": "devices.integration.test.ts — sync role matrix denies non-owner/admin bootstrap invalidation with 403; before/after sync/bootstrap/audit state remains equal.",
+      "testEvidence": [
+        {
+          "category": "role_matrix_and_no_side_effects",
+          "file": "apps/api/test/devices.integration.test.ts",
+          "test": "shared sync device enrollment, assignment, credential rotation and revocation",
+          "assertion": "bootstrap invalidation POST is owner/admin-only; other roles receive 403 and sync/bootstrap/audit state remains unchanged"
+        }
+      ]
     },
     {
       "number": 116,
@@ -1511,7 +1607,15 @@
       "additionalGuard": "withTenantContext requires sync:pull; authenticateSyncDevice validates active tenant-bound device credentials and bootstrap session/item queries are tenant-scoped.",
       "sourceModule": "bootstrap.ts",
       "reviewStatus": "REVIEWED",
-      "negativeTest": "devices.integration.test.ts — sync role matrix denies unauthorized bootstrap item read with 403 before device authentication; before/after sync/bootstrap/audit state remains equal."
+      "negativeTest": "devices.integration.test.ts — sync role matrix denies unauthorized bootstrap item read with 403 before device authentication; before/after sync/bootstrap/audit state remains equal.",
+      "testEvidence": [
+        {
+          "category": "role_matrix_and_no_side_effects",
+          "file": "apps/api/test/devices.integration.test.ts",
+          "test": "shared sync device enrollment, assignment, credential rotation and revocation",
+          "assertion": "bootstrap items GET enforces pull permission before device authentication; role matrix and no-side-effect count assertions"
+        }
+      ]
     }
   ]
 }
