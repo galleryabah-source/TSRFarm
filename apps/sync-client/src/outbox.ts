@@ -166,6 +166,23 @@ export async function flushOutbox(
     return {sent:0,deferred:batch.length,rejected:0};
   }
 
+  // Treat malformed acknowledgements as a batch-level transient failure. The server
+  // may already have committed operations, so defer locally and rely on operationId
+  // idempotency when the batch is retried; never apply an ambiguous partial receipt.
+  const expectedIds=new Set(batch.map(operation=>operation.operationId));
+  const receivedIds=new Set<string>();
+  const malformedAcknowledgements=acknowledgements.some(item=>{
+    if(!expectedIds.has(item.operationId)||receivedIds.has(item.operationId)) return true;
+    receivedIds.add(item.operationId);
+    return !["accepted","rejected","conflict"].includes(item.status);
+  }) || receivedIds.size!==expectedIds.size;
+  if(malformedAcknowledgements){
+    for(const operation of batch){
+      await checkpoint?.();
+      await outbox.defer(operation.operationId,now+retryDelay(operation.attempts),"Invalid or incomplete server acknowledgement");
+    }
+    return {sent:0,deferred:batch.length,rejected:0};
+  }
   const byId=new Map(acknowledgements.map(item=>[item.operationId,item]));
   let sent=0,rejected=0,deferred=0;
   for(const operation of batch){
