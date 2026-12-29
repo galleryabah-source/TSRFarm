@@ -425,3 +425,14 @@ Review records persist reviewer membership, role, rationale, selected candidate/
 - Adds PostgreSQL integration tests for intact chain, modified payload, broken predecessor and sequence gap; tamper fixtures run in rollback-only transaction using isolated admin connection.
 - Adds migration/RLS/runtime function allowlist and disposable staging parity.
 - Diagnosis remains human-governed; A18 reports anomalies and never repairs audit history.
+
+### A19 — Cross-Revision Audit Continuity — 2026-12-29
+
+- Adds migration `0066` with immutable, tenant-scoped revision bridge records.
+- On the first A17 audit of a corrected evaluation, a restricted database trigger links the latest audit event of the immediately superseded revision to the first audit event of the new revision.
+- The bridge stores both immutable event IDs and hashes and receives its own canonical SHA-256 hash.
+- A read-only checker traverses the full A8 supersession lineage, validates adjacent revision numbers, bridge identity/hash, predecessor latest-event semantics and each revision's A18 internal hash chain.
+- Adds exact-object GET revision-continuity endpoint and dashboard-ready response contract.
+- Integration tests cover two-revision continuity and bridge-hash tampering in a rollback-only transaction.
+- No revision can be marked intact merely because a bridge exists; missing audit history is incomplete and any broken bridge/internal chain is tampered.
+- Audit records and bridges remain append-only. No AI diagnosis activation, treatment execution, merge, production migration or deployment.
