@@ -1,6 +1,6 @@
 # A22.5 — Runtime Engine Admission and Immutable Run Binding
 
-**Status:** runtime gate and immutable run binding implemented on the draft feature branch; exact-head CI and external signer/admission provisioning remain pending. Production analysis admission is not enabled.  
+**Status:** runtime gate and immutable run binding implemented; internal exact-code-head CI passed. External signer/admission provisioning and production analysis admission remain pending.  
 **Parent:** A22.4 PR #283.  
 **Purpose:** allow a production process to create a new analysis run only when the exact running OCI artifact is admitted by the A21 registry and its Ed25519 signature verifies against an externally managed trust store.
 
