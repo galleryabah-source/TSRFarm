@@ -836,3 +836,11 @@ The intended change is now isolated on the A26 feature branch:
 - This is a feature-branch-only candidate change and requires fresh exact-head CI. It is not applied to production.
 
 The PR remains Draft. Do not infer that main branch protection is active: the repository API still reports `main.protected=false`. No branch-protection setting was changed.
+
+### Soil sample parent-cycle authorization closure
+
+Route review found that `POST /api/v1/tenants/:tenantId/plots/:plotId/soil-samples` validated the tenant-owned plot but did not pre-validate an optional `plantingCycleId` against that same tenant and plot before INSERT. The database already had a composite foreign key `(tenant_id, plot_id, planting_cycle_id)` to `planting_cycles`, so the database prevented a cross-tenant or wrong-plot reference, but the API could surface the FK violation as an internal error instead of a deliberate not-found response.
+
+Fixed the handler to validate the cycle using all three keys before inserting. Added an integration probe using a foreign-tenant cycle and asserted HTTP 404 plus unchanged soil-sample and audit counts. The composite FK remains as the database integrity backstop. No schema or RLS change was required.
+
+Exact-head CI is pending. This is a confirmed API error-handling/parent-scope validation gap, not evidence that cross-tenant data was persisted or disclosed.
