@@ -90,7 +90,7 @@
       "additionalGuard": "withTenantContext; tenant assigned from actor; unique SKU scoped to tenant; audit insert in same transaction.",
       "sourceModule": "farm-inputs.ts",
       "reviewStatus": "REVIEWED",
-      "negativeTest": null
+      "negativeTest": "operations.integration.test.ts — viewerInputDenied returns 403; before/after farm_input_items and audit_logs counts are equal"
     },
     {
       "number": 8,
@@ -112,7 +112,7 @@
       "additionalGuard": "withTenantContext; locks active tenant-owned item; idempotency key and movement/audit writes are transactional.",
       "sourceModule": "farm-inputs.ts",
       "reviewStatus": "REVIEWED",
-      "negativeTest": null
+      "negativeTest": "operations.integration.test.ts — viewerReceiptDenied returns 403; before/after farm_input_movements and audit_logs counts are equal"
     },
     {
       "number": 10,
@@ -123,7 +123,7 @@
       "additionalGuard": "withTenantContext; validates active tenant-owned cycle and active tenant-owned item; transactional stock/ledger/audit path and idempotency.",
       "sourceModule": "farm-inputs.ts",
       "reviewStatus": "REVIEWED",
-      "negativeTest": null
+      "negativeTest": "operations.integration.test.ts — viewerConsumptionDenied returns 403; before/after movement, ledger, audit and derived stock balance are equal"
     },
     {
       "number": 11,
@@ -475,7 +475,7 @@
       "additionalGuard": "withTenantContext enforces active tenant membership and the declared permission; handler verifies the referenced tenant-owned resource before access or mutation.",
       "sourceModule": "care-templates.ts",
       "reviewStatus": "REVIEWED",
-      "negativeTest": null
+      "negativeTest": "operations.integration.test.ts — viewerTemplateDenied returns 403; before/after care_templates and audit_logs counts are equal"
     },
     {
       "number": 43,
@@ -486,7 +486,7 @@
       "additionalGuard": "withTenantContext enforces active tenant membership and the declared permission; handler verifies the referenced tenant-owned resource before access or mutation.",
       "sourceModule": "care-templates.ts",
       "reviewStatus": "REVIEWED",
-      "negativeTest": null
+      "negativeTest": "operations.integration.test.ts — viewerApplyDenied returns 403; before/after care_tasks, care_task_activities and audit_logs counts are equal"
     },
     {
       "number": 44,
