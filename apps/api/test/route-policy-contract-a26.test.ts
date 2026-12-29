@@ -59,6 +59,12 @@ test("A26 policy contract route identities exactly match Fastify registrations",
       assert.ok(route.reviewStatus === "UNREVIEWED" || route.reviewStatus === "REVIEWED",
         `invalid review status for ${route.method} ${route.path}`);
       assert.ok(route.policyKind.length > 0, `missing policy kind for ${route.method} ${route.path}`);
+      if (route.reviewStatus === "UNREVIEWED") {
+        assert.equal(route.policyKind, "unclassified", `unreviewed route must not claim a policy: ${route.method} ${route.path}`);
+        assert.equal(route.permission, null, `unreviewed route must not claim a permission: ${route.method} ${route.path}`);
+      } else {
+        assert.notEqual(route.policyKind, "unclassified", `reviewed route must have an explicit policy: ${route.method} ${route.path}`);
+      }
     }
   } finally {
     await app.close();
