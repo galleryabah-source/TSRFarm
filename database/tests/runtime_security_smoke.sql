@@ -680,7 +680,8 @@ DECLARE
     'published_crop_encyclopedia', 'approved_agronomy_evidence', 'approved_plant_health_evidence',
     'published_plant_analysis_rule_sets', 'plant_analysis_evidence_snapshots', 'plant_analysis_runs', 'plant_analysis_reviews', 'plant_analysis_advisories', 'plant_analysis_advisory_events', 'plant_analysis_advisory_followup_evaluations', 'plant_analysis_advisory_followup_links',
     'plant_analysis_verification_audits', 'plant_analysis_verification_revision_bridges',
-    'published_plant_analysis_engine_build_attestations'
+    'published_plant_analysis_engine_build_attestations',
+    'farm_weather_snapshots'
   ];
 BEGIN
   -- Check effective privileges, including inherited grants and PUBLIC, rather
