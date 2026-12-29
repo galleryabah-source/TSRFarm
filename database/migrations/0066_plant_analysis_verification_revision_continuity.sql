@@ -313,7 +313,7 @@ AS $$
               AND later.evaluation_id=c.supersedes_evaluation_id
               AND later.verification_no>c.actual_previous_audit_no
           )
-      END AS bridge_matches,
+      END AS bridge_matches
     FROM checked c
   ),
   summary AS (
