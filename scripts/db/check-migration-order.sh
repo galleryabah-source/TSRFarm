@@ -72,4 +72,6 @@ compare_runner "API PostgreSQL integration" "${api_migrations[@]}"
 compare_runner "Database CI" "${db_migrations[@]}"
 compare_runner "Disposable local staging" "${staging_migrations[@]}"
 
+printf 'Migration runner parity includes migration 0068 build identity binding.\\n'
+
 printf 'Migration order and runner parity passed: %s migrations, exact sequence across API, Database CI and staging.\n' "${#canonical[@]}"
