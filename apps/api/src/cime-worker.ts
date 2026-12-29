@@ -166,8 +166,7 @@ async function shutdown(signal: string): Promise<void> {
   log("info", "Shutdown requested.", { signal });
   // A running request has a strict timeout; wait for it to settle before closing PG.
   while (active) await new Promise(resolve => setTimeout(resolve, 50));
-  await pool.end();
-  log("info", "Worker stopped.");
+  log("info", "Shutdown drain complete.");
 }
 
 process.once("SIGINT", () => void shutdown("SIGINT"));
