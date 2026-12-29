@@ -37,7 +37,17 @@ import type { EngineAdmissionGate } from "./plant-analysis/engine-admission-gate
 export function buildApp(pool: Pool, configuredAdmissionGate?: EngineAdmissionGate): FastifyInstance {
   const testAdmissionGate: EngineAdmissionGate = {
     status: () => ({ status: "verified", attestationId: "00000000-0000-4000-8000-000000000000", buildArtifactSha256: "0".repeat(64), signerKeyId: "test-only" }),
-    checkForNewRun: async () => ({ allowed: true, attestationId: "00000000-0000-4000-8000-000000000000", buildArtifactSha256: "0".repeat(64) })
+    checkForNewRun: async () => ({
+      allowed: true,
+      attestationId: "00000000-0000-4000-8000-000000000000",
+      buildArtifactSha256: "0".repeat(64),
+      sourceCommitSha: "0".repeat(40),
+      sourceTreeSha: "0".repeat(40),
+      dependencyLockSha256: "0".repeat(64),
+      runtimeContractSha256: "0".repeat(64),
+      attestationSha256: "0".repeat(64),
+      signerKeyId: "test-only"
+    })
   };
   const blockedAdmissionGate: EngineAdmissionGate = {
     status: () => ({ status: "blocked", reasonCode: "ADMISSION_CONFIGURATION_MISSING" }),
