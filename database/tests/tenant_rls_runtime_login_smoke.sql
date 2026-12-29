@@ -387,7 +387,7 @@ BEGIN
      OR (SELECT count(*) FROM tsrfarm.harvest_stock_lots) <> 0
      OR (SELECT count(*) FROM tsrfarm.harvest_stock_sales) <> 0
      OR (SELECT count(*) FROM tsrfarm.harvest_stock_movements) <> 0
-  IF (SELECT count(*) FROM tsrfarm.care_tasks) <> 0
+     OR (SELECT count(*) FROM tsrfarm.farm_input_items) <> 0
      OR (SELECT count(*) FROM tsrfarm.farm_input_items) <> 0
      OR (SELECT count(*) FROM tsrfarm.production_costing_policies) <> 0
      OR (SELECT count(*) FROM tsrfarm.plant_health_cases) <> 0
