@@ -192,6 +192,28 @@ export async function registerPlantAnalysisVerificationAuditRoutes(app:FastifyIn
   })
  );
 
+ app.get<{Params:Params}>(base+"/revision-continuity",
+  {schema:{params:paramsSchema}},
+  (req,reply)=>withTenantContext(req,reply,pool,req.params.tenantId,"plant_health:read",async(client,actor)=>{
+   const evaluation=await client.query(
+    `SELECT 1 FROM plant_analysis_advisory_followup_evaluations
+     WHERE tenant_id=$1 AND planting_cycle_id=$2 AND advisory_id=$3
+       AND analysis_run_id=$4 AND id=$5`,
+    [actor.tenantId,req.params.cycleId,req.params.advisoryId,req.params.runId,req.params.evaluationId]
+   );
+   if(!evaluation.rowCount)return fail(404,"RESOURCE_NOT_FOUND","Evaluasi tindak lanjut tidak ditemukan.");
+   const result=await client.query(
+    `SELECT evaluation_id AS "evaluationId",root_evaluation_id AS "rootEvaluationId",
+      revision_count AS "revisionCount",bridge_count AS "bridgeCount",
+      anomaly_count AS "anomalyCount",continuity_status AS "continuityStatus",anomalies
+     FROM plant_analysis_verification_revision_continuity($1,$2)`,
+    [actor.tenantId,req.params.evaluationId]
+   );
+   reply.header("cache-control","no-store");
+   return{body:{data:result.rows[0]}};
+  })
+ );
+
  app.get<{Params:Params}>(base+"/integrity",
   {schema:{params:paramsSchema}},
   (req,reply)=>withTenantContext(req,reply,pool,req.params.tenantId,"plant_health:read",async(client,actor)=>{
