@@ -1855,7 +1855,15 @@
       "additionalGuard": "withTenantContext enforces active tenant membership and the declared permission; handler verifies the referenced tenant-owned resource before access or mutation.",
       "sourceModule": "plant-health.ts",
       "reviewStatus": "REVIEWED",
-      "negativeTest": null
+      "negativeTest": null,
+      "testEvidence": [
+        {
+          "category": "positive_access_and_linked_treatment_provenance",
+          "file": "apps/api/test/operations.integration.test.ts",
+          "test": "agricultural operations enforce role, assignment, cycle integrity and offline idempotency",
+          "assertion": "GET plant-health follow-ups returns the recorded follow-up, outcome and linked treatment material to tenant owner; follow-up list is verified after successful creation"
+        }
+      ]
     },
     {
       "number": 98,
@@ -1866,7 +1874,15 @@
       "additionalGuard": "withTenantContext enforces active tenant membership and the declared permission; handler verifies the referenced tenant-owned resource before access or mutation.",
       "sourceModule": "plant-health.ts",
       "reviewStatus": "REVIEWED",
-      "negativeTest": null
+      "negativeTest": null,
+      "testEvidence": [
+        {
+          "category": "positive_write_idempotency_and_duplicate_guard",
+          "file": "apps/api/test/operations.integration.test.ts",
+          "test": "agricultural operations enforce role, assignment, cycle integrity and offline idempotency",
+          "assertion": "Field worker creates a plant-health follow-up with linked observation and treatment; identical clientMutationId replay returns 200; a second evaluation for the same case is rejected with FOLLOWUP_ALREADY_RECORDED"
+        }
+      ]
     },
     {
       "number": 99,
