@@ -171,11 +171,15 @@ export async function flushOutbox(
   // idempotency when the batch is retried; never apply an ambiguous partial receipt.
   const expectedIds=new Set(batch.map(operation=>operation.operationId));
   const receivedIds=new Set<string>();
-  const malformedAcknowledgements=acknowledgements.some(item=>{
-    if(!expectedIds.has(item.operationId)||receivedIds.has(item.operationId)) return true;
-    receivedIds.add(item.operationId);
-    return !["accepted","rejected","conflict"].includes(item.status);
-  }) || receivedIds.size!==expectedIds.size;
+  const malformedAcknowledgements=!Array.isArray(acknowledgements)
+    || acknowledgements.length!==batch.length
+    || acknowledgements.some(item=>{
+      if(!item || typeof item!=="object" || typeof item.operationId!=="string"
+        || !expectedIds.has(item.operationId) || receivedIds.has(item.operationId)) return true;
+      receivedIds.add(item.operationId);
+      return !["accepted","rejected","conflict"].includes(item.status);
+    })
+    || receivedIds.size!==expectedIds.size;
   if(malformedAcknowledgements){
     for(const operation of batch){
       await checkpoint?.();
