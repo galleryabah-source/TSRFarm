@@ -207,16 +207,20 @@ BEGIN
     WHERE e.tenant_id=source_tenant
       AND (e.baseline_observation_id=source_observation
         OR e.followup_observation_id=source_observation)
-  ) OR (TG_OP='UPDATE' AND EXISTS (
+  ) THEN
+    RAISE EXCEPTION 'Observation metric evidence is immutable after plant-analysis evaluation'
+      USING ERRCODE='55000';
+  END IF;
+
+  IF TG_OP='UPDATE' AND EXISTS (
     SELECT 1 FROM plant_analysis_advisory_followup_evaluations e
     WHERE e.tenant_id=OLD.tenant_id
       AND (e.baseline_observation_id=OLD.observation_id
         OR e.followup_observation_id=OLD.observation_id)
-  )) THEN
+  ) THEN
     RAISE EXCEPTION 'Observation metric evidence is immutable after plant-analysis evaluation'
       USING ERRCODE='55000';
   END IF;
-  IF TG_OP='DELETE' THEN RETURN OLD; END IF;
   RETURN NEW;
 END;
 $$;
