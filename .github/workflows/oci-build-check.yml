@@ -69,7 +69,7 @@ jobs:
           SOURCE_TREE_SHA: ${{ steps.source.outputs.tree }}
         run: |
           set -Eeuo pipefail
-          docker run --rm --entrypoint node tsrfarm-api:ci -e '
+          docker run --rm -e SOURCE_COMMIT_SHA -e SOURCE_TREE_SHA --entrypoint node tsrfarm-api:ci -e '
             const fs=require("node:fs");
             const b=JSON.parse(fs.readFileSync("/app/build-info.json","utf8"));
             const expected={schemaVersion:"tsrfarm-build-info-v1",engineVersion:"a3-engine-v1",sourceCommitSha:process.env.SOURCE_COMMIT_SHA,sourceTreeSha:process.env.SOURCE_TREE_SHA,nodeVersion:"v22.24.0",npmVersion:"10.9.4",entrypoint:"apps/api/dist/server.js"};
@@ -82,8 +82,10 @@ jobs:
             const fs=require("node:fs"); const l=JSON.parse(fs.readFileSync("/tmp/tsrfarm-oci-labels.json","utf8"));
             if(l["org.opencontainers.image.revision"]!==process.env.SOURCE_COMMIT_SHA) throw new Error("OCI revision label mismatch");
             if(l["io.tsrfarm.plant-analysis.engine-version"]!=="a3-engine-v1") throw new Error("OCI engine label mismatch");
-            for(const k of ["io.tsrfarm.plant-analysis.runtime-contract-sha256","io.tsrfarm.plant-analysis.dependency-lock-sha256"]) if(!/^[0-9a-f]{64}$/.test(l[k]||"")) throw new Error("OCI digest label invalid: "+k);
-            console.log("OCI labels verified.");
+            const b=JSON.parse(require("node:fs").readFileSync("/app/build-info.json","utf8"));
+            if(l["io.tsrfarm.plant-analysis.runtime-contract-sha256"]!==b.runtimeContractSha256) throw new Error("OCI runtime contract label mismatch");
+            if(l["io.tsrfarm.plant-analysis.dependency-lock-sha256"]!==b.dependencyLockSha256) throw new Error("OCI lockfile label mismatch");
+            console.log("OCI labels verified against embedded build identity.");
           '
 
       - name: Verify image is non-root and includes runtime metadata
