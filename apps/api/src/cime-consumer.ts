@@ -49,7 +49,7 @@ function authorized(request: IncomingMessage): boolean {
   const header = request.headers.authorization ?? "";
   const supplied = header.startsWith("Bearer ") ? header.slice(7) : "";
   const left = Buffer.from(supplied);
-  const right = Buffer.from(bearerToken);
+  const right = Buffer.from(bearerToken!);
   return left.length === right.length && timingSafeEqual(left, right);
 }
 
@@ -163,7 +163,8 @@ const server = createServer(async (request, response) => {
       { error: error instanceof Error ? error.message : "INVALID_REQUEST" });
     return;
   }
-  const event = validateDelivery(raw, request.headers["idempotency-key"]);
+  const idempotencyHeader = request.headers["idempotency-key"];
+  const event = validateDelivery(raw, Array.isArray(idempotencyHeader) ? idempotencyHeader[0] : idempotencyHeader);
   if (!event) {
     send(response, 400, { error: "INVALID_EVENT_CONTRACT" });
     return;
