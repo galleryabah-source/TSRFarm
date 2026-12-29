@@ -955,6 +955,9 @@ BEGIN
         OR
         (p.proname = 'record_plant_analysis_rule_lifecycle_event'
           AND p.oid = 'tsrfarm.record_plant_analysis_rule_lifecycle_event()'::regprocedure)
+        OR
+        (p.proname = 'link_plant_analysis_verification_revision_bridge_after_audit'
+          AND p.oid = 'tsrfarm.link_plant_analysis_verification_revision_bridge_after_audit()'::regprocedure)
       )
   ) THEN
     RAISE EXCEPTION 'Unexpected SECURITY DEFINER function exists in tsrfarm';
@@ -964,8 +967,8 @@ BEGIN
     SELECT count(*) FROM pg_proc p
     JOIN pg_namespace n ON n.oid = p.pronamespace
     WHERE n.nspname = 'tsrfarm' AND p.prosecdef
-  ) <> 15 THEN
-    RAISE EXCEPTION 'Expected exactly fifteen SECURITY DEFINER functions in tsrfarm';
+  ) <> 16 THEN
+    RAISE EXCEPTION 'Expected exactly sixteen SECURITY DEFINER functions in tsrfarm';
   END IF;
 
   -- SECURITY DEFINER entry points must not be callable by PUBLIC. Only the
