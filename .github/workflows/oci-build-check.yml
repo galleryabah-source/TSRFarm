@@ -100,7 +100,7 @@ jobs:
             const b=JSON.parse(fs.readFileSync("/app/build-info.json","utf8"));
             const expected={schemaVersion:"tsrfarm-build-info-v1",engineVersion:"a3-engine-v1",sourceCommitSha:process.env.SOURCE_COMMIT_SHA,sourceTreeSha:process.env.SOURCE_TREE_SHA,nodeVersion:"v22.24.0",npmVersion:"10.9.4",entrypoint:"apps/api/dist/server.js"};
             for(const [k,v] of Object.entries(expected)){if(b[k]!==v)throw new Error("build-info mismatch: "+k)}
-            const lock=JSON.parse(fs.readFileSync("release/base-images.lock.json","utf8"));
+            const lock=JSON.parse(fs.readFileSync("/app/base-images.lock.json","utf8"));
             const base=lock.images.find(x=>x.name==="node");
             const expectedBase={baseImageLockSha256:require("node:crypto").createHash("sha256").update(fs.readFileSync("release/base-images.lock.json")).digest("hex"),baseImageIndexDigest:base.indexDigest,baseImagePlatform:lock.platform,baseImagePlatformManifestDigest:base.platformManifestDigest};
             for(const [k,v] of Object.entries(expectedBase)){if(b[k]!==v)throw new Error("base image build-info mismatch: "+k)}
