@@ -1,6 +1,6 @@
 # A22.4 — Signed OCI Build Provenance and Admission Contract
 
-**Status:** OIDC identity-verification library implemented and synthetically tested on PR #285; external signer, trust-store provisioning, admission endpoint and registry write remain unconfigured.  
+**Status:** OIDC verifier (PR #285), detached Ed25519 signing core (PR #286), independent admission orchestration and replay ledger (PR #287) are implemented and exact-head CI verified. External signer, OCI verifier, base-image lock, trust-store provisioning, workload identity and production registry write remain unconfigured.  
 **Parent:** A22.3 PR #282.  
 **Purpose:** bind an OCI manifest digest to an authenticated GitHub Actions build identity and a detached Ed25519 signature, then admit only verified provenance into the existing A21 append-only registry.
 
@@ -161,11 +161,11 @@ The admission service uses the restricted release-operator database identity. Th
 ## 10. Delivery gates
 
 - A22.3: local OCI packaging and build-info verification — completed in CI; image not published.
-- A22.4a: pin and verify immutable base-image digests.
-- A22.4b.1: implement and test strict GitHub Actions OIDC JWT identity verifier — delivered on PR #285; this is a library only, not an external signer.
-- A22.4b.2: implement isolated Ed25519 signing service and trust-store lifecycle — pending separate key custody and owner approval.
-- A22.4c: implement independent admission verifier and least-privilege A21 insert — pending.
-- A22.4d: test negative identity, tampering, replay, key rotation and revocation cases end to end — pending.
+- A22.4a: **pending** — pin and verify immutable base-image digests and align the generated build-info schema with the admission verifier. The current Dockerfile still uses tag-only Node base references and `generate-build-info.mjs` does not emit the base-image fields required by the verifier; production admission must remain blocked.
+- A22.4b.1: **implemented** — strict GitHub Actions OIDC JWT identity verifier, PR #285; library only, not an external signer.
+- A22.4b.2: **partially implemented** — detached Ed25519 signing core, PR #286; isolated external signer and production trust-store lifecycle remain pending separate key custody and owner approval.
+- A22.4c: **implemented in code** — independent admission orchestrator, atomic least-privilege A21 insert and immutable replay ledger, PR #287; external OCI and signer adapters remain deployment gates.
+- A22.4d: **synthetic regression coverage implemented** — negative identity, artifact/build-info mismatch, replay, trust-store tampering, active/retired key behavior and revoked/unpublished projection. Live key rotation and revocation drills remain pending.
 - A22.5: runtime admission gate and immutable run binding.
 
 This document authorizes no signing key creation, secret provisioning, production registry write, image publication or deployment.
