@@ -498,3 +498,11 @@ The API exposes policy metadata, explicit allocation rules, readiness status and
 | GET | `/api/v1/tenants/:tenantId/planting-cycles/:cycleId/plant-analysis/runs/:runId/advisories/:advisoryId/followup-evaluations` | `plant_health:read` | Reads append-only A7 evaluation history for the exact advisory/run. |
 
 The request contains no free-form treatment text, dose, product or execution instruction. Risk class is derived server-side from the closed action enum. R2/R3 are not exposed. All operations remain tenant-scoped and database triggers enforce A5/A4 prerequisites and append-only history. These routes are in draft PR #254 and require exact-head API, PostgreSQL integration, route-inventory, RLS and staging checks before acceptance.
+
+## A14 Evidence Integrity Verification — draft, 2026-12-29
+
+| Method | Route | Permission / role | Boundary and control |
+|---|---|---|---|
+| GET | `/api/v1/tenants/:tenantId/planting-cycles/:cycleId/plant-analysis/runs/:runId/advisories/:advisoryId/followup-evaluations/:evaluationId/integrity` | `plant_health:read`; active tenant membership | Revalidates the evaluation's tenant/cycle/advisory/run scope, follow-up link, A1 baseline snapshot membership, observation chronology and canonical timestamps. Reconstructs metric comparisons and SHA-256 using PostgreSQL helpers. Read-only; returns explicit legacy/unsupported/incomplete/mismatch states and never repairs records. |
+
+The route inventory and PostgreSQL integration suite include this endpoint. Exact-head CI is required before acceptance; the broader route × role × object authorization matrix remains OPEN.
