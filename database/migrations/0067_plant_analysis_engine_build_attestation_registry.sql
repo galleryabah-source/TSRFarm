@@ -100,7 +100,7 @@ CREATE TRIGGER plant_analysis_engine_build_attestation_revocation_immutable
   FOR EACH ROW EXECUTE FUNCTION guard_plant_analysis_build_attestation_immutable();
 
 CREATE VIEW published_plant_analysis_engine_build_attestations
-WITH (security_barrier=true)
+WITH (security_barrier=true,security_invoker=false)
 AS
 SELECT a.id,a.engine_version,a.source_commit_sha,a.source_tree_sha,
   a.build_artifact_sha256,a.dependency_lock_sha256,a.runtime_contract_sha256,
