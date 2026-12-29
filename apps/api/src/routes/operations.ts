@@ -570,13 +570,17 @@ export async function registerOperationsRoutes(app: FastifyInstance, pool: Pool)
              count(*)::integer AS entry_count
              FROM farm_ledger_entries WHERE tenant_id=$1 AND planting_cycle_id=$2 GROUP BY currency) l) AS economics,
           (SELECT COALESCE(jsonb_agg(jsonb_build_object(
-            'unit',s.quantity_unit,'lots',s.lot_count,'received',s.received,'available',s.available,'sold',s.sold
+            'unit',s.quantity_unit,'lots',s.lot_count,'orphanLots',s.orphan_lot_count,'received',s.received,'available',s.available,'sold',s.sold
            ) ORDER BY s.quantity_unit),'[]'::jsonb)
-           FROM (SELECT quantity_unit,count(*)::integer AS lot_count,
-             sum(quantity_received)::numeric(18,6) AS received,
-             sum(quantity_available)::numeric(18,6) AS available,
-             sum(quantity_received-quantity_available)::numeric(18,6) AS sold
-             FROM harvest_stock_lots WHERE tenant_id=$1 AND planting_cycle_id=$2 GROUP BY quantity_unit) s) AS stock_by_unit,
+           FROM (SELECT l.quantity_unit,count(*)::integer AS lot_count,
+             count(*) FILTER (WHERE h.id IS NULL)::integer AS orphan_lot_count,
+             sum(l.quantity_received)::numeric(18,6) AS received,
+             sum(l.quantity_available)::numeric(18,6) AS available,
+             sum(l.quantity_received-l.quantity_available)::numeric(18,6) AS sold
+             FROM harvest_stock_lots l
+             LEFT JOIN harvest_records h ON h.tenant_id=l.tenant_id
+               AND h.planting_cycle_id=l.planting_cycle_id AND h.id=l.harvest_record_id
+             WHERE l.tenant_id=$1 AND l.planting_cycle_id=$2 GROUP BY l.quantity_unit) s) AS stock_by_unit,
           (SELECT COALESCE(jsonb_agg(jsonb_build_object(
             'harvestRecordId',r.id,'grade',r.grade,'unit',r.quantity_unit,
             'expectedStockQuantity',r.expected_stock_quantity,'receivedQuantity',r.received_quantity,
