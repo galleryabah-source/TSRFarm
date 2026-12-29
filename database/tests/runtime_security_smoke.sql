@@ -680,7 +680,8 @@ DECLARE
     'published_crop_encyclopedia', 'approved_agronomy_evidence', 'approved_plant_health_evidence',
     'published_plant_analysis_rule_sets', 'plant_analysis_evidence_snapshots', 'plant_analysis_runs', 'plant_analysis_reviews', 'plant_analysis_advisories', 'plant_analysis_advisory_events', 'plant_analysis_advisory_followup_evaluations', 'plant_analysis_advisory_followup_links',
     'plant_analysis_verification_audits', 'plant_analysis_verification_revision_bridges',
-    'published_plant_analysis_engine_build_attestations'
+    'published_plant_analysis_engine_build_attestations',
+    'farm_weather_snapshots'
   ];
 BEGIN
   -- Check effective privileges, including inherited grants and PUBLIC, rather
@@ -835,7 +836,8 @@ BEGIN
         'guard_plant_analysis_advisory_followup_link',
         'guard_plant_analysis_advisory_followup_evaluation_link',
         'guard_plant_analysis_advisory_followup_evaluation_revision',
-        'guard_plant_analysis_advisory_followup_evidence_provenance'
+        'guard_plant_analysis_advisory_followup_evidence_provenance',
+        'guard_farm_weather_snapshot_immutability'
       )
   LOOP
     audited_count := audited_count + 1;
@@ -1065,8 +1067,8 @@ BEGIN
     RAISE EXCEPTION 'A3 rule-governance owner must not inherit membership in another role';
   END IF;
 
-  IF audited_count <> 28 THEN
-    RAISE EXCEPTION 'Expected twenty-eight audited trigger/identity/CIME/costing functions, found %', audited_count;
+  IF audited_count <> 29 THEN
+    RAISE EXCEPTION 'Expected twenty-nine audited trigger/identity/CIME/costing/weather functions, found %', audited_count;
   END IF;
 
   -- Enumerate every SECURITY DEFINER function in the application schema, including the fenced cancellation acknowledgement.
@@ -1215,7 +1217,7 @@ BEGIN
     RAISE EXCEPTION 'Restricted runtime role and CI login must inherit required identity lock EXECUTE';
   END IF;
 
-  -- The schema contains exactly forty-nine reviewed application functions, including three A13 evidence helpers, the A17/A18/A19 audit continuity helpers and the A22 run-build identity trigger guard.
+  -- The schema contains exactly fifty reviewed application functions, including three A13 evidence helpers, the A17/A18/A19 audit continuity helpers and the A22 run-build identity trigger guard.
   -- This includes costing and plant-analysis immutable snapshot/run/review/advisory/follow-up trigger functions, including engine build admission binding.
   -- PostgreSQL grants EXECUTE to PUBLIC by default; migrations revoke that
   -- default. Runtime may execute only the two identity-lock entry points, three approved A13 evidence helpers, the A17 audit hash helper, the A18 chain integrity checker and the A19 revision continuity checker.
@@ -1224,7 +1226,7 @@ BEGIN
     FROM pg_proc p
     JOIN pg_namespace n ON n.oid = p.pronamespace
     WHERE n.nspname = 'tsrfarm'
-  ) <> 49 THEN
+  ) <> 50 THEN
     RAISE EXCEPTION 'Unexpected application function inventory; review every new tsrfarm function';
   END IF;
 

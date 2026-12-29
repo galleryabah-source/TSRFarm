@@ -129,6 +129,7 @@ jobs:
           psql -v ON_ERROR_STOP=1 -f database/migrations/0068_plant_analysis_run_engine_build_identity.sql
           psql -v ON_ERROR_STOP=1 -f database/migrations/0069_a19_revision_bridge_definer_owner.sql
           psql -v ON_ERROR_STOP=1 -f database/migrations/0070_plant_analysis_rule_guard_definer_owner.sql
+          psql -v ON_ERROR_STOP=1 -f database/migrations/0071_farm_weather_snapshot_registry.sql
 
       - name: Run observation media, plant health and soil health schema checks
         run: |
@@ -195,6 +196,9 @@ jobs:
 
       - name: Run issuer-aware identity schema checks
         run: psql -v ON_ERROR_STOP=1 -f database/tests/issuer_aware_identity_smoke.sql
+
+      - name: Verify durable farm weather snapshot registry
+        run: psql -v ON_ERROR_STOP=1 -f database/tests/farm_weather_snapshot_registry_smoke.sql
 
       - name: Verify forced RLS coverage for tenant-owned tables
         run: psql -v ON_ERROR_STOP=1 -f database/tests/tenant_rls_catalog_smoke.sql

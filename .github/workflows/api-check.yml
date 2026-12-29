@@ -170,6 +170,7 @@ jobs:
           psql -v ON_ERROR_STOP=1 -f database/migrations/0068_plant_analysis_run_engine_build_identity.sql
           psql -v ON_ERROR_STOP=1 -f database/migrations/0069_a19_revision_bridge_definer_owner.sql
           psql -v ON_ERROR_STOP=1 -f database/migrations/0070_plant_analysis_rule_guard_definer_owner.sql
+          psql -v ON_ERROR_STOP=1 -f database/migrations/0071_farm_weather_snapshot_registry.sql
           psql -v ON_ERROR_STOP=1 -f database/tests/plant_analysis_run_ledger_smoke.sql
           psql -v ON_ERROR_STOP=1 -f database/tests/plant_analysis_review_ledger_smoke.sql
           psql -v ON_ERROR_STOP=1 -f database/tests/plant_analysis_advisory_ledger_smoke.sql
@@ -187,6 +188,7 @@ jobs:
           psql -v ON_ERROR_STOP=1 -f database/tests/production_costing_policy_smoke.sql
           psql -v ON_ERROR_STOP=1 -f database/tests/costing_decision_evidence_smoke.sql
           psql -v ON_ERROR_STOP=1 -f database/tests/costing_run_snapshot_registry_smoke.sql
+          psql -v ON_ERROR_STOP=1 -f database/tests/farm_weather_snapshot_registry_smoke.sql
           psql -v ON_ERROR_STOP=1 -f database/tests/cime_outbox_dispatcher_smoke.sql
           psql -v ON_ERROR_STOP=1 -f database/tests/observation_media_assets_smoke.sql
           psql -v ON_ERROR_STOP=1 -f database/tests/plant_health_cases_smoke.sql
