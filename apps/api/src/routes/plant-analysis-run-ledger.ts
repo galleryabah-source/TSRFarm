@@ -810,6 +810,9 @@ export async function registerPlantAnalysisRunLedgerRoutes(
           id:string;cycleId:string;snapshotId:string;runContractVersion:string;
           snapshotSchemaVersion:string;snapshotAssemblerVersion:string;a2ContractVersion:string;
           asOfDate:string;engineVersion:string;analysisStatus:string;snapshotSha256:string;
+          engineAttestationId:string|null;buildArtifactSha256:string|null;sourceCommitSha:string|null;
+          sourceTreeSha:string|null;dependencyLockSha256:string|null;runtimeContractSha256:string|null;
+          attestationSha256:string|null;signerKeyId:string|null;
           inputSha256:string;a2ResultSha256:string;ruleSetManifestSha256:string;resultSha256:string;
           a2ResultDocument:unknown;ruleSetManifest:unknown;result:unknown;createdAt:Date|string;
           snapshotContentSha256:string;snapshotDocument:unknown;snapshotSchema:string;
@@ -821,6 +824,12 @@ export async function registerPlantAnalysisRunLedgerRoutes(
             r.snapshot_assembler_version AS "snapshotAssemblerVersion",
             r.a2_contract_version AS "a2ContractVersion",r.as_of_date::text AS "asOfDate",
             r.engine_version AS "engineVersion",r.analysis_status AS "analysisStatus",
+            r.engine_attestation_id AS "engineAttestationId",
+            btrim(r.build_artifact_sha256) AS "buildArtifactSha256",
+            btrim(r.source_commit_sha) AS "sourceCommitSha",btrim(r.source_tree_sha) AS "sourceTreeSha",
+            btrim(r.dependency_lock_sha256) AS "dependencyLockSha256",
+            btrim(r.runtime_contract_sha256) AS "runtimeContractSha256",
+            btrim(r.attestation_sha256) AS "attestationSha256",r.signer_key_id AS "signerKeyId",
             btrim(r.snapshot_sha256) AS "snapshotSha256",btrim(r.input_sha256) AS "inputSha256",
             btrim(r.a2_result_sha256) AS "a2ResultSha256",
             btrim(r.rule_set_manifest_sha256) AS "ruleSetManifestSha256",
@@ -847,14 +856,26 @@ export async function registerPlantAnalysisRunLedgerRoutes(
           Object.entries(resultDocument).filter(([key])=>key!=="resultSha256")
         ):null;
         const resultDigest=resultWithoutDigest?sha256(canonicalJson(resultWithoutDigest)):"";
-        const expectedInputDigest=sha256(canonicalJson({
+        const engineBuild = run.engineAttestationId ? {
+          engineAttestationId:run.engineAttestationId,
+          buildArtifactSha256:run.buildArtifactSha256,
+          sourceCommitSha:run.sourceCommitSha,
+          sourceTreeSha:run.sourceTreeSha,
+          dependencyLockSha256:run.dependencyLockSha256,
+          runtimeContractSha256:run.runtimeContractSha256,
+          attestationSha256:run.attestationSha256,
+          signerKeyId:run.signerKeyId
+        } : null;
+        const inputIdentity:Record<string,unknown>={
           runContractVersion:run.runContractVersion,
           tenantId:actor.tenantId,cycleId:run.cycleId,snapshotId:run.snapshotId,
           snapshotSha256:run.snapshotSha256,snapshotSchemaVersion:run.snapshotSchemaVersion,
           snapshotAssemblerVersion:run.snapshotAssemblerVersion,asOfDate:run.asOfDate,
           a2ContractVersion:run.a2ContractVersion,engineVersion:run.engineVersion,
           a2ResultSha256:run.a2ResultSha256,ruleSetManifestSha256:run.ruleSetManifestSha256
-        }));
+        };
+        if(engineBuild) inputIdentity.engineBuild=engineBuild;
+        const expectedInputDigest=sha256(canonicalJson(inputIdentity));
         const integrityChecks=[
           {code:"snapshot_document_sha256",status:snapshotDigest===run.snapshotContentSha256&&snapshotDigest===run.snapshotSha256?"pass":"fail"},
           {code:"snapshot_registry_identity",status:run.snapshotSchema===run.snapshotSchemaVersion&&run.snapshotAssembler===run.snapshotAssemblerVersion&&run.snapshotAsOfDate===run.asOfDate?"pass":"fail"},
@@ -862,7 +883,16 @@ export async function registerPlantAnalysisRunLedgerRoutes(
           {code:"rule_set_manifest_sha256",status:ruleManifestDigest===run.ruleSetManifestSha256?"pass":"fail"},
           {code:"input_sha256",status:expectedInputDigest===run.inputSha256?"pass":"fail"},
           {code:"result_sha256",status:resultDigest===run.resultSha256&&resultDocument?.resultSha256===run.resultSha256?"pass":"fail"},
-          {code:"run_document_identity",status:resultDocument?.tenantId===actor.tenantId&&resultDocument?.cycleId===run.cycleId&&resultDocument?.snapshotId===run.snapshotId&&resultDocument?.engineVersion===run.engineVersion&&resultDocument?.analysisStatus===run.analysisStatus?"pass":"fail"}
+          {code:"run_document_identity",status:resultDocument?.tenantId===actor.tenantId&&resultDocument?.cycleId===run.cycleId&&resultDocument?.snapshotId===run.snapshotId&&resultDocument?.engineVersion===run.engineVersion&&resultDocument?.analysisStatus===run.analysisStatus?"pass":"fail"},
+          {code:"run_engine_build_identity",status:!engineBuild||
+            (record(resultDocument?.engineBuild)?.engineAttestationId===engineBuild.engineAttestationId&&
+             record(resultDocument?.engineBuild)?.buildArtifactSha256===engineBuild.buildArtifactSha256&&
+             record(resultDocument?.engineBuild)?.sourceCommitSha===engineBuild.sourceCommitSha&&
+             record(resultDocument?.engineBuild)?.sourceTreeSha===engineBuild.sourceTreeSha&&
+             record(resultDocument?.engineBuild)?.dependencyLockSha256===engineBuild.dependencyLockSha256&&
+             record(resultDocument?.engineBuild)?.runtimeContractSha256===engineBuild.runtimeContractSha256&&
+             record(resultDocument?.engineBuild)?.attestationSha256===engineBuild.attestationSha256&&
+             record(resultDocument?.engineBuild)?.signerKeyId===engineBuild.signerKeyId)?"pass":"fail"}
         ];
         const [reviews,advisories,evaluations,audits]=await Promise.all([
           client.query(`SELECT id,review_contract_version AS "contractVersion",
@@ -917,7 +947,9 @@ export async function registerPlantAnalysisRunLedgerRoutes(
           subject:{tenantId:actor.tenantId,cycleId:run.cycleId,analysisRunId:run.id},
           sourceArtifacts:{
             evidenceSnapshot:{id:run.snapshotId,sha256:run.snapshotSha256,schemaVersion:run.snapshotSchemaVersion,assemblerVersion:run.snapshotAssemblerVersion,asOfDate:run.asOfDate},
-            analysisRun:{id:run.id,contractVersion:run.runContractVersion,engineVersion:run.engineVersion,analysisStatus:run.analysisStatus,inputSha256:run.inputSha256,a2ResultSha256:run.a2ResultSha256,ruleSetManifestSha256:run.ruleSetManifestSha256,resultSha256:run.resultSha256},
+            analysisRun:{id:run.id,contractVersion:run.runContractVersion,engineVersion:run.engineVersion,
+              engineBuild,analysisStatus:run.analysisStatus,inputSha256:run.inputSha256,
+              a2ResultSha256:run.a2ResultSha256,ruleSetManifestSha256:run.ruleSetManifestSha256,resultSha256:run.resultSha256},
             ruleSetRevisions:Array.isArray(run.ruleSetManifest)?run.ruleSetManifest:[],
             humanReviews:reviews.rows.slice(0,100),
             advisories:advisories.rows.slice(0,100),
@@ -926,11 +958,19 @@ export async function registerPlantAnalysisRunLedgerRoutes(
             revisionBridges:bridges.rows.slice(0,200)
           },
           integrity:{status:integrityChecks.every(item=>item.status==="pass")?"verified":"integrity_mismatch",checks:integrityChecks},
-          replayability:{
+          replayability:engineBuild ? {
+            status:"build_identity_bound_replay_pending_artifact_retention",
+            engineVersion:run.engineVersion,
+            engineAttestationId:run.engineAttestationId,
+            sourceCommitSha:run.sourceCommitSha,
+            buildArtifactSha256:run.buildArtifactSha256,
+            attestationSha256:run.attestationSha256,
+            explanation:"Run terikat pada build yang telah di-admit dan identitas sumbernya tervalidasi. Exact replay tetap menunggu verifikasi retensi serta ketersediaan artefak OCI immutable."
+          } : {
             status:"blocked_missing_engine_artifact_identity",
             engineVersion:run.engineVersion,
             sourceCommitSha:null,buildArtifactSha256:null,
-            explanation:"Engine version is recorded, but the immutable run ledger does not yet bind a source commit and build-artifact digest. Exact historical engine replay is therefore not claimed."
+            explanation:"Run historis belum memiliki identitas artefak immutable; provenance tidak direkayasa dan exact replay tidak diklaim."
           },
           completeness:{truncated,complete:Object.values(truncated).every(value=>!value)}
         };
