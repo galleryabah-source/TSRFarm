@@ -90,6 +90,7 @@ AS $$
         'verificationNo',x.verification_no,
         'sequenceMatches',x.sequence_matches,
         'previousHashMatches',x.previous_hash_matches,
+        'expectedPreviousHash',btrim(COALESCE(x.expected_previous_hash,'')),
         'auditHashMatches',x.audit_hash_matches,
         'expectedAuditHash',x.expected_audit_hash
       ) ORDER BY x.verification_no)
