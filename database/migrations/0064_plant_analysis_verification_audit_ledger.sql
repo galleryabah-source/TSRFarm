@@ -153,6 +153,9 @@ BEGIN
     NEW.previous_audit_hash:=latest_record.audit_hash;
   END IF;
 
+  -- The database owns verification time; callers cannot backdate audit events.
+  NEW.verified_at:=clock_timestamp();
+
   payload:=jsonb_build_object(
     'auditVersion','a17-verification-audit-v1',
     'tenantId',NEW.tenant_id::text,
