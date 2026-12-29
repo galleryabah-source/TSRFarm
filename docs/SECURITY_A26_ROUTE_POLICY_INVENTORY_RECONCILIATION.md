@@ -143,3 +143,8 @@ All 116 route identities now have a handler-derived policy classification (116/1
 Important least-privilege review item: the POST verification-audits route currently invokes `withTenantContext` with `plant_health:read`. The contract records implemented behavior faithfully and flags it for a separate policy decision; no permission behavior was changed. Likewise, the evidence snapshot read route uses `cycle:read` while conditionally redacting health/soil evidence via `roleCan`.
 
 **Acceptance remains OPEN.** Classification is not equivalent to authorization verification. Remaining work: add/confirm negative tests for missing permission, wrong tenant, inactive membership/device, role-guard bypass, and cross-tenant parent-child identifiers; run those tests and the PostgreSQL RLS catalog/runtime smoke suite on the exact candidate commit; then review all findings before any merge/deployment.
+
+
+## Contract-test hardening — 29 December 2026
+
+The A26 contract test now requires every route to be classified before acceptance, every reviewed route to identify its source module and implemented guard, and every tenant-permission route to declare a non-empty permission. Non-tenant public/OIDC routes must not claim a tenant permission. This supplements the existing Fastify registration parity assertion and prevents future inventory additions from silently remaining unclassified. These are static contract invariants; CI on the latest commit is still required to establish they pass.
