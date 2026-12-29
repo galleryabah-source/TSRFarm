@@ -14,7 +14,17 @@ export type EngineAdmissionStatus =
   | { status: "blocked"; reasonCode: EngineAdmissionFailure | "ADMISSION_CONFIGURATION_MISSING" | "ENGINE_ADMISSION_UNAVAILABLE" };
 
 export type EngineAdmissionCheck =
-  | { allowed: true; attestationId: string; buildArtifactSha256: string }
+  | {
+      allowed: true;
+      attestationId: string;
+      buildArtifactSha256: string;
+      sourceCommitSha: string;
+      sourceTreeSha: string;
+      dependencyLockSha256: string;
+      runtimeContractSha256: string;
+      attestationSha256: string;
+      signerKeyId: string;
+    }
   | { allowed: false; reasonCode: "ENGINE_BUILD_NOT_ATTESTED" | "ENGINE_ADMISSION_UNAVAILABLE" };
 
 export interface EngineAdmissionGate {
@@ -161,7 +171,13 @@ export async function loadEngineAdmissionGate(
         return {
           allowed: true,
           attestationId: verification.attestationId,
-          buildArtifactSha256: verification.buildArtifactSha256
+          buildArtifactSha256: verification.buildArtifactSha256,
+          sourceCommitSha: buildInfo.sourceCommitSha,
+          sourceTreeSha: buildInfo.sourceTreeSha,
+          dependencyLockSha256: buildInfo.dependencyLockSha256,
+          runtimeContractSha256: buildInfo.runtimeContractSha256,
+          attestationSha256: current.attestation_sha256,
+          signerKeyId: verification.signerKeyId
         };
       } catch {
         return { allowed: false, reasonCode: "ENGINE_ADMISSION_UNAVAILABLE" };
