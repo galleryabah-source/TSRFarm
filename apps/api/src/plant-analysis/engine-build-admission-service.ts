@@ -1,8 +1,7 @@
 import type { JWTVerifyGetKey } from "jose";
 import type {
   EngineBuildInfo,
-  EngineAttestationRegistryRow,
-  EngineTrustStore
+  EngineAttestationRegistryRow
 } from "./engine-attestation-verifier.js";
 import { verifyEngineBuildAdmission } from "./engine-attestation-verifier.js";
 import {
