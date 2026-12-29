@@ -586,6 +586,7 @@ export async function registerOperationsRoutes(app: FastifyInstance, pool: Pool)
             'salesVariance',r.sales_variance,'movementSalesVariance',r.movement_sales_variance,
             'saleCount',r.sale_count,'salesLedgerEntryCount',r.sales_ledger_entry_count,
             'salesLedgerMismatchCount',r.sales_ledger_mismatch_count,
+            'salesMovementMismatchCount',r.sales_movement_mismatch_count,
             'orphanSalesLedgerEntryCount',r.orphan_sales_ledger_entry_count,
             'orphanSalesMovementCount',r.orphan_sales_movement_count,
             'status',r.reconciliation_status
@@ -601,6 +602,7 @@ export async function registerOperationsRoutes(app: FastifyInstance, pool: Pool)
                COALESCE(sales.sale_count,0)::integer AS sale_count,
                COALESCE(sales.ledger_entry_count,0)::integer AS sales_ledger_entry_count,
                COALESCE(sales.ledger_mismatch_count,0)::integer AS sales_ledger_mismatch_count,
+               COALESCE(sales.movement_mismatch_count,0)::integer AS sales_movement_mismatch_count,
                COALESCE(orphan_sales_ledger.entry_count,0)::integer AS orphan_sales_ledger_entry_count,
                COALESCE(orphan_sales_movement.entry_count,0)::integer AS orphan_sales_movement_count,
                (COALESCE(sl.quantity_received,0)-COALESCE(h.quantity_net,h.quantity_gross-COALESCE(h.rejected_quantity,0)))::numeric(18,6) AS receipt_variance,
@@ -614,6 +616,7 @@ export async function registerOperationsRoutes(app: FastifyInstance, pool: Pool)
                    OR abs(COALESCE(sales.sold_quantity,0)-(COALESCE(sl.quantity_received,0)-COALESCE(sl.quantity_available,0)))>0.000001
                    OR abs(COALESCE(movements.movement_sold_quantity,0)-COALESCE(sales.sold_quantity,0))>0.000001
                    OR COALESCE(sales.ledger_mismatch_count,0)>0
+                   OR COALESCE(sales.movement_mismatch_count,0)>0
                    OR COALESCE(orphan_sales_ledger.entry_count,0)>0
                    OR COALESCE(orphan_sales_movement.entry_count,0)>0
                  THEN 'mismatch' ELSE 'balanced'
@@ -629,10 +632,10 @@ export async function registerOperationsRoutes(app: FastifyInstance, pool: Pool)
                    OR abs(COALESCE(ledger.ledger_amount,0)-s.total_amount)>0.01
                    OR ledger.ledger_currency_count<>1
                    OR ledger.ledger_currency IS DISTINCT FROM s.currency
-                   OR ledger.harvest_sale_category_count<>1
-                   OR movement.movement_count<>1
+                   OR ledger.harvest_sale_category_count<>1)::integer AS ledger_mismatch_count,
+                 count(*) FILTER (WHERE movement.movement_count<>1
                    OR movement.movement_lot_count<>1
-                   OR abs(COALESCE(movement.movement_delta,0)+s.quantity)>0.000001)::integer AS ledger_mismatch_count
+                   OR abs(COALESCE(movement.movement_delta,0)+s.quantity)>0.000001)::integer AS movement_mismatch_count
                FROM harvest_stock_sales s
                LEFT JOIN LATERAL (
                  SELECT count(*)::integer AS ledger_count,
