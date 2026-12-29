@@ -224,6 +224,53 @@ CREATE TRIGGER plant_analysis_verification_revision_bridge_after_audit
   AFTER INSERT ON plant_analysis_verification_audits
   FOR EACH ROW EXECUTE FUNCTION link_plant_analysis_verification_revision_bridge_after_audit();
 
+-- Backfill bridges for existing audited revisions where both adjacent audit
+-- streams already exist. Missing predecessor audit history remains incomplete,
+-- rather than being fabricated or silently treated as an intact bridge.
+INSERT INTO plant_analysis_verification_revision_bridges(
+  tenant_id,planting_cycle_id,advisory_id,followup_observation_id,
+  previous_evaluation_id,current_evaluation_id,previous_revision_no,current_revision_no,
+  previous_audit_id,current_audit_id,previous_audit_hash,current_audit_hash,bridge_hash
+)
+SELECT
+  current_eval.tenant_id,current_eval.planting_cycle_id,current_eval.advisory_id,
+  current_eval.followup_observation_id,previous_eval.id,current_eval.id,
+  previous_eval.revision_no,current_eval.revision_no,previous_audit.id,current_audit.id,
+  btrim(previous_audit.audit_hash),btrim(current_audit.audit_hash),
+  plant_analysis_verification_audit_sha256(jsonb_build_object(
+    'bridgeVersion','a19-verification-revision-bridge-v1',
+    'tenantId',current_eval.tenant_id::text,
+    'plantingCycleId',current_eval.planting_cycle_id::text,
+    'advisoryId',current_eval.advisory_id::text,
+    'followupObservationId',current_eval.followup_observation_id::text,
+    'previousEvaluationId',previous_eval.id::text,
+    'currentEvaluationId',current_eval.id::text,
+    'previousRevisionNo',previous_eval.revision_no,
+    'currentRevisionNo',current_eval.revision_no,
+    'previousAuditId',previous_audit.id::text,
+    'currentAuditId',current_audit.id::text,
+    'previousAuditHash',btrim(previous_audit.audit_hash),
+    'currentAuditHash',btrim(current_audit.audit_hash)
+  ))
+FROM plant_analysis_advisory_followup_evaluations current_eval
+JOIN plant_analysis_advisory_followup_evaluations previous_eval
+  ON previous_eval.tenant_id=current_eval.tenant_id
+ AND previous_eval.id=current_eval.supersedes_evaluation_id
+JOIN plant_analysis_verification_audits current_audit
+  ON current_audit.tenant_id=current_eval.tenant_id
+ AND current_audit.evaluation_id=current_eval.id
+ AND current_audit.verification_no=1
+JOIN LATERAL (
+  SELECT a.id,a.audit_hash
+  FROM plant_analysis_verification_audits a
+  WHERE a.tenant_id=previous_eval.tenant_id
+    AND a.evaluation_id=previous_eval.id
+  ORDER BY a.verification_no DESC
+  LIMIT 1
+) previous_audit ON true
+WHERE current_eval.revision_no>1
+ON CONFLICT (tenant_id,current_evaluation_id) DO NOTHING;
+
 CREATE FUNCTION plant_analysis_verification_revision_continuity(
   p_tenant_id uuid,
   p_evaluation_id uuid
@@ -296,8 +343,17 @@ AS $$
         WHEN c.revision_no=1 THEN
           (c.supersedes_evaluation_id IS NULL AND c.bridge_id IS NULL)
         ELSE
-          c.bridge_id IS NOT NULL
-          AND c.previous_evaluation_id IS NOT DISTINCT FROM c.supersedes_evaluation_id
+          CASE WHEN c.bridge_id IS NULL THEN
+            NOT EXISTS (
+              SELECT 1 FROM plant_analysis_verification_audits current_events
+              WHERE current_events.tenant_id=c.tenant_id AND current_events.evaluation_id=c.id
+            ) OR NOT EXISTS (
+              SELECT 1 FROM plant_analysis_verification_audits previous_events
+              WHERE previous_events.tenant_id=c.tenant_id
+                AND previous_events.evaluation_id=c.supersedes_evaluation_id
+            )
+          ELSE
+          c.previous_evaluation_id IS NOT DISTINCT FROM c.supersedes_evaluation_id
           AND c.current_evaluation_id IS NOT DISTINCT FROM c.id
           AND c.previous_revision_no=c.revision_no-1
           AND c.current_revision_no=c.revision_no
@@ -313,6 +369,7 @@ AS $$
               AND later.evaluation_id=c.supersedes_evaluation_id
               AND later.verification_no>c.actual_previous_audit_no
           )
+          END
       END AS bridge_matches
     FROM checked c
   ),
