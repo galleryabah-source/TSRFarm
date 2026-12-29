@@ -75,7 +75,8 @@ INSERT INTO plant_analysis_engine_build_attestation_revocations(
 ) VALUES (
  'a2100000-0000-4000-8000-000000000001','test-release-operator','superseded',
  'Synthetic fixture revocation to verify published projection behavior.',
- jsonb_build_object('attestationId','a2100000-0000-4000-8000-000000000001','reason','superseded'),
+ jsonb_build_object('attestationId','a2100000-0000-4000-8000-000000000001',
+  'revokedBy','test-release-operator','reasonCode','superseded','revocationSha256',repeat('1',64)),
  repeat('1',64)
 );
 RESET ROLE;
