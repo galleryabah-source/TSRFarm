@@ -146,7 +146,13 @@ export async function verifyGitHubReleaseIdentity(input: {
       !nonEmptyString(tokenId) ||
       !nonEmptyString(subject) ||
       !positiveIntegerString(runId) ||
+      runId.length > 19 ||
+      BigInt(runId) > 9_223_372_036_854_775_807n ||
       !positiveIntegerString(runAttempt) ||
+      runAttempt.length > 10 ||
+      !Number.isSafeInteger(Number(runAttempt)) ||
+      Number(runAttempt) > 2_147_483_647 ||
+      tokenId.length > 256 ||
       !fullSha(workflowSha) ||
       !fullSha(sourceCommitSha)) {
     return { status: "blocked", reasonCode: "OIDC_CLAIMS_INVALID" };
