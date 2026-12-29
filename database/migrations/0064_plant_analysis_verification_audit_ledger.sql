@@ -103,7 +103,7 @@ BEGIN
     WHERE jsonb_typeof(value)<>'object'
       OR NOT (value ? 'code')
       OR NOT (value ? 'status')
-      OR value->>'status' NOT IN ('pass','fail','unknown','not_applicable')
+      OR COALESCE(value->>'status','') NOT IN ('pass','fail','unknown','not_applicable')
       OR length(COALESCE(value->>'code','')) NOT BETWEEN 1 AND 100
   ) THEN
     RAISE EXCEPTION 'A17 verification check entries are malformed'
