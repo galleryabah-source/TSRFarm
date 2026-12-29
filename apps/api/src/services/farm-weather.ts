@@ -117,7 +117,7 @@ async function persistProviderSnapshot(
        fetched_at,observed_at,forecast_generated_at,latitude,longitude,timezone,
        resolution_m,current_conditions,forecast_daily,raw_payload,payload_sha256,source_uri
      )
-     SELECT f.tenant_id,$1,'open-meteo',NULL,$2,'available',$3,$4,$3,
+     SELECT f.tenant_id,$1,'open-meteo',NULL,$2,'available',$3,$4,NULL,
        $5,$6,$7,NULL,$8::jsonb,$9::jsonb,$10::jsonb,$11,$12
      FROM tsrfarm.farms f
      WHERE f.id=$1
