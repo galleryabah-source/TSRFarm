@@ -194,3 +194,59 @@ test("rejects an artifact reference outside the single approved GHCR repository"
     expectedSourceCommitSha: fixture.buildInfo.sourceCommitSha
   }), /OCI_ARTIFACT_REFERENCE_NOT_ALLOWLISTED/);
 });
+
+
+test("obtains a short-lived pull token only from the allowlisted GHCR token endpoint", async () => {
+  const fixture = buildFixture();
+  const tokenValue = "t".repeat(48);
+  let challenged = false;
+  const authenticatedFetch: typeof fetch = async (input, init) => {
+    const url = new URL(typeof input === "string" || input instanceof URL ? input : input.url);
+    if (url.pathname === "/token") {
+      assert.equal(url.hostname, "ghcr.io");
+      assert.equal(url.searchParams.get("service"), "ghcr.io");
+      assert.equal(url.searchParams.get("scope"), "repository:galleryabah-source/tsrfarm-api:pull");
+      return new Response(JSON.stringify({ token: tokenValue }), { status: 200 });
+    }
+    const headers = new Headers(init?.headers);
+    if (!challenged && url.pathname.includes("/manifests/")) {
+      challenged = true;
+      return new Response(null, {
+        status: 401,
+        headers: {
+          "www-authenticate": 'Bearer realm="https://ghcr.io/token",service="ghcr.io",scope="repository:galleryabah-source/tsrfarm-api:pull"'
+        }
+      });
+    }
+    assert.equal(headers.get("authorization"), `Bearer ${tokenValue}`);
+    return fixture.fetcher(input, init);
+  };
+  const result = await new GhcrPlantAnalysisArtifactVerifier({ fetcher: authenticatedFetch }).verify({
+    artifactReference: fixture.imageReference,
+    expectedBuildInfo: fixture.buildInfo,
+    expectedSourceCommitSha: fixture.buildInfo.sourceCommitSha
+  });
+  assert.equal(result.imageLabelsVerified, true);
+});
+
+test("rejects a registry auth challenge that redirects token acquisition outside GHCR", async () => {
+  const fixture = buildFixture();
+  const unsafeFetch: typeof fetch = async (input, init) => {
+    const url = new URL(typeof input === "string" || input instanceof URL ? input : input.url);
+    if (url.pathname.includes("/manifests/")) {
+      return new Response(null, {
+        status: 401,
+        headers: {
+          "www-authenticate": 'Bearer realm="https://attacker.example/token",service="ghcr.io",scope="repository:galleryabah-source/tsrfarm-api:pull"'
+        }
+      });
+    }
+    return fixture.fetcher(input, init);
+  };
+  const verifier = new GhcrPlantAnalysisArtifactVerifier({ fetcher: unsafeFetch });
+  await assert.rejects(verifier.verify({
+    artifactReference: fixture.imageReference,
+    expectedBuildInfo: fixture.buildInfo,
+    expectedSourceCommitSha: fixture.buildInfo.sourceCommitSha
+  }), /OCI_REGISTRY_AUTH_CHALLENGE_NOT_ALLOWLISTED/);
+});
