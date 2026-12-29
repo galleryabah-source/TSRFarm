@@ -247,6 +247,9 @@ CREATE TRIGGER observations_plant_analysis_evidence_time_immutable
   BEFORE UPDATE OF observed_at ON observations
   FOR EACH ROW EXECUTE FUNCTION guard_observation_time_after_plant_analysis_evaluation();
 
+REVOKE ALL ON FUNCTION plant_analysis_timestamp_utc_text(timestamptz) FROM PUBLIC;
+REVOKE ALL ON FUNCTION plant_analysis_followup_metric_comparisons(uuid,uuid,uuid,text,text) FROM PUBLIC;
+REVOKE ALL ON FUNCTION plant_analysis_followup_evidence_sha256(text,uuid,text,uuid,text,jsonb) FROM PUBLIC;
 REVOKE ALL ON FUNCTION guard_plant_analysis_advisory_followup_evidence_hash() FROM PUBLIC;
 REVOKE ALL ON FUNCTION guard_observation_metrics_after_plant_analysis_evaluation() FROM PUBLIC;
 REVOKE ALL ON FUNCTION guard_observation_time_after_plant_analysis_evaluation() FROM PUBLIC;
