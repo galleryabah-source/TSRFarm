@@ -18,6 +18,7 @@ import {
   adaptPublishedRuleSet,
   type PublishedRuleSetRow
 } from "../plant-analysis/published-rule-adapter.js";
+import type { EngineAdmissionGate } from "../plant-analysis/engine-admission-gate.js";
 
 type Params = { tenantId: string; cycleId: string; snapshotId: string };
 type RunParams = Params & { runId: string };
@@ -320,7 +321,8 @@ function buildEvidence(snapshot: SnapshotDocument): AnalysisEvidence[] {
 
 export async function registerPlantAnalysisRunLedgerRoutes(
   app: FastifyInstance,
-  pool: Pool
+  pool: Pool,
+  admissionGate: EngineAdmissionGate
 ): Promise<void> {
   app.post<{ Params: Params; Body: RunBody }>(
     "/api/v1/tenants/:tenantId/planting-cycles/:cycleId/plant-analysis/evidence-snapshots/:snapshotId/runs",
