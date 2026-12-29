@@ -684,3 +684,15 @@ Database function-security smoke review:
 - This finding is a test-coverage gap; no evidence currently demonstrates an exploitable function.
 
 The latest documentation candidate remains a Draft PR. Its exact-head CI is still running at the time of this review; API build/test, API PostgreSQL integration, build/inspect and both PostgreSQL migration/RLS runs have completed successfully, while browser sync E2E and disposable PostgreSQL rehearsal were still in progress. Do not mark the full seven-check set green until those two complete.
+
+### Catalog-driven trigger-function search_path guard implemented
+
+A follow-up test-only hardening change was committed in `database/tests/runtime_security_smoke.sql`.
+
+- The new catalog assertion enumerates every non-internal trigger attached to a relation in schema `tsrfarm`.
+- For SQL and PL/pgSQL trigger functions, it requires the exact trusted setting `search_path=pg_catalog, tsrfarm, pg_temp`.
+- The check is catalog-driven and therefore does not depend on manually adding each new trigger function name to the existing 28-function inventory.
+- The existing named inventory and SECURITY DEFINER allowlist remain in place; this addition does not grant privileges, alter function definitions, or change runtime application behavior.
+- The test intentionally fails closed and lists any unsafe trigger functions. Its acceptance depends on the disposable PostgreSQL and migration/RLS CI jobs passing on this exact commit.
+
+No runtime permission, schema, data migration, production configuration, or branch-protection setting was changed.
