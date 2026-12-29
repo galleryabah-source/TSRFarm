@@ -39,7 +39,7 @@ if (!/^sha256:[0-9a-f]{64}$/.test(baseImageLock.platformManifestDigest)) throw n
 if (baseImageLock.platform?.os !== "linux" || baseImageLock.platform?.architecture !== "amd64") throw new Error("Unsupported base-image platform.");
 if (contract.baseImagePlatform !== "linux/amd64" || contract.baseImageIndexDigest !== baseImageLock.indexDigest) throw new Error("Base-image lock differs from runtime contract.");
 const dockerfile = dockerfileBytes.toString("utf8");
-const fromLines = dockerfile.split("\\n").filter(line => /^FROM\\s/.test(line.trim()));
+const fromLines = dockerfile.split("\n").filter(line => /^FROM\s/.test(line.trim()));
 if (fromLines.length !== 2 || fromLines.some(line => !line.includes(baseImageReference))) throw new Error("Both Docker stages must use the exact digest-pinned base image.");
 
 const npmVersion = process.env.NPM_VERSION;
