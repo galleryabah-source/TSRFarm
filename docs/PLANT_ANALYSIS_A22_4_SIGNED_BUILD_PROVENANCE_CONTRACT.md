@@ -161,7 +161,7 @@ The admission service uses the restricted release-operator database identity. Th
 ## 10. Delivery gates
 
 - A22.3: local OCI packaging and build-info verification — completed in CI; image not published.
-- A22.4a: **pending** — pin and verify immutable base-image digests and align the generated build-info schema with the admission verifier. The current Dockerfile still uses tag-only Node base references and `generate-build-info.mjs` does not emit the base-image fields required by the verifier; production admission must remain blocked.
+- A22.4a: **implemented; exact-head CI verification pending** — pin Node base-image OCI index and linux/amd64 manifest digests, embed their lock hash and metadata in build-info, repeat them as OCI labels, and verify the index/child-manifest pair against the registry before building. Production admission remains blocked until the full exact-head OCI build and downstream integration gates pass.
 - A22.4b.1: **implemented** — strict GitHub Actions OIDC JWT identity verifier, PR #285; library only, not an external signer.
 - A22.4b.2: **partially implemented** — detached Ed25519 signing core, PR #286; isolated external signer and production trust-store lifecycle remain pending separate key custody and owner approval.
 - A22.4c: **implemented in code** — independent admission orchestrator, atomic least-privilege A21 insert and immutable replay ledger, PR #287; external OCI and signer adapters remain deployment gates.
@@ -169,3 +169,17 @@ The admission service uses the restricted release-operator database identity. Th
 - A22.5: runtime admission gate and immutable run binding.
 
 This document authorizes no signing key creation, secret provisioning, production registry write, image publication or deployment.
+
+
+## A22.4a implementation update — digest-pinned Node base image
+
+The repository now contains `release/base-images.lock.json` for the official `docker.io/library/node:22.24.0-bookworm-slim` image and the fixed `linux/amd64` target:
+
+- OCI index digest: `sha256:c88745c2d38bc82ba20d2bdfdb18423b1d2b8968dbcfc6dbae140044ed14b31e`
+- linux/amd64 platform manifest digest: `sha256:3f85f6ebae3420802287ac84c5d8f12390b5b594d1348c23940151ea59a2e3e6`
+- Both Docker build and runtime stages use the index digest, with the build explicitly targeting `linux/amd64`.
+- The build-info generator hashes the lock file and embeds index digest, platform and platform manifest digest.
+- OCI labels repeat these values; the runtime image retains the lock file beside `/app/build-info.json`.
+- OCI CI fetches the immutable index from Docker Registry v2 via Buildx, checks the index digest and confirms the amd64 child manifest matches the committed lock before building.
+
+The digest pair was resolved against the official Docker Registry v2 manifest response for the pinned tag. The workflow repeats that verification against the live registry on every relevant CI run. This update does not publish the image or deploy it.
