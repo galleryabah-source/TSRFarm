@@ -40,8 +40,8 @@ COPY --from=build --chown=node:node /workspace/build-info.json ./build-info.json
 LABEL org.opencontainers.image.revision="$SOURCE_COMMIT_SHA" \
       io.tsrfarm.plant-analysis.engine-version="$ENGINE_VERSION" \
       io.tsrfarm.plant-analysis.runtime-contract-sha256="$RUNTIME_CONTRACT_SHA256" \
-      io.tsrfarm.plant-analysis.dependency-lock-sha256="$DEPENDENCY_LOCK_SHA256" \\
-      io.tsrfarm.plant-analysis.base-image-lock-sha256="$BASE_IMAGE_LOCK_SHA256" \\
+      io.tsrfarm.plant-analysis.dependency-lock-sha256="$DEPENDENCY_LOCK_SHA256" \
+      io.tsrfarm.plant-analysis.base-image-lock-sha256="$BASE_IMAGE_LOCK_SHA256" \
       io.tsrfarm.plant-analysis.base-image-index-digest="sha256:c88745c2d38bc82ba20d2bdfdb18423b1d2b8968dbcfc6dbae140044ed14b31e"
 USER node
 EXPOSE 8080
