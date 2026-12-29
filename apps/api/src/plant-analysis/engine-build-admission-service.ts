@@ -3,7 +3,7 @@ import type {
   EngineBuildInfo,
   EngineAttestationRegistryRow
 } from "./engine-attestation-verifier.js";
-import { verifyEngineBuildAdmission } from "./engine-attestation-verifier.js";
+import { isValidEngineBuildInfo, verifyEngineBuildAdmission } from "./engine-attestation-verifier.js";
 import {
   verifyGitHubReleaseIdentity,
   type GitHubReleaseIdentityPolicy,
@@ -99,7 +99,7 @@ function validArtifact(value: unknown): value is VerifiedOciBuildArtifact {
     /^sha256:[0-9a-f]{64}$/.test(artifact.manifestDigest) &&
     typeof artifact.immutableArtifactUri === "string" &&
     artifact.immutableArtifactUri.endsWith("@" + artifact.manifestDigest) &&
-    !!artifact.buildInfo && typeof artifact.buildInfo === "object";
+    isValidEngineBuildInfo(artifact.buildInfo);
 }
 
 function registryCandidate(
@@ -165,6 +165,8 @@ export async function admitPlantAnalysisEngineBuild(input: {
     return { status: "blocked", reasonCode: "ARTIFACT_VERIFICATION_FAILED" };
   }
   if (!validArtifact(artifact) ||
+      !/^.+@sha256:[0-9a-f]{64}$/.test(input.artifactReference) ||
+      input.artifactReference !== artifact.immutableArtifactUri ||
       artifact.buildInfo.sourceCommitSha !== identity.sourceCommitSha ||
       artifact.buildInfo.sourceCommitSha !== input.identityPolicy.expectedSourceCommitSha) {
     return { status: "blocked", reasonCode: "BUILD_IDENTITY_MISMATCH" };
