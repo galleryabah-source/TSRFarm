@@ -142,7 +142,8 @@ for migration in \
   0062_plant_analysis_advisory_followup_evidence_hash_integrity.sql \
   0063_plant_analysis_evidence_mutation_concurrency_fence.sql \
   0064_plant_analysis_verification_audit_ledger.sql \
-  0065_plant_analysis_verification_audit_chain_integrity.sql; do
+  0065_plant_analysis_verification_audit_chain_integrity.sql \
+  0066_plant_analysis_verification_revision_continuity.sql; do
   psql_file "database/migrations/$migration"
 done
 
@@ -183,6 +184,7 @@ for test_file in \
   plant_analysis_evidence_mutation_concurrency_smoke.sql \
   plant_analysis_verification_audit_ledger_smoke.sql \
   plant_analysis_verification_audit_chain_integrity_smoke.sql \
+  plant_analysis_verification_revision_continuity_smoke.sql \
   plant_analysis_advisory_followup_evidence_hash_integrity_smoke.sql \
   plant_analysis_advisory_followup_evidence_provenance_smoke.sql \
   plant_analysis_lifecycle_integrity_smoke.sql; do

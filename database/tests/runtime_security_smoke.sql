@@ -679,7 +679,7 @@ DECLARE
     'crops', 'crop_varieties', 'growth_stages', 'crop_metrics', 'crop_metric_interpretations',
     'published_crop_encyclopedia', 'approved_agronomy_evidence', 'approved_plant_health_evidence',
     'published_plant_analysis_rule_sets', 'plant_analysis_evidence_snapshots', 'plant_analysis_runs', 'plant_analysis_reviews', 'plant_analysis_advisories', 'plant_analysis_advisory_events', 'plant_analysis_advisory_followup_evaluations', 'plant_analysis_advisory_followup_links',
-    'plant_analysis_verification_audits'
+    'plant_analysis_verification_audits', 'plant_analysis_verification_revision_bridges'
   ];
 BEGIN
   -- Check effective privileges, including inherited grants and PUBLIC, rather
@@ -955,6 +955,9 @@ BEGIN
         OR
         (p.proname = 'record_plant_analysis_rule_lifecycle_event'
           AND p.oid = 'tsrfarm.record_plant_analysis_rule_lifecycle_event()'::regprocedure)
+        OR
+        (p.proname = 'link_plant_analysis_verification_revision_bridge_after_audit'
+          AND p.oid = 'tsrfarm.link_plant_analysis_verification_revision_bridge_after_audit()'::regprocedure)
       )
   ) THEN
     RAISE EXCEPTION 'Unexpected SECURITY DEFINER function exists in tsrfarm';
@@ -964,8 +967,8 @@ BEGIN
     SELECT count(*) FROM pg_proc p
     JOIN pg_namespace n ON n.oid = p.pronamespace
     WHERE n.nspname = 'tsrfarm' AND p.prosecdef
-  ) <> 15 THEN
-    RAISE EXCEPTION 'Expected exactly fifteen SECURITY DEFINER functions in tsrfarm';
+  ) <> 16 THEN
+    RAISE EXCEPTION 'Expected exactly sixteen SECURITY DEFINER functions in tsrfarm';
   END IF;
 
   -- SECURITY DEFINER entry points must not be callable by PUBLIC. Only the
@@ -1044,16 +1047,16 @@ BEGIN
     RAISE EXCEPTION 'Restricted runtime role and CI login must inherit required identity lock EXECUTE';
   END IF;
 
-  -- The schema contains exactly forty-four reviewed application functions, including three A13 evidence helpers and the A17/A18 audit integrity helpers.
+  -- The schema contains exactly forty-seven reviewed application functions, including three A13 evidence helpers and the A17/A18/A19 audit continuity helpers.
   -- This includes costing and plant-analysis immutable snapshot/run/review/advisory/follow-up trigger functions.
   -- PostgreSQL grants EXECUTE to PUBLIC by default; migrations revoke that
-  -- default. Runtime may execute only the two identity-lock entry points, three approved A13 evidence helpers, the A17 audit hash helper and the A18 chain integrity checker.
+  -- default. Runtime may execute only the two identity-lock entry points, three approved A13 evidence helpers, the A17 audit hash helper, the A18 chain integrity checker and the A19 revision continuity checker.
   IF (
     SELECT count(*)
     FROM pg_proc p
     JOIN pg_namespace n ON n.oid = p.pronamespace
     WHERE n.nspname = 'tsrfarm'
-  ) <> 44 THEN
+  ) <> 47 THEN
     RAISE EXCEPTION 'Unexpected application function inventory; review every new tsrfarm function';
   END IF;
 
@@ -1085,7 +1088,8 @@ BEGIN
             'tsrfarm.plant_analysis_followup_metric_comparisons(uuid,uuid,uuid,text,text)'::regprocedure,
             'tsrfarm.plant_analysis_followup_evidence_sha256(text,uuid,text,uuid,text,jsonb)'::regprocedure,
             'tsrfarm.plant_analysis_verification_audit_sha256(jsonb)'::regprocedure,
-            'tsrfarm.plant_analysis_verification_audit_chain_integrity(uuid,uuid)'::regprocedure
+            'tsrfarm.plant_analysis_verification_audit_chain_integrity(uuid,uuid)'::regprocedure,
+            'tsrfarm.plant_analysis_verification_revision_continuity(uuid,uuid)'::regprocedure
           )
           AND NOT has_function_privilege('app_runtime_ci', p.oid, 'EXECUTE')
         )
@@ -1098,7 +1102,8 @@ BEGIN
             'tsrfarm.plant_analysis_followup_metric_comparisons(uuid,uuid,uuid,text,text)'::regprocedure,
             'tsrfarm.plant_analysis_followup_evidence_sha256(text,uuid,text,uuid,text,jsonb)'::regprocedure,
             'tsrfarm.plant_analysis_verification_audit_sha256(jsonb)'::regprocedure,
-            'tsrfarm.plant_analysis_verification_audit_chain_integrity(uuid,uuid)'::regprocedure
+            'tsrfarm.plant_analysis_verification_audit_chain_integrity(uuid,uuid)'::regprocedure,
+            'tsrfarm.plant_analysis_verification_revision_continuity(uuid,uuid)'::regprocedure
           )
           AND has_function_privilege('app_runtime_ci', p.oid, 'EXECUTE')
         )
