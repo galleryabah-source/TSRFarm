@@ -653,7 +653,15 @@
       "additionalGuard": "withTenantContext enforces active tenant membership and the declared permission; handler verifies the referenced tenant-owned resource before access or mutation.",
       "sourceModule": "operations.ts",
       "reviewStatus": "REVIEWED",
-      "negativeTest": null
+      "negativeTest": null,
+      "testEvidence": [
+        {
+          "category": "positive_access",
+          "file": "apps/api/test/operations.integration.test.ts",
+          "test": "agricultural operations enforce role, assignment, cycle integrity and offline idempotency",
+          "assertion": "GET planting-cycle care tasks returns 200 and includes tasks generated from the selected immutable care-template version"
+        }
+      ]
     },
     {
       "number": 39,
@@ -664,7 +672,15 @@
       "additionalGuard": "withTenantContext enforces active tenant membership and the declared permission; handler verifies the referenced tenant-owned resource before access or mutation.",
       "sourceModule": "operations.ts",
       "reviewStatus": "REVIEWED",
-      "negativeTest": null
+      "negativeTest": null,
+      "testEvidence": [
+        {
+          "category": "positive_lifecycle",
+          "file": "apps/api/test/operations.integration.test.ts",
+          "test": "agricultural operations enforce role, assignment, cycle integrity and offline idempotency",
+          "assertion": "POST planting-cycle care tasks creates a task with 201; subsequent start and completion lifecycle preserves controlled completion checklist"
+        }
+      ]
     },
     {
       "number": 40,
@@ -686,7 +702,15 @@
       "additionalGuard": "withTenantContext enforces active tenant membership and the declared permission; handler verifies the referenced tenant-owned resource before access or mutation.",
       "sourceModule": "care-templates.ts",
       "reviewStatus": "REVIEWED",
-      "negativeTest": null
+      "negativeTest": null,
+      "testEvidence": [
+        {
+          "category": "positive_access",
+          "file": "apps/api/test/operations.integration.test.ts",
+          "test": "agricultural operations enforce role, assignment, cycle integrity and offline idempotency",
+          "assertion": "GET care templates returns 200 and includes the published template version created by the owner"
+        }
+      ]
     },
     {
       "number": 42,
@@ -697,7 +721,15 @@
       "additionalGuard": "withTenantContext enforces active tenant membership and the declared permission; handler verifies the referenced tenant-owned resource before access or mutation.",
       "sourceModule": "care-templates.ts",
       "reviewStatus": "REVIEWED",
-      "negativeTest": "operations.integration.test.ts — viewerTemplateDenied returns 403; before/after care_templates and audit_logs counts are equal"
+      "negativeTest": "operations.integration.test.ts — viewerTemplateDenied returns 403; before/after care_templates and audit_logs counts are equal",
+      "testEvidence": [
+        {
+          "category": "denied_write_invariance_and_versioning",
+          "file": "apps/api/test/operations.integration.test.ts",
+          "test": "agricultural operations enforce role, assignment, cycle integrity and offline idempotency",
+          "assertion": "viewer template creation returns 403 without changing template/audit counts; owner revisions create version 2 and concurrent revisions serialize to versions 3 and 4"
+        }
+      ]
     },
     {
       "number": 43,
@@ -708,7 +740,15 @@
       "additionalGuard": "withTenantContext enforces active tenant membership and the declared permission; handler verifies the referenced tenant-owned resource before access or mutation.",
       "sourceModule": "care-templates.ts",
       "reviewStatus": "REVIEWED",
-      "negativeTest": "operations.integration.test.ts — viewerApplyDenied returns 403; before/after care_tasks, care_task_activities and audit_logs counts are equal"
+      "negativeTest": "operations.integration.test.ts — viewerApplyDenied returns 403; before/after care_tasks, care_task_activities and audit_logs counts are equal",
+      "testEvidence": [
+        {
+          "category": "denied_write_invariance_and_idempotency",
+          "file": "apps/api/test/operations.integration.test.ts",
+          "test": "agricultural operations enforce role, assignment, cycle integrity and offline idempotency",
+          "assertion": "viewer apply-template returns 403 without changing care-task/activity/audit counts; repeated application returns 200 with createdCount 0"
+        }
+      ]
     },
     {
       "number": 44,
@@ -719,7 +759,15 @@
       "additionalGuard": "withTenantContext enforces active tenant membership and the declared permission; handler verifies the referenced tenant-owned resource before access or mutation.",
       "sourceModule": "operations.ts",
       "reviewStatus": "REVIEWED",
-      "negativeTest": null
+      "negativeTest": null,
+      "testEvidence": [
+        {
+          "category": "assignment_and_state_invariant",
+          "file": "apps/api/test/operations.integration.test.ts",
+          "test": "agricultural operations enforce role, assignment, cycle integrity and offline idempotency",
+          "assertion": "assignment mutation during an in-progress task returns 409; task retains startedAt and current in-progress state"
+        }
+      ]
     },
     {
       "number": 45,
@@ -730,7 +778,15 @@
       "additionalGuard": "withTenantContext enforces active tenant membership and the declared permission; handler verifies the referenced tenant-owned resource before access or mutation.",
       "sourceModule": "operations.ts",
       "reviewStatus": "REVIEWED",
-      "negativeTest": null
+      "negativeTest": null,
+      "testEvidence": [
+        {
+          "category": "assignee_authorization",
+          "file": "apps/api/test/operations.integration.test.ts",
+          "test": "agricultural operations enforce role, assignment, cycle integrity and offline idempotency",
+          "assertion": "wrong assignee and viewer start attempts return 403; assigned field worker start returns 200 and transitions task to in_progress"
+        }
+      ]
     },
     {
       "number": 46,
@@ -741,7 +797,15 @@
       "additionalGuard": "withTenantContext enforces active tenant membership and the declared permission; handler verifies the referenced tenant-owned resource before access or mutation.",
       "sourceModule": "operations.ts",
       "reviewStatus": "REVIEWED",
-      "negativeTest": null
+      "negativeTest": null,
+      "testEvidence": [
+        {
+          "category": "validated_lifecycle_transition",
+          "file": "apps/api/test/operations.integration.test.ts",
+          "test": "agricultural operations enforce role, assignment, cycle integrity and offline idempotency",
+          "assertion": "invalid completion checklist returns 400 without transitioning task; valid controlled checklist completes task and persists completion evidence"
+        }
+      ]
     },
     {
       "number": 47,
@@ -752,7 +816,15 @@
       "additionalGuard": "withTenantContext enforces active tenant membership and the declared permission; handler verifies the referenced tenant-owned resource before access or mutation.",
       "sourceModule": "care-outcomes.ts",
       "reviewStatus": "REVIEWED",
-      "negativeTest": null
+      "negativeTest": null,
+      "testEvidence": [
+        {
+          "category": "denied_role_and_lifecycle",
+          "file": "apps/api/test/cultivation.integration.test.ts",
+          "test": "cultivation lifecycle enforces crop ownership, transitions, observations and idempotent retries",
+          "assertion": "field-worker outcome evaluation is denied; only an eligible reviewer may register an evaluation after a completed care task and follow-up observation"
+        }
+      ]
     },
     {
       "number": 48,
@@ -763,7 +835,15 @@
       "additionalGuard": "withTenantContext enforces active tenant membership and the declared permission; handler verifies the referenced tenant-owned resource before access or mutation.",
       "sourceModule": "care-outcomes.ts",
       "reviewStatus": "REVIEWED",
-      "negativeTest": "cultivation.integration.test.ts — workerEvaluationDenied and viewerEvaluationDenied return 403"
+      "negativeTest": "cultivation.integration.test.ts — workerEvaluationDenied and viewerEvaluationDenied return 403",
+      "testEvidence": [
+        {
+          "category": "denied_role_and_lifecycle",
+          "file": "apps/api/test/cultivation.integration.test.ts",
+          "test": "cultivation lifecycle enforces crop ownership, transitions, observations and idempotent retries",
+          "assertion": "POST care-task outcome evaluation rejects field-worker role and validates linked completed task/follow-up observation before recording outcome"
+        }
+      ]
     },
     {
       "number": 49,
@@ -774,7 +854,15 @@
       "additionalGuard": "withTenantContext enforces active tenant membership and the declared permission; handler verifies the referenced tenant-owned resource before access or mutation.",
       "sourceModule": "operations.ts",
       "reviewStatus": "REVIEWED",
-      "negativeTest": null
+      "negativeTest": null,
+      "testEvidence": [
+        {
+          "category": "role_matrix_and_cross_tenant_isolation",
+          "file": "apps/api/test/operations.integration.test.ts",
+          "test": "agricultural operations enforce role, assignment, cycle integrity and offline idempotency",
+          "assertion": "viewer and field-worker cancellation attempts are denied; authorized role cancellation writes one lifecycle event; foreign-tenant cancellation returns 404 and leaves Beta task open"
+        }
+      ]
     },
     {
       "number": 50,
@@ -785,7 +873,15 @@
       "additionalGuard": "withTenantContext enforces active tenant membership and the declared permission; handler verifies the referenced tenant-owned resource before access or mutation.",
       "sourceModule": "operations.ts",
       "reviewStatus": "REVIEWED",
-      "negativeTest": null
+      "negativeTest": null,
+      "testEvidence": [
+        {
+          "category": "role_matrix_and_cross_tenant_isolation",
+          "file": "apps/api/test/operations.integration.test.ts",
+          "test": "agricultural operations enforce role, assignment, cycle integrity and offline idempotency",
+          "assertion": "all six roles retain care_task:read for activity history; foreign-tenant activity read returns 404"
+        }
+      ]
     },
     {
       "number": 51,
@@ -796,7 +892,15 @@
       "additionalGuard": "withTenantContext requires care_task:read; media metadata is fetched only after tenant-owned care-task validation.",
       "sourceModule": "care-task-media.ts",
       "reviewStatus": "REVIEWED",
-      "negativeTest": null
+      "negativeTest": null,
+      "testEvidence": [
+        {
+          "category": "positive_access",
+          "file": "apps/api/test/operations.integration.test.ts",
+          "test": "agricultural operations enforce role, assignment, cycle integrity and offline idempotency",
+          "assertion": "field worker reads task media gallery and receives a short-lived view URL for the confirmed private evidence asset"
+        }
+      ]
     },
     {
       "number": 52,
@@ -807,7 +911,15 @@
       "additionalGuard": "withTenantContext requires care_task:complete; upload intent/confirmation validates tenant-owned care task and asset/storage state.",
       "sourceModule": "care-task-media.ts",
       "reviewStatus": "REVIEWED",
-      "negativeTest": "operations.integration.test.ts — viewerUploadDenied returns 403; before/after upload-intent, asset and audit counts are equal"
+      "negativeTest": "operations.integration.test.ts — viewerUploadDenied returns 403; before/after upload-intent, asset and audit counts are equal",
+      "testEvidence": [
+        {
+          "category": "denied_write_invariance",
+          "file": "apps/api/test/operations.integration.test.ts",
+          "test": "agricultural operations enforce role, assignment, cycle integrity and offline idempotency",
+          "assertion": "viewer upload-intent request returns 403 and leaves upload-intent, asset and audit counts unchanged; assigned field worker creates a private upload intent"
+        }
+      ]
     },
     {
       "number": 53,
@@ -818,7 +930,15 @@
       "additionalGuard": "withTenantContext requires care_task:complete; upload intent/confirmation validates tenant-owned care task and asset/storage state.",
       "sourceModule": "care-task-media.ts",
       "reviewStatus": "REVIEWED",
-      "negativeTest": "operations.integration.test.ts — viewerConfirmDenied returns 403; before/after consumed-intent, asset and audit counts are equal"
+      "negativeTest": "operations.integration.test.ts — viewerConfirmDenied returns 403; before/after consumed-intent, asset and audit counts are equal",
+      "testEvidence": [
+        {
+          "category": "denied_write_invariance_and_single_use",
+          "file": "apps/api/test/operations.integration.test.ts",
+          "test": "agricultural operations enforce role, assignment, cycle integrity and offline idempotency",
+          "assertion": "viewer confirmation returns 403 without consuming intent or creating asset/audit; field-worker confirmation succeeds once and duplicate confirmation returns 409"
+        }
+      ]
     },
     {
       "number": 54,
@@ -829,7 +949,15 @@
       "additionalGuard": "withTenantContext enforces active tenant membership and the declared permission; handler verifies the referenced tenant-owned resource before access or mutation.",
       "sourceModule": "operations.ts",
       "reviewStatus": "REVIEWED",
-      "negativeTest": null
+      "negativeTest": null,
+      "testEvidence": [
+        {
+          "category": "cross_tenant_isolation",
+          "file": "apps/api/test/operations.integration.test.ts",
+          "test": "agricultural operations enforce role, assignment, cycle integrity and offline idempotency",
+          "assertion": "GET treatments for a foreign-tenant cycle returns 404"
+        }
+      ]
     },
     {
       "number": 55,
@@ -840,7 +968,15 @@
       "additionalGuard": "withTenantContext enforces active tenant membership and the declared permission; handler verifies the referenced tenant-owned resource before access or mutation.",
       "sourceModule": "operations.ts",
       "reviewStatus": "REVIEWED",
-      "negativeTest": null
+      "negativeTest": null,
+      "testEvidence": [
+        {
+          "category": "cross_tenant_and_parent_integrity",
+          "file": "apps/api/test/operations.integration.test.ts",
+          "test": "agricultural operations enforce role, assignment, cycle integrity and offline idempotency",
+          "assertion": "POST treatment rejects foreign-tenant cycle with 404 and rejects care task from another cycle with INVALID_CARE_TASK without audit side effects"
+        }
+      ]
     },
     {
       "number": 56,
@@ -851,7 +987,15 @@
       "additionalGuard": "withTenantContext enforces active tenant membership and the declared permission; handler verifies the referenced tenant-owned resource before access or mutation.",
       "sourceModule": "operations.ts",
       "reviewStatus": "REVIEWED",
-      "negativeTest": null
+      "negativeTest": null,
+      "testEvidence": [
+        {
+          "category": "cross_tenant_isolation",
+          "file": "apps/api/test/operations.integration.test.ts",
+          "test": "agricultural operations enforce role, assignment, cycle integrity and offline idempotency",
+          "assertion": "harvest read path is tenant-scoped; foreign-cycle harvest write probe returns 404 and no harvest is persisted"
+        }
+      ]
     },
     {
       "number": 57,
@@ -862,7 +1006,15 @@
       "additionalGuard": "withTenantContext enforces active tenant membership and the declared permission; handler verifies the referenced tenant-owned resource before access or mutation.",
       "sourceModule": "operations.ts",
       "reviewStatus": "REVIEWED",
-      "negativeTest": null
+      "negativeTest": null,
+      "testEvidence": [
+        {
+          "category": "cross_tenant_and_parent_integrity",
+          "file": "apps/api/test/operations.integration.test.ts",
+          "test": "agricultural operations enforce role, assignment, cycle integrity and offline idempotency",
+          "assertion": "POST harvest against foreign cycle returns 404; mismatched cycle/parent source is rejected and does not append successful audit evidence"
+        }
+      ]
     },
     {
       "number": 58,
@@ -873,7 +1025,15 @@
       "additionalGuard": "withTenantContext enforces active tenant membership and the declared permission; handler verifies the referenced tenant-owned resource before access or mutation.",
       "sourceModule": "operations.ts",
       "reviewStatus": "REVIEWED",
-      "negativeTest": null
+      "negativeTest": null,
+      "testEvidence": [
+        {
+          "category": "positive_access",
+          "file": "apps/api/test/operations.integration.test.ts",
+          "test": "agricultural operations enforce role, assignment, cycle integrity and offline idempotency",
+          "assertion": "GET planting-cycle ledger is exercised after lifecycle ledger entries are created and reconciled"
+        }
+      ]
     },
     {
       "number": 59,
@@ -884,7 +1044,15 @@
       "additionalGuard": "withTenantContext enforces active tenant membership and the declared permission; handler verifies the referenced tenant-owned resource before access or mutation.",
       "sourceModule": "operations.ts",
       "reviewStatus": "REVIEWED",
-      "negativeTest": null
+      "negativeTest": null,
+      "testEvidence": [
+        {
+          "category": "cross_tenant_and_role_denial",
+          "file": "apps/api/test/operations.integration.test.ts",
+          "test": "agricultural operations enforce role, assignment, cycle integrity and offline idempotency",
+          "assertion": "POST ledger for foreign cycle returns 404; viewer ledger write returns 403 and denied mutation is absent from persisted ledger/audit state"
+        }
+      ]
     },
     {
       "number": 60,
@@ -895,7 +1063,15 @@
       "additionalGuard": "withTenantContext enforces active tenant membership and the declared permission; handler verifies the referenced tenant-owned resource before access or mutation.",
       "sourceModule": "operations.ts",
       "reviewStatus": "REVIEWED",
-      "negativeTest": null
+      "negativeTest": null,
+      "testEvidence": [
+        {
+          "category": "role_matrix_and_cross_tenant_isolation",
+          "file": "apps/api/test/operations.integration.test.ts",
+          "test": "agricultural operations enforce role, assignment, cycle integrity and offline idempotency",
+          "assertion": "economics GET role matrix allows owner/admin/farm_manager/agronomist/viewer and denies field_worker; foreign-cycle economics/treatment probe is not exposed"
+        }
+      ]
     },
     {
       "number": 61,
