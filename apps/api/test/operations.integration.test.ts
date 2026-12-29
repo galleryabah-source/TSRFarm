@@ -3532,6 +3532,7 @@ test("agricultural operations enforce role, assignment, cycle integrity and offl
       ["linked","unlinked"].includes(row.traceability)));
     assert.ok(Array.isArray(performance.json().data.stockByUnit));
     assert.equal(performance.json().data.stockByUnit[0].unit,"kg");
+    assert.equal(performance.json().data.stockByUnit[0].orphanLots,0);
     assert.equal(Number(performance.json().data.stockByUnit[0].available),6);
     assert.equal(Number(performance.json().data.stockByUnit[0].sold),4);
     assert.equal(performance.json().data.access.finance,true);
