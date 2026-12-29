@@ -709,61 +709,6 @@ test("cultivation lifecycle enforces crop ownership, transitions, observations a
       a18TamperClient.release();
     }
 
-    const a19RevisionTwoPath=`/api/v1/tenants/${tenantId}/planting-cycles/${a7CycleId}/plant-analysis/runs/${a7RunId}/advisories/${a7AdvisoryId}/followup-evaluations/${a8Correction.json().data.id}/verification-audits`;
-    const a19RevisionTwoAudit=await snapshotRegistryApp.inject({
-      method:"POST",url:a19RevisionTwoPath,headers,
-      payload:{clientMutationId:"a1900000-0000-4000-8000-000000000001"}
-    });
-    assert.equal(a19RevisionTwoAudit.statusCode,201);
-    assert.equal(a19RevisionTwoAudit.json().data.verificationNo,1);
-
-    const a19ContinuityPath=a19RevisionTwoPath+"/revision-continuity";
-    const a19Continuity=await snapshotRegistryApp.inject({
-      method:"GET",url:a19ContinuityPath,headers
-    });
-    assert.equal(a19Continuity.statusCode,200);
-    assert.equal(a19Continuity.json().data.continuityStatus,"intact");
-    assert.equal(Number(a19Continuity.json().data.revisionCount),2);
-    assert.equal(Number(a19Continuity.json().data.bridgeCount),1);
-    assert.equal(Number(a19Continuity.json().data.anomalyCount),0);
-    assert.deepEqual(a19Continuity.json().data.anomalies,[]);
-    assert.equal(a19Continuity.headers["cache-control"]?.includes("no-store"),true);
-
-    const a19WrongCycle=await snapshotRegistryApp.inject({
-      method:"GET",
-      url:`/api/v1/tenants/${tenantId}/planting-cycles/${betaCycleId}/plant-analysis/runs/${a7RunId}/advisories/${a7AdvisoryId}/followup-evaluations/${a8Correction.json().data.id}/verification-audits/revision-continuity`,
-      headers
-    });
-    assert.equal(a19WrongCycle.statusCode,404);
-
-    const a19TamperClient=await adminPool.connect();
-    try{
-      await a19TamperClient.query("BEGIN");
-      await a19TamperClient.query("SELECT set_config('app.tenant_id',$1,true)",[tenantId]);
-      await a19TamperClient.query("SET LOCAL session_replication_role = 'replica'");
-      await a19TamperClient.query("SAVEPOINT a19_bridge_hash_tamper");
-      await a19TamperClient.query(
-        `UPDATE plant_analysis_verification_revision_bridges
-         SET bridge_hash=repeat('0',64)
-         WHERE tenant_id=$1 AND current_evaluation_id=$2`,
-        [tenantId,a8Correction.json().data.id]
-      );
-      const tamperedContinuity=await a19TamperClient.query(
-        `SELECT continuity_status AS "continuityStatus",anomaly_count AS "anomalyCount"
-         FROM plant_analysis_verification_revision_continuity($1,$2)`,
-        [tenantId,a8Correction.json().data.id]
-      );
-      assert.equal(tamperedContinuity.rows[0].continuityStatus,"tampered");
-      assert.equal(Number(tamperedContinuity.rows[0].anomalyCount),1);
-      await a19TamperClient.query("ROLLBACK TO SAVEPOINT a19_bridge_hash_tamper");
-      await a19TamperClient.query("COMMIT");
-    }catch(error){
-      await a19TamperClient.query("ROLLBACK").catch(()=>undefined);
-      throw error;
-    }finally{
-      a19TamperClient.release();
-    }
-
     const a17MutationConflict=await snapshotRegistryApp.inject({
       method:"POST",
       url:`/api/v1/tenants/${tenantId}/planting-cycles/${betaCycleId}/plant-analysis/runs/${a7RunId}/advisories/${a7AdvisoryId}/followup-evaluations/${a7Evaluation.json().data.id}/verification-audits`,
@@ -943,6 +888,62 @@ test("cultivation lifecycle enforces crop ownership, transitions, observations a
     assert.equal(a8Correction.json().data.supersedesEvaluationId,a7Evaluation.json().data.id);
     assert.equal(a8Correction.json().data.evidenceHash,a7Evaluation.json().data.evidenceHash);
     assert.equal(a8Correction.json().data.evidenceSchemaVersion,"a9-evidence-provenance-v1");
+
+    const a19RevisionTwoPath=`/api/v1/tenants/${tenantId}/planting-cycles/${a7CycleId}/plant-analysis/runs/${a7RunId}/advisories/${a7AdvisoryId}/followup-evaluations/${a8Correction.json().data.id}/verification-audits`;
+    const a19RevisionTwoAudit=await snapshotRegistryApp.inject({
+      method:"POST",url:a19RevisionTwoPath,headers,
+      payload:{clientMutationId:"a1900000-0000-4000-8000-000000000001"}
+    });
+    assert.equal(a19RevisionTwoAudit.statusCode,201);
+    assert.equal(a19RevisionTwoAudit.json().data.verificationNo,1);
+
+    const a19ContinuityPath=a19RevisionTwoPath+"/revision-continuity";
+    const a19Continuity=await snapshotRegistryApp.inject({
+      method:"GET",url:a19ContinuityPath,headers
+    });
+    assert.equal(a19Continuity.statusCode,200);
+    assert.equal(a19Continuity.json().data.continuityStatus,"intact");
+    assert.equal(Number(a19Continuity.json().data.revisionCount),2);
+    assert.equal(Number(a19Continuity.json().data.bridgeCount),1);
+    assert.equal(Number(a19Continuity.json().data.anomalyCount),0);
+    assert.deepEqual(a19Continuity.json().data.anomalies,[]);
+    assert.equal(a19Continuity.headers["cache-control"]?.includes("no-store"),true);
+
+    const a19WrongCycle=await snapshotRegistryApp.inject({
+      method:"GET",
+      url:`/api/v1/tenants/${tenantId}/planting-cycles/${betaCycleId}/plant-analysis/runs/${a7RunId}/advisories/${a7AdvisoryId}/followup-evaluations/${a8Correction.json().data.id}/verification-audits/revision-continuity`,
+      headers
+    });
+    assert.equal(a19WrongCycle.statusCode,404);
+
+    const a19TamperClient=await adminPool.connect();
+    try{
+      await a19TamperClient.query("BEGIN");
+      await a19TamperClient.query("SELECT set_config('app.tenant_id',$1,true)",[tenantId]);
+      await a19TamperClient.query("SET LOCAL session_replication_role = 'replica'");
+      await a19TamperClient.query("SAVEPOINT a19_bridge_hash_tamper");
+      await a19TamperClient.query(
+        `UPDATE plant_analysis_verification_revision_bridges
+         SET bridge_hash=repeat('0',64)
+         WHERE tenant_id=$1 AND current_evaluation_id=$2`,
+        [tenantId,a8Correction.json().data.id]
+      );
+      const tamperedContinuity=await a19TamperClient.query(
+        `SELECT continuity_status AS "continuityStatus",anomaly_count AS "anomalyCount"
+         FROM plant_analysis_verification_revision_continuity($1,$2)`,
+        [tenantId,a8Correction.json().data.id]
+      );
+      assert.equal(tamperedContinuity.rows[0].continuityStatus,"tampered");
+      assert.equal(Number(tamperedContinuity.rows[0].anomalyCount),1);
+      await a19TamperClient.query("ROLLBACK TO SAVEPOINT a19_bridge_hash_tamper");
+      await a19TamperClient.query("COMMIT");
+    }catch(error){
+      await a19TamperClient.query("ROLLBACK").catch(()=>undefined);
+      throw error;
+    }finally{
+      a19TamperClient.release();
+    }
+
 
     // A12: two independent PostgreSQL connections race to supersede the same
     // latest revision. Exactly one may append revision 3; the loser must get a
