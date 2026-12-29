@@ -1,0 +1,25 @@
+{
+  "schemaVersion": "tsrfarm-runtime-contract-v1",
+  "engineVersion": "a3-engine-v1",
+  "runContractVersion": "plant-analysis-run-v1",
+  "a1ContractVersion": "plant-analysis-evidence-snapshot-v1",
+  "a1AssemblerVersion": "a1-differential-input-v1",
+  "a2ContractVersion": "a2-applicability-v1",
+  "nodeVersion": "v22.24.0",
+  "npmVersion": "10.9.4",
+  "apiPackagePath": "apps/api/package.json",
+  "dependencyLockPath": "apps/api/package-lock.json",
+  "entrypoint": "apps/api/dist/server.js",
+  "buildCommand": "npm run build --prefix apps/api",
+  "lockfileFormat": "npm-lockfile-v3",
+  "dependencyInstallCommand": "npm ci --ignore-scripts --no-audit --no-fund",
+  "digestAlgorithm": "sha256",
+  "digestEncoding": "lowercase-hex",
+  "buildInfoPath": "/app/build-info.json",
+  "ociImageMetadata": {
+    "sourceRevisionLabel": "org.opencontainers.image.revision",
+    "engineVersionLabel": "io.tsrfarm.plant-analysis.engine-version",
+    "runtimeContractDigestLabel": "io.tsrfarm.plant-analysis.runtime-contract-sha256",
+    "dependencyLockDigestLabel": "io.tsrfarm.plant-analysis.dependency-lock-sha256"
+  }
+}

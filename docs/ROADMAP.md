@@ -481,3 +481,11 @@ Review records persist reviewer membership, role, rationale, selected candidate/
 - Analysis capability is fail-closed when build identity is absent, revoked, invalid or mismatched; non-analysis farm workflows remain available.
 - Existing runs without artifact identity remain blocked for exact replay; no retroactive provenance is fabricated.
 - Documentation-only gate; no runtime behavior, schema, signing key, production attestation or deployment changes.
+
+### A22.3 — Build-info and OCI packaging — 2026-12-29
+
+- Added a committed runtime-contract document and deterministic build-info generator binding source commit/tree, API package identity, API lockfile digest, runtime-contract digest and pinned Node/npm versions.
+- Added a multi-stage API Dockerfile with lockfile-driven installs, production-only runtime dependencies, non-root execution and Asia/Jakarta timezone.
+- Added an OCI CI workflow that builds locally without publishing and verifies embedded build identity, digest-bound labels, entrypoint and non-root user.
+- Exact-head CI pending. The current base image is pinned by exact version tag, not immutable digest; byte-for-byte reproducible OCI output is not claimed. A22.4 must pin the base image digest and capture final OCI manifest digest before signed admission.
+- No image publication, signing key, production attestation admission or deployment.
