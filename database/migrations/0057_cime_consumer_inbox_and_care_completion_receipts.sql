@@ -60,8 +60,14 @@ ALTER TABLE tsrfarm.cime_care_task_completion_receipts FORCE ROW LEVEL SECURITY;
 CREATE POLICY cime_consumer_receipt_service_access
   ON tsrfarm.cime_care_task_completion_receipts
   FOR ALL TO cime_event_consumer
-  USING (true)
-  WITH CHECK (true);
+  USING (
+    tenant_id = nullif(current_setting('app.tenant_id', true), '')::uuid
+    OR pg_has_role(session_user, 'cime_event_consumer', 'member')
+  )
+  WITH CHECK (
+    tenant_id = nullif(current_setting('app.tenant_id', true), '')::uuid
+    OR pg_has_role(session_user, 'cime_event_consumer', 'member')
+  );
 
 REVOKE ALL ON TABLE tsrfarm.cime_consumer_inbox FROM PUBLIC, app_runtime, cime_monitor_worker;
 REVOKE ALL ON TABLE tsrfarm.cime_care_task_completion_receipts FROM PUBLIC, app_runtime, cime_monitor_worker;
