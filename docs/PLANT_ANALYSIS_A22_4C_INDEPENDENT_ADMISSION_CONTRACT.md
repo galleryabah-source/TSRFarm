@@ -40,7 +40,7 @@ A failure at any step prevents the database write. The application runtime, buil
 
 ### Durable replay ledger
 
-Migration `0069_plant_analysis_engine_build_admission_replay_ledger.sql` adds an append-only admission event table with:
+Migration `0069_plant_analysis_engine_build_admission_replay_ledger.sql` (dependent only on A21 migration 0067; runtime run-binding migration 0068 remains isolated in PR #284) adds an append-only admission event table with:
 - unique OIDC `jti`;
 - unique repository ID + workflow run ID + run attempt;
 - unique attestation binding;
@@ -83,3 +83,8 @@ The tests use synthetic keys and identities only. No live GitHub token, producti
 6. Verify revocation/rollback and key-rotation procedures with an admitted non-production artifact.
 
 No signing key, secret, database login, external service, image publication, production attestation, merge or deployment is authorized by this implementation.
+
+
+## Migration sequencing
+
+This PR adds migration 0069 directly after A21 migration 0067. It does not include A22.5 runtime run-binding migration 0068, which remains isolated in PR #284. This avoids coupling the independent release-admission ledger to runtime activation and keeps existing run-ledger fixtures unchanged in this branch.
