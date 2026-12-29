@@ -36,6 +36,21 @@ BEGIN
   SELECT count(*) INTO plot_count FROM tsrfarm.plots;
   SELECT count(*) INTO cycle_count FROM tsrfarm.planting_cycles;
   SELECT count(*) INTO observation_count FROM tsrfarm.observations;
+  IF (SELECT count(*) FROM tsrfarm.care_tasks) <> 0
+     OR (SELECT count(*) FROM tsrfarm.farm_input_items) <> 0
+     OR (SELECT count(*) FROM tsrfarm.production_costing_policies) <> 0 THEN
+    RAISE EXCEPTION 'No-context care/inventory/costing reads did not fail closed';
+  END IF;
+  IF (SELECT count(*) FROM tsrfarm.care_tasks) <> 1
+     OR (SELECT count(*) FROM tsrfarm.farm_input_items) <> 1
+     OR (SELECT count(*) FROM tsrfarm.production_costing_policies) <> 1 THEN
+    RAISE EXCEPTION 'Beta care/inventory/costing visibility mismatch';
+  END IF;
+  IF (SELECT count(*) FROM tsrfarm.care_tasks) <> 1
+     OR (SELECT count(*) FROM tsrfarm.farm_input_items) <> 1
+     OR (SELECT count(*) FROM tsrfarm.production_costing_policies) <> 1 THEN
+    RAISE EXCEPTION 'Alpha care/inventory/costing visibility mismatch';
+  END IF;
 
   IF farm_count <> 1 OR audit_count <> 1 OR plot_count <> 1
      OR cycle_count <> 1 OR observation_count <> 1 THEN
@@ -64,6 +79,41 @@ BEGIN
 
   IF affected_rows <> 0 THEN
     RAISE EXCEPTION 'Cross-tenant farm UPDATE affected % rows', affected_rows;
+  END IF;
+
+  -- Cross-tenant writes must be rejected on operational, inventory and costing domains.
+  BEGIN
+    INSERT INTO tsrfarm.care_tasks
+      (tenant_id,planting_cycle_id,task_type,title,status,created_by_membership_id)
+    VALUES
+      ('20000000-0000-0000-0000-000000000002','20000000-0000-0000-0000-000000000042',
+       'watering','Unauthorized Beta care task','open','20000000-0000-0000-0000-000000000222');
+    RAISE EXCEPTION 'Cross-tenant care task INSERT unexpectedly succeeded';
+  EXCEPTION WHEN insufficient_privilege THEN NULL;
+  END;
+  BEGIN
+    INSERT INTO tsrfarm.farm_input_items
+      (tenant_id,sku,name,category,quantity_unit,created_by_membership_id)
+    VALUES
+      ('20000000-0000-0000-0000-000000000002','RLS-UNAUTH','Unauthorized Beta stock',
+       'fertilizer','kg','20000000-0000-0000-0000-000000000222');
+    RAISE EXCEPTION 'Cross-tenant inventory INSERT unexpectedly succeeded';
+  EXCEPTION WHEN insufficient_privilege THEN NULL;
+  END;
+  BEGIN
+    INSERT INTO tsrfarm.production_costing_policies
+      (tenant_id,policy_code,version,name,currency,effective_from,created_by_membership_id)
+    VALUES
+      ('20000000-0000-0000-0000-000000000002','RLS-UNAUTH',1,'Unauthorized Beta policy',
+       'IDR',DATE '2026-01-01','20000000-0000-0000-0000-000000000222');
+    RAISE EXCEPTION 'Cross-tenant costing INSERT unexpectedly succeeded';
+  EXCEPTION WHEN insufficient_privilege THEN NULL;
+  END;
+
+  IF (SELECT count(*) FROM tsrfarm.care_tasks) <> 1
+     OR (SELECT count(*) FROM tsrfarm.farm_input_items) <> 1
+     OR (SELECT count(*) FROM tsrfarm.production_costing_policies) <> 1 THEN
+    RAISE EXCEPTION 'Domain snapshots changed after denied cross-tenant inserts';
   END IF;
 
   SELECT count(*) INTO farm_count FROM tsrfarm.farms;
