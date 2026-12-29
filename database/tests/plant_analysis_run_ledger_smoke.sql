@@ -164,8 +164,9 @@ BEGIN
       source_tree_sha,dependency_lock_sha256,runtime_contract_sha256,attestation_sha256,
       signer_key_id,analysis_status,'fa400000-0000-4000-8000-000000000001',
       snapshot_sha256,input_sha256,a2_result_sha256,rule_set_manifest_sha256,result_sha256,
-      result_document->'engineBuild' || jsonb_build_object('buildArtifactSha256',repeat('9',64)),
-      rule_set_manifest,result_document,created_by_membership_id
+      a2_result_document,rule_set_manifest,
+      jsonb_set(result_document,'{engineBuild,buildArtifactSha256}',to_jsonb(repeat('9',64))),
+      created_by_membership_id
       FROM plant_analysis_runs
       WHERE tenant_id='f1100000-0000-4000-8000-000000000001';
     RAISE EXCEPTION 'analysis run with mismatched build digest unexpectedly succeeded';
