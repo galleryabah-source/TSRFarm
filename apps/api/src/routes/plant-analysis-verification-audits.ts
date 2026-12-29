@@ -161,7 +161,7 @@ export async function registerPlantAnalysisVerificationAuditRoutes(app:FastifyIn
       checks,evidence_schema_version AS "evidenceSchemaVersion",btrim(evidence_hash) AS "evidenceHash",
       verified_at AS "verifiedAt",verified_by_membership_id AS "verifiedByMembershipId",
       btrim(previous_audit_hash) AS "previousAuditHash",btrim(audit_hash) AS "auditHash",
-      client_mutation_id AS "clientMutationId"`,
+      client_mutation_id AS "clientMutationId",btrim(request_hash) AS "requestHash"`,
     [actor.tenantId,row.cycleId,row.advisoryId,row.runId,row.id,row.followupObservationId,
      row.revisionNo,row.evidenceSchemaVersion,row.storedEvidenceHash,verifierVersion,status,
      JSON.stringify(checks),actor.membershipId,req.body.clientMutationId,requestHash]
