@@ -54,6 +54,8 @@ test("cultivation lifecycle enforces crop ownership, transitions, observations a
   const tenantId = "10000000-0000-4000-8000-000000000001";
   const plotId = "10000000-0000-4000-8000-000000000033";
   const pool = new Pool({ connectionString: databaseUrl, max: 1 });
+  const adminDatabaseUrl=process.env.DATABASE_URL;
+  const adminPool=adminDatabaseUrl?new Pool({connectionString:adminDatabaseUrl,max:1}):null;
   const tenantQuery = async (sql: string, values: unknown[] = []) => {
     const client = await pool.connect();
     try {
@@ -622,6 +624,90 @@ test("cultivation lifecycle enforces crop ownership, transitions, observations a
     assert.equal(a17AuditHistory.json().data.length,2);
     assert.equal(a17AuditHistory.json().data[0].verificationNo,2);
     assert.equal(a17AuditHistory.json().data[1].verificationNo,1);
+
+    const a18ChainPath=a17AuditPath+"/integrity";
+    const a18HealthyChain=await snapshotRegistryApp.inject({
+      method:"GET",url:a18ChainPath,headers
+    });
+    assert.equal(a18HealthyChain.statusCode,200);
+    assert.equal(a18HealthyChain.json().data.chainStatus,"intact");
+    assert.equal(Number(a18HealthyChain.json().data.eventCount),2);
+    assert.equal(Number(a18HealthyChain.json().data.validEventCount),2);
+    assert.equal(Number(a18HealthyChain.json().data.anomalyCount),0);
+    assert.deepEqual(a18HealthyChain.json().data.anomalies,[]);
+    assert.equal(a18HealthyChain.headers["cache-control"]?.includes("no-store"),true);
+
+    const a18WrongCycle=await snapshotRegistryApp.inject({
+      method:"GET",
+      url:`/api/v1/tenants/${tenantId}/planting-cycles/${betaCycleId}/plant-analysis/runs/${a7RunId}/advisories/${a7AdvisoryId}/followup-evaluations/${a7Evaluation.json().data.id}/verification-audits/integrity`,
+      headers
+    });
+    assert.equal(a18WrongCycle.statusCode,404);
+
+    assert.ok(adminPool,"A18 tamper-detection integration requires the isolated PostgreSQL admin URL");
+    const a18TamperClient=await adminPool.connect();
+    try{
+      await a18TamperClient.query("BEGIN");
+      await a18TamperClient.query("SELECT set_config('app.tenant_id',$1,true)",[tenantId]);
+      await a18TamperClient.query("SET LOCAL session_replication_role = 'replica'");
+
+      await a18TamperClient.query("SAVEPOINT a18_payload_tamper");
+      await a18TamperClient.query(
+        `UPDATE plant_analysis_verification_audits
+         SET verification_status='integrity_mismatch'
+         WHERE tenant_id=$1 AND evaluation_id=$2 AND verification_no=2`,
+        [tenantId,a7Evaluation.json().data.id]
+      );
+      const payloadTamper=await a18TamperClient.query(
+        `SELECT chain_status AS "chainStatus",anomaly_count AS "anomalyCount",anomalies
+         FROM plant_analysis_verification_audit_chain_integrity($1,$2)`,
+        [tenantId,a7Evaluation.json().data.id]
+      );
+      assert.equal(payloadTamper.rows[0].chainStatus,"tampered");
+      assert.equal(Number(payloadTamper.rows[0].anomalyCount),1);
+      assert.equal(payloadTamper.rows[0].anomalies[0].auditHashMatches,false);
+      await a18TamperClient.query("ROLLBACK TO SAVEPOINT a18_payload_tamper");
+
+      await a18TamperClient.query("SAVEPOINT a18_link_tamper");
+      await a18TamperClient.query(
+        `UPDATE plant_analysis_verification_audits
+         SET previous_audit_hash=repeat('0',64)
+         WHERE tenant_id=$1 AND evaluation_id=$2 AND verification_no=2`,
+        [tenantId,a7Evaluation.json().data.id]
+      );
+      const linkTamper=await a18TamperClient.query(
+        `SELECT chain_status AS "chainStatus",anomaly_count AS "anomalyCount",anomalies
+         FROM plant_analysis_verification_audit_chain_integrity($1,$2)`,
+        [tenantId,a7Evaluation.json().data.id]
+      );
+      assert.equal(linkTamper.rows[0].chainStatus,"tampered");
+      assert.equal(Number(linkTamper.rows[0].anomalyCount),1);
+      assert.equal(linkTamper.rows[0].anomalies[0].previousHashMatches,false);
+      await a18TamperClient.query("ROLLBACK TO SAVEPOINT a18_link_tamper");
+
+      await a18TamperClient.query("SAVEPOINT a18_sequence_gap");
+      await a18TamperClient.query(
+        `UPDATE plant_analysis_verification_audits
+         SET verification_no=3
+         WHERE tenant_id=$1 AND evaluation_id=$2 AND verification_no=2`,
+        [tenantId,a7Evaluation.json().data.id]
+      );
+      const sequenceGap=await a18TamperClient.query(
+        `SELECT chain_status AS "chainStatus",anomaly_count AS "anomalyCount",anomalies
+         FROM plant_analysis_verification_audit_chain_integrity($1,$2)`,
+        [tenantId,a7Evaluation.json().data.id]
+      );
+      assert.equal(sequenceGap.rows[0].chainStatus,"tampered");
+      assert.equal(Number(sequenceGap.rows[0].anomalyCount),1);
+      assert.equal(sequenceGap.rows[0].anomalies[0].sequenceMatches,false);
+      await a18TamperClient.query("ROLLBACK TO SAVEPOINT a18_sequence_gap");
+      await a18TamperClient.query("COMMIT");
+    }catch(error){
+      await a18TamperClient.query("ROLLBACK").catch(()=>undefined);
+      throw error;
+    }finally{
+      a18TamperClient.release();
+    }
 
     const a17MutationConflict=await snapshotRegistryApp.inject({
       method:"POST",
@@ -2048,6 +2134,7 @@ test("cultivation lifecycle enforces crop ownership, transitions, observations a
     if(outcomeEvaluationApp) await outcomeEvaluationApp.close();
     await app.close();
     await pool.end();
+    if(adminPool) await adminPool.end();
     if (previous.issuer === undefined) delete process.env.AUTH_ISSUER; else process.env.AUTH_ISSUER = previous.issuer;
     if (previous.audience === undefined) delete process.env.AUTH_AUDIENCE; else process.env.AUTH_AUDIENCE = previous.audience;
     if (previous.jwks === undefined) delete process.env.AUTH_JWKS_URL; else process.env.AUTH_JWKS_URL = previous.jwks;
