@@ -72,7 +72,7 @@ function isObject(value: unknown): value is JsonObject {
 
 function canonicalizeJcs(value: unknown): string {
   if (value === null) return "null";
-  if (typeof value === "string" || typeof value === "boolean") return JSON.stringify(value);
+  if (typeof value === "string" || typeof value === "boolean") return JSON.stringify(value) as string;
   if (typeof value === "number") {
     if (!Number.isFinite(value) || !Number.isSafeInteger(value)) {
       throw new Error("JCS_NUMBER_OUT_OF_SUPPORTED_RANGE");
