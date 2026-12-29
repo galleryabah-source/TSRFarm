@@ -765,4 +765,149 @@ export async function registerPlantAnalysisRunLedgerRoutes(
       }
     )
   );
+  app.get<{Params:{tenantId:string;cycleId:string;runId:string}}>(
+    "/api/v1/tenants/:tenantId/planting-cycles/:cycleId/plant-analysis/runs/:runId/reproducibility-manifest",
+    {schema:{params:{
+      type:"object",required:["tenantId","cycleId","runId"],additionalProperties:false,
+      properties:{tenantId:uuid,cycleId:uuid,runId:uuid}
+    }}},
+    (req,reply)=>withTenantContext(
+      req,reply,pool,req.params.tenantId,"plant_health:read",
+      async(client,actor)=>{
+        const source=await client.query<{
+          id:string;cycleId:string;snapshotId:string;runContractVersion:string;
+          snapshotSchemaVersion:string;snapshotAssemblerVersion:string;a2ContractVersion:string;
+          asOfDate:string;engineVersion:string;analysisStatus:string;snapshotSha256:string;
+          inputSha256:string;a2ResultSha256:string;ruleSetManifestSha256:string;resultSha256:string;
+          a2ResultDocument:unknown;ruleSetManifest:unknown;result:unknown;createdAt:Date|string;
+          snapshotContentSha256:string;snapshotDocument:unknown;snapshotSchema:string;
+          snapshotAssembler:string;snapshotAsOfDate:string;
+        }>(`
+          SELECT r.id,r.planting_cycle_id AS "cycleId",r.evidence_snapshot_id AS "snapshotId",
+            r.run_contract_version AS "runContractVersion",
+            r.snapshot_schema_version AS "snapshotSchemaVersion",
+            r.snapshot_assembler_version AS "snapshotAssemblerVersion",
+            r.a2_contract_version AS "a2ContractVersion",r.as_of_date::text AS "asOfDate",
+            r.engine_version AS "engineVersion",r.analysis_status AS "analysisStatus",
+            btrim(r.snapshot_sha256) AS "snapshotSha256",btrim(r.input_sha256) AS "inputSha256",
+            btrim(r.a2_result_sha256) AS "a2ResultSha256",
+            btrim(r.rule_set_manifest_sha256) AS "ruleSetManifestSha256",
+            btrim(r.result_sha256) AS "resultSha256",
+            r.a2_result_document AS "a2ResultDocument",r.rule_set_manifest AS "ruleSetManifest",
+            r.result_document AS result,r.created_at AS "createdAt",
+            btrim(s.content_sha256) AS "snapshotContentSha256",
+            s.snapshot_document AS "snapshotDocument",s.schema_version AS "snapshotSchema",
+            s.assembler_version AS "snapshotAssembler",s.as_of_date::text AS "snapshotAsOfDate"
+          FROM plant_analysis_runs r
+          JOIN plant_analysis_evidence_snapshots s
+            ON s.tenant_id=r.tenant_id AND s.planting_cycle_id=r.planting_cycle_id
+             AND s.id=r.evidence_snapshot_id
+          WHERE r.tenant_id=$1 AND r.planting_cycle_id=$2 AND r.id=$3
+        `,[actor.tenantId,req.params.cycleId,req.params.runId]);
+        const run=source.rows[0];
+        if(!run)return notFound;
+
+        const snapshotDigest=sha256(canonicalJson(run.snapshotDocument));
+        const a2Digest=sha256(canonicalJson(run.a2ResultDocument));
+        const ruleManifestDigest=sha256(canonicalJson(run.ruleSetManifest));
+        const resultDocument=record(run.result);
+        const resultWithoutDigest=resultDocument?Object.fromEntries(
+          Object.entries(resultDocument).filter(([key])=>key!=="resultSha256")
+        ):null;
+        const resultDigest=resultWithoutDigest?sha256(canonicalJson(resultWithoutDigest)):"";
+        const expectedInputDigest=sha256(canonicalJson({
+          runContractVersion:run.runContractVersion,
+          tenantId:actor.tenantId,cycleId:run.cycleId,snapshotId:run.snapshotId,
+          snapshotSha256:run.snapshotSha256,snapshotSchemaVersion:run.snapshotSchemaVersion,
+          snapshotAssemblerVersion:run.snapshotAssemblerVersion,asOfDate:run.asOfDate,
+          a2ContractVersion:run.a2ContractVersion,engineVersion:run.engineVersion,
+          a2ResultSha256:run.a2ResultSha256,ruleSetManifestSha256:run.ruleSetManifestSha256
+        }));
+        const integrityChecks=[
+          {code:"snapshot_document_sha256",status:snapshotDigest===run.snapshotContentSha256&&snapshotDigest===run.snapshotSha256?"pass":"fail"},
+          {code:"snapshot_registry_identity",status:run.snapshotSchema===run.snapshotSchemaVersion&&run.snapshotAssembler===run.snapshotAssemblerVersion&&run.snapshotAsOfDate===run.asOfDate?"pass":"fail"},
+          {code:"a2_result_sha256",status:a2Digest===run.a2ResultSha256?"pass":"fail"},
+          {code:"rule_set_manifest_sha256",status:ruleManifestDigest===run.ruleSetManifestSha256?"pass":"fail"},
+          {code:"input_sha256",status:expectedInputDigest===run.inputSha256?"pass":"fail"},
+          {code:"result_sha256",status:resultDigest===run.resultSha256&&resultDocument?.resultSha256===run.resultSha256?"pass":"fail"},
+          {code:"run_document_identity",status:resultDocument?.tenantId===actor.tenantId&&resultDocument?.cycleId===run.cycleId&&resultDocument?.snapshotId===run.snapshotId&&resultDocument?.engineVersion===run.engineVersion&&resultDocument?.analysisStatus===run.analysisStatus?"pass":"fail"}
+        ];
+        const [reviews,advisories,evaluations,audits]=await Promise.all([
+          client.query(`SELECT id,review_contract_version AS "contractVersion",
+            btrim(reviewed_result_sha256) AS "reviewedResultSha256",decision,
+            btrim(review_sha256) AS "reviewSha256",reviewed_at AS "reviewedAt"
+            FROM plant_analysis_reviews WHERE tenant_id=$1 AND planting_cycle_id=$2 AND analysis_run_id=$3
+            ORDER BY reviewed_at,id LIMIT 101`,[actor.tenantId,run.cycleId,run.id]),
+          client.query(`SELECT id,review_id AS "reviewId",policy_version AS "policyVersion",
+            risk_class AS "riskClass",action,btrim(advisory_sha256) AS "advisorySha256",
+            status,created_at AS "createdAt"
+            FROM plant_analysis_advisories WHERE tenant_id=$1 AND planting_cycle_id=$2 AND analysis_run_id=$3
+            ORDER BY created_at,id LIMIT 101`,[actor.tenantId,run.cycleId,run.id]),
+          client.query(`SELECT e.id,e.advisory_id AS "advisoryId",
+            e.followup_observation_id AS "followupObservationId",e.revision_no AS "revisionNo",
+            e.supersedes_evaluation_id AS "supersedesEvaluationId",
+            e.evidence_schema_version AS "evidenceSchemaVersion",btrim(e.evidence_hash) AS "evidenceHash",
+            e.outcome,e.evaluated_at AS "evaluatedAt",btrim(e.request_hash) AS "requestHash",
+            continuity.root_evaluation_id AS "rootEvaluationId",
+            continuity.revision_count AS "revisionCount",continuity.bridge_count AS "bridgeCount",
+            continuity.anomaly_count AS "anomalyCount",continuity.continuity_status AS "continuityStatus"
+            FROM plant_analysis_advisory_followup_evaluations e
+            LEFT JOIN LATERAL plant_analysis_verification_revision_continuity($1,e.id) continuity ON true
+            WHERE e.tenant_id=$1 AND e.planting_cycle_id=$2 AND e.analysis_run_id=$3
+            ORDER BY e.advisory_id,e.followup_observation_id,e.revision_no,e.id LIMIT 201`,
+            [actor.tenantId,run.cycleId,run.id]),
+          client.query(`SELECT id,evaluation_id AS "evaluationId",verification_no AS "verificationNo",
+            verification_status AS "verificationStatus",verifier_version AS "verifierVersion",
+            evidence_schema_version AS "evidenceSchemaVersion",btrim(evidence_hash) AS "evidenceHash",
+            btrim(previous_audit_hash) AS "previousAuditHash",btrim(audit_hash) AS "auditHash",
+            verified_at AS "verifiedAt",checks
+            FROM plant_analysis_verification_audits
+            WHERE tenant_id=$1 AND planting_cycle_id=$2 AND analysis_run_id=$3
+            ORDER BY evaluation_id,verification_no,id LIMIT 501`,
+            [actor.tenantId,run.cycleId,run.id])
+        ]);
+        const evaluationIds=evaluations.rows.slice(0,200).map((item:{id:string})=>item.id);
+        const bridges=evaluationIds.length?await client.query(`SELECT id,previous_evaluation_id AS "previousEvaluationId",
+          current_evaluation_id AS "currentEvaluationId",previous_revision_no AS "previousRevisionNo",
+          current_revision_no AS "currentRevisionNo",previous_audit_id AS "previousAuditId",
+          current_audit_id AS "currentAuditId",btrim(previous_audit_hash) AS "previousAuditHash",
+          btrim(current_audit_hash) AS "currentAuditHash",btrim(bridge_hash) AS "bridgeHash"
+          FROM plant_analysis_verification_revision_bridges
+          WHERE tenant_id=$1 AND current_evaluation_id=ANY($2::uuid[])
+          ORDER BY current_revision_no,id LIMIT 201`,[actor.tenantId,evaluationIds]):{rows:[] as unknown[]};
+        const truncated={
+          reviews:reviews.rows.length>100,advisories:advisories.rows.length>100,
+          evaluations:evaluations.rows.length>200,audits:audits.rows.length>500,
+          revisionBridges:bridges.rows.length>200
+        };
+        const core={
+          manifestVersion:"a20-plant-analysis-reproducibility-v1",
+          subject:{tenantId:actor.tenantId,cycleId:run.cycleId,analysisRunId:run.id},
+          sourceArtifacts:{
+            evidenceSnapshot:{id:run.snapshotId,sha256:run.snapshotSha256,schemaVersion:run.snapshotSchemaVersion,assemblerVersion:run.snapshotAssemblerVersion,asOfDate:run.asOfDate},
+            analysisRun:{id:run.id,contractVersion:run.runContractVersion,engineVersion:run.engineVersion,analysisStatus:run.analysisStatus,inputSha256:run.inputSha256,a2ResultSha256:run.a2ResultSha256,ruleSetManifestSha256:run.ruleSetManifestSha256,resultSha256:run.resultSha256},
+            ruleSetRevisions:Array.isArray(run.ruleSetManifest)?run.ruleSetManifest:[],
+            humanReviews:reviews.rows.slice(0,100),
+            advisories:advisories.rows.slice(0,100),
+            followupEvaluations:evaluations.rows.slice(0,200),
+            verificationAudits:audits.rows.slice(0,500),
+            revisionBridges:bridges.rows.slice(0,200)
+          },
+          integrity:{status:integrityChecks.every(item=>item.status==="pass")?"verified":"integrity_mismatch",checks:integrityChecks},
+          replayability:{
+            status:"blocked_missing_engine_artifact_identity",
+            engineVersion:run.engineVersion,
+            sourceCommitSha:null,buildArtifactSha256:null,
+            explanation:"Engine version is recorded, but the immutable run ledger does not yet bind a source commit and build-artifact digest. Exact historical engine replay is therefore not claimed."
+          },
+          completeness:{truncated,complete:Object.values(truncated).every(value=>!value)}
+        };
+        const manifestSha256=sha256(canonicalJson(core));
+        reply.header("cache-control","no-store");
+        reply.header("content-type","application/json; charset=utf-8");
+        return{body:{data:{...core,manifestSha256}}};
+      }
+    )
+  );
+
 }

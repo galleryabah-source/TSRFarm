@@ -436,3 +436,13 @@ Review records persist reviewer membership, role, rationale, selected candidate/
 - Integration tests cover two-revision continuity and bridge-hash tampering in a rollback-only transaction.
 - No revision can be marked intact merely because a bridge exists; missing audit history is incomplete and any broken bridge/internal chain is tampered.
 - Audit records and bridges remain append-only. No AI diagnosis activation, treatment execution, merge, production migration or deployment.
+
+### A20 — Plant Analysis Reproducibility Manifest — 2026-12-29
+
+- Adds a deterministic, read-only manifest endpoint for an immutable analysis run.
+- Recomputes the A1 snapshot document digest, A2 result digest, governed rule manifest digest, run input digest and result digest from persisted artifacts.
+- Exports bounded references and hashes for the snapshot, run, rule revisions, human reviews, advisories, follow-up evaluation revisions, A17 verification events and A19 revision bridges.
+- Includes per-artifact integrity checks, explicit truncation indicators and a manifest SHA-256 digest.
+- Tenant authorization and exact cycle/run scoping apply; response is no-store and performs no database writes.
+- The current run ledger records engine version but not immutable source commit/build-artifact digest. The manifest therefore reports historical engine replay as blocked; it does not claim exact re-execution.
+- No production migration, diagnosis activation, treatment execution, merge or deployment.

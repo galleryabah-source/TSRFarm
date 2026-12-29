@@ -283,6 +283,36 @@ test("cultivation lifecycle enforces crop ownership, transitions, observations a
     assert.equal(reviewHistory.json().data.length, 1);
     assert.equal(reviewHistory.json().data[0].reviewSha256, agronomistReview.json().data.reviewSha256);
 
+    const reproducibilityManifestPath=`/api/v1/tenants/${tenantId}/planting-cycles/${cycleId}/plant-analysis/runs/${analysisRunId}/reproducibility-manifest`;
+    const reproducibilityManifest=await snapshotRegistryApp.inject({
+      method:"GET",url:reproducibilityManifestPath,headers
+    });
+    assert.equal(reproducibilityManifest.statusCode,200);
+    assert.equal(reproducibilityManifest.json().data.manifestVersion,"a20-plant-analysis-reproducibility-v1");
+    assert.equal(reproducibilityManifest.json().data.integrity.status,"verified");
+    assert.ok(reproducibilityManifest.json().data.integrity.checks.every(
+      (check:{status:string})=>check.status==="pass"
+    ));
+    assert.equal(reproducibilityManifest.json().data.sourceArtifacts.humanReviews.length,1);
+    assert.equal(reproducibilityManifest.json().data.sourceArtifacts.humanReviews[0].reviewSha256,
+      agronomistReview.json().data.reviewSha256);
+    assert.equal(reproducibilityManifest.json().data.completeness.complete,true);
+    assert.equal(reproducibilityManifest.json().data.replayability.status,"blocked_missing_engine_artifact_identity");
+    assert.match(reproducibilityManifest.json().data.manifestSha256,/^[0-9a-f]{64}$/);
+    assert.equal(reproducibilityManifest.headers["cache-control"]?.includes("no-store"),true);
+    const reproducibilityManifestReplay=await snapshotRegistryApp.inject({
+      method:"GET",url:reproducibilityManifestPath,headers
+    });
+    assert.equal(reproducibilityManifestReplay.statusCode,200);
+    assert.equal(reproducibilityManifestReplay.json().data.manifestSha256,
+      reproducibilityManifest.json().data.manifestSha256);
+    const reproducibilityManifestWrongCycle=await snapshotRegistryApp.inject({
+      method:"GET",
+      url:`/api/v1/tenants/${tenantId}/planting-cycles/${betaCycleId}/plant-analysis/runs/${analysisRunId}/reproducibility-manifest`,
+      headers
+    });
+    assert.equal(reproducibilityManifestWrongCycle.statusCode,404);
+
     const advisoryPayload={
       clientMutationId:"f7000000-0000-4000-8000-000000000001",
       reviewId:agronomistReview.json().data.id,

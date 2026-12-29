@@ -1,7 +1,7 @@
 # TSRFARM — Route Authorization Matrix
 
 **Snapshot:** `integration/tsrfarm-plant-health-effectiveness`, 2026-12-24  
-**Status:** 115 route patterns are registered, including A1 immutable evidence snapshots, A2 governed knowledge matching, A3 immutable analysis runs and A4 human review ledger; full route × role × method × object integration acceptance remains OPEN.  
+**Status:** 116 route patterns are registered, including A1 immutable evidence snapshots, A2 governed knowledge matching, A3 immutable analysis runs and A4 human review ledger; full route × role × method × object integration acceptance remains OPEN.  
 **Purpose:** Enumerate every registered API route in the current API composition and bind it to its authentication, permission and object-scope requirements.
 
 This matrix is derived from route registration in `apps/api/src/app.ts` and route modules. It is not proof that every authorization branch has passing adversarial integration coverage. Update this inventory whenever a route is added, removed or changes its permission contract.
@@ -61,6 +61,7 @@ This matrix is derived from route registration in `apps/api/src/app.ts` and rout
 | GET | `/api/v1/tenants/:tenantId/planting-cycles/:cycleId/plant-analysis/evidence-snapshots/:snapshotId` | OIDC + active membership | `plant_health:read` | Reads exact immutable snapshot by tenant, cycle and snapshot ID; no storage paths or cross-tenant lookup |
 | POST | `/api/v1/tenants/:tenantId/planting-cycles/:cycleId/plant-analysis/evidence-snapshots/:snapshotId/runs` | OIDC + active membership | `plant_health:assess` | Executes deterministic A2/A3 against one exact immutable snapshot; records input/result hashes, engine version and exact published rule manifest in append-only ledger |
 | GET | `/api/v1/tenants/:tenantId/planting-cycles/:cycleId/plant-analysis/runs` | OIDC + active membership | `plant_health:read` | Lists the latest bounded analysis-run metadata for one tenant cycle; validates limit 1–25 and returns no cross-tenant records |
+| GET | `/api/v1/tenants/:tenantId/planting-cycles/:cycleId/plant-analysis/runs/:runId/reproducibility-manifest` | OIDC + active membership | `plant_health:read` | Read-only deterministic A20 manifest; recomputes snapshot/A2/rule/input/result hashes, includes bounded review/advisory/follow-up/audit references, no-store; exact tenant/cycle/run scope. Historical engine replay is not claimed without immutable build identity. |
 | POST | `/api/v1/tenants/:tenantId/planting-cycles/:cycleId/plant-analysis/runs/:runId/reviews` | OIDC + active membership | `plant_health:review` (agronomist only) | Appends a review bound to exact immutable run result hash; candidate/evidence IDs must exist in run; creator cannot review own run |
 | GET | `/api/v1/tenants/:tenantId/planting-cycles/:cycleId/plant-analysis/runs/:runId/reviews` | OIDC + active membership | `plant_health:read` | Reads bounded immutable review history for exact tenant/cycle/run identity |
 | GET | `/api/v1/tenants/:tenantId/planting-cycles/:cycleId/plant-analysis/evidence-snapshots/:snapshotId/runs/:runId` | OIDC + active membership | `plant_health:read` | Reads immutable run, A2 provenance, rule-set manifest and differential result by tenant/cycle/snapshot/run identity |
