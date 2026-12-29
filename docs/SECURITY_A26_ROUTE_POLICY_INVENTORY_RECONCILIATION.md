@@ -418,3 +418,14 @@ Reviewed `database/tests/tenant_rls_catalog_smoke.sql` and `database/tests/tenan
 ### Exact-head CI confirmation — 29 December 2026
 
 GitHub Actions runs associated with candidate commit `a2a20da74e5060a6365a23f4675169404156372a` are completed successfully for all four workflows: API checks, Database checks, OCI build identity checks, and Local staging rehearsal. This confirms workflow success for this exact candidate, not security acceptance. The verification-audit POST permission concern on route #88 remains open and requires an explicit role-policy decision before runtime authorization can be changed.
+
+### Route #88 focused handler and test review — 29 December 2026
+
+A direct review of `apps/api/src/routes/plant-analysis-verification-audits.ts`, `apps/api/src/auth/tenant-context.ts`, and the verification-audit section of `apps/api/test/cultivation.integration.test.ts` confirms:
+
+- The POST handler calls `withTenantContext` with `plant_health:read`; the three GET handlers use the same permission, which is appropriate for read endpoints.
+- `roleCan` grants `plant_health:read` to all six declared roles. Consequently, all six roles pass the common role-permission gate for POST; this is an implementation fact, not a conclusion about intended policy.
+- The currently inspected integration path creates and replays an audit using the owner token. It includes foreign-tenant probes for integrity and history, but does not include a role matrix for POST or a denied-write state/audit invariance check.
+- The append itself is transaction-scoped, uses a tenant-scoped ledger query, and relies on database append-only/hash-chain controls. These properties do not establish least-privilege authorization at the HTTP boundary.
+
+No code or permission was changed. Acceptance requires a product policy decision, followed by positive and negative role cases, database/audit invariance on denied requests, and exact-head CI. Until then route #88 remains an explicit open finding.
