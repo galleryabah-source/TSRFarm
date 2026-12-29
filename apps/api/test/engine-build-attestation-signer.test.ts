@@ -99,7 +99,7 @@ test("rejects a source commit that differs from the verified OIDC identity", () 
 
 test("rejects a non-push identity and an invalid run attempt", () => {
   assert.throws(
-    () => sign({ identity: { ...identity, eventName: "pull_request" as "push" } }),
+    () => sign({ identity: { ...identity, eventName: "pull_request" as unknown as "push" } }),
     /ATTESTATION_SOURCE_IDENTITY_MISMATCH/
   );
   assert.throws(
@@ -116,6 +116,17 @@ test("rejects artifact digest and immutable URI mismatch", () => {
   assert.throws(
     () => sign({ buildArtifactDigest: "not-a-digest" }),
     /ATTESTATION_ARTIFACT_IDENTITY_INVALID/
+  );
+});
+
+test("rejects forged OIDC identity fields at the signer boundary", () => {
+  assert.throws(
+    () => sign({ identity: { ...identity, issuer: "https://attacker.example" as typeof identity.issuer } }),
+    /ATTESTATION_SOURCE_IDENTITY_MISMATCH/
+  );
+  assert.throws(
+    () => sign({ identity: { ...identity, subject: "repo:attacker/repo:environment:plant-analysis-release" } }),
+    /ATTESTATION_SOURCE_IDENTITY_MISMATCH/
   );
 });
 
