@@ -134,7 +134,7 @@ test("fails closed when source identity differs from the embedded build-info", (
 
 test("fails closed when the Ed25519 signature is tampered", () => {
   const row = makeRow();
-  row.attestation_signature = "A" + row.attestation_signature.slice(1);
+  row.attestation_signature = (row.attestation_signature[0] === "A" ? "B" : "A") + row.attestation_signature.slice(1);
   const result = verify(row);
   assert.deepEqual(result, { status: "blocked", reasonCode: "ATTESTATION_SIGNATURE_INVALID" });
 });
