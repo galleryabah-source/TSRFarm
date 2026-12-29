@@ -31,6 +31,15 @@ BEGIN
   ) THEN
     RAISE EXCEPTION 'Analysis run immutability trigger is missing';
   END IF;
+  IF NOT EXISTS (
+    SELECT 1 FROM pg_trigger
+    WHERE tgname='plant_analysis_run_engine_build_identity_guard' AND NOT tgisinternal
+  ) THEN
+    RAISE EXCEPTION 'Analysis run engine-build identity guard is missing';
+  END IF;
+  IF has_function_privilege('app_runtime','tsrfarm.guard_plant_analysis_run_engine_build_identity()','EXECUTE') THEN
+    RAISE EXCEPTION 'Runtime must not execute the internal engine-build trigger function directly';
+  END IF;
 END;
 $run_ledger_catalog$;
 
@@ -188,6 +197,23 @@ BEGIN
     WHERE client_mutation_id='f9100000-0000-4000-8000-000000000001';
     RAISE EXCEPTION 'Analysis run delete unexpectedly succeeded';
   EXCEPTION WHEN SQLSTATE '55000' THEN NULL;
+  END;
+  BEGIN
+    INSERT INTO plant_analysis_runs (
+      tenant_id,planting_cycle_id,evidence_snapshot_id,run_contract_version,
+      snapshot_schema_version,snapshot_assembler_version,a2_contract_version,as_of_date,engine_version,
+      analysis_status,client_mutation_id,snapshot_sha256,input_sha256,a2_result_sha256,
+      rule_set_manifest_sha256,result_sha256,a2_result_document,rule_set_manifest,
+      result_document,created_by_membership_id
+    ) SELECT tenant_id,planting_cycle_id,evidence_snapshot_id,run_contract_version,
+      snapshot_schema_version,snapshot_assembler_version,a2_contract_version,as_of_date,engine_version,
+      analysis_status,'fa300000-0000-4000-8000-000000000001',snapshot_sha256,input_sha256,
+      a2_result_sha256,rule_set_manifest_sha256,result_sha256,a2_result_document,
+      rule_set_manifest,result_document,created_by_membership_id
+      FROM plant_analysis_runs
+      WHERE tenant_id='f1100000-0000-4000-8000-000000000001';
+    RAISE EXCEPTION 'Run without admitted engine identity unexpectedly succeeded';
+  EXCEPTION WHEN check_violation THEN NULL;
   END;
   BEGIN
     INSERT INTO plant_analysis_runs (
