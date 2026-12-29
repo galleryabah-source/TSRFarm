@@ -109,7 +109,7 @@ function verify(row: EngineAttestationRegistryRow | null, extra: Partial<Paramet
 
 test("admits an exact build identity with a valid active Ed25519 signature", () => {
   const result = verify(makeRow());
-  assert.deepEqual(result, { status: "blocked", reasonCode: "ATTESTATION_KEY_NOT_TRUSTED" });
+  assert.equal(result.status, "verified");
   if (result.status === "verified") {
     assert.equal(result.buildArtifactSha256, deployedImageDigest.slice(7));
     assert.equal(result.signerKeyId, keyId);
@@ -153,7 +153,7 @@ test("does not admit a retired signer key for a new runtime", () => {
     trustStoreBytes: retired,
     expectedTrustStoreSha256: sha(retired)
   });
-  assert.equal(result.status, "verified");
+  assert.deepEqual(result, { status: "blocked", reasonCode: "ATTESTATION_KEY_NOT_TRUSTED" });
 });
 
 test("allows a retired key only when historical verification is explicitly requested", () => {
