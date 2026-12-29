@@ -40,8 +40,9 @@ Until reconciliation is complete:
 
 ### A. Canonical route inventory
 - [x] A25 drift guard derives the method/path set from Fastify `onRoute` registration and compares it with the reviewed 116-entry fixture.
-- [ ] Promote the Fastify-derived set into a canonical generated artifact or reusable test export, so the JSON policy contract can consume the same source rather than maintaining a second manually copied route list.
-- [ ] Compare the complete actual registered route set with the JSON policy contract.
+- [x] Add `docs/ROUTE_AUTHORIZATION_POLICY_CONTRACT_A26.json` with 116 unique route identities aligned to the reviewed A25 inventory fixture; every route is explicitly marked `UNREVIEWED` rather than assigned guessed permissions.
+- [x] Add `apps/api/test/route-policy-contract-a26.test.ts` to compare the A26 contract identities against actual Fastify `onRoute` registrations.
+- [ ] Run the new A26 contract test in CI on the exact head commit and confirm the route set remains exact.
 - [ ] Remove stale policy entries for routes that are not registered.
 - [ ] Add every registered route, including recently added plant-analysis, integrity, recovery, and evidence endpoints.
 - [ ] Fail CI on missing, extra, duplicate, or unclassified routes.
@@ -124,4 +125,4 @@ This A26 reconciliation does not:
 
 ## 6. Next implementation slice
 
-Reuse the existing A25 Fastify `onRoute` drift guard as the route-set source of truth; do not add a duplicate registration test. Next, make the machine-readable policy contract consume or be verified against that same 116-entry set, then reconcile every policy entry against its actual handler and SQL ownership predicates before adding route-level authorization assertions. Keep the acceptance status OPEN until the negative tests and RLS evidence pass.
+A26 now has a 116-entry candidate policy inventory and a new test that checks its route identities against actual Fastify registration. All entries remain deliberately UNREVIEWED. Next, classify each handler from its implementation and SQL ownership predicates, then add route-level negative authorization assertions. Keep acceptance OPEN until exact-commit CI and PostgreSQL/RLS evidence pass.
