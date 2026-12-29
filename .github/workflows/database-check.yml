@@ -203,6 +203,9 @@ jobs:
       - name: Verify actual LOGIN worker identity and concurrent claim fencing
         run: bash scripts/staging/test-cime-worker-login-concurrency.sh
 
+      - name: Verify actual LOGIN outbox dispatcher concurrency and owner fencing
+        run: bash scripts/staging/test-cime-outbox-login-concurrency.sh
+
       - name: Load offline crop encyclopedia starter data
         run: psql -v ON_ERROR_STOP=1 -f database/seeds/0001_indonesia_horticulture_starter.sql
 
