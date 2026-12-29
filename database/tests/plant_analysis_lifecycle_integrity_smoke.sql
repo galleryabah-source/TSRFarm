@@ -9,7 +9,8 @@ DECLARE
     'plant_analysis_advisories',
     'plant_analysis_advisory_events',
     'plant_analysis_advisory_followup_links',
-    'plant_analysis_advisory_followup_evaluations'
+    'plant_analysis_advisory_followup_evaluations',
+    'plant_analysis_verification_audits'
   ];
   required_fk record;
   required_trigger record;
@@ -56,7 +57,9 @@ BEGIN
       ('plant_analysis_advisory_followup_evaluations','plant_analysis_advisories'),
       ('plant_analysis_advisory_followup_evaluations','observations'),
       ('plant_analysis_advisory_followup_evaluations','plant_analysis_advisory_followup_links'),
-      ('plant_analysis_advisory_followup_evaluations','tenant_memberships')
+      ('plant_analysis_advisory_followup_evaluations','tenant_memberships'),
+      ('plant_analysis_verification_audits','plant_analysis_advisory_followup_evaluations'),
+      ('plant_analysis_verification_audits','tenant_memberships')
     ) AS expected(source_table,target_table)
   LOOP
     IF NOT EXISTS (
@@ -83,7 +86,8 @@ BEGIN
       ('plant_analysis_advisory_followup_evaluations','plant_analysis_advisory_followup_evaluation_immutable'),
       ('plant_analysis_advisory_followup_evaluations','plant_analysis_advisory_followup_evaluation_revision_guard'),
       ('plant_analysis_advisory_followup_evaluations','plant_analysis_advisory_followup_evidence_provenance_guard'),
-      ('plant_analysis_advisory_followup_evaluations','plant_analysis_advisory_followup_evaluation_link_guard')
+      ('plant_analysis_advisory_followup_evaluations','plant_analysis_advisory_followup_evaluation_link_guard'),
+      ('plant_analysis_verification_audits','plant_analysis_verification_audit_immutable')
     ) AS expected(table_name,trigger_name)
   LOOP
     IF NOT EXISTS (
@@ -140,7 +144,8 @@ BEGIN
     'plant_analysis_advisories',
     'plant_analysis_advisory_events',
     'plant_analysis_advisory_followup_links',
-    'plant_analysis_advisory_followup_evaluations'
+    'plant_analysis_advisory_followup_evaluations',
+    'plant_analysis_verification_audits'
   ] LOOP
     EXECUTE format('SELECT count(*) FROM tsrfarm.%I',relation_name);
     -- The catalog and grant checks above prove the role has SELECT; FORCE RLS
