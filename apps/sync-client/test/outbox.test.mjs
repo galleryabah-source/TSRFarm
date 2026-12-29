@@ -15,8 +15,8 @@ test("flush acknowledges accepted and rejected operations", async () => {
   ]);
   const outbox = {
     async pending(){ return [...records.values()]; },
-    async acknowledge(id,ack){ records.set(id,{...records.get(id),status:ack.status==="accepted"?"accepted":"rejected"}); },
-    async defer(id,nextAttemptAt,lastError){ records.set(id,{...records.get(id),status:"pending",attempts:records.get(id).attempts+1,nextAttemptAt,lastError}); },
+    async acknowledge(id,ack){ records.set(id,{...records.get(id),status:ack.status==="accepted"?"accepted":"rejected"}); return true; },
+    async defer(id,nextAttemptAt,lastError){ records.set(id,{...records.get(id),status:"pending",attempts:records.get(id).attempts+1,nextAttemptAt,lastError}); return true; },
     async enqueue(item){ records.set(item.operationId,item); }
   };
   const result=await flushOutbox(outbox,async()=>[
@@ -50,8 +50,8 @@ test("malformed duplicate acknowledgement defers the whole batch without partial
   ]);
   const outbox = {
     async pending(){ return [...records.values()]; },
-    async acknowledge(id,ack){ records.set(id,{...records.get(id),status:ack.status}); },
-    async defer(id,nextAttemptAt,lastError){ records.set(id,{...records.get(id),status:"pending",attempts:records.get(id).attempts+1,nextAttemptAt,lastError}); },
+    async acknowledge(id,ack){ records.set(id,{...records.get(id),status:ack.status}); return true; },
+    async defer(id,nextAttemptAt,lastError){ records.set(id,{...records.get(id),status:"pending",attempts:records.get(id).attempts+1,nextAttemptAt,lastError}); return true; },
     async enqueue(item){ records.set(item.operationId,item); }
   };
   const result=await flushOutbox(outbox,async()=>[
