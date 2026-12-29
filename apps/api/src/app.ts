@@ -122,7 +122,8 @@ export function buildApp(pool: Pool, configuredAdmissionGate?: EngineAdmissionGa
   app.get("/readyz", async (_request, reply) => {
     try {
       await pool.query("SELECT 1");
-      return { status: "ready", dependencies: { postgres: "ok" },\n        capabilities: { plantAnalysisEngine: admissionGate.status().status } };
+      return { status: "ready", dependencies: { postgres: "ok" },
+        capabilities: { plantAnalysisEngine: admissionGate.status().status } };
     } catch {
       return reply.code(503).send({
         status: "not_ready",
