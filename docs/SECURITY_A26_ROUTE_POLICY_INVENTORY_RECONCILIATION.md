@@ -304,3 +304,12 @@ The cultivation integration test now verifies both sides of the conditional asse
 For both denials, tenant-scoped `plant_health_assessments` and `audit_logs` counts are compared before and after and must remain unchanged. The existing field-worker AI-assisted differential path and agronomist expert-review path remain as positive controls.
 
 Explicit negative-test traceability is now **17/116 route identities (14.7%)**. CI is still required to execute these additions on the exact candidate commit.
+
+
+### CI failure triage and test isolation
+
+The exact-head API PostgreSQL integration run and disposable staging rehearsal on the prior candidate both failed in the same cultivation integration test at the post-bootstrap sync batch assertion: the endpoint returned HTTP 429 where the test expected 200. The workflow log shows 116/117 tests passed; the A26 route contract test and the operations integration test passed.
+
+The failure was caused by the test reusing one Fastify application instance for a long sequence of unrelated write requests. The process-local API write limiter correctly counted those requests in the same client bucket, so the later sync request hit the configured 60-request window. This was a test-fixture coupling issue, not evidence that the production rate limit should be raised or bypassed.
+
+The sync integration flow is now isolated in its own Fastify instance, preserving the production rate-limit policy while making the sync scenario independent of preceding test traffic. The updated test must still pass on the new exact commit before the issue can be closed.
