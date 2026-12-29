@@ -88,3 +88,14 @@ No signing key, secret, database login, external service, image publication, pro
 ## Migration sequencing
 
 This PR adds migration 0069 directly after A21 migration 0067. It does not include A22.5 runtime run-binding migration 0068, which remains isolated in PR #284. This avoids coupling the independent release-admission ledger to runtime activation and keeps existing run-ledger fixtures unchanged in this branch.
+
+## A22.4d — Trust-state regression coverage
+
+Additional verifier tests now exercise the trust-store lifecycle boundary:
+- active key verifies a valid admitted attestation;
+- retired key is blocked for current runtime admission;
+- retired key is accepted only when historical verification is explicitly requested;
+- a revoked/unpublished attestation represented as absent from the published projection fails closed;
+- trust-store bytes that differ from the pinned digest are rejected.
+
+These are deterministic synthetic-key tests. They do not rotate a production key, change the trust-store deployment, or write a revocation record. Operational key custody, scheduled rotation, emergency revocation and rollback remain external deployment gates.
