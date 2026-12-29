@@ -30,6 +30,9 @@ if (endpoint.protocol !== "https:" && !(process.env.NODE_ENV !== "production" &&
 if (!Number.isInteger(pollMs) || pollMs < 250 || pollMs > 60_000) throw new Error("CIME_OUTBOX_POLL_MS tidak valid.");
 if (!Number.isInteger(batchSize) || batchSize < 1 || batchSize > 10) throw new Error("CIME_OUTBOX_BATCH_SIZE harus 1–10.");
 if (!Number.isInteger(requestTimeoutMs) || requestTimeoutMs < 1000 || requestTimeoutMs > 60_000) throw new Error("CIME_OUTBOX_REQUEST_TIMEOUT_MS tidak valid.");
+// The dispatcher lease is 600 seconds. Keep the worst-case sequential batch
+// below half that window so ACKs do not routinely race lease expiry.
+if (batchSize * requestTimeoutMs > 300_000) throw new Error("CIME batch × request timeout harus maksimal 300000 ms agar lease 600 detik tetap aman.");
 
 const pool = new Pool({
   connectionString,
@@ -97,9 +100,14 @@ async function deliver(event: OutboxEvent): Promise<void> {
   } catch (error) {
     throw new DeliveryError(safeErrorCode(error), "Delivery endpoint request failed.", true);
   }
-  if (!response.ok) {
-    const retryable = response.status === 408 || response.status === 429 || response.status >= 500;
-    throw new DeliveryError(`DELIVERY_HTTP_${response.status}`, `Delivery endpoint returned HTTP ${response.status}.`, retryable);
+  const status = response.status;
+  const ok = response.ok;
+  // The response body is not part of the delivery contract; release the stream
+  // explicitly so keep-alive sockets are not held by unread payloads.
+  await response.body?.cancel().catch(() => undefined);
+  if (!ok) {
+    const retryable = status === 408 || status === 429 || status >= 500;
+    throw new DeliveryError(`DELIVERY_HTTP_${status}`, `Delivery endpoint returned HTTP ${status}.`, retryable);
   }
 }
 
