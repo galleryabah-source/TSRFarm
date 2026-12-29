@@ -588,3 +588,18 @@ Added 13 structured evidence items for routes #4, #5, #14–#18, #27–#29, #31�
 - Care calendar: role access, bounded date range and tenant isolation.
 
 The policy contract's test-title references were checked against the literal test declarations, including the costing suite's exact title. Routes #11 (GET costing-policy collection), #58 (GET cycle ledger collection) and #96–#98 (plant-health status/follow-up routes) remain without structured evidence because the reviewed excerpts did not yet establish matching route-level assertions. Route #88 remains a separate permission-policy blocker.
+
+### Plant-health follow-up evidence and remaining route-test gaps
+
+Added direct route evidence for:
+- #97 GET plant-health follow-ups: owner reads the persisted follow-up, outcome and linked treatment provenance.
+- #98 POST plant-health follow-ups: field-worker creation, idempotent replay and duplicate-evaluation rejection.
+
+The exact test declaration is `agricultural operations enforce role, assignment, cycle integrity and offline idempotency` in `operations.integration.test.ts`.
+
+Three routes still lack matching direct integration assertions in the reviewed test suites:
+- #11 GET production-costing-policy collection: the costing suite exercises create, detail, readiness, rules and decision evidence, but not collection GET.
+- #58 GET planting-cycle ledger: the operations suite exercises ledger POST, viewer write denial, foreign-cycle write denial and invalid source invariance, but not collection GET.
+- #96 PATCH plant-health-case status: reviewed cultivation/operations tests cover case creation, assessment and follow-up lifecycle, but no direct status PATCH assertion was found.
+
+Do not infer read-route coverage from a related POST test or infer status-transition coverage from creation/follow-up coverage. Add focused route tests with positive/negative role assertions and tenant-boundary checks before claiming these routes have integration evidence.
