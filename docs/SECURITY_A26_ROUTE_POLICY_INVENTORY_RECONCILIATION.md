@@ -168,3 +168,35 @@ The current A26 JSON contract contains 116 routes, 116 marked REVIEWED, zero UNR
 The current PR description and earlier checklist text contained stale interim counts (nine reviewed / 107 unreviewed) and an obsolete assertion that all 116 remained unreviewed. Those statements are superseded by the 116/116 classification recorded above. The historical notes are retained as chronology, not current status.
 
 **Next acceptance slice:** map existing integration tests to A26 route families; identify uncovered protected route families; add focused negative authorization and no-side-effect tests for those gaps; then execute the catalog and runtime RLS smoke suites with the non-owner runtime role on the exact candidate commit. Keep acceptance OPEN until that evidence is reviewed.
+
+
+## Negative-test coverage mapping — 29 December 2026
+
+This mapping is based on inspection of the named integration-test source files on the current branch. It is a **route-family evidence map**, not a claim that every method/path has an individual negative test. A test file is listed only where inspected assertions show relevant denial or isolation behavior.
+
+| A26 route family | Candidate evidence | Observed negative coverage | Assessment |
+|---|---|---|---|
+| Identity / membership | `identity.integration.test.ts`, `tenant.integration.test.ts`, `tenant-membership-lock.integration.test.ts` | Invalid issuer (401), suspended/deactivated user (403), membership/tenant suspension (403), issuer collision and membership locking | Partial; identity route itself is singular, but broader membership lock and tenant lifecycle checks are relevant cross-cutting evidence |
+| Farm / plot | `tenant.integration.test.ts` | Denied role writes preserve farm/plot and audit state; wrong parent-child IDs return 404; foreign-tenant resources hidden; downgraded/suspended membership denied | Strong for the covered farm/plot operations |
+| Cultivation / observations | `cultivation.integration.test.ts`, `tenant.integration.test.ts` | Cross-tenant cycle/plot/evidence probes, denied cycle and observation writes with no lifecycle/audit side effects, review role denial | Partial; map only those tested handlers, not every cycle subresource |
+| Care tasks / operations | `operations.integration.test.ts` | Denied cancel preserves task state and emits no success audit; foreign-tenant task/activity probes; denied stock/ledger operations and cross-tenant cycle write | Partial; care calendar, template, media and outcome routes need explicit route-level coverage mapping |
+| Production costing | `production-costing-policies.integration.test.ts` | Denied create/approval, owner-only decision denial, foreign tenant read/evidence hidden | Strong for selected policy operations; not every GET/POST path individually verified |
+| Plant-analysis lifecycle | `cultivation.integration.test.ts` | Cross-tenant evidence snapshot, knowledge, differential, snapshot, review, run and advisory probes; reviewer role denial; denied cycle writes preserve state | Partial; does not prove all follow-up, integrity-monitoring, and verification-audit endpoints |
+| Device administration / bootstrap | `devices.integration.test.ts` | Role-denied device/bootstrap operations preserve state; cross-tenant device/bootstrap probes; wrong membership device sync denied without timestamp mutation | Strong for covered device/bootstrap paths |
+| Sync push/pull | `devices.integration.test.ts`, `tenant.integration.test.ts` | Device credential/assignment mismatch and cross-tenant resource probes; sync-related tenant isolation | Partial; direct batch push and changes pull permission-denial coverage must be explicitly confirmed |
+| Recovery timeline/intelligence | No direct negative assertion identified in inspected test set | Not established | Gap |
+| Decision-support evidence | No direct negative assertion identified in inspected test set | Not established | Gap |
+| Care calendar/templates/outcomes/media | Existing broad operations tests do not establish denial coverage for every route in these modules | Not established per route family | Gap |
+| Plant-health cases and soil-health samples/results | No direct negative assertion identified in inspected test set | Not established | Gap |
+| Plant-analysis integrity monitoring and verification-audit routes | Existing lifecycle tests include some integrity evidence, but no direct authorization-denial assertion was identified for these route handlers | Not established | Gap |
+| Command center and farm-input inventory/receipt/consumption | Existing operations tests include related ledger/stock flows, but the inspected assertions do not establish a negative test for each farm-input route | Not established per route | Gap |
+
+### Evidence limits and next test targets
+
+1. The 116-route policy contract currently has **zero populated `negativeTest` identifiers**. Do not treat a module-level test file as proof for every route in that module.
+2. Prioritize new focused negative tests for the currently unestablished route families: command center, farm-input receipts/consumption, recovery timeline/intelligence, decision-support evidence, care calendar/templates/outcomes/media, plant-health cases, soil-health routes, integrity monitoring, and verification-audit authorization.
+3. For each new mutation-denial test, assert both domain-state invariance and absence of a success audit event. For reads, assert foreign-tenant objects are not disclosed (normally 404 where that is the API contract).
+4. Preserve current behavior while tests are added. In particular, do not silently change the `plant_health:read` permission on POST verification-audits; keep it as a separate least-privilege policy decision.
+5. PostgreSQL RLS smoke SQL files exist and the previous exact candidate's Database workflow passed, but the PR still needs explicit traceability from the CI job to the runtime role, test database, and table coverage before full RLS acceptance.
+
+**Current measured result:** 116/116 route policy classifications complete. Negative-test mapping has been completed at route-family level for this audit slice; uncovered route families are explicitly listed above. Per-route negative authorization acceptance remains OPEN.
