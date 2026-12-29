@@ -1105,6 +1105,16 @@ test("agricultural operations enforce role, assignment, cycle integrity and offl
     }
     const ledger=await app.inject({method:"POST",url:ledgerUrl,headers:headers(ownerToken),payload:ledgerPayload});
     assert.equal(ledger.statusCode,201);
+    const ledgerRead=await app.inject({method:"GET",url:ledgerUrl,headers:headers(viewerToken)});
+    assert.equal(ledgerRead.statusCode,200);
+    assert.ok(ledgerRead.json().data.some((item:{id:string;category:string})=>
+      item.id===ledger.json().data.id&&item.category==="harvest-sale"));
+    const foreignCycleLedgerRead=await app.inject({
+      method:"GET",url:`/api/v1/tenants/${tenantId}/planting-cycles/${betaCycleId}/ledger`,
+      headers:headers(ownerToken)
+    });
+    assert.equal(foreignCycleLedgerRead.statusCode,404,
+      "ledger read must reject a cycle owned by another tenant");
 
     // A harvest record from another cycle in the same tenant is not a valid
     // source for this cycle's ledger entry; reject before insert/audit.
