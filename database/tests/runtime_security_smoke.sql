@@ -880,6 +880,13 @@ BEGIN
         function_record.function_signature;
     END IF;
 
+    IF function_record.proname = 'link_plant_analysis_verification_revision_bridge_after_audit'
+       AND (NOT function_record.prosecdef
+         OR function_record.owner_name <> 'app_plant_analysis_bridge_writer') THEN
+      RAISE EXCEPTION 'A19 revision bridge trigger must use its dedicated SECURITY DEFINER owner: %',
+        function_record.function_signature;
+    END IF;
+
     IF function_record.proname NOT IN (
          'lock_active_tenant_membership',
          'lock_active_app_user',
@@ -897,6 +904,32 @@ BEGIN
         function_record.function_signature;
     END IF;
   END LOOP;
+
+  IF NOT EXISTS (
+    SELECT 1 FROM pg_roles
+    WHERE rolname = 'app_plant_analysis_bridge_writer'
+      AND NOT rolcanlogin AND NOT rolsuper AND NOT rolbypassrls
+      AND NOT rolcreatedb AND NOT rolcreaterole
+  ) THEN
+    RAISE EXCEPTION 'A19 revision bridge owner must be a restricted NOLOGIN role';
+  END IF;
+
+  IF NOT has_table_privilege('app_plant_analysis_bridge_writer',
+       'tsrfarm.plant_analysis_advisory_followup_evaluations', 'SELECT')
+     OR NOT has_table_privilege('app_plant_analysis_bridge_writer',
+       'tsrfarm.plant_analysis_verification_audits', 'SELECT')
+     OR NOT has_table_privilege('app_plant_analysis_bridge_writer',
+       'tsrfarm.plant_analysis_verification_revision_bridges', 'SELECT')
+     OR NOT has_table_privilege('app_plant_analysis_bridge_writer',
+       'tsrfarm.plant_analysis_verification_revision_bridges', 'INSERT')
+     OR has_table_privilege('app_plant_analysis_bridge_writer',
+       'tsrfarm.plant_analysis_verification_revision_bridges', 'UPDATE')
+     OR has_table_privilege('app_plant_analysis_bridge_writer',
+       'tsrfarm.plant_analysis_verification_revision_bridges', 'DELETE')
+     OR NOT has_function_privilege('app_plant_analysis_bridge_writer',
+       'tsrfarm.plant_analysis_verification_audit_sha256(jsonb)', 'EXECUTE') THEN
+    RAISE EXCEPTION 'A19 bridge owner privileges do not match the reviewed minimal capability';
+  END IF;
 
   IF audited_count <> 28 THEN
     RAISE EXCEPTION 'Expected twenty-eight audited trigger/identity/CIME/costing functions, found %', audited_count;
