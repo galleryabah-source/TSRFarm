@@ -603,3 +603,12 @@ Three routes still lack matching direct integration assertions in the reviewed t
 - #96 PATCH plant-health-case status: reviewed cultivation/operations tests cover case creation, assessment and follow-up lifecycle, but no direct status PATCH assertion was found.
 
 Do not infer read-route coverage from a related POST test or infer status-transition coverage from creation/follow-up coverage. Add focused route tests with positive/negative role assertions and tenant-boundary checks before claiming these routes have integration evidence.
+
+### Closing the three remaining route-evidence gaps
+
+Focused integration assertions have now been added for the three previously unmapped routes:
+- #11 GET costing-policy collection: viewer-positive collection read and explicit Beta-tenant empty-result assertion after Alpha policy creation.
+- #58 GET planting-cycle ledger: viewer-positive read of an owner-created harvest-sale entry and 404 for a foreign-tenant cycle.
+- #96 PATCH plant-health case status: viewer denial with status/audit invariance, owner transition to monitoring, agronomist resolution with required summary, rejection of invalid terminal transition, and foreign-cycle 404.
+
+The tests were added to the existing production-costing, operations and cultivation integration suites. Structured evidence is now mapped to every A26 route identity. This establishes traceability to assertions; exact-head CI must still pass before the evidence is accepted as executed.
