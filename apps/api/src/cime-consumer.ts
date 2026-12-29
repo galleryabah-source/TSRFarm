@@ -170,8 +170,9 @@ const server = createServer(async (request, response) => {
     return;
   }
 
-  const client = await pool.connect();
+  let client: PoolClient | undefined;
   try {
+    client = await pool.connect();
     await client.query("BEGIN");
     const result = await persistDelivery(client,event);
     await client.query("COMMIT");
@@ -182,7 +183,7 @@ const server = createServer(async (request, response) => {
       idempotencyKey: event.idempotencyKey
     });
   } catch (error) {
-    await client.query("ROLLBACK").catch(() => undefined);
+    if (client) await client.query("ROLLBACK").catch(() => undefined);
     if (error instanceof Error && error.message === "IDEMPOTENCY_KEY_CONFLICT") {
       send(response, 409, { error: "IDEMPOTENCY_KEY_CONFLICT" });
     } else {
@@ -193,7 +194,7 @@ const server = createServer(async (request, response) => {
       send(response, 503, { error: "CONSUMER_PERSISTENCE_UNAVAILABLE" });
     }
   } finally {
-    client.release();
+    client?.release();
   }
 });
 
