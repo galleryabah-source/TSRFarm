@@ -53,7 +53,7 @@ function readConfig(env: NodeJS.ProcessEnv): AdmissionConfig | null {
   return { attestationId, deployedImageDigest, trustStorePath, trustStoreSha256 };
 }
 
-function blocked(reasonCode: EngineAdmissionStatus extends infer _T ? EngineAdmissionFailure | "ADMISSION_CONFIGURATION_MISSING" | "ENGINE_ADMISSION_UNAVAILABLE" : never): EngineAdmissionStatus {
+function blocked(reasonCode: EngineAdmissionFailure | "ADMISSION_CONFIGURATION_MISSING" | "ENGINE_ADMISSION_UNAVAILABLE"): EngineAdmissionStatus {
   return { status: "blocked", reasonCode };
 }
 
