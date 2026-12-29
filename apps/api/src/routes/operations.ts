@@ -197,7 +197,7 @@ export async function registerOperationsRoutes(app: FastifyInstance, pool: Pool)
       const submittedChecklist: string[] = req.body.completionChecklist??[];
       if(submittedChecklist.some((code: string)=>!COMPLETION_CHECKLIST_CODES.has(code)))
         return invalid("INVALID_COMPLETION_CHECKLIST","Bukti penyelesaian harus menggunakan kode checklist yang diizinkan.");
-      const result=await client.query("SELECT id,status,assigned_membership_id AS assignee FROM care_tasks WHERE tenant_id=$1 AND id=$2 FOR UPDATE",[actor.tenantId,req.params.taskId]);
+      const result=await client.query("SELECT id,status,planting_cycle_id AS cycle_id,assigned_membership_id AS assignee FROM care_tasks WHERE tenant_id=$1 AND id=$2 FOR UPDATE",[actor.tenantId,req.params.taskId]);
       const task=result.rows[0]; if(!task) return missing("Tugas perawatan");
       if(actor.role==="field_worker"&&task.assignee!==actor.membershipId) return invalid("TASK_NOT_ASSIGNED_TO_ACTOR","Petugas hanya dapat menyelesaikan tugas yang ditugaskan kepadanya.",403);
       if(!["assigned","in_progress"].includes(task.status)) return invalid("INVALID_TASK_TRANSITION","Hanya tugas yang ditugaskan atau sedang dikerjakan yang dapat diselesaikan.",409);
