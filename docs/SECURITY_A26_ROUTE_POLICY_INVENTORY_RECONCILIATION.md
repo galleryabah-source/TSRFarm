@@ -696,3 +696,18 @@ A follow-up test-only hardening change was committed in `database/tests/runtime_
 - The test intentionally fails closed and lists any unsafe trigger functions. Its acceptance depends on the disposable PostgreSQL and migration/RLS CI jobs passing on this exact commit.
 
 No runtime permission, schema, data migration, production configuration, or branch-protection setting was changed.
+
+### Follow-up RLS catalog assurance review — residual limits
+
+A closer review of `database/tests/tenant_rls_catalog_smoke.sql` identified two limits that should remain explicit in the security acceptance record:
+
+1. The static required-table baseline currently enumerates 27 tenant-owned relations. A separate dynamic scan discovers every ordinary/partitioned relation in `tsrfarm` that has a live `tenant_id` column and requires ENABLE/FORCE RLS plus at least one permissive policy whose deparsed expression contains `app.tenant_id`. This is useful future-proof coverage for tenant_id-bearing tables, but it is not a complete semantic inventory of every tenant-owned relation whose ownership may be inherited through a parent or composite foreign key without a local `tenant_id` column.
+2. The catalog assertion uses a textual presence test for `app.tenant_id` in `pg_policies.qual/with_check`. It catches an unscoped permissive policy that omits the tenant setting entirely, but does not prove the predicate's Boolean semantics. An expression could mention the setting while also containing an overly broad OR branch. The separate runtime smoke currently demonstrates tenant isolation on the representative `farms` and `audit_logs` paths; it is not a complete runtime proof for every tenant-owned relation.
+
+Recommended next hardening:
+- Maintain an explicit reviewed inventory of all tenant-owned tables, including dependent tables without a local `tenant_id`, with each relation's isolation mechanism documented (direct tenant RLS, parent-bound composite FK plus RLS, or intentionally global/read-model allowlist).
+- For each tenant-owned relation, add runtime cross-tenant read and write probes under the restricted runtime role, or a documented equivalent proof where direct writes are intentionally prohibited.
+- Strengthen catalog checks from substring presence to a reviewed policy-expression contract or catalog-derived allowlist of exact policy definitions; do not treat a textual match as proof of semantic tenant equality.
+- Keep global encyclopedia/read-model views on their existing explicit owner/security/dependency allowlist rather than accidentally classifying them as tenant-owned.
+
+This is a test-assurance gap, not a demonstrated cross-tenant disclosure. No RLS policy, migration, privilege, or application behavior was changed in this review.
