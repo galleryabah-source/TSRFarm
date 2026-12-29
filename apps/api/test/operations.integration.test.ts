@@ -423,6 +423,23 @@ test("agricultural operations enforce role, assignment, cycle integrity and offl
       return originalFetch(input,init);
     };
     try {
+      const deniedUploadBefore=await tenantQuery(
+        "SELECT (SELECT count(*)::int FROM care_task_media_upload_intents WHERE tenant_id=$1 AND care_task_id=$2) AS intents, (SELECT count(*)::int FROM care_task_media_assets WHERE tenant_id=$1 AND care_task_id=$2) AS assets, (SELECT count(*)::int FROM audit_logs WHERE tenant_id=$1) AS audits",
+        [tenantId,taskId]
+      );
+      const viewerUploadDenied=await app.inject({
+        method:"POST",
+        url:`/api/v1/tenants/${tenantId}/care-tasks/${taskId}/media/upload-intents`,
+        headers:headers(viewerToken),
+        payload:{contentType:"image/jpeg",sizeBytes:1024,caption:"Denied upload attempt"}
+      });
+      assert.equal(viewerUploadDenied.statusCode,403);
+      const deniedUploadAfter=await tenantQuery(
+        "SELECT (SELECT count(*)::int FROM care_task_media_upload_intents WHERE tenant_id=$1 AND care_task_id=$2) AS intents, (SELECT count(*)::int FROM care_task_media_assets WHERE tenant_id=$1 AND care_task_id=$2) AS assets, (SELECT count(*)::int FROM audit_logs WHERE tenant_id=$1) AS audits",
+        [tenantId,taskId]
+      );
+      assert.deepEqual(deniedUploadAfter.rows[0],deniedUploadBefore.rows[0],
+        "viewer-denied media upload must not create an upload intent, asset or audit event");
       const uploadIntent=await app.inject({
         method:"POST",
         url:`/api/v1/tenants/${tenantId}/care-tasks/${taskId}/media/upload-intents`,
@@ -435,6 +452,22 @@ test("agricultural operations enforce role, assignment, cycle integrity and offl
       assert.match(uploadIntent.json().data.uploadUrl,/signed-upload-token/);
       const mediaId=uploadIntent.json().data.assetId as string;
 
+      const deniedConfirmBefore=await tenantQuery(
+        "SELECT (SELECT count(*)::int FROM care_task_media_upload_intents WHERE tenant_id=$1 AND id=$2 AND consumed_at IS NOT NULL) AS consumed, (SELECT count(*)::int FROM care_task_media_assets WHERE tenant_id=$1 AND care_task_id=$3) AS assets, (SELECT count(*)::int FROM audit_logs WHERE tenant_id=$1) AS audits",
+        [tenantId,mediaId,taskId]
+      );
+      const viewerConfirmDenied=await app.inject({
+        method:"POST",
+        url:`/api/v1/tenants/${tenantId}/care-tasks/${taskId}/media/${mediaId}/confirm`,
+        headers:headers(viewerToken)
+      });
+      assert.equal(viewerConfirmDenied.statusCode,403);
+      const deniedConfirmAfter=await tenantQuery(
+        "SELECT (SELECT count(*)::int FROM care_task_media_upload_intents WHERE tenant_id=$1 AND id=$2 AND consumed_at IS NOT NULL) AS consumed, (SELECT count(*)::int FROM care_task_media_assets WHERE tenant_id=$1 AND care_task_id=$3) AS assets, (SELECT count(*)::int FROM audit_logs WHERE tenant_id=$1) AS audits",
+        [tenantId,mediaId,taskId]
+      );
+      assert.deepEqual(deniedConfirmAfter.rows[0],deniedConfirmBefore.rows[0],
+        "viewer-denied media confirmation must not consume the intent, create an asset or append audit");
       const confirmedMedia=await app.inject({
         method:"POST",
         url:`/api/v1/tenants/${tenantId}/care-tasks/${taskId}/media/${mediaId}/confirm`,
