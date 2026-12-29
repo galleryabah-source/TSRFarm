@@ -198,3 +198,39 @@ the listed commit. It is not a blanket security acceptance or production
 release approval. PR #293 remains Draft/Open/unmerged; PR #292 remains a
 documentation-only Draft audit. Overall tenant RLS/security acceptance stays
 **OPEN** pending broader adversarial coverage and review.
+
+
+## 8. Follow-up evidence — sync cross-tenant write probes (2026-12-29)
+
+PR #293 added two additional adversarial INSERT checks under the actual
+`app_runtime_ci` login and Alpha tenant context:
+
+- A Beta-tenant `sync_operations` row must be rejected by the tenant policy.
+- A Beta-tenant `sync_changes` row must be rejected by the tenant policy.
+
+Both probes treat `insufficient_privilege` as the expected rejection and
+explicitly fail if the INSERT unexpectedly succeeds. These checks complement
+the existing Alpha/Beta visibility and no-context fail-closed checks for the
+sync/device relations. They do not prove all sync write paths or all tenant
+tables are covered.
+
+### Exact-head CI evidence
+
+Tested PR #293 commit:
+`294557e4d55667964f7db1f77719660712d9040c`
+
+All six workflow runs completed successfully for this exact head:
+
+- [Database checks — push](https://github.com/galleryabah-source/TSRFarm/actions/runs/52498050871)
+- [API checks — push](https://github.com/galleryabah-source/TSRFarm/actions/runs/52498050965)
+- [Local staging rehearsal — push](https://github.com/galleryabah-source/TSRFarm/actions/runs/52498051017)
+- [Database checks — pull request](https://github.com/galleryabah-source/TSRFarm/actions/runs/52498059206)
+- [API checks — pull request](https://github.com/galleryabah-source/TSRFarm/actions/runs/52498059204)
+- [Local staging rehearsal — pull request](https://github.com/galleryabah-source/TSRFarm/actions/runs/52498059110)
+
+PR #293 remains Draft/Open/unmerged. PR #292 remains Draft/Open and
+documentation-only. The overall tenant RLS/security acceptance remains
+**OPEN**: representative domain probes are stronger now, but full adversarial
+coverage for all tenant-owned tables, nested-resource mismatch cases, and
+domain side-effect invariance is not yet evidenced. No production sign-off
+or deployment is implied.
