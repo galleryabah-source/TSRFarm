@@ -789,3 +789,19 @@ The trigger function `link_plant_analysis_verification_revision_bridge_after_aud
 However, unlike identity-lock and CIME functions, the smoke does **not** assert a dedicated NOLOGIN, NOSUPERUSER, NOBYPASSRLS owner for this A19 trigger function. Migration 0066 also does not explicitly ALTER its owner. Therefore the least-privilege owner boundary for this trigger remains unproven and may inherit the migration executor's owner. This is a privilege-hardening gap, not evidence of an exploitable route or cross-tenant bypass.
 
 Do not silently change ownership: a correct fix must introduce a dedicated NOLOGIN/NOSUPERUSER/NOBYPASSRLS role, grant only SELECT on the evaluation/audit sources and SELECT/INSERT on the bridge table, grant EXECUTE on the hash helper, preserve FORCE RLS tenant context for trigger writes, and add catalog plus runtime tests proving tenant-scoped bridge insertion and denied cross-tenant insertion. This needs its own migration and disposable PostgreSQL rehearsal. The current branch records the finding only; no production grant/owner changes were made.
+
+### A19 dedicated SECURITY DEFINER owner implemented (migration 0069)
+
+Added `database/migrations/0069_a19_revision_bridge_definer_owner.sql`:
+
+- Creates/normalizes `app_plant_analysis_bridge_writer` as NOLOGIN, NOSUPERUSER, NOCREATEDB, NOCREATEROLE, NOREPLICATION, NOBYPASSRLS.
+- Grants schema USAGE only.
+- Grants SELECT on the evaluation and verification-audit source tables.
+- Grants SELECT/INSERT on the revision-bridge table only.
+- Grants EXECUTE on the A17 audit SHA-256 helper only.
+- Transfers ownership of `link_plant_analysis_verification_revision_bridge_after_audit()` to this dedicated role.
+- Does not grant BYPASSRLS; FORCE RLS and the existing tenant policy remain in effect for trigger reads and writes.
+
+Extended `database/tests/runtime_security_smoke.sql` to require the exact A19 function owner, restricted role attributes, required SELECT/INSERT privileges, and absence of UPDATE/DELETE on the bridge table. Existing API PostgreSQL integration creates a revision-2 verification audit and asserts the trigger-generated bridge is present and continuity is intact; this now exercises the dedicated owner under the normal tenant request context.
+
+Acceptance remains pending exact-head PostgreSQL migration/RLS, API PostgreSQL integration, and disposable staging rehearsal. No production database was changed.
