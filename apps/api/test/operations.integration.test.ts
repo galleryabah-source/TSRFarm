@@ -145,7 +145,7 @@ test("agricultural operations enforce role, assignment, cycle integrity and offl
       quantity:4,occurredAt:"2026-12-12T03:00:00.000Z",notes:"Pemupukan uji integrasi"
     };
     const deniedConsumptionBefore=await tenantQuery(
-      "SELECT (SELECT count(*)::int FROM farm_input_movements WHERE tenant_id=$1) AS movements, (SELECT count(*)::int FROM farm_ledger_entries WHERE tenant_id=$1) AS ledger, (SELECT count(*)::int FROM audit_logs WHERE tenant_id=$1) AS audits, (SELECT quantity_on_hand FROM farm_input_items WHERE tenant_id=$1 AND id=$2) AS stock",
+      "SELECT (SELECT count(*)::int FROM farm_input_movements WHERE tenant_id=$1) AS movements, (SELECT count(*)::int FROM farm_ledger_entries WHERE tenant_id=$1) AS ledger, (SELECT count(*)::int FROM audit_logs WHERE tenant_id=$1) AS audits, (SELECT COALESCE(sum(quantity_delta),0) FROM farm_input_movements WHERE tenant_id=$1 AND input_item_id=$2) AS stock",
       [tenantId,inputId]
     );
     const viewerConsumptionDenied=await farmInputApp.inject({
@@ -154,7 +154,7 @@ test("agricultural operations enforce role, assignment, cycle integrity and offl
     });
     assert.equal(viewerConsumptionDenied.statusCode,403);
     const deniedConsumptionAfter=await tenantQuery(
-      "SELECT (SELECT count(*)::int FROM farm_input_movements WHERE tenant_id=$1) AS movements, (SELECT count(*)::int FROM farm_ledger_entries WHERE tenant_id=$1) AS ledger, (SELECT count(*)::int FROM audit_logs WHERE tenant_id=$1) AS audits, (SELECT quantity_on_hand FROM farm_input_items WHERE tenant_id=$1 AND id=$2) AS stock",
+      "SELECT (SELECT count(*)::int FROM farm_input_movements WHERE tenant_id=$1) AS movements, (SELECT count(*)::int FROM farm_ledger_entries WHERE tenant_id=$1) AS ledger, (SELECT count(*)::int FROM audit_logs WHERE tenant_id=$1) AS audits, (SELECT COALESCE(sum(quantity_delta),0) FROM farm_input_movements WHERE tenant_id=$1 AND input_item_id=$2) AS stock",
       [tenantId,inputId]
     );
     assert.deepEqual(deniedConsumptionAfter.rows[0],deniedConsumptionBefore.rows[0],
