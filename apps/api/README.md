@@ -133,3 +133,16 @@ Required environment:
 The initial allowlist accepts only `care_task.completed` schema version 1. Delivery uses the stable outbox idempotency key in the `Idempotency-Key` header. The worker acknowledges only after an HTTP 2xx response; network/timeout, 408, 429 and 5xx errors are retryable, while other 4xx responses and unsupported event types are dead-lettered through the fenced database function. Request timeout is bounded and the claim lease is 600 seconds. The worker validates that batch size × request timeout is at most 300 seconds, leaving a safety margin for sequential delivery and ACK. Unused HTTP response bodies are cancelled to release connections. SIGINT/SIGTERM stops new claims and drains the in-flight request.
 
 **Acceptance boundary:** this worker is a delivery adapter, not proof that the downstream consumer is idempotent. The consumer must persist the idempotency key and its side effect atomically, and must return 2xx for safe duplicate replays. Do not configure a production endpoint or deploy this worker until the consumer contract and duplicate-delivery tests pass.
+
+## CIME durable consumer (isolated process)
+
+Run the consumer separately from the API and outbox worker with `npm run start:cime-consumer`. It accepts only authenticated `care_task.completed` schema version 1 events at `POST /events`. Configure a dedicated PostgreSQL LOGIN principal that inherits only `cime_event_consumer`; do not reuse `app_runtime` or `cime_monitor_worker`. The consumer role has INSERT/SELECT on the two inbox/receipt tables only, and no outbox privileges.
+
+The consumer inserts the inbox row and the durable care-task completion receipt in one PostgreSQL transaction. A duplicate with identical event ID, idempotency key, type, schema and payload returns HTTP 200 with `duplicate: true`; a key/event collision with different content returns HTTP 409. The receipt is the consumer's durable local side effect; this first adapter intentionally does not call external services or send notifications. The worker may ACK only after this consumer commits and returns 2xx.
+
+Required environment:
+- `DATABASE_URL`: dedicated consumer database login.
+- `CIME_CONSUMER_BEARER_TOKEN`: at least 32 characters, supplied through secret management.
+- `CIME_CONSUMER_HOST` and `CIME_CONSUMER_PORT`: listener binding; defaults to loopback and port 8091.
+
+Do not expose the consumer publicly or enable production delivery until actual LOGIN privilege tests, duplicate/replay tests, crash-window tests and TLS/network policy review pass.
