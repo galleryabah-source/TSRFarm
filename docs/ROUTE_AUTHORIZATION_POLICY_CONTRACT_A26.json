@@ -101,7 +101,7 @@
       "additionalGuard": "withTenantContext; verifies item belongs to actor tenant; movements and cycle join constrained by tenant.",
       "sourceModule": "farm-inputs.ts",
       "reviewStatus": "REVIEWED",
-      "negativeTest": null
+      "negativeTest": "operations.integration.test.ts — crossTenantMovementRead returns 404 for foreign-tenant input movement history"
     },
     {
       "number": 9,
@@ -420,7 +420,7 @@
       "additionalGuard": "withTenantContext requires plant_health:read; decision-support read model is tenant-scoped and applies additional role/domain checks in the handler.",
       "sourceModule": "decision-support-evidence.ts",
       "reviewStatus": "REVIEWED",
-      "negativeTest": null
+      "negativeTest": "cultivation.integration.test.ts — decisionSupportApp role matrix denies non-authorized roles with 403 and hides foreign cycle with 404"
     },
     {
       "number": 38,
@@ -541,7 +541,7 @@
       "additionalGuard": "withTenantContext enforces active tenant membership and the declared permission; handler verifies the referenced tenant-owned resource before access or mutation.",
       "sourceModule": "care-outcomes.ts",
       "reviewStatus": "REVIEWED",
-      "negativeTest": null
+      "negativeTest": "cultivation.integration.test.ts — workerEvaluationDenied and viewerEvaluationDenied return 403"
     },
     {
       "number": 49,
@@ -739,7 +739,7 @@
       "additionalGuard": "withTenantContext enforces active tenant membership and the declared permission; handler verifies the referenced tenant-owned resource before access or mutation.",
       "sourceModule": "plant-health.ts",
       "reviewStatus": "REVIEWED",
-      "negativeTest": null
+      "negativeTest": "cultivation.integration.test.ts — crossTenantCase returns 404 for foreign cycle plant-health cases"
     },
     {
       "number": 67,
@@ -1036,7 +1036,7 @@
       "additionalGuard": "withTenantContext enforces active tenant membership and the declared permission; handler verifies the referenced tenant-owned resource before access or mutation.",
       "sourceModule": "plant-health.ts",
       "reviewStatus": "REVIEWED",
-      "negativeTest": null
+      "negativeTest": "cultivation.integration.test.ts — viewerCaseDenied returns 403 for plant-health case creation"
     },
     {
       "number": 94,
@@ -1102,7 +1102,7 @@
       "additionalGuard": "withTenantContext enforces active tenant membership and the declared permission; handler verifies the referenced tenant-owned resource before access or mutation.",
       "sourceModule": "soil-health.ts",
       "reviewStatus": "REVIEWED",
-      "negativeTest": null
+      "negativeTest": "cultivation.integration.test.ts — soilCrossTenant returns 404 for foreign-tenant plot samples"
     },
     {
       "number": 100,
@@ -1113,7 +1113,7 @@
       "additionalGuard": "withTenantContext enforces active tenant membership and the declared permission; handler verifies the referenced tenant-owned resource before access or mutation.",
       "sourceModule": "soil-health.ts",
       "reviewStatus": "REVIEWED",
-      "negativeTest": null
+      "negativeTest": "cultivation.integration.test.ts — soilSampleDenied returns 403 for viewer sample creation"
     },
     {
       "number": 101,
@@ -1135,7 +1135,7 @@
       "additionalGuard": "withTenantContext enforces active tenant membership and the declared permission; handler verifies the referenced tenant-owned resource before access or mutation.",
       "sourceModule": "soil-health.ts",
       "reviewStatus": "REVIEWED",
-      "negativeTest": null
+      "negativeTest": "cultivation.integration.test.ts — soilResultDenied returns 403 for field-worker result creation"
     },
     {
       "number": 103,
@@ -1146,7 +1146,7 @@
       "additionalGuard": "withTenantContext enforces active tenant membership and the declared permission; handler verifies the referenced tenant-owned resource before access or mutation.",
       "sourceModule": "soil-health.ts",
       "reviewStatus": "REVIEWED",
-      "negativeTest": null
+      "negativeTest": "cultivation.integration.test.ts — interpretationDenied returns 403 for viewer interpretation-context read"
     },
     {
       "number": 104,
