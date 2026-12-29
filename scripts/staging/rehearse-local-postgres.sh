@@ -139,7 +139,7 @@ for migration in \
   0059_plant_analysis_advisory_followup_links.sql \
   0060_plant_analysis_advisory_followup_revisions.sql \
   0061_plant_analysis_advisory_followup_evidence_provenance.sql \
-  0062_plant_analysis_advisory_followup_evidence_hash_integrity.sql; do \
+  0062_plant_analysis_advisory_followup_evidence_hash_integrity.sql \
   0063_plant_analysis_evidence_mutation_concurrency_fence.sql; do
   psql_file "database/migrations/$migration"
 done
