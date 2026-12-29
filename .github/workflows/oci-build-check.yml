@@ -71,18 +71,19 @@ jobs:
           set -Eeuo pipefail
           docker run --rm -e SOURCE_COMMIT_SHA -e SOURCE_TREE_SHA --entrypoint node tsrfarm-api:ci -e '
             const fs=require("node:fs");
-            const b=JSON.parse(fs.readFileSync("/app/build-info.json","utf8"));
+            const b=JSON.parse(fs.readFileSync("/tmp/tsrfarm-build-info.json","utf8"));
             const expected={schemaVersion:"tsrfarm-build-info-v1",engineVersion:"a3-engine-v1",sourceCommitSha:process.env.SOURCE_COMMIT_SHA,sourceTreeSha:process.env.SOURCE_TREE_SHA,nodeVersion:"v22.24.0",npmVersion:"10.9.4",entrypoint:"apps/api/dist/server.js"};
             for(const [k,v] of Object.entries(expected)){if(b[k]!==v)throw new Error("build-info mismatch: "+k)}
             for(const k of ["dependencyLockSha256","runtimeContractSha256"]){if(!/^[0-9a-f]{64}$/.test(b[k]))throw new Error("invalid digest: "+k)}
             console.log("Embedded build identity verified.");
           '
           docker image inspect tsrfarm-api:ci --format '{{json .Config.Labels}}' > /tmp/tsrfarm-oci-labels.json
+          docker run --rm --entrypoint cat tsrfarm-api:ci /app/build-info.json > /tmp/tsrfarm-build-info.json
           node -e '
             const fs=require("node:fs"); const l=JSON.parse(fs.readFileSync("/tmp/tsrfarm-oci-labels.json","utf8"));
             if(l["org.opencontainers.image.revision"]!==process.env.SOURCE_COMMIT_SHA) throw new Error("OCI revision label mismatch");
             if(l["io.tsrfarm.plant-analysis.engine-version"]!=="a3-engine-v1") throw new Error("OCI engine label mismatch");
-            const b=JSON.parse(require("node:fs").readFileSync("/app/build-info.json","utf8"));
+            const b=JSON.parse(require("node:fs").readFileSync("/tmp/tsrfarm-build-info.json","utf8"));
             if(l["io.tsrfarm.plant-analysis.runtime-contract-sha256"]!==b.runtimeContractSha256) throw new Error("OCI runtime contract label mismatch");
             if(l["io.tsrfarm.plant-analysis.dependency-lock-sha256"]!==b.dependencyLockSha256) throw new Error("OCI lockfile label mismatch");
             console.log("OCI labels verified against embedded build identity.");
