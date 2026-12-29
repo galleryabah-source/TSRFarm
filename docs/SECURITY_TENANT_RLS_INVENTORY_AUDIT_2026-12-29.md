@@ -234,3 +234,67 @@ documentation-only. The overall tenant RLS/security acceptance remains
 coverage for all tenant-owned tables, nested-resource mismatch cases, and
 domain side-effect invariance is not yet evidenced. No production sign-off
 or deployment is implied.
+
+
+## 9. Next-domain schema review — health, soil and media (2026-12-29)
+
+The next runtime-probe candidates were inspected directly from migrations at
+PR #293 head `294557e4d55667964f7db1f77719660712d9040c`. This is a schema and
+ACL review only; no new runtime fixtures or assertions are claimed here.
+
+### Soil domain
+
+Migration `0031_soil_health_samples.sql` defines tenant-owned
+`soil_samples` and `soil_test_results`. Both tables enable and force RLS
+with tenant-context USING and WITH CHECK policies. Runtime grants are:
+- `soil_samples`: SELECT, INSERT, UPDATE; no DELETE, TRUNCATE, REFERENCES
+  or TRIGGER.
+- `soil_test_results`: SELECT, INSERT; no UPDATE, DELETE, TRUNCATE,
+  REFERENCES or TRIGGER.
+
+The tables have composite tenant foreign keys to plots, planting cycles,
+memberships and sample parents. A future runtime test should seed Alpha/Beta
+samples and results, verify read isolation and no-context fail-closed behavior,
+and attempt cross-tenant INSERTs. A nested mismatch case should pair Alpha
+tenant_id with a Beta sample_id and prove the composite foreign key/policy
+boundary rejects it. No such actual-login probe is currently claimed.
+
+### Plant-health domain
+
+Migration `0030_plant_health_cases.sql` defines
+`plant_health_cases` and `plant_health_assessments`, both with ENABLE/FORCE
+RLS and tenant-context USING/WITH CHECK policies. Runtime grants are:
+- `plant_health_cases`: SELECT, INSERT, UPDATE; no DELETE, TRUNCATE,
+  REFERENCES or TRIGGER.
+- `plant_health_assessments`: SELECT, INSERT; no UPDATE, DELETE, TRUNCATE,
+  REFERENCES or TRIGGER.
+
+Composite tenant foreign keys bind cases to planting cycles and observations,
+and assessments to cases and tenant memberships. Future probes should cover
+Alpha/Beta visibility, cross-tenant case INSERT rejection, assessment-to-foreign
+case mismatch, and no-context fail-closed behavior. No such actual-login probe
+is currently claimed.
+
+### Observation media domain
+
+Migration `0029_observation_media_assets.sql` defines tenant-owned
+`observation_media_assets` with ENABLE/FORCE RLS and tenant-context
+USING/WITH CHECK policies. Runtime grants are SELECT and INSERT only; UPDATE,
+DELETE, TRUNCATE, REFERENCES and TRIGGER are revoked. The composite foreign
+key binds tenant, planting cycle and observation; the storage path check also
+requires the tenant/cycle prefix. Future probes should verify Alpha/Beta
+visibility, cross-tenant INSERT rejection, tenant/cycle/observation mismatch
+rejection, and no-context fail-closed behavior. No such actual-login probe is
+currently claimed.
+
+### Implementation gate
+
+Before adding these probes to PR #293, the fixture setup must seed complete
+valid parent rows and satisfy every required column, check constraint, FK and
+runtime column grant. The probe must catch only the expected policy/privilege
+error for the specific negative case; unexpected success must raise an
+exception. CI must then pass on the exact new head for Database, API and local
+staging push and pull-request workflows.
+
+This review narrows the next implementation scope but does not close any
+acceptance item. Overall tenant RLS/security acceptance remains **OPEN**.
