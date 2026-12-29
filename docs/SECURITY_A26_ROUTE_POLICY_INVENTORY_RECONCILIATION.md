@@ -495,3 +495,21 @@ Inspected the exact-head API test sources rather than inferring coverage from fi
 These three routes therefore have concrete existing test evidence despite their empty `negativeTest` fields in the A26 route contract. This confirms that the 65-entry unmapped count is a contract traceability gap, not a count of untested routes. Do not add duplicate route tests merely to populate the field. A future contract enhancement should distinguish `authEvidence` / `positiveEvidence` from `negativeTest`, and should link exact test names rather than only a free-form description.
 
 No test source or runtime behavior was changed in this mapping pass.
+
+### Tenant route evidence mapping — integration suites inspected
+
+Inspected the exact-head integration suites and their assertions. The following are existing evidence anchors; they are not yet a one-row-per-route mapping in the JSON contract.
+
+| Test suite | Existing evidence verified | Coverage boundary |
+|---|---|---|
+| `tenant.integration.test.ts` | Six-role farm/plot read and write matrix; farm POST denied-role state and audit invariance; tenant membership checks; cross-tenant farm/plot access and write probes | Farm/plot routes, not all tenant GETs |
+| `cultivation.integration.test.ts` | Planting-cycle lifecycle, cross-tenant parent/resource probes, role-specific plant-analysis review denial, review history and analysis read flows | Cultivation and plant-analysis route families; not every route has a six-role matrix |
+| `operations.integration.test.ts` | Farm-input create/receipt/consumption denied-write invariance; care template and task permission probes; foreign-cycle access; economics six-role matrix; command-center finance/inventory redaction | Operations, ledger/economics, command-center and selected care routes |
+| `production-costing-policies.integration.test.ts` | Farm-manager create denial, viewer readiness read, foreign-tenant readiness 404, approval and immutability paths | Costing-policy route family; GET evidence is concentrated on readiness |
+| `devices.integration.test.ts` | Six-role device management matrix; sync push/pull/bootstrap/invalidation role boundaries; before/after sync/bootstrap/audit invariance; foreign-tenant device probes | Device and sync route families |
+
+**Concrete coverage already present:** the tenant suite explicitly tests GET farms and GET farm plots for all six roles; production costing readiness is tested for viewer and foreign tenant; operations economics is tested against all six roles; device management GET is tested against all six roles; sync changes/bootstrap GET paths are checked across the role matrix and expected device-auth boundary. Existing module suites also exercise cross-tenant 403/404 behavior and denied mutation invariance.
+
+**Remaining evidence gap:** these suites are broad integration scenarios, but their assertions do not establish a complete 38-route tenant GET matrix. Some GET routes have positive role tests without unauthenticated/foreign-tenant negative probes; others are exercised as part of a workflow without explicit role-boundary assertions. The JSON contract's `negativeTest` field is too narrow to represent positive access evidence, foreign-tenant evidence, and denied-write invariance separately.
+
+**Next contract change should be additive and evidence-based:** introduce structured evidence references (test file + stable test title + assertion category) for `positiveAuth`, `unauthenticatedDenial`, `roleDenial`, `crossTenantIsolation`, and `deniedWriteInvariance`. Populate only after matching the exact route path/method in the test source. Do not mark an entire module covered because one endpoint in that module is covered. No test code or runtime authorization policy was changed in this pass.
