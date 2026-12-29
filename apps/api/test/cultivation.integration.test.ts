@@ -1975,7 +1975,7 @@ test("cultivation lifecycle enforces crop ownership, transitions, observations a
       const monitoring=await plantHealthStatusApp.inject({
         method:"PATCH",
         url:`/api/v1/tenants/${tenantId}/planting-cycles/${cycleId}/plant-health-cases/${plantHealthCaseId}/status`,
-        headers:{authorization:`Bearer ${ownerToken}`},
+        headers:{authorization:`Bearer ${token}`},
         payload:{status:"monitoring"}
       });
       assert.equal(monitoring.statusCode,200);
@@ -1995,7 +1995,7 @@ test("cultivation lifecycle enforces crop ownership, transitions, observations a
       const invalidTerminalTransition=await plantHealthStatusApp.inject({
         method:"PATCH",
         url:`/api/v1/tenants/${tenantId}/planting-cycles/${cycleId}/plant-health-cases/${plantHealthCaseId}/status`,
-        headers:{authorization:`Bearer ${ownerToken}`},
+        headers:{authorization:`Bearer ${token}`},
         payload:{status:"monitoring"}
       });
       assert.equal(invalidTerminalTransition.statusCode,409);
@@ -2004,7 +2004,7 @@ test("cultivation lifecycle enforces crop ownership, transitions, observations a
       const foreignStatus=await plantHealthStatusApp.inject({
         method:"PATCH",
         url:`/api/v1/tenants/${tenantId}/planting-cycles/${betaCycleId}/plant-health-cases/${plantHealthCaseId}/status`,
-        headers:{authorization:`Bearer ${ownerToken}`},
+        headers:{authorization:`Bearer ${token}`},
         payload:{status:"monitoring"}
       });
       assert.equal(foreignStatus.statusCode,404);
