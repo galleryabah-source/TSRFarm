@@ -358,3 +358,16 @@ Further inspection of existing integration assertions linked six additional rout
 Explicit route-level negative-test traceability is now **39/116 (33.6%)**. These are links to existing assertions, not newly created runtime tests. The evidence map deliberately does not count a positive tenant-scoped response as a negative authorization test. The care-calendar cross-tenant scenario, for example, verifies data separation through an empty/filtered result and is not represented as a denial.
 
 The traceability-only update does not alter handlers, permissions, schema or runtime behavior. Latest exact-head CI before this update had API build/unit, API PostgreSQL integration, Database migration/RLS, OCI build and disposable staging rehearsal passing; browser sync E2E was still running at the time of the prior check. The new commit requires fresh exact-head CI.
+
+
+### Membership lifecycle and farm/plot isolation traceability — 29 December 2026
+
+A line-level review of `tenant.integration.test.ts` identified four additional route-level evidence links:
+- #19 farm listing: an authorized request after membership suspension and after tenant suspension is denied with HTTP 403; the test also exercises role-downgrade serialization behind the active-membership lock.
+- #21 farm update: a foreign-tenant farm identifier returns HTTP 404.
+- #24 plot update: a foreign-tenant plot identifier returns HTTP 404.
+- #25 plot archive: a foreign-tenant plot identifier returns HTTP 404.
+
+Explicit negative-test traceability is now **43/116 (37.1%)**. These links point to existing assertions; no new runtime behavior or test cases were introduced in this documentation-only update. The tenant integration suite also contains direct PostgreSQL lock/concurrency scenarios for membership and tenant suspension, which are important authorization lifecycle evidence but are not counted as separate HTTP routes beyond the route whose request is denied after suspension.
+
+The verification-audit mutation permission concern remains open: the POST handler uses `plant_health:read`. No permission was changed without a policy decision. Current exact-head CI status must be rechecked after this update.
