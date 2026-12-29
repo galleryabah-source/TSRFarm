@@ -554,3 +554,13 @@ The 401 responses are intentional test-boundary evidence: the test omits a devic
 Added 22 structured evidence items across routes #38–#60. The inspected integration assertions cover care-task creation/read, template versioning and concurrent revision serialization, denied template application with state/audit invariance, assignment/start/complete/cancel lifecycle rules, activity history, private media upload-intent and single-use confirmation, plus tenant and parent-cycle boundaries for treatments, harvests and ledger operations. Economics read authorization is checked against the six-role matrix.
 
 These assertions demonstrate selected route behaviors, not exhaustive authorization coverage for every branch or every route in the family. In particular, positive-path and negative-path evidence remain distinct, and the integration suite must pass on the exact PR head before this evidence is accepted as release proof.
+
+### Plant-health, soil-health and harvest-performance evidence
+
+Added 14 route-level evidence items for #61–#66, #93–#95 and #99–#103. Inspected assertions cover:
+- Performance and harvest stock lifecycle: reconciled quantities, sale movements, ledger revenue, profitability, idempotent stock receipt and denied sale role.
+- Plant-health cases and assessments: creation/replay, assessment history, viewer denial, field-worker expert-confirmation denial, and agronomist review.
+- Soil sampling and results: viewer-denied sample creation with state/audit invariance, field-worker sample creation and replay, field-worker-denied result insertion, agronomist result registration, and interpretation role/decision boundaries.
+- Foreign-tenant plot/cycle probes for plant-health and soil-sample collection.
+
+Evidence for routes #56 (GET harvest collection) and #58 (GET ledger collection) was deliberately removed because the inspected test excerpt did not establish a direct request/assertion for those read routes. They remain classified in the route inventory but are not counted as having structured evidence. This correction avoids overstating route-level test coverage.
