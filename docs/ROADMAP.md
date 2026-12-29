@@ -538,3 +538,6 @@ A22.4d test hardening: added deterministic synthetic-key coverage for active/ret
 
 
 A22.4a base-image provenance: committed the official Node 22.24.0-bookworm-slim OCI index and linux/amd64 child-manifest digests in `release/base-images.lock.json`; both Docker stages are digest-pinned. The build-info generator embeds the base-image lock hash and platform metadata, OCI labels repeat the values, and OCI CI verifies the pinned index and platform manifest against the registry before the image build. Exact-head CI pending; no image publication or deployment.
+
+
+A22.4a exact-head verification passed at `0b1990428d7426961a0d2465e046e58e4156494d`: live registry index/amd64 child-manifest validation, digest-pinned multi-stage Docker build, generated build-info, runtime lock inclusion and OCI label equality. API, database/RLS and disposable PostgreSQL workflows also passed. Next: implement a real independent OCI registry artifact verifier; external signing remains unconfigured.
