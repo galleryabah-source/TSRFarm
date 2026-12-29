@@ -1066,7 +1066,7 @@ BEGIN
     RAISE EXCEPTION 'A3 rule-governance owner must not inherit membership in another role';
   END IF;
 
-  IF audited_count <> 28 THEN
+  IF audited_count <> 29 THEN
     RAISE EXCEPTION 'Expected twenty-nine audited trigger/identity/CIME/costing/weather functions, found %', audited_count;
   END IF;
 
