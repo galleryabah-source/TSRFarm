@@ -124,6 +124,26 @@ END
 $replay_guards$;
 RESET ROLE;
 
+RESET ROLE;
+
+DO $admission_event_immutability$
+BEGIN
+  BEGIN
+    UPDATE plant_analysis_engine_build_admission_events
+      SET admitted_by='tampered'
+      WHERE oidc_jti='synthetic-oidc-jti-001';
+    RAISE EXCEPTION 'admission event update unexpectedly succeeded for owner';
+  EXCEPTION WHEN SQLSTATE '55000' THEN NULL;
+  END;
+  BEGIN
+    DELETE FROM plant_analysis_engine_build_admission_events
+      WHERE oidc_jti='synthetic-oidc-jti-001';
+    RAISE EXCEPTION 'admission event delete unexpectedly succeeded for owner';
+  EXCEPTION WHEN SQLSTATE '55000' THEN NULL;
+  END;
+END
+$admission_event_immutability$;
+
 SET LOCAL ROLE app_runtime;
 DO $runtime_isolation$
 BEGIN
