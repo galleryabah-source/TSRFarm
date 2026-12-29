@@ -124,6 +124,17 @@ function validBuildInfo(value: unknown): value is EngineBuildInfo {
     value.entrypoint === "apps/api/dist/server.js";
 }
 
+export function engineBuildInfoMatches(left: unknown, right: unknown): boolean {
+  if (!validBuildInfo(left) || !validBuildInfo(right)) return false;
+  const keys: Array<keyof EngineBuildInfo> = [
+    "schemaVersion","engineVersion","sourceCommitSha","sourceTreeSha",
+    "dependencyLockSha256","runtimeContractSha256","baseImageLockSha256",
+    "baseImageIndexDigest","baseImagePlatform","baseImagePlatformManifestDigest",
+    "apiPackageName","apiPackageVersion","nodeVersion","npmVersion","entrypoint"
+  ];
+  return keys.every(key => left[key] === right[key]);
+}
+
 export function isValidEngineBuildInfo(value: unknown): value is EngineBuildInfo {
   return validBuildInfo(value);
 }
