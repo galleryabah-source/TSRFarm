@@ -77,6 +77,23 @@ test("production costing policy API enforces tenant scope, owner/admin authority
     policyId = created.json().data.id as string;
     assert.equal(created.json().data.status, "draft");
 
+    const policyCollection = await app.inject({
+      method: "GET",
+      url: `/api/v1/tenants/${tenantId}/production-costing-policies`,
+      headers: { authorization: `Bearer ${viewerToken}` }
+    });
+    assert.equal(policyCollection.statusCode, 200);
+    assert.ok(policyCollection.json().data.some((item: { id: string; ruleCount: number }) =>
+      item.id === policyId && item.ruleCount === 0));
+    const foreignPolicyCollection = await app.inject({
+      method: "GET",
+      url: `/api/v1/tenants/${betaTenantId}/production-costing-policies`,
+      headers: { authorization: `Bearer ${betaOwnerToken}` }
+    });
+    assert.equal(foreignPolicyCollection.statusCode, 200);
+    assert.deepEqual(foreignPolicyCollection.json().data, [],
+      "policy collection must not disclose another tenant's policies");
+
     const initialReadiness = await app.inject({
       method: "GET",
       url: `/api/v1/tenants/${tenantId}/production-costing-policies/${policyId}/readiness`,
