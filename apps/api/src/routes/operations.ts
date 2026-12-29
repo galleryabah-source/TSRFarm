@@ -178,7 +178,7 @@ export async function registerOperationsRoutes(app: FastifyInstance, pool: Pool)
 
   app.post<{Params:TenantTaskParams}>("/api/v1/tenants/:tenantId/care-tasks/:taskId/start",
     {schema:{params:tenantTaskParams}},(req,reply)=>withTenantContext(req,reply,pool,req.params.tenantId,"care_task:complete",async(client,actor)=>{
-      const result=await client.query("SELECT id,status,assigned_membership_id AS assignee FROM care_tasks WHERE tenant_id=$1 AND id=$2 FOR UPDATE",[actor.tenantId,req.params.taskId]);
+      const result=await client.query("SELECT id,status,planting_cycle_id AS cycle_id,assigned_membership_id AS assignee FROM care_tasks WHERE tenant_id=$1 AND id=$2 FOR UPDATE",[actor.tenantId,req.params.taskId]);
       const task=result.rows[0]; if(!task) return missing("Tugas perawatan");
       if(actor.role==="field_worker"&&task.assignee!==actor.membershipId) return invalid("TASK_NOT_ASSIGNED_TO_ACTOR","Petugas hanya dapat memulai tugas yang ditugaskan kepadanya.",403);
       if(task.status!=="assigned") return invalid("INVALID_TASK_TRANSITION","Hanya tugas yang sudah ditugaskan yang dapat dimulai.",409);
@@ -221,7 +221,7 @@ export async function registerOperationsRoutes(app: FastifyInstance, pool: Pool)
          VALUES ('care_task.completed','care_task',$1,1,$2,$3::jsonb)
          ON CONFLICT (idempotency_key) DO NOTHING`,
         [task.id,`care_task.completed:${actor.tenantId}:${task.id}`,
-          JSON.stringify({tenantId:actor.tenantId,plantingCycleId:updated.rows[0].plantingCycleId??null,
+          JSON.stringify({tenantId:actor.tenantId,plantingCycleId:task.cycle_id,
             careTaskId:task.id,correlationId:req.id})]
       );
       return {body:{data:updated.rows[0]}};
