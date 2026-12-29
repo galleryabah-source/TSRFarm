@@ -586,6 +586,7 @@ export async function registerOperationsRoutes(app: FastifyInstance, pool: Pool)
             'salesVariance',r.sales_variance,'movementSalesVariance',r.movement_sales_variance,
             'saleCount',r.sale_count,'salesLedgerEntryCount',r.sales_ledger_entry_count,
             'salesLedgerMismatchCount',r.sales_ledger_mismatch_count,
+            'orphanSalesLedgerEntryCount',r.orphan_sales_ledger_entry_count,
             'status',r.reconciliation_status
            ) ORDER BY r.harvested_at DESC,r.id),'[]'::jsonb)
            FROM (
@@ -599,6 +600,7 @@ export async function registerOperationsRoutes(app: FastifyInstance, pool: Pool)
                COALESCE(sales.sale_count,0)::integer AS sale_count,
                COALESCE(sales.ledger_entry_count,0)::integer AS sales_ledger_entry_count,
                COALESCE(sales.ledger_mismatch_count,0)::integer AS sales_ledger_mismatch_count,
+               COALESCE(orphan_sales_ledger.entry_count,0)::integer AS orphan_sales_ledger_entry_count,
                (COALESCE(sl.quantity_received,0)-COALESCE(h.quantity_net,h.quantity_gross-COALESCE(h.rejected_quantity,0)))::numeric(18,6) AS receipt_variance,
                (COALESCE(movements.movement_net_quantity,0)-COALESCE(sl.quantity_available,0))::numeric(18,6) AS movement_balance_variance,
                (COALESCE(sales.sold_quantity,0)-(COALESCE(sl.quantity_received,0)-COALESCE(sl.quantity_available,0)))::numeric(18,6) AS sales_variance,
@@ -610,6 +612,7 @@ export async function registerOperationsRoutes(app: FastifyInstance, pool: Pool)
                    OR abs(COALESCE(sales.sold_quantity,0)-(COALESCE(sl.quantity_received,0)-COALESCE(sl.quantity_available,0)))>0.000001
                    OR abs(COALESCE(movements.movement_sold_quantity,0)-COALESCE(sales.sold_quantity,0))>0.000001
                    OR COALESCE(sales.ledger_mismatch_count,0)>0
+                   OR COALESCE(orphan_sales_ledger.entry_count,0)>0
                  THEN 'mismatch' ELSE 'balanced'
                END AS reconciliation_status
              FROM harvest_records h
@@ -638,6 +641,18 @@ export async function registerOperationsRoutes(app: FastifyInstance, pool: Pool)
                WHERE s.tenant_id=h.tenant_id
                  AND s.planting_cycle_id=h.planting_cycle_id AND s.stock_lot_id=sl.id
              ) sales ON true
+             LEFT JOIN LATERAL (
+               SELECT count(*)::integer AS entry_count
+               FROM farm_ledger_entries e
+               WHERE e.tenant_id=h.tenant_id AND e.planting_cycle_id=h.planting_cycle_id
+                 AND e.harvest_record_id=h.id AND e.entry_type='revenue' AND e.category='harvest-sale'
+                 AND e.evidence->>'sourceType'='harvest_stock_sale'
+                 AND NOT EXISTS (
+                   SELECT 1 FROM harvest_stock_sales s
+                   WHERE s.tenant_id=e.tenant_id AND s.planting_cycle_id=e.planting_cycle_id
+                     AND s.id::text=e.evidence->>'sourceSaleId'
+                 )
+             ) orphan_sales_ledger ON true
              LEFT JOIN LATERAL (
                SELECT COALESCE(sum(quantity_delta),0)::numeric(18,6) AS movement_net_quantity,
                  COALESCE(-sum(quantity_delta) FILTER (WHERE movement_type='sale'),0)::numeric(18,6) AS movement_sold_quantity
