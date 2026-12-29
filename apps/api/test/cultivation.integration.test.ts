@@ -218,6 +218,25 @@ test("cultivation lifecycle enforces crop ownership, transitions, observations a
     });
     assert.equal(crossTenantSnapshotDetail.statusCode, 404);
 
+    const blockedAdmissionApp = buildApp(pool, {
+      status: () => ({ status: "blocked", reasonCode: "ATTESTATION_NOT_FOUND" }),
+      checkForNewRun: async () => ({ allowed: false, reasonCode: "ENGINE_BUILD_NOT_ATTESTED" })
+    });
+    const blockedRun = await blockedAdmissionApp.inject({
+      method: "POST",
+      url: `/api/v1/tenants/${tenantId}/planting-cycles/${cycleId}/plant-analysis/evidence-snapshots/${snapshotId}/runs`,
+      headers,
+      payload: { clientMutationId: "f5000000-0000-4000-8000-000000000002" }
+    });
+    assert.equal(blockedRun.statusCode, 503);
+    assert.equal(blockedRun.json().error.code, "ENGINE_BUILD_NOT_ATTESTED");
+    const blockedRunCount = await adminPool.query(
+      "SELECT count(*)::int AS count FROM tsrfarm.plant_analysis_runs WHERE client_mutation_id=$1",
+      ["f5000000-0000-4000-8000-000000000002"]
+    );
+    assert.equal(blockedRunCount.rows[0].count, 0, "failed engine admission must not persist an analysis run");
+    await blockedAdmissionApp.close();
+
     const analysisRun = await snapshotRegistryApp.inject({
       method: "POST",
       url: `/api/v1/tenants/${tenantId}/planting-cycles/${cycleId}/plant-analysis/evidence-snapshots/${snapshotId}/runs`,
