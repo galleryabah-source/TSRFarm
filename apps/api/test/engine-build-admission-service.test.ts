@@ -6,7 +6,8 @@ import {
 import test from "node:test";
 import {
   admitPlantAnalysisEngineBuild,
-  type EngineAdmissionRecord
+  type EngineAdmissionRecord,
+  type EngineAdmissionRepository
 } from "../src/plant-analysis/engine-build-admission-service.js";
 import {
   createSignedEngineBuildAttestation,
@@ -130,7 +131,7 @@ function repositoryStub(overrides: {
 }
 
 async function admit(overrides: Record<string, unknown> = {}) {
-  const repositoryStubValue = repositoryStub();
+  const repositoryValue = (overrides.repository as EngineAdmissionRepository | undefined) ?? repositoryStub();
   const result = await admitPlantAnalysisEngineBuild({
     oidcToken: await token(),
     oidcKeySet,
@@ -144,10 +145,10 @@ async function admit(overrides: Record<string, unknown> = {}) {
     trustStoreSha256,
     artifactVerifier,
     signer,
-    repository: repositoryStubValue,
-    ...overrides
+    ...overrides,
+    repository: repositoryValue
   });
-  return { result, repository: repositoryStubValue };
+  return { result, repository: repositoryValue };
 }
 
 test("admits only after OIDC, artifact metadata and Ed25519 verification", async () => {
@@ -183,7 +184,7 @@ test("rejects invalid OIDC before artifact access or database writes", async () 
 
 test("rejects artifact metadata that is not independently verified", async () => {
   const repository = repositoryStub();
-  const result = await admit({
+  const { result } = await admit({
     artifactVerifier: { async verify() { throw new Error("OCI metadata mismatch"); } },
     repository
   });
@@ -193,7 +194,7 @@ test("rejects artifact metadata that is not independently verified", async () =>
 
 test("rejects artifact/source mismatch before signing or storage", async () => {
   const repository = repositoryStub();
-  const result = await admit({
+  const { result } = await admit({
     artifactVerifier: {
       async verify() {
         return {
@@ -214,7 +215,7 @@ test("rejects artifact/source mismatch before signing or storage", async () => {
 
 test("rejects invalid signature from an untrusted signer before storage", async () => {
   const repository = repositoryStub();
-  const result = await admit({
+  const { result } = await admit({
     signer: {
       async sign(input: Parameters<typeof signer.sign>[0]) {
         const signed = await signer.sign(input);
@@ -229,21 +230,21 @@ test("rejects invalid signature from an untrusted signer before storage", async 
 
 test("rejects OIDC jti/run replay or uniqueness conflict atomically", async () => {
   const repository = repositoryStub({ fail: "unique constraint duplicate replay" });
-  const result = await admit({ repository });
+  const { result } = await admit({ repository });
   assert.deepEqual(result, { status: "blocked", reasonCode: "ADMISSION_REPLAY_OR_CONFLICT" });
   assert.equal(repository.calls.length, 1);
 });
 
 test("fails closed when the admission store is unavailable", async () => {
   const repository = repositoryStub({ fail: "database connection unavailable" });
-  const result = await admit({ repository });
+  const { result } = await admit({ repository });
   assert.deepEqual(result, { status: "blocked", reasonCode: "ADMISSION_STORAGE_UNAVAILABLE" });
   assert.equal(repository.calls.length, 1);
 });
 
 test("rejects a malformed admission policy digest before external work", async () => {
   const repository = repositoryStub();
-  const result = await admit({ admissionPolicySha256: "not-a-digest", repository });
+  const { result } = await admit({ admissionPolicySha256: "not-a-digest", repository });
   assert.deepEqual(result, { status: "blocked", reasonCode: "ADMISSION_POLICY_INVALID" });
   assert.equal(repository.calls.length, 0);
 });
