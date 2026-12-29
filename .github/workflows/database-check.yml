@@ -168,6 +168,9 @@ jobs:
       - name: Run tenant RLS smoke tests
         run: psql -v ON_ERROR_STOP=1 -f database/tests/tenant_rls_smoke.sql
 
+      - name: Run shared sync device identity checks
+        run: psql -v ON_ERROR_STOP=1 -f database/tests/sync_device_identity_smoke.sql
+
       - name: Verify tenant isolation using the actual runtime login and pooled session reuse
         env:
           PGPASSWORD: ci-only-not-for-production
@@ -179,9 +182,6 @@ jobs:
 
       - name: Verify forced RLS coverage for tenant-owned tables
         run: psql -v ON_ERROR_STOP=1 -f database/tests/tenant_rls_catalog_smoke.sql
-
-      - name: Run shared sync device identity checks
-        run: psql -v ON_ERROR_STOP=1 -f database/tests/sync_device_identity_smoke.sql
 
       - name: Verify actual restricted runtime login
         env:
