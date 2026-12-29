@@ -168,6 +168,12 @@ jobs:
       - name: Run tenant RLS smoke tests
         run: psql -v ON_ERROR_STOP=1 -f database/tests/tenant_rls_smoke.sql
 
+      - name: Verify tenant isolation using the actual runtime login and pooled session reuse
+        env:
+          PGPASSWORD: ci-only-not-for-production
+        run: |
+          PGOPTIONS="-c search_path=tsrfarm" psql -h "$PGHOST" -p "$PGPORT" -U app_runtime_ci -d "$PGDATABASE" -v ON_ERROR_STOP=1 -f database/tests/tenant_rls_runtime_login_smoke.sql
+
       - name: Run issuer-aware identity schema checks
         run: psql -v ON_ERROR_STOP=1 -f database/tests/issuer_aware_identity_smoke.sql
 
