@@ -1183,3 +1183,33 @@ BEGIN
   END LOOP;
 END;
 $cime_runtime_isolation$;
+
+-- Catalog-driven trigger-function search_path guard. Unlike the named function
+-- inventory above, this covers every non-internal trigger attached to a
+-- relation in tsrfarm, including trigger functions added by future migrations.
+DO $trigger_function_search_path$
+DECLARE
+  unsafe_functions text;
+BEGIN
+  SELECT string_agg(p.oid::regprocedure::text, ', ' ORDER BY p.oid::regprocedure::text)
+    INTO unsafe_functions
+  FROM pg_trigger t
+  JOIN pg_class c ON c.oid = t.tgrelid
+  JOIN pg_namespace n ON n.oid = c.relnamespace
+  JOIN pg_proc p ON p.oid = t.tgfoid
+  JOIN pg_language l ON l.oid = p.prolang
+  WHERE NOT t.tgisinternal
+    AND n.nspname = 'tsrfarm'
+    AND l.lanname IN ('sql', 'plpgsql')
+    AND (
+      p.proconfig IS NULL
+      OR NOT (p.proconfig @> ARRAY['search_path=pg_catalog, tsrfarm, pg_temp'])
+    );
+
+  IF unsafe_functions IS NOT NULL THEN
+    RAISE EXCEPTION
+      'Every SQL/PLpgSQL trigger function in tsrfarm must pin trusted search_path; unsafe functions: %',
+      unsafe_functions;
+  END IF;
+END;
+$trigger_function_search_path$;
