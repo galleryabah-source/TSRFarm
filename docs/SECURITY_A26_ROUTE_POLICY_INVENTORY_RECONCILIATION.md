@@ -332,3 +332,18 @@ This is a materially improved result: the staging rehearsal that previously repr
 A focused handler review confirms that all four verification-audit routes (POST, history GET, integrity GET, and revision-continuity GET) currently call `withTenantContext(..., "plant_health:read", ...)`. This means roles with read permission, including viewer and field_worker, pass the base permission gate for the POST operation that appends a verification-audit record. The route's current contract faithfully reflects this implementation; this is a least-privilege policy concern, not a proven exploit or tenant-isolation bypass.
 
 No runtime permission was changed in this batch. A separate policy decision is required to choose the appropriate mutation permission and role scope, followed by role-matrix and denied-write invariance tests. Do not silently classify this concern as closed merely because route inventory parity and CI pass.
+
+
+### Route-level negative-test traceability expansion — 29 December 2026
+
+A further line-level review of the existing production-costing and device/sync integration suites identified concrete denial assertions that were already present but not linked from the machine-readable A26 contract. The JSON now links these existing assertions to route identities #15, #16, #18, and #104–#116.
+
+The new traceability includes:
+- costing policy creation and approval denial for farm_manager, plus the owner-only decision-evidence guard;
+- six-role device read/create authorization and denied-create state invariance;
+- owner/admin-only device enrollment reissue, activation, credential rotation, assignment and revocation, with before/after device, challenge, credential and audit state equality;
+- sync push/pull and bootstrap role denials, with before/after sync operation, bootstrap and audit state equality.
+
+**Current explicit negative-test traceability: 33/116 route identities (28.4%).** This is not a claim that only 33 routes have relevant tests or that the other 83 are untested. It is the number of route identities that now have a concrete named negative assertion linked in the A26 JSON. No runtime behavior or production permission was changed by this documentation-only reconciliation.
+
+The latest exact-head CI on the preceding documentation commit passed all four PR workflows, including API PostgreSQL integration and disposable staging rehearsal. The new traceability-only commit triggers a fresh CI cycle; A26 acceptance remains OPEN until that exact head passes and the outstanding policy findings are resolved.
