@@ -1,6 +1,6 @@
 # CIME Durable Execution and Outbox Security Design
 
-**Status:** Database protocol implemented through migrations 0023–0025 and 0049; worker application runtime, atomic business producers and idempotent consumers remain unproven  
+**Status:** Database protocol implemented through migrations 0023–0025 and 0049; one transactional care-task completion producer is implemented in migration 0056 and integrated into the API. Worker application runtime and idempotent consumers remain unproven  
 **Date:** 2026-12-19  
 **Scope:** Platform-level CIME job execution, worker isolation, event dispatch and auditability  
 **Related:** ADR 0002, `docs/CONTINUOUS_MAINTENANCE_STRATEGY.md`, migrations 0001–0023
@@ -85,6 +85,12 @@ Minimum fields: event UUID, event type, aggregate type/ID, schema version, idemp
 - Mark delivered only after consumer acknowledgement; a crash between delivery and acknowledgement may cause redelivery.
 - Poison events move to a dead-letter state with operator replay; never silently delete them.
 - Do not publish external notifications or invoke deployment adapters inside the transaction that mutates a job row.
+
+### Transactional business producer (migration 0056)
+
+The care-task completion route invokes `tsrfarm.cime_enqueue_care_task_completed(tenant_id, planting_cycle_id, care_task_id, correlation_id)` inside the same PostgreSQL transaction as the care-task state change, activity and audit writes. The SECURITY DEFINER function is owned by `cime_control_owner`, validates the completed task against its tenant and planting cycle, and inserts a schema-versioned `care_task.completed` outbox event using a deterministic tenant/task idempotency key. PUBLIC EXECUTE is revoked; EXECUTE is granted to `app_runtime`. The API runtime receives no direct outbox table privilege. The producer is a business API capability, not a monitor-worker capability.
+
+This establishes the producer boundary for this event only. It does not establish a worker process, delivery adapter, consumer idempotency, or end-to-end completion.
 
 ## 5. Worker identity and privilege model
 
