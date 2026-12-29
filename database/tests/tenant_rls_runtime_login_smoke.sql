@@ -36,6 +36,15 @@ BEGIN
   SELECT count(*) INTO plot_count FROM tsrfarm.plots;
   SELECT count(*) INTO cycle_count FROM tsrfarm.planting_cycles;
   SELECT count(*) INTO observation_count FROM tsrfarm.observations;
+
+  IF (SELECT count(*) FROM tsrfarm.farm_input_movements) <> 1
+     OR (SELECT count(*) FROM tsrfarm.harvest_records) <> 1
+     OR (SELECT count(*) FROM tsrfarm.farm_ledger_entries) <> 1
+     OR (SELECT count(*) FROM tsrfarm.harvest_stock_lots) <> 1
+     OR (SELECT count(*) FROM tsrfarm.harvest_stock_sales) <> 1
+     OR (SELECT count(*) FROM tsrfarm.harvest_stock_movements) <> 2 THEN
+    RAISE EXCEPTION 'Alpha inventory/harvest/ledger visibility mismatch';
+  END IF;
   IF (SELECT count(*) FROM tsrfarm.care_tasks) <> 1
      OR (SELECT count(*) FROM tsrfarm.farm_input_items) <> 1
      OR (SELECT count(*) FROM tsrfarm.production_costing_policies) <> 1
@@ -69,6 +78,16 @@ BEGIN
       farm_count, audit_count, plot_count, cycle_count, observation_count;
   END IF;
 
+
+  IF (SELECT count(*) FROM tsrfarm.farm_input_movements) <> 1
+     OR (SELECT count(*) FROM tsrfarm.harvest_records) <> 1
+     OR (SELECT count(*) FROM tsrfarm.farm_ledger_entries) <> 1
+     OR (SELECT count(*) FROM tsrfarm.harvest_stock_lots) <> 1
+     OR (SELECT count(*) FROM tsrfarm.harvest_stock_sales) <> 1
+     OR (SELECT count(*) FROM tsrfarm.harvest_stock_movements) <> 2 THEN
+    RAISE EXCEPTION 'Alpha inventory/harvest/ledger visibility mismatch';
+  END IF;
+
   -- A direct cross-tenant INSERT must be rejected by WITH CHECK.
   BEGIN
     INSERT INTO tsrfarm.farms (tenant_id, name)
@@ -90,6 +109,22 @@ BEGIN
   IF affected_rows <> 0 THEN
     RAISE EXCEPTION 'Cross-tenant farm UPDATE affected % rows', affected_rows;
   END IF;
+
+
+  -- Only the explicitly granted stock balance columns may be updated.
+  UPDATE tsrfarm.harvest_stock_lots
+     SET quantity_available=6, updated_at=clock_timestamp()
+   WHERE id='10000000-0000-0000-0000-000000000129';
+  GET DIAGNOSTICS affected_rows = ROW_COUNT;
+  IF affected_rows <> 1 THEN RAISE EXCEPTION 'Alpha stock balance update was unexpectedly denied'; END IF;
+  UPDATE tsrfarm.harvest_stock_lots
+     SET quantity_available=7, updated_at=clock_timestamp()
+   WHERE id='10000000-0000-0000-0000-000000000129';
+  UPDATE tsrfarm.harvest_stock_lots
+     SET quantity_available=4
+   WHERE id='20000000-0000-0000-0000-000000000131';
+  GET DIAGNOSTICS affected_rows = ROW_COUNT;
+  IF affected_rows <> 0 THEN RAISE EXCEPTION 'Cross-tenant stock update affected % rows',affected_rows; END IF;
 
   -- Cross-tenant writes must be rejected on operational, inventory and costing domains.
   BEGIN
@@ -154,6 +189,60 @@ BEGIN
     RAISE EXCEPTION 'Cross-tenant assessment parent mismatch unexpectedly succeeded';
   EXCEPTION WHEN foreign_key_violation THEN NULL;
   END;
+
+  BEGIN
+    INSERT INTO tsrfarm.farm_input_movements
+      (tenant_id,input_item_id,movement_type,quantity_delta,unit_cost,currency,occurred_at,
+       client_mutation_id,request_hash,created_by_membership_id)
+    VALUES ('20000000-0000-0000-0000-000000000002','20000000-0000-0000-0000-000000000072',
+      'receipt',1,1,'IDR',now(),'20000000-0000-0000-0000-000000000201',repeat('5',64),
+      '20000000-0000-0000-0000-000000000222');
+    RAISE EXCEPTION 'Cross-tenant inventory movement INSERT unexpectedly succeeded';
+  EXCEPTION WHEN insufficient_privilege THEN NULL;
+  END;
+  BEGIN
+    INSERT INTO tsrfarm.harvest_stock_lots
+      (tenant_id,planting_cycle_id,harvest_record_id,lot_code,quantity_unit,quantity_received,
+       quantity_available,client_mutation_id,request_hash,created_by_membership_id)
+    VALUES ('20000000-0000-0000-0000-000000000002','20000000-0000-0000-0000-000000000042',
+      '20000000-0000-0000-0000-000000000123','RLS-UNAUTH-LOT','kg',1,1,
+      '20000000-0000-0000-0000-000000000202',repeat('6',64),
+      '20000000-0000-0000-0000-000000000222');
+    RAISE EXCEPTION 'Cross-tenant harvest stock lot INSERT unexpectedly succeeded';
+  EXCEPTION WHEN insufficient_privilege THEN NULL;
+  END;
+  BEGIN
+    INSERT INTO tsrfarm.harvest_stock_sales
+      (tenant_id,planting_cycle_id,stock_lot_id,quantity,unit_price,total_amount,currency,
+       sold_at,client_mutation_id,request_hash,recorded_by_membership_id)
+    VALUES ('20000000-0000-0000-0000-000000000002','20000000-0000-0000-0000-000000000042',
+      '20000000-0000-0000-0000-000000000131',1,100,100,'IDR',now(),
+      '20000000-0000-0000-0000-000000000203',repeat('7',64),
+      '20000000-0000-0000-0000-000000000222');
+    RAISE EXCEPTION 'Cross-tenant harvest sale INSERT unexpectedly succeeded';
+  EXCEPTION WHEN insufficient_privilege THEN NULL;
+  END;
+  BEGIN
+    INSERT INTO tsrfarm.harvest_stock_movements
+      (tenant_id,planting_cycle_id,stock_lot_id,movement_type,quantity_delta,
+       source_sale_id,created_by_membership_id)
+    VALUES ('20000000-0000-0000-0000-000000000002','20000000-0000-0000-0000-000000000042',
+      '20000000-0000-0000-0000-000000000131','sale',-1,
+      '20000000-0000-0000-0000-000000000135','20000000-0000-0000-0000-000000000222');
+    RAISE EXCEPTION 'Cross-tenant harvest stock movement INSERT unexpectedly succeeded';
+  EXCEPTION WHEN insufficient_privilege THEN NULL;
+  END;
+  BEGIN
+    INSERT INTO tsrfarm.harvest_records
+      (tenant_id,planting_cycle_id,harvested_at,quantity_gross,quantity_net,quantity_unit,
+       recorded_by_membership_id,client_mutation_id,request_hash)
+    VALUES ('20000000-0000-0000-0000-000000000002','20000000-0000-0000-0000-000000000042',
+      now(),1,1,'kg','20000000-0000-0000-0000-000000000222',
+      '20000000-0000-0000-0000-000000000204',repeat('8',64));
+    RAISE EXCEPTION 'Cross-tenant harvest record INSERT unexpectedly succeeded';
+  EXCEPTION WHEN insufficient_privilege THEN NULL;
+  END;
+
   BEGIN
     INSERT INTO tsrfarm.sync_operations
       (tenant_id,device_id,operation_id,operation_type,payload_hash,status,result)
@@ -223,6 +312,15 @@ BEGIN
   SELECT count(*) INTO plot_count FROM tsrfarm.plots;
   SELECT count(*) INTO cycle_count FROM tsrfarm.planting_cycles;
   SELECT count(*) INTO observation_count FROM tsrfarm.observations;
+
+  IF (SELECT count(*) FROM tsrfarm.farm_input_movements) <> 1
+     OR (SELECT count(*) FROM tsrfarm.harvest_records) <> 1
+     OR (SELECT count(*) FROM tsrfarm.farm_ledger_entries) <> 1
+     OR (SELECT count(*) FROM tsrfarm.harvest_stock_lots) <> 1
+     OR (SELECT count(*) FROM tsrfarm.harvest_stock_sales) <> 1
+     OR (SELECT count(*) FROM tsrfarm.harvest_stock_movements) <> 2 THEN
+    RAISE EXCEPTION 'Beta inventory/harvest/ledger visibility mismatch';
+  END IF;
   IF (SELECT count(*) FROM tsrfarm.care_tasks) <> 1
      OR (SELECT count(*) FROM tsrfarm.farm_input_items) <> 1
      OR (SELECT count(*) FROM tsrfarm.production_costing_policies) <> 1
@@ -281,6 +379,13 @@ BEGIN
   SELECT count(*) INTO plot_count FROM tsrfarm.plots;
   SELECT count(*) INTO cycle_count FROM tsrfarm.planting_cycles;
   SELECT count(*) INTO observation_count FROM tsrfarm.observations;
+
+     OR (SELECT count(*) FROM tsrfarm.farm_input_movements) <> 0
+     OR (SELECT count(*) FROM tsrfarm.harvest_records) <> 0
+     OR (SELECT count(*) FROM tsrfarm.farm_ledger_entries) <> 0
+     OR (SELECT count(*) FROM tsrfarm.harvest_stock_lots) <> 0
+     OR (SELECT count(*) FROM tsrfarm.harvest_stock_sales) <> 0
+     OR (SELECT count(*) FROM tsrfarm.harvest_stock_movements) <> 0
   IF (SELECT count(*) FROM tsrfarm.care_tasks) <> 0
      OR (SELECT count(*) FROM tsrfarm.farm_input_items) <> 0
      OR (SELECT count(*) FROM tsrfarm.production_costing_policies) <> 0
