@@ -53,7 +53,7 @@ const identity: VerifiedGitHubReleaseIdentity = {
   runAttempt: 1,
   tokenId: "oidc-jti-123",
   subject: "repo:galleryabah-source/TSRFarm:environment:plant-analysis-release",
-  builderIdentity: "github-actions://galleryabah-source/TSRFarm/release-workflow",
+  builderIdentity: "github-actions://galleryabah-source/TSRFarm/" + "galleryabah-source/TSRFarm/.github/workflows/release-plant-analysis.yml@refs/heads/release/plant-analysis",
   workflowRunUri: "https://github.com/galleryabah-source/TSRFarm/actions/runs/123456789"
 };
 const { publicKey, privateKey } = generateKeyPairSync("ed25519");
