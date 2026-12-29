@@ -148,7 +148,7 @@ export async function registerPlantAnalysisAdvisoryFollowupRoutes(app:FastifyIns
   (req,reply)=>withTenantContext(req,reply,pool,req.params.tenantId,"plant_health:review",async(client,actor)=>{
    if(actor.role!=="agronomist")return fail(403,"A7_REVIEWER_ROLE_REQUIRED","Evaluasi tindak lanjut hanya dapat dicatat oleh agronomist aktif.");
    const link=await client.query<{id:string;observationId:string;observedAt:Date|string;advisoryCreatedAt:Date|string;runId:string;snapshotDocument:unknown}>(
-    `SELECT l.id,l.observation_id AS "observationId",o.observed_at AS "observedAt",
+    `SELECT l.id,l.observation_id AS "observationId",plant_analysis_timestamp_utc_text(o.observed_at) AS "observedAt",
       a.created_at AS "advisoryCreatedAt",a.analysis_run_id AS "runId",s.snapshot_document AS "snapshotDocument"
      FROM plant_analysis_advisory_followup_links l
      JOIN observations o ON o.tenant_id=l.tenant_id AND o.planting_cycle_id=l.planting_cycle_id AND o.id=l.observation_id
@@ -161,7 +161,7 @@ export async function registerPlantAnalysisAdvisoryFollowupRoutes(app:FastifyIns
    const linkRow=link.rows[0];
    if(!linkRow)return fail(404,"RESOURCE_NOT_FOUND","Tautan observasi tindak lanjut tidak ditemukan.");
    const baseline=await client.query<{observedAt:Date|string}>(
-    `SELECT observed_at AS "observedAt" FROM observations
+    `SELECT plant_analysis_timestamp_utc_text(observed_at) AS "observedAt" FROM observations
      WHERE tenant_id=$1 AND planting_cycle_id=$2 AND id=$3`,
     [actor.tenantId,req.params.cycleId,req.body.baselineObservationId]);
    if(!baseline.rows[0])return fail(404,"RESOURCE_NOT_FOUND","Observasi baseline tidak ditemukan.");
