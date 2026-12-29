@@ -41,7 +41,7 @@ A failure at any step prevents the database write. The application runtime, buil
 ### Durable replay ledger
 
 Migration `0069_plant_analysis_engine_build_admission_replay_ledger.sql` (dependent only on A21 migration 0067; runtime run-binding migration 0068 remains isolated in PR #284) adds an append-only admission event table with:
-- unique OIDC `jti`;
+- unique OIDC `jti` (the verifier rejects values longer than the ledger limit);
 - unique repository ID + workflow run ID + run attempt;
 - unique attestation binding;
 - source commit, artifact digest, admission policy digest and service identity;
