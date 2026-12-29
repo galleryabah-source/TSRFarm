@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import type { FastifyInstance } from "fastify";
-import type { Pool } from "pg";
+import type { Pool, PoolClient } from "pg";
 import { withTenantContext } from "../auth/tenant-context.js";
 
 type Params={tenantId:string;cycleId:string;runId:string;advisoryId:string;evaluationId:string};
@@ -36,7 +36,7 @@ type EvaluationRow={
  advisoryRunId:string|null;snapshotDocument:unknown|null;revisionNo:number;
 };
 
-async function evaluate(client:any,tenantId:string,params:Params){
+async function evaluate(client:PoolClient,tenantId:string,params:Params){
  const result=await client.query<EvaluationRow>(
   `SELECT e.id,e.planting_cycle_id AS "cycleId",e.advisory_id AS "advisoryId",
     e.analysis_run_id AS "runId",e.baseline_observation_id AS "baselineObservationId",
