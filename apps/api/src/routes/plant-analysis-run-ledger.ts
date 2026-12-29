@@ -328,6 +328,20 @@ export async function registerPlantAnalysisRunLedgerRoutes(
     (req,reply) => withTenantContext(
       req,reply,pool,req.params.tenantId,"plant_health:assess",
       async (client,actor) => {
+        const admission = await admissionGate.checkForNewRun(client);
+        if (!admission.allowed) {
+          return {
+            statusCode: 503,
+            body: {
+              error: {
+                code: admission.reasonCode,
+                message: admission.reasonCode === "ENGINE_ADMISSION_UNAVAILABLE"
+                  ? "Verifikasi keamanan mesin analisis sementara tidak tersedia."
+                  : "Mesin analisis belum memiliki identitas build yang tervalidasi."
+              }
+            }
+          };
+        }
         const snapshotResult = await client.query<SnapshotRow>(`
           SELECT id,planting_cycle_id AS "cycleId",as_of_date::text AS "asOfDate",
             content_sha256 AS "contentSha256",schema_version AS "schemaVersion",
