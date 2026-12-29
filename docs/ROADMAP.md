@@ -489,3 +489,11 @@ Review records persist reviewer membership, role, rationale, selected candidate/
 - Added an OCI CI workflow that builds locally without publishing and verifies embedded build identity, digest-bound labels, entrypoint and non-root user.
 - Exact-head CI pending. The current base image is pinned by exact version tag, not immutable digest; byte-for-byte reproducible OCI output is not claimed. A22.4 must pin the base image digest and capture final OCI manifest digest before signed admission.
 - No image publication, signing key, production attestation admission or deployment.
+
+### A22.4 — Signed OCI provenance and trusted admission — 2026-12-29
+
+- Defined separate GitHub OIDC workflow identity validation and Ed25519 artifact signing; OIDC identity is not treated as an artifact signature.
+- Defined strict allowlist for repository ID, protected ref, workflow path/SHA, run ID/attempt, source SHA and audience.
+- Defined canonical signed document, non-circular digest construction, key custody/rotation, A21 registry mapping and fail-closed admission.
+- Requires immutable OCI base-image digest pinning before any signature admission; current A22.3 Dockerfile still uses an exact version tag only.
+- Documentation-only. No signing key, external signer, OIDC secret, admission service or database credential provisioned.
