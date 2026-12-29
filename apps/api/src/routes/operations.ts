@@ -589,6 +589,9 @@ export async function registerOperationsRoutes(app: FastifyInstance, pool: Pool)
             'salesMovementMismatchCount',r.sales_movement_mismatch_count,
             'orphanSalesLedgerEntryCount',r.orphan_sales_ledger_entry_count,
             'orphanSalesMovementCount',r.orphan_sales_movement_count,
+            'receiptMovementCount',r.receipt_movement_count,
+            'receiptMovementVariance',r.receipt_movement_variance,
+            'orphanReceiptMovementCount',r.orphan_receipt_movement_count,
             'status',r.reconciliation_status
            ) ORDER BY r.harvested_at DESC,r.id),'[]'::jsonb)
            FROM (
@@ -605,6 +608,9 @@ export async function registerOperationsRoutes(app: FastifyInstance, pool: Pool)
                COALESCE(sales.movement_mismatch_count,0)::integer AS sales_movement_mismatch_count,
                COALESCE(orphan_sales_ledger.entry_count,0)::integer AS orphan_sales_ledger_entry_count,
                COALESCE(orphan_sales_movement.entry_count,0)::integer AS orphan_sales_movement_count,
+               COALESCE(receipt_movement.movement_count,0)::integer AS receipt_movement_count,
+               (COALESCE(receipt_movement.quantity_delta,0)-COALESCE(sl.quantity_received,0))::numeric(18,6) AS receipt_movement_variance,
+               COALESCE(orphan_receipt_movement.entry_count,0)::integer AS orphan_receipt_movement_count,
                (COALESCE(sl.quantity_received,0)-COALESCE(h.quantity_net,h.quantity_gross-COALESCE(h.rejected_quantity,0)))::numeric(18,6) AS receipt_variance,
                (COALESCE(movements.movement_net_quantity,0)-COALESCE(sl.quantity_available,0))::numeric(18,6) AS movement_balance_variance,
                (COALESCE(sales.sold_quantity,0)-(COALESCE(sl.quantity_received,0)-COALESCE(sl.quantity_available,0)))::numeric(18,6) AS sales_variance,
@@ -619,6 +625,9 @@ export async function registerOperationsRoutes(app: FastifyInstance, pool: Pool)
                    OR COALESCE(sales.movement_mismatch_count,0)>0
                    OR COALESCE(orphan_sales_ledger.entry_count,0)>0
                    OR COALESCE(orphan_sales_movement.entry_count,0)>0
+                   OR COALESCE(receipt_movement.movement_count,0)<>CASE WHEN sl.id IS NULL THEN 0 ELSE 1 END
+                   OR abs(COALESCE(receipt_movement.quantity_delta,0)-COALESCE(sl.quantity_received,0))>0.000001
+                   OR COALESCE(orphan_receipt_movement.entry_count,0)>0
                  THEN 'mismatch' ELSE 'balanced'
                END AS reconciliation_status
              FROM harvest_records h
@@ -658,6 +667,28 @@ export async function registerOperationsRoutes(app: FastifyInstance, pool: Pool)
                WHERE s.tenant_id=h.tenant_id
                  AND s.planting_cycle_id=h.planting_cycle_id AND s.stock_lot_id=sl.id
              ) sales ON true
+             LEFT JOIN LATERAL (
+               SELECT count(*)::integer AS movement_count,
+                 COALESCE(sum(m.quantity_delta),0)::numeric(18,6) AS quantity_delta
+               FROM harvest_stock_movements m
+               WHERE m.tenant_id=h.tenant_id AND m.planting_cycle_id=h.planting_cycle_id
+                 AND m.stock_lot_id=sl.id AND m.movement_type='receipt'
+                 AND m.source_harvest_record_id=h.id
+             ) receipt_movement ON true
+             LEFT JOIN LATERAL (
+               SELECT count(*)::integer AS entry_count
+               FROM harvest_stock_movements m
+               WHERE m.tenant_id=h.tenant_id AND m.planting_cycle_id=h.planting_cycle_id
+                 AND m.movement_type='receipt'
+                 AND NOT EXISTS (
+                   SELECT 1 FROM harvest_stock_lots l
+                   JOIN harvest_records hr ON hr.tenant_id=l.tenant_id
+                     AND hr.planting_cycle_id=l.planting_cycle_id AND hr.id=l.harvest_record_id
+                   WHERE l.tenant_id=m.tenant_id AND l.planting_cycle_id=m.planting_cycle_id
+                     AND l.id=m.stock_lot_id AND l.harvest_record_id=m.source_harvest_record_id
+                     AND hr.id=m.source_harvest_record_id
+                 )
+             ) orphan_receipt_movement ON true
              LEFT JOIN LATERAL (
                SELECT count(*)::integer AS entry_count
                FROM harvest_stock_movements m
