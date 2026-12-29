@@ -678,7 +678,8 @@ BEGIN
         'cime_fail_outbox_event',
         'prevent_approved_costing_policy_mutation',
         'prevent_approved_costing_rule_mutation',
-        'guard_costing_run_snapshot_immutability'
+        'guard_costing_run_snapshot_immutability',
+        'cime_enqueue_care_task_completed'
       )
   LOOP
     audited_count := audited_count + 1;
@@ -741,8 +742,8 @@ BEGIN
     END IF;
   END LOOP;
 
-  IF audited_count <> 17 THEN
-    RAISE EXCEPTION 'Expected seventeen audited trigger/identity/CIME/costing functions, found %', audited_count;
+  IF audited_count <> 18 THEN
+    RAISE EXCEPTION 'Expected eighteen audited trigger/identity/CIME/costing functions, found %', audited_count;
   END IF;
 
   -- Enumerate every SECURITY DEFINER function in the application schema, including the fenced cancellation acknowledgement.
@@ -784,6 +785,9 @@ BEGIN
         OR
         (p.proname = 'cime_fail_outbox_event'
           AND p.oid = 'tsrfarm.cime_fail_outbox_event(uuid,bigint,text,text,boolean)'::regprocedure)
+        OR
+        (p.proname = 'cime_enqueue_care_task_completed'
+          AND p.oid = 'tsrfarm.cime_enqueue_care_task_completed(uuid,uuid,uuid,text)'::regprocedure)
       )
   ) THEN
     RAISE EXCEPTION 'Unexpected SECURITY DEFINER function exists in tsrfarm';
@@ -793,8 +797,8 @@ BEGIN
     SELECT count(*) FROM pg_proc p
     JOIN pg_namespace n ON n.oid = p.pronamespace
     WHERE n.nspname = 'tsrfarm' AND p.prosecdef
-  ) <> 10 THEN
-    RAISE EXCEPTION 'Expected exactly ten SECURITY DEFINER functions in tsrfarm';
+  ) <> 11 THEN
+    RAISE EXCEPTION 'Expected exactly eleven SECURITY DEFINER functions in tsrfarm';
   END IF;
 
   -- SECURITY DEFINER entry points must not be callable by PUBLIC. Only the
@@ -847,7 +851,8 @@ BEGIN
         'cime_monitor_acknowledge_cancel',
         'cime_claim_outbox_events',
         'cime_ack_outbox_event',
-        'cime_fail_outbox_event'
+        'cime_fail_outbox_event',
+        'cime_enqueue_care_task_completed'
       )
       AND acl.grantee NOT IN (
         p.proowner,
@@ -873,7 +878,7 @@ BEGIN
     RAISE EXCEPTION 'Restricted runtime role and CI login must inherit required identity lock EXECUTE';
   END IF;
 
-  -- The schema contains exactly eighteen reviewed application functions.
+  -- The schema contains exactly nineteen reviewed application functions.
   -- This includes costing decision evidence and costing run snapshot trigger functions.
   -- PostgreSQL grants EXECUTE to PUBLIC by default; migrations revoke that
   -- default. Runtime may execute only the two approved identity-lock entry points.
@@ -882,7 +887,7 @@ BEGIN
     FROM pg_proc p
     JOIN pg_namespace n ON n.oid = p.pronamespace
     WHERE n.nspname = 'tsrfarm'
-  ) <> 18 THEN
+  ) <> 19 THEN
     RAISE EXCEPTION 'Unexpected application function inventory; review every new tsrfarm function';
   END IF;
 
@@ -909,7 +914,8 @@ BEGIN
         (
           p.oid IN (
             'tsrfarm.lock_active_tenant_membership(uuid,uuid)'::regprocedure,
-            'tsrfarm.lock_active_app_user(text,text)'::regprocedure
+            'tsrfarm.lock_active_app_user(text,text)'::regprocedure,
+            'tsrfarm.cime_enqueue_care_task_completed(uuid,uuid,uuid,text)'::regprocedure
           )
           AND NOT has_function_privilege('app_runtime_ci', p.oid, 'EXECUTE')
         )
@@ -917,7 +923,8 @@ BEGIN
         (
           p.oid NOT IN (
             'tsrfarm.lock_active_tenant_membership(uuid,uuid)'::regprocedure,
-            'tsrfarm.lock_active_app_user(text,text)'::regprocedure
+            'tsrfarm.lock_active_app_user(text,text)'::regprocedure,
+            'tsrfarm.cime_enqueue_care_task_completed(uuid,uuid,uuid,text)'::regprocedure
           )
           AND has_function_privilege('app_runtime_ci', p.oid, 'EXECUTE')
         )
