@@ -71,7 +71,7 @@ jobs:
           set -Eeuo pipefail
           docker run --rm -e SOURCE_COMMIT_SHA -e SOURCE_TREE_SHA --entrypoint node tsrfarm-api:ci -e '
             const fs=require("node:fs");
-            const b=JSON.parse(fs.readFileSync("/tmp/tsrfarm-build-info.json","utf8"));
+            const b=JSON.parse(fs.readFileSync("/app/build-info.json","utf8"));
             const expected={schemaVersion:"tsrfarm-build-info-v1",engineVersion:"a3-engine-v1",sourceCommitSha:process.env.SOURCE_COMMIT_SHA,sourceTreeSha:process.env.SOURCE_TREE_SHA,nodeVersion:"v22.24.0",npmVersion:"10.9.4",entrypoint:"apps/api/dist/server.js"};
             for(const [k,v] of Object.entries(expected)){if(b[k]!==v)throw new Error("build-info mismatch: "+k)}
             for(const k of ["dependencyLockSha256","runtimeContractSha256"]){if(!/^[0-9a-f]{64}$/.test(b[k]))throw new Error("invalid digest: "+k)}
