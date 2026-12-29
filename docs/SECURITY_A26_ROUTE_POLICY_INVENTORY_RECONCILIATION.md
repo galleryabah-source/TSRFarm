@@ -622,3 +622,26 @@ The first full seven-check run on A26 evidence-mapping commit `53286c57f0223f611
 Root cause: the cultivation integration suite names its Alpha owner JWT `token`, not `ownerToken`. The new status lifecycle assertions referenced the wrong local variable three times. Corrected all three references to the existing owner fixture token in commit `4c79225ac43a488bd7efd627b8abb6470d308582`. No production route, permission, migration, or schema was changed.
 
 Other checks on the failed candidate passed, including API build/test, browser sync E2E, build-and-inspect, and both PostgreSQL migration/RLS runs. Runtime RLS smoke, catalog coverage, restricted runtime login checks, and CIME fencing checks emitted passing markers. The two failing integration checks must be rerun on the corrected exact head; no pass is inferred from the prior candidate.
+
+### Corrected exact-head CI acceptance snapshot — 29 December 2026
+
+Corrected candidate: `ec7ac96293539fcff3713d72069b50c8743c1f75`.
+
+All seven check runs on this exact head completed successfully:
+- `api-build-and-test` — success.
+- `api-postgres-integration` — success.
+- `browser-sync-e2e` — success (6 browser tests passed).
+- `build-and-inspect` — success.
+- `disposable-postgres-rehearsal` — success.
+- `postgres-migration-and-rls` — success (two independent workflow runs).
+
+The API PostgreSQL integration log completed its 117-test run; the earlier undefined-variable failure is no longer present. The disposable PostgreSQL rehearsal also completed successfully after replaying the migrations and integration fixtures. The prior statements above that described five unmapped routes or pending CI are historical snapshots and are superseded by this section.
+
+Reconciled contract snapshot at the same head:
+- Route identities: 116/116 (100%).
+- Routes with structured `testEvidence`: 116/116 (100%).
+- Structured evidence objects: 121.
+- Remaining route identities without a structured evidence mapping: none.
+- Legacy `negativeTest` field: 51/116 (44.0%); this is a separate, narrower classification and must not be conflated with structured evidence coverage.
+
+This does not close the policy issue on route #88. Its POST handler still uses `plant_health:read`, and its mapped evidence explicitly documents the lack of a role matrix and denied-write invariance. The application permission has not been changed. A26 remains Draft pending the explicit least-privilege decision for who may append verification-audit records and any follow-up tests for that policy. No merge to main, deployment, production migration, or runtime permission change has occurred.
