@@ -313,3 +313,22 @@ The exact-head API PostgreSQL integration run and disposable staging rehearsal o
 The failure was caused by the test reusing one Fastify application instance for a long sequence of unrelated write requests. The process-local API write limiter correctly counted those requests in the same client bucket, so the later sync request hit the configured 60-request window. This was a test-fixture coupling issue, not evidence that the production rate limit should be raised or bypassed.
 
 The sync integration flow is now isolated in its own Fastify instance, preserving the production rate-limit policy while making the sync scenario independent of preceding test traffic. The updated test must still pass on the new exact commit before the issue can be closed.
+
+
+### Exact-head CI recheck — commit `bac316fbc0abab6bcae3e8a9036c21476caf3005`
+
+The rerun after isolating the sync integration test now reports:
+- Database migration/RLS workflow: **success**.
+- OCI build identity workflow: **success**.
+- Local disposable PostgreSQL staging rehearsal: **success**.
+- API build-and-test job: **success**.
+- Browser sync E2E job: **success**.
+- API PostgreSQL integration job: **in progress** at the latest recheck.
+
+This is a materially improved result: the staging rehearsal that previously reproduced the HTTP 429 test-fixture failure now passes. API PostgreSQL integration remains the final pending check for this commit; A26 acceptance stays OPEN until it completes successfully.
+
+### Verification-audit permission boundary
+
+A focused handler review confirms that all four verification-audit routes (POST, history GET, integrity GET, and revision-continuity GET) currently call `withTenantContext(..., "plant_health:read", ...)`. This means roles with read permission, including viewer and field_worker, pass the base permission gate for the POST operation that appends a verification-audit record. The route's current contract faithfully reflects this implementation; this is a least-privilege policy concern, not a proven exploit or tenant-isolation bypass.
+
+No runtime permission was changed in this batch. A separate policy decision is required to choose the appropriate mutation permission and role scope, followed by role-matrix and denied-write invariance tests. Do not silently classify this concern as closed merely because route inventory parity and CI pass.
