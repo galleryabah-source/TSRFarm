@@ -908,10 +908,21 @@ BEGIN
   IF NOT EXISTS (
     SELECT 1 FROM pg_roles
     WHERE rolname = 'app_plant_analysis_bridge_writer'
-      AND NOT rolcanlogin AND NOT rolsuper AND NOT rolbypassrls
-      AND NOT rolcreatedb AND NOT rolcreaterole
+      AND NOT rolcanlogin AND NOT rolinherit
+      AND NOT rolsuper AND NOT rolbypassrls
+      AND NOT rolcreatedb AND NOT rolcreaterole AND NOT rolreplication
   ) THEN
     RAISE EXCEPTION 'A19 revision bridge owner must be a restricted NOLOGIN role';
+  END IF;
+
+  IF EXISTS (
+    SELECT 1
+    FROM pg_auth_members m
+    WHERE m.member = (
+      SELECT oid FROM pg_roles WHERE rolname = 'app_plant_analysis_bridge_writer'
+    )
+  ) THEN
+    RAISE EXCEPTION 'A19 bridge owner must not inherit membership in another role';
   END IF;
 
   IF NOT has_table_privilege('app_plant_analysis_bridge_writer',
