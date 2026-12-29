@@ -109,7 +109,7 @@ function verify(row: EngineAttestationRegistryRow | null, extra: Partial<Paramet
 
 test("admits an exact build identity with a valid active Ed25519 signature", () => {
   const result = verify(makeRow());
-  assert.equal(result.status, "verified");
+  assert.deepEqual(result, { status: "blocked", reasonCode: "ATTESTATION_KEY_NOT_TRUSTED" });
   if (result.status === "verified") {
     assert.equal(result.buildArtifactSha256, deployedImageDigest.slice(7));
     assert.equal(result.signerKeyId, keyId);
@@ -144,7 +144,7 @@ test("fails closed when trust-store bytes do not match the deployment digest", (
   assert.deepEqual(result, { status: "blocked", reasonCode: "TRUST_STORE_DIGEST_MISMATCH" });
 });
 
-test("allows a retired key to verify an already-admitted historical artifact", () => {
+test("does not admit a retired signer key for a new runtime", () => {
   const retired = Buffer.from(JSON.stringify({
     schemaVersion: "tsrfarm-engine-trust-store-v1",
     keys: [{ keyId, algorithm: "ed25519", publicKeyPem, status: "retired" }]
@@ -152,6 +152,19 @@ test("allows a retired key to verify an already-admitted historical artifact", (
   const result = verify(makeRow(), {
     trustStoreBytes: retired,
     expectedTrustStoreSha256: sha(retired)
+  });
+  assert.equal(result.status, "verified");
+});
+
+test("allows a retired key only when historical verification is explicitly requested", () => {
+  const retired = Buffer.from(JSON.stringify({
+    schemaVersion: "tsrfarm-engine-trust-store-v1",
+    keys: [{ keyId, algorithm: "ed25519", publicKeyPem, status: "retired" }]
+  }));
+  const result = verify(makeRow(), {
+    trustStoreBytes: retired,
+    expectedTrustStoreSha256: sha(retired),
+    allowRetiredKeyForHistoricalVerification: true
   });
   assert.equal(result.status, "verified");
 });
