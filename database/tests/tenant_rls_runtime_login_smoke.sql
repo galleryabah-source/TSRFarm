@@ -36,16 +36,6 @@ BEGIN
   SELECT count(*) INTO plot_count FROM tsrfarm.plots;
   SELECT count(*) INTO cycle_count FROM tsrfarm.planting_cycles;
   SELECT count(*) INTO observation_count FROM tsrfarm.observations;
-  IF (SELECT count(*) FROM tsrfarm.care_tasks) <> 0
-     OR (SELECT count(*) FROM tsrfarm.farm_input_items) <> 0
-     OR (SELECT count(*) FROM tsrfarm.production_costing_policies) <> 0 THEN
-    RAISE EXCEPTION 'No-context care/inventory/costing reads did not fail closed';
-  END IF;
-  IF (SELECT count(*) FROM tsrfarm.care_tasks) <> 1
-     OR (SELECT count(*) FROM tsrfarm.farm_input_items) <> 1
-     OR (SELECT count(*) FROM tsrfarm.production_costing_policies) <> 1 THEN
-    RAISE EXCEPTION 'Beta care/inventory/costing visibility mismatch';
-  END IF;
   IF (SELECT count(*) FROM tsrfarm.care_tasks) <> 1
      OR (SELECT count(*) FROM tsrfarm.farm_input_items) <> 1
      OR (SELECT count(*) FROM tsrfarm.production_costing_policies) <> 1 THEN
@@ -152,6 +142,11 @@ BEGIN
   SELECT count(*) INTO plot_count FROM tsrfarm.plots;
   SELECT count(*) INTO cycle_count FROM tsrfarm.planting_cycles;
   SELECT count(*) INTO observation_count FROM tsrfarm.observations;
+  IF (SELECT count(*) FROM tsrfarm.care_tasks) <> 1
+     OR (SELECT count(*) FROM tsrfarm.farm_input_items) <> 1
+     OR (SELECT count(*) FROM tsrfarm.production_costing_policies) <> 1 THEN
+    RAISE EXCEPTION 'Beta care/inventory/costing visibility mismatch';
+  END IF;
 
   IF farm_count <> 1 OR audit_count <> 1 OR plot_count <> 1
      OR cycle_count <> 1 OR observation_count <> 1 THEN
@@ -187,6 +182,11 @@ BEGIN
   SELECT count(*) INTO plot_count FROM tsrfarm.plots;
   SELECT count(*) INTO cycle_count FROM tsrfarm.planting_cycles;
   SELECT count(*) INTO observation_count FROM tsrfarm.observations;
+  IF (SELECT count(*) FROM tsrfarm.care_tasks) <> 0
+     OR (SELECT count(*) FROM tsrfarm.farm_input_items) <> 0
+     OR (SELECT count(*) FROM tsrfarm.production_costing_policies) <> 0 THEN
+    RAISE EXCEPTION 'No-context care/inventory/costing reads did not fail closed';
+  END IF;
 
   IF farm_count <> 0 OR audit_count <> 0 OR plot_count <> 0
      OR cycle_count <> 0 OR observation_count <> 0 THEN
