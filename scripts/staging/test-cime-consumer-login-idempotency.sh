@@ -1,0 +1,88 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+: "${PGHOST:?PGHOST is required}"
+: "${PGPORT:?PGPORT is required}"
+: "${PGDATABASE:?PGDATABASE is required}"
+: "${PGUSER:?PGUSER is required}"
+: "${PGPASSWORD:?PGPASSWORD is required}"
+
+consumer_login="cime_event_consumer_ci"
+consumer_password="ci-only-not-for-production"
+event_id="57000000-0000-4000-8000-000000000021"
+tenant_id="57000000-0000-4000-8000-000000000022"
+cycle_id="57000000-0000-4000-8000-000000000023"
+task_id="57000000-0000-4000-8000-000000000024"
+key="care_task.completed:$tenant_id:$task_id"
+
+psql_admin() {
+  PGPASSWORD="$PGPASSWORD" psql -X -v ON_ERROR_STOP=1 -h "$PGHOST" -p "$PGPORT" -U "$PGUSER" -d "$PGDATABASE" "$@"
+}
+psql_consumer() {
+  PGPASSWORD="$consumer_password" psql -X -v ON_ERROR_STOP=1 -h "$PGHOST" -p "$PGPORT" -U "$consumer_login" -d "$PGDATABASE" "$@"
+}
+
+psql_admin <<SQL
+DO \$roles\$
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = '$consumer_login') THEN
+    CREATE ROLE $consumer_login LOGIN INHERIT NOSUPERUSER NOBYPASSRLS NOCREATEDB NOCREATEROLE NOREPLICATION PASSWORD '$consumer_password';
+  END IF;
+END
+\$roles\$;
+ALTER ROLE $consumer_login LOGIN INHERIT NOSUPERUSER NOBYPASSRLS NOCREATEDB NOCREATEROLE NOREPLICATION PASSWORD '$consumer_password';
+GRANT cime_event_consumer TO $consumer_login;
+
+DO \$least_privilege\$
+BEGIN
+  IF NOT has_table_privilege('$consumer_login','tsrfarm.cime_consumer_inbox','INSERT')
+     OR NOT has_table_privilege('$consumer_login','tsrfarm.cime_consumer_inbox','SELECT')
+     OR NOT has_table_privilege('$consumer_login','tsrfarm.cime_care_task_completion_receipts','INSERT')
+     OR NOT has_table_privilege('$consumer_login','tsrfarm.cime_care_task_completion_receipts','SELECT') THEN
+    RAISE EXCEPTION 'Consumer LOGIN did not inherit inbox capability';
+  END IF;
+  IF has_table_privilege('$consumer_login','tsrfarm.maintenance_outbox_events','SELECT')
+     OR has_table_privilege('$consumer_login','tsrfarm.maintenance_outbox_events','INSERT')
+     OR has_table_privilege('$consumer_login','tsrfarm.maintenance_outbox_events','UPDATE')
+     OR has_table_privilege('$consumer_login','tsrfarm.cime_consumer_inbox','UPDATE')
+     OR has_table_privilege('$consumer_login','tsrfarm.cime_consumer_inbox','DELETE')
+     OR has_table_privilege('$consumer_login','tsrfarm.cime_care_task_completion_receipts','UPDATE')
+     OR has_table_privilege('$consumer_login','tsrfarm.cime_care_task_completion_receipts','DELETE') THEN
+    RAISE EXCEPTION 'Consumer LOGIN has privileges beyond inbox SELECT/INSERT';
+  END IF;
+END
+\$least_privilege\$;
+SQL
+
+psql_consumer <<SQL
+BEGIN;
+WITH inbox AS (
+  INSERT INTO tsrfarm.cime_consumer_inbox(event_id,idempotency_key,event_type,schema_version,payload)
+  VALUES ('$event_id','$key','care_task.completed',1,
+    jsonb_build_object('tenantId','$tenant_id','plantingCycleId','$cycle_id','careTaskId','$task_id','correlationId','login-consumer-ci'))
+  ON CONFLICT DO NOTHING
+  RETURNING id
+)
+INSERT INTO tsrfarm.cime_care_task_completion_receipts(inbox_id,event_id,idempotency_key,tenant_id,planting_cycle_id,care_task_id)
+SELECT id,'$event_id','$key','$tenant_id','$cycle_id','$task_id' FROM inbox;
+COMMIT;
+
+BEGIN;
+INSERT INTO tsrfarm.cime_consumer_inbox(event_id,idempotency_key,event_type,schema_version,payload)
+VALUES ('$event_id','$key','care_task.completed',1,
+  jsonb_build_object('tenantId','$tenant_id','plantingCycleId','$cycle_id','careTaskId','$task_id','correlationId','login-consumer-ci'))
+ON CONFLICT DO NOTHING;
+COMMIT;
+
+DO \$assert_duplicate\$
+BEGIN
+  IF (SELECT count(*) FROM tsrfarm.cime_consumer_inbox WHERE event_id='$event_id') <> 1
+     OR (SELECT count(*) FROM tsrfarm.cime_care_task_completion_receipts WHERE event_id='$event_id') <> 1 THEN
+    RAISE EXCEPTION 'Duplicate LOGIN delivery created more than one durable receipt';
+  END IF;
+END
+\$assert_duplicate\$;
+SQL
+
+psql_admin -c "DELETE FROM tsrfarm.cime_care_task_completion_receipts WHERE event_id='$event_id'; DELETE FROM tsrfarm.cime_consumer_inbox WHERE event_id='$event_id';"
+echo "CIME consumer actual LOGIN, forced-RLS access, least privilege and duplicate receipt checks passed."
