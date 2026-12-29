@@ -27,9 +27,7 @@ CREATE TABLE plant_analysis_engine_build_admission_events (
   admission_policy_sha256 char(64) NOT NULL CHECK (admission_policy_sha256 ~ '^[0-9a-f]{64}$'),
   admitted_at timestamptz NOT NULL DEFAULT clock_timestamp(),
   UNIQUE (repository_id,workflow_run_id,workflow_run_attempt),
-  CHECK (workflow_run_id::text <> ''),
-  CHECK (source_commit_sha <> repeat('0',40)),
-  CHECK (attestation_id IS NOT NULL)
+  CHECK (source_commit_sha <> repeat('0',40))
 );
 
 CREATE INDEX idx_plant_analysis_build_admission_artifact
@@ -57,11 +55,9 @@ REVOKE ALL ON FUNCTION guard_plant_analysis_build_admission_event_immutable() FR
 -- after its identity and database authentication mechanism are approved.
 GRANT USAGE ON SCHEMA tsrfarm TO tsrfarm_release_admission;
 GRANT SELECT,INSERT ON plant_analysis_engine_build_attestations,
-  plant_analysis_engine_build_attestation_revocations,
   plant_analysis_engine_build_admission_events TO tsrfarm_release_admission;
 REVOKE UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER ON
   plant_analysis_engine_build_attestations,
-  plant_analysis_engine_build_attestation_revocations,
   plant_analysis_engine_build_admission_events FROM tsrfarm_release_admission;
 
 COMMIT;
