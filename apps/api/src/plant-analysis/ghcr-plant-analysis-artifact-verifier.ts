@@ -19,11 +19,29 @@ const MAX_COMPRESSED_LAYER_BYTES = 128 * 1024 * 1024;
 const MAX_UNCOMPRESSED_LAYER_BYTES = 256 * 1024 * 1024;
 const MAX_TOTAL_LAYER_BYTES = 768 * 1024 * 1024;
 const TARGET_FILES = new Set(["app/build-info.json", "app/base-images.lock.json"]);
-const MANIFEST_ACCEPT = [
+const INDEX_MEDIA_TYPES = new Set([
   "application/vnd.oci.image.index.v1+json",
-  "application/vnd.docker.distribution.manifest.list.v2+json",
+  "application/vnd.docker.distribution.manifest.list.v2+json"
+]);
+const IMAGE_MANIFEST_MEDIA_TYPES = new Set([
   "application/vnd.oci.image.manifest.v1+json",
   "application/vnd.docker.distribution.manifest.v2+json"
+]);
+const CONFIG_MEDIA_TYPES = new Set([
+  "application/vnd.oci.image.config.v1+json",
+  "application/vnd.docker.container.image.v1+json"
+]);
+const GZIP_LAYER_MEDIA_TYPES = new Set([
+  "application/vnd.oci.image.layer.v1.tar+gzip",
+  "application/vnd.docker.image.rootfs.diff.tar.gzip"
+]);
+const TAR_LAYER_MEDIA_TYPES = new Set([
+  "application/vnd.oci.image.layer.v1.tar",
+  "application/vnd.docker.image.rootfs.diff.tar"
+]);
+const MANIFEST_ACCEPT = [
+  ...INDEX_MEDIA_TYPES,
+  ...IMAGE_MANIFEST_MEDIA_TYPES
 ].join(", ");
 
 type JsonRecord = Record<string, unknown>;
@@ -173,13 +191,13 @@ function applyTarLayer(tar: Buffer, files: Map<string, Buffer | null>): void {
 
 function extractLayerMetadata(layer: Buffer, mediaType: string, files: Map<string, Buffer | null>): void {
   let tar: Buffer;
-  if (mediaType.includes("+zstd") || mediaType.includes(".zstd")) {
-    throw new Error("OCI_LAYER_COMPRESSION_UNSUPPORTED");
-  }
-  if (mediaType.includes("+gzip") || (layer[0] === 0x1f && layer[1] === 0x8b)) {
+  if (GZIP_LAYER_MEDIA_TYPES.has(mediaType) ||
+      (mediaType === "" && layer[0] === 0x1f && layer[1] === 0x8b)) {
     tar = gunzipSync(layer, { maxOutputLength: MAX_UNCOMPRESSED_LAYER_BYTES });
-  } else {
+  } else if (TAR_LAYER_MEDIA_TYPES.has(mediaType) || mediaType === "") {
     tar = layer;
+  } else {
+    throw new Error("OCI_LAYER_MEDIA_TYPE_UNSUPPORTED");
   }
   applyTarLayer(tar, files);
 }
@@ -279,24 +297,38 @@ export class GhcrPlantAnalysisArtifactVerifier implements EngineArtifactVerifier
     const top = parseJson(topBytes, "OCI_MANIFEST_INVALID");
     let manifestBytes = topBytes;
     let manifestDigest = parsed.digest;
+    let manifestMediaType = typeof top.mediaType === "string" ? top.mediaType : "";
 
     if (Array.isArray(top.manifests)) {
+      if (!INDEX_MEDIA_TYPES.has(manifestMediaType)) throw new Error("OCI_INDEX_MEDIA_TYPE_INVALID");
       const matches = top.manifests.filter((entry: unknown) =>
         isRecord(entry) && isRecord(entry.platform) &&
         entry.platform.os === "linux" && entry.platform.architecture === "amd64"
       ) as JsonRecord[];
       if (matches.length !== 1) throw new Error("OCI_PLATFORM_MANIFEST_AMBIGUOUS");
       manifestDigest = parseDigest(matches[0]!.digest);
+      if (!Number.isSafeInteger(matches[0]!.size) || matches[0]!.size as number <= 0) {
+        throw new Error("OCI_PLATFORM_DESCRIPTOR_SIZE_INVALID");
+      }
       manifestBytes = await this.registryFetch(
         `${baseUrl}/manifests/${manifestDigest}`,
         MANIFEST_ACCEPT
       );
+      if (manifestBytes.length !== matches[0]!.size) throw new Error("OCI_PLATFORM_DESCRIPTOR_SIZE_MISMATCH");
       verifyDigest(manifestBytes, manifestDigest);
+      manifestMediaType = typeof matches[0]!.mediaType === "string" ? matches[0]!.mediaType : "";
     }
 
     const manifest = parseJson(manifestBytes, "OCI_IMAGE_MANIFEST_INVALID");
-    if (manifest.schemaVersion !== 2 || !isRecord(manifest.config) || !Array.isArray(manifest.layers)) {
+    if (!IMAGE_MANIFEST_MEDIA_TYPES.has(manifestMediaType) ||
+        manifest.schemaVersion !== 2 || !isRecord(manifest.config) || !Array.isArray(manifest.layers) ||
+        manifest.layers.length === 0 || manifest.layers.length > 64) {
       throw new Error("OCI_IMAGE_MANIFEST_INVALID");
+    }
+    if (typeof manifest.config.mediaType !== "string" ||
+        !CONFIG_MEDIA_TYPES.has(manifest.config.mediaType) ||
+        !Number.isSafeInteger(manifest.config.size) || (manifest.config.size as number) <= 0) {
+      throw new Error("OCI_CONFIG_DESCRIPTOR_INVALID");
     }
     const configDigest = parseDigest(manifest.config.digest);
     const configBytes = await this.registryFetch(
@@ -304,6 +336,7 @@ export class GhcrPlantAnalysisArtifactVerifier implements EngineArtifactVerifier
       "application/octet-stream",
       MAX_CONFIG_BYTES
     );
+    if (configBytes.length !== manifest.config.size) throw new Error("OCI_CONFIG_DESCRIPTOR_SIZE_MISMATCH");
     verifyDigest(configBytes, configDigest);
     const config = parseJson(configBytes, "OCI_IMAGE_CONFIG_INVALID");
     if (config.os !== "linux" || config.architecture !== "amd64" || !isRecord(config.config)) {
@@ -328,6 +361,10 @@ export class GhcrPlantAnalysisArtifactVerifier implements EngineArtifactVerifier
       if (!isRecord(descriptor)) throw new Error("OCI_LAYER_DESCRIPTOR_INVALID");
       const digest = parseDigest(descriptor.digest);
       const mediaType = typeof descriptor.mediaType === "string" ? descriptor.mediaType : "";
+      if ((!GZIP_LAYER_MEDIA_TYPES.has(mediaType) && !TAR_LAYER_MEDIA_TYPES.has(mediaType)) ||
+          !Number.isSafeInteger(descriptor.size) || (descriptor.size as number) <= 0) {
+        throw new Error("OCI_LAYER_DESCRIPTOR_INVALID");
+      }
       const layer = await this.registryFetch(
         `${baseUrl}/blobs/${digest}`,
         "application/octet-stream",
@@ -335,6 +372,7 @@ export class GhcrPlantAnalysisArtifactVerifier implements EngineArtifactVerifier
       );
       totalLayerBytes += layer.length;
       if (totalLayerBytes > MAX_TOTAL_LAYER_BYTES) throw new Error("OCI_IMAGE_LAYER_BUDGET_EXCEEDED");
+      if (layer.length !== descriptor.size) throw new Error("OCI_LAYER_DESCRIPTOR_SIZE_MISMATCH");
       verifyDigest(layer, digest);
       extractLayerMetadata(layer, mediaType, files);
     }
@@ -343,7 +381,14 @@ export class GhcrPlantAnalysisArtifactVerifier implements EngineArtifactVerifier
     const baseLockBytes = files.get("app/base-images.lock.json");
     if (!buildInfoBytes || !baseLockBytes) throw new Error("OCI_BUILD_METADATA_MISSING");
     const buildInfo = parseJson(buildInfoBytes, "OCI_BUILD_INFO_INVALID") as unknown as EngineBuildInfo;
-    if (!isValidEngineBuildInfo(buildInfo) ||
+    const expectedBuildInfoKeys = [
+      "schemaVersion","engineVersion","sourceCommitSha","sourceTreeSha",
+      "dependencyLockSha256","runtimeContractSha256","baseImageLockSha256",
+      "baseImageIndexDigest","baseImagePlatform","baseImagePlatformManifestDigest",
+      "apiPackageName","apiPackageVersion","nodeVersion","npmVersion","entrypoint"
+    ].sort();
+    if (Object.keys(buildInfo).sort().join("|") !== expectedBuildInfoKeys.join("|") ||
+        !isValidEngineBuildInfo(buildInfo) ||
         !isValidEngineBuildInfo(input.expectedBuildInfo) ||
         !engineBuildInfoMatches(buildInfo, input.expectedBuildInfo) ||
         buildInfo.sourceCommitSha !== input.expectedSourceCommitSha) {
