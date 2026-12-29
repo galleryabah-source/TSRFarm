@@ -1003,7 +1003,7 @@
       "additionalGuard": "withTenantContext requires plant_health:read; audit and integrity records are constrained to tenant, cycle, run, advisory and evaluation identities. Note: the POST verification-audits handler intentionally uses a read permission in current source; classify as implemented, flag for least-privilege policy review rather than silently changing it.",
       "sourceModule": "plant-analysis-verification-audits.ts",
       "reviewStatus": "REVIEWED",
-      "negativeTest": null
+      "negativeTest": "cultivation.integration.test.ts — a18WrongCycle / a19WrongCycle supplies a foreign-tenant cycle identifier and receives 404, confirming tenant/parent scoping for the integrity or revision-continuity read."
     },
     {
       "number": 91,
@@ -1014,7 +1014,7 @@
       "additionalGuard": "withTenantContext requires plant_health:read; audit and integrity records are constrained to tenant, cycle, run, advisory and evaluation identities. Note: the POST verification-audits handler intentionally uses a read permission in current source; classify as implemented, flag for least-privilege policy review rather than silently changing it.",
       "sourceModule": "plant-analysis-verification-audits.ts",
       "reviewStatus": "REVIEWED",
-      "negativeTest": null
+      "negativeTest": "cultivation.integration.test.ts — a18WrongCycle / a19WrongCycle supplies a foreign-tenant cycle identifier and receives 404, confirming tenant/parent scoping for the integrity or revision-continuity read."
     },
     {
       "number": 92,
