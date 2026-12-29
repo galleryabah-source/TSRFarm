@@ -224,7 +224,7 @@ BEGIN
   IF TG_OP='DELETE' THEN RETURN OLD; END IF;
   RETURN NEW;
 END;
-$;
+$$;
 
 CREATE TRIGGER observation_metrics_plant_analysis_evidence_immutable
   BEFORE INSERT OR UPDATE OR DELETE ON observation_metrics
