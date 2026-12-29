@@ -587,6 +587,7 @@ export async function registerOperationsRoutes(app: FastifyInstance, pool: Pool)
             'saleCount',r.sale_count,'salesLedgerEntryCount',r.sales_ledger_entry_count,
             'salesLedgerMismatchCount',r.sales_ledger_mismatch_count,
             'orphanSalesLedgerEntryCount',r.orphan_sales_ledger_entry_count,
+            'orphanSalesMovementCount',r.orphan_sales_movement_count,
             'status',r.reconciliation_status
            ) ORDER BY r.harvested_at DESC,r.id),'[]'::jsonb)
            FROM (
@@ -601,6 +602,7 @@ export async function registerOperationsRoutes(app: FastifyInstance, pool: Pool)
                COALESCE(sales.ledger_entry_count,0)::integer AS sales_ledger_entry_count,
                COALESCE(sales.ledger_mismatch_count,0)::integer AS sales_ledger_mismatch_count,
                COALESCE(orphan_sales_ledger.entry_count,0)::integer AS orphan_sales_ledger_entry_count,
+               COALESCE(orphan_sales_movement.entry_count,0)::integer AS orphan_sales_movement_count,
                (COALESCE(sl.quantity_received,0)-COALESCE(h.quantity_net,h.quantity_gross-COALESCE(h.rejected_quantity,0)))::numeric(18,6) AS receipt_variance,
                (COALESCE(movements.movement_net_quantity,0)-COALESCE(sl.quantity_available,0))::numeric(18,6) AS movement_balance_variance,
                (COALESCE(sales.sold_quantity,0)-(COALESCE(sl.quantity_received,0)-COALESCE(sl.quantity_available,0)))::numeric(18,6) AS sales_variance,
@@ -613,6 +615,7 @@ export async function registerOperationsRoutes(app: FastifyInstance, pool: Pool)
                    OR abs(COALESCE(movements.movement_sold_quantity,0)-COALESCE(sales.sold_quantity,0))>0.000001
                    OR COALESCE(sales.ledger_mismatch_count,0)>0
                    OR COALESCE(orphan_sales_ledger.entry_count,0)>0
+                   OR COALESCE(orphan_sales_movement.entry_count,0)>0
                  THEN 'mismatch' ELSE 'balanced'
                END AS reconciliation_status
              FROM harvest_records h
@@ -626,7 +629,10 @@ export async function registerOperationsRoutes(app: FastifyInstance, pool: Pool)
                    OR abs(COALESCE(ledger.ledger_amount,0)-s.total_amount)>0.01
                    OR ledger.ledger_currency_count<>1
                    OR ledger.ledger_currency IS DISTINCT FROM s.currency
-                   OR ledger.harvest_sale_category_count<>1)::integer AS ledger_mismatch_count
+                   OR ledger.harvest_sale_category_count<>1
+                   OR movement.movement_count<>1
+                   OR movement.movement_lot_count<>1
+                   OR abs(COALESCE(movement.movement_delta,0)+s.quantity)>0.000001)::integer AS ledger_mismatch_count
                FROM harvest_stock_sales s
                LEFT JOIN LATERAL (
                  SELECT count(*)::integer AS ledger_count,
@@ -638,9 +644,28 @@ export async function registerOperationsRoutes(app: FastifyInstance, pool: Pool)
                  WHERE e.tenant_id=s.tenant_id AND e.planting_cycle_id=s.planting_cycle_id
                    AND e.entry_type='revenue' AND e.evidence->>'sourceSaleId'=s.id::text
                ) ledger ON true
+               LEFT JOIN LATERAL (
+                 SELECT count(*)::integer AS movement_count,
+                   count(*) FILTER (WHERE m.stock_lot_id=s.stock_lot_id
+                     AND m.planting_cycle_id=s.planting_cycle_id)::integer AS movement_lot_count,
+                   COALESCE(sum(m.quantity_delta),0)::numeric(18,6) AS movement_delta
+                 FROM harvest_stock_movements m
+                 WHERE m.tenant_id=s.tenant_id AND m.source_sale_id=s.id AND m.movement_type='sale'
+               ) movement ON true
                WHERE s.tenant_id=h.tenant_id
                  AND s.planting_cycle_id=h.planting_cycle_id AND s.stock_lot_id=sl.id
              ) sales ON true
+             LEFT JOIN LATERAL (
+               SELECT count(*)::integer AS entry_count
+               FROM harvest_stock_movements m
+               WHERE m.tenant_id=h.tenant_id AND m.planting_cycle_id=h.planting_cycle_id
+                 AND m.stock_lot_id=sl.id AND m.movement_type='sale'
+                 AND NOT EXISTS (
+                   SELECT 1 FROM harvest_stock_sales s
+                   WHERE s.tenant_id=m.tenant_id AND s.id=m.source_sale_id
+                     AND s.planting_cycle_id=m.planting_cycle_id AND s.stock_lot_id=m.stock_lot_id
+                 )
+             ) orphan_sales_movement ON true
              LEFT JOIN LATERAL (
                SELECT count(*)::integer AS entry_count
                FROM farm_ledger_entries e
