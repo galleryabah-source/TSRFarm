@@ -217,73 +217,39 @@ export async function registerPlantAnalysisAdvisoryFollowupRoutes(app:FastifyIns
      return fail(409,"A8_REVISION_CHAIN_CONFLICT","Koreksi harus menyupersesi revisi terakhir dan menyertakan alasan.");
     revisionNo=latestRevision.revisionNo+1;
    }
+   // Lock the canonical observations before reading metric evidence. The
+   // database trigger independently recomputes the payload and digest.
+   await client.query(
+    `SELECT id FROM observations
+     WHERE tenant_id=$1 AND planting_cycle_id=$2 AND id=ANY($3::uuid[])
+     ORDER BY id FOR UPDATE`,
+    [actor.tenantId,req.params.cycleId,[req.body.baselineObservationId,linkRow.observationId]]
+   );
    const evidenceSchemaVersion="a9-evidence-provenance-v1";
-   const baselineObservedAt=new Date(baseline.rows[0].observedAt).toISOString();
-   const followupObservedAt=new Date(linkRow.observedAt).toISOString();
-   const metrics=await client.query(
-    `WITH metric_ids AS (
-       SELECT crop_metric_id FROM observation_metrics
-       WHERE tenant_id=$1 AND observation_id=$2
-       UNION
-       SELECT crop_metric_id FROM observation_metrics
-       WHERE tenant_id=$1 AND observation_id=$3
-     )
-     SELECT cm.id AS "metricId",cm.code AS "metricCode",cm.name AS "metricName",
-       cm.canonical_unit AS "canonicalUnit",
-       bm.id AS "baselineMetricRecordId",fm.id AS "followupMetricRecordId",
-       bm.numeric_value::text AS "baselineValue",fm.numeric_value::text AS "followupValue",
-       CASE
-         WHEN bm.id IS NULL THEN 'missing_baseline'
-         WHEN fm.id IS NULL THEN 'missing_followup'
-         WHEN COALESCE(bm.unit,cm.canonical_unit) IS DISTINCT FROM COALESCE(fm.unit,cm.canonical_unit)
-           THEN 'unit_mismatch'
-         WHEN cm.canonical_unit IS NOT NULL AND (
-           COALESCE(bm.unit,cm.canonical_unit)<>cm.canonical_unit
-           OR COALESCE(fm.unit,cm.canonical_unit)<>cm.canonical_unit
-         ) THEN 'non_canonical_unit'
-         WHEN bm.numeric_value IS NULL OR fm.numeric_value IS NULL THEN 'non_numeric'
-         ELSE 'comparable'
-       END AS "comparisonStatus",
-       CASE WHEN bm.id IS NOT NULL AND fm.id IS NOT NULL
-         AND COALESCE(bm.unit,cm.canonical_unit)=COALESCE(fm.unit,cm.canonical_unit)
-         AND (cm.canonical_unit IS NULL OR (
-           COALESCE(bm.unit,cm.canonical_unit)=cm.canonical_unit
-           AND COALESCE(fm.unit,cm.canonical_unit)=cm.canonical_unit
-         ))
-         AND bm.numeric_value IS NOT NULL AND fm.numeric_value IS NOT NULL
-         THEN (fm.numeric_value-bm.numeric_value)::text ELSE NULL END AS delta,
-       CASE WHEN bm.id IS NULL OR fm.id IS NULL
-         OR COALESCE(bm.unit,cm.canonical_unit) IS DISTINCT FROM COALESCE(fm.unit,cm.canonical_unit)
-         OR (cm.canonical_unit IS NOT NULL AND (
-           COALESCE(bm.unit,cm.canonical_unit)<>cm.canonical_unit
-           OR COALESCE(fm.unit,cm.canonical_unit)<>cm.canonical_unit
-         ))
-         OR bm.numeric_value IS NULL OR fm.numeric_value IS NULL THEN 'unknown'
-         WHEN fm.numeric_value>bm.numeric_value THEN 'increased'
-         WHEN fm.numeric_value<bm.numeric_value THEN 'decreased'
-         ELSE 'unchanged'
-       END AS change,
-       COALESCE(bm.unit,fm.unit,cm.canonical_unit) AS unit,
-       $4::text AS "baselineObservedAt",
-       $5::text AS "followupObservedAt",
-       'observe_only'::text AS interpretation
-     FROM metric_ids ids
-     JOIN crop_metrics cm ON cm.id=ids.crop_metric_id
-     LEFT JOIN observation_metrics bm
-       ON bm.tenant_id=$1 AND bm.observation_id=$2 AND bm.crop_metric_id=cm.id
-     LEFT JOIN observation_metrics fm
-       ON fm.tenant_id=$1 AND fm.observation_id=$3 AND fm.crop_metric_id=cm.id
-     ORDER BY cm.code,cm.id`,
+   const canonicalTimes=await client.query<{baselineObservedAt:string;followupObservedAt:string}>(
+    `SELECT
+      plant_analysis_timestamp_utc_text($1::timestamptz) AS "baselineObservedAt",
+      plant_analysis_timestamp_utc_text($2::timestamptz) AS "followupObservedAt"`,
+    [baseline.rows[0].observedAt,linkRow.observedAt]
+   );
+   const baselineObservedAt=canonicalTimes.rows[0].baselineObservedAt;
+   const followupObservedAt=canonicalTimes.rows[0].followupObservedAt;
+   const metrics=await client.query<{metricComparisons:unknown}>(
+    `SELECT plant_analysis_followup_metric_comparisons(
+      $1,$2,$3,$4,$5
+     ) AS "metricComparisons"`,
     [actor.tenantId,req.body.baselineObservationId,linkRow.observationId,
-     baseline.rows[0].observedAt,linkRow.observedAt]);
-   const evidenceHash=sha256(canonicalJson({
-    schemaVersion:evidenceSchemaVersion,
-    baselineObservationId:req.body.baselineObservationId,
-    baselineObservedAt,
-    followupObservationId:linkRow.observationId,
-    followupObservedAt,
-    metricComparisons:metrics.rows
-   }));
+     baselineObservedAt,followupObservedAt]
+   );
+   const metricComparisons=metrics.rows[0].metricComparisons;
+   const hashResult=await client.query<{evidenceHash:string}>(
+    `SELECT plant_analysis_followup_evidence_sha256(
+      $1,$2,$3,$4,$5,$6::jsonb
+     ) AS "evidenceHash"`,
+    [evidenceSchemaVersion,req.body.baselineObservationId,baselineObservedAt,
+     linkRow.observationId,followupObservedAt,JSON.stringify(metricComparisons)]
+   );
+   const evidenceHash=hashResult.rows[0].evidenceHash;
    const inserted=await client.query(
     `INSERT INTO plant_analysis_advisory_followup_evaluations(
       tenant_id,planting_cycle_id,advisory_id,analysis_run_id,baseline_observation_id,followup_observation_id,
@@ -298,7 +264,7 @@ export async function registerPlantAnalysisAdvisoryFollowupRoutes(app:FastifyIns
        baseline_observed_at AS "baselineObservedAt",followup_observed_at AS "followupObservedAt",
        evidence_schema_version AS "evidenceSchemaVersion",evidence_hash AS "evidenceHash"`,
     [actor.tenantId,req.params.cycleId,req.params.advisoryId,linkRow.runId,req.body.baselineObservationId,
-     linkRow.observationId,payload.outcome,payload.summary,payload.uncertaintyNotes,JSON.stringify(metrics.rows),
+     linkRow.observationId,payload.outcome,payload.summary,payload.uncertaintyNotes,JSON.stringify(metricComparisons),
      actor.membershipId,req.body.clientMutationId,requestHash,linkRow.id,revisionNo,
      payload.supersedesEvaluationId,payload.revisionReason,baselineObservedAt,followupObservedAt,
      evidenceSchemaVersion,evidenceHash]);
