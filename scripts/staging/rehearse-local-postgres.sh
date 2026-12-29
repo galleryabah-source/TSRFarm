@@ -189,7 +189,7 @@ for test_file in \
   plant_analysis_verification_audit_chain_integrity_smoke.sql \
   plant_analysis_verification_revision_continuity_smoke.sql \
   plant_analysis_engine_build_attestation_registry_smoke.sql \
-  plant_analysis_engine_build_admission_replay_smoke.sql \\
+  plant_analysis_engine_build_admission_replay_smoke.sql \
   plant_analysis_advisory_followup_evidence_hash_integrity_smoke.sql \
   plant_analysis_advisory_followup_evidence_provenance_smoke.sql \
   plant_analysis_lifecycle_integrity_smoke.sql; do
