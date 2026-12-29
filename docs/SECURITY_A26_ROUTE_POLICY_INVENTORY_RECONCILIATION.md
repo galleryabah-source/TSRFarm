@@ -548,3 +548,9 @@ Added 13 structured evidence items for routes #104–#110 and #111–#116 from t
 - Sync push/pull and bootstrap create/complete/invalidate/items: role matrix verifies permission checks occur before device-credential authentication (401 versus 403), and before/after database counts remain unchanged.
 
 The 401 responses are intentional test-boundary evidence: the test omits a device credential to prove the request passed tenant-role authorization and stopped at device authentication. They are not interpreted as successful device operations. The evidence records the precise boundary and does not claim an authenticated-device end-to-end success for every route.
+
+### Care-management and farm-operations route evidence
+
+Added 22 structured evidence items across routes #38–#60. The inspected integration assertions cover care-task creation/read, template versioning and concurrent revision serialization, denied template application with state/audit invariance, assignment/start/complete/cancel lifecycle rules, activity history, private media upload-intent and single-use confirmation, plus tenant and parent-cycle boundaries for treatments, harvests and ledger operations. Economics read authorization is checked against the six-role matrix.
+
+These assertions demonstrate selected route behaviors, not exhaustive authorization coverage for every branch or every route in the family. In particular, positive-path and negative-path evidence remain distinct, and the integration suite must pass on the exact PR head before this evidence is accepted as release proof.
