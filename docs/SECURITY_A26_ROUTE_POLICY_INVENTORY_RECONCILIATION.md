@@ -11,13 +11,13 @@ The following source artifacts were inspected on the A25 review branch and the e
 
 | Artifact | Observed state |
 |---|---|
-| `apps/api/test/route-inventory.test.ts` | Declares 116 API method/path entries and asserts the expected count is 116. |
+| `apps/api/test/route-inventory.test.ts` on A25 | Registers an `onRoute` hook, collects actual Fastify method/path registrations after `app.ready()`, and compares that set with 116 reviewed entries. It detects missing, undocumented, and duplicate inventory entries; it explicitly states this is not a substitute for route-level authorization tests. |
 | `apps/api/test/route-policy-contract.test.ts` on `security/route-policy-contract-acceptance` | Asserts a contract count of 91 and compares it with the route inventory source. |
 | `docs/ROUTE_AUTHORIZATION_POLICY_CONTRACT.json` on the route-policy acceptance branch | Declares `inventoryCount: 91`, references a 2026-12-24 manifest, and contains 91 policy entries. |
 | `docs/PHASE_6_1_16_RESOURCE_AUTHORIZATION_MATRIX.md` on A25 | Explicitly says full authorization acceptance remains open and requires reconciliation against all migrations and route SQL. |
 | `apps/api/src/auth/tenant-context.ts` on A25 | Contains the role-to-permission registry and a fail-closed `roleCan` lookup for unknown roles. |
 
-The 91-entry policy contract is therefore not a current acceptance baseline for the 116-entry A25 route inventory. It also contains analytics route entries that are not present in the 116-entry route inventory inspected. Do not treat that contract or its passing structural test as proof that the current route set is fully authorized.
+The A25 route-registration drift guard already provides the runtime-derived route-set comparison against its 116-entry fixture. The remaining gap is that the older 91-entry JSON policy contract and its structural test are not reconciled with that current route set. The policy contract also contains analytics route entries that are not present in the 116-entry A25 inventory. Therefore, do not describe A25 as lacking a runtime route inventory guard, and do not treat the older contract or its passing structural test as proof that the current route set is fully authorized.
 
 The GitHub API also reported the `main` branch as **unprotected**, with branch protection disabled and no required status checks configured. The inspected `main` head was `f6190cfc8f44320ce7e973c2fe6db61848a8b8e3`. This is a release-governance risk: CI can pass on a feature branch without GitHub enforcing those checks before a direct update to `main`.
 
@@ -36,9 +36,9 @@ Until reconciliation is complete:
 ## 3. Required reconciliation
 
 ### A. Canonical route inventory
-- [ ] Derive the method/path set from Fastify route registration, not by manually copying a test fixture.
-- [ ] Compare actual registered routes with `route-inventory.test.ts`.
-- [ ] Compare actual registered routes with the JSON policy contract.
+- [x] A25 drift guard derives the method/path set from Fastify `onRoute` registration and compares it with the reviewed 116-entry fixture.
+- [ ] Promote the Fastify-derived set into a canonical generated artifact or reusable test export, so the JSON policy contract can consume the same source rather than maintaining a second manually copied route list.
+- [ ] Compare the complete actual registered route set with the JSON policy contract.
 - [ ] Remove stale policy entries for routes that are not registered.
 - [ ] Add every registered route, including recently added plant-analysis, integrity, recovery, and evidence endpoints.
 - [ ] Fail CI on missing, extra, duplicate, or unclassified routes.
@@ -119,4 +119,4 @@ This A26 reconciliation does not:
 
 ## 6. Next implementation slice
 
-Implement the route-set drift guard against Fastify's actual registered routes and make the policy contract's count and exact method/path set match the candidate branch. Then reconcile each policy entry against its handler before adding route-level authorization assertions. Keep the acceptance status OPEN until the negative tests and RLS evidence pass.
+Reuse the existing A25 Fastify `onRoute` drift guard as the route-set source of truth; do not add a duplicate registration test. Next, make the machine-readable policy contract consume or be verified against that same 116-entry set, then reconcile every policy entry against its actual handler and SQL ownership predicates before adding route-level authorization assertions. Keep the acceptance status OPEN until the negative tests and RLS evidence pass.
