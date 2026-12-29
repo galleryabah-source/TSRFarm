@@ -42,8 +42,10 @@ BEGIN
     RAISE EXCEPTION 'Alpha care/inventory/costing visibility mismatch';
   END IF;
 
-  IF (SELECT count(*) FROM tsrfarm.sync_operations) <> 1
-     OR (SELECT count(*) FROM tsrfarm.sync_changes) <> 2
+  -- The device identity smoke suite adds one verified Alpha receipt;
+  -- its trigger-managed change-feed row is included in this actual-login view.
+  IF (SELECT count(*) FROM tsrfarm.sync_operations) <> 2
+     OR (SELECT count(*) FROM tsrfarm.sync_changes) <> 4
      OR (SELECT count(*) FROM tsrfarm.sync_devices) <> 1
      OR (SELECT count(*) FROM tsrfarm.sync_device_credentials) <> 1
      OR (SELECT count(*) FROM tsrfarm.sync_device_enrollment_challenges) <> 1 THEN
