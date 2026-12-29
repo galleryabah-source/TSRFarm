@@ -38,6 +38,31 @@ BEGIN
       ('sync_device_enrollment_challenges'),
       ('plant_analysis_evidence_snapshots'),
       ('plant_analysis_runs'),
+      ('observation_media_assets'),
+      ('plant_health_cases'),
+      ('plant_health_assessments'),
+      ('soil_samples'),
+      ('soil_test_results'),
+      ('care_task_media_assets'),
+      ('care_task_media_upload_intents'),
+      ('harvest_stock_lots'),
+      ('harvest_stock_sales'),
+      ('harvest_stock_movements'),
+      ('farm_input_items'),
+      ('farm_input_movements'),
+      ('care_task_outcome_evaluations'),
+      ('production_costing_policies'),
+      ('production_costing_policy_rules'),
+      ('costing_decision_evidence'),
+      ('costing_run_snapshots'),
+      ('costing_run_source_manifest'),
+      ('costing_run_denominator_snapshots'),
+      ('plant_health_followups'),
+      ('plant_analysis_advisories'),
+      ('plant_analysis_advisory_events'),
+      ('plant_analysis_advisory_followup_evaluations'),
+      ('plant_analysis_advisory_followup_links'),
+      ('plant_analysis_verification_audits'),
       ('plant_analysis_reviews')
     ) AS expected(table_name)
   LOOP
@@ -249,6 +274,41 @@ BEGIN
   END LOOP;
 END;
 $tenant_id_column_inventory$;
+
+-- Inventory child relations that inherit tenant identity through a foreign key
+-- to a tenant_id-bearing parent but do not carry tenant_id themselves.
+-- This is diagnostic output for explicit classification; it does not assume
+-- that every such child must independently enable RLS.
+SELECT DISTINCT
+  child.relname AS child_relation,
+  parent.relname AS tenant_parent,
+  constraint_row.conname AS foreign_key,
+  has_table_privilege('app_runtime', child.oid, 'SELECT') AS runtime_select
+FROM pg_constraint constraint_row
+JOIN pg_class child ON child.oid = constraint_row.conrelid
+JOIN pg_namespace child_schema ON child_schema.oid = child.relnamespace
+JOIN pg_class parent ON parent.oid = constraint_row.confrelid
+JOIN pg_namespace parent_schema ON parent_schema.oid = parent.relnamespace
+WHERE constraint_row.contype = 'f'
+  AND child_schema.nspname = 'tsrfarm'
+  AND parent_schema.nspname = 'tsrfarm'
+  AND child.relkind IN ('r','p')
+  AND parent.relkind IN ('r','p')
+  AND EXISTS (
+    SELECT 1 FROM pg_attribute parent_tenant
+    WHERE parent_tenant.attrelid = parent.oid
+      AND parent_tenant.attname = 'tenant_id'
+      AND parent_tenant.attnum > 0
+      AND NOT parent_tenant.attisdropped
+  )
+  AND NOT EXISTS (
+    SELECT 1 FROM pg_attribute child_tenant
+    WHERE child_tenant.attrelid = child.oid
+      AND child_tenant.attname = 'tenant_id'
+      AND child_tenant.attnum > 0
+      AND NOT child_tenant.attisdropped
+  )
+ORDER BY child.relname, parent.relname, constraint_row.conname;
 
 \echo 'Tenant RLS catalog coverage checks passed.'
 

@@ -1770,10 +1770,20 @@ test("cultivation lifecycle enforces crop ownership, transitions, observations a
       symptomDetails:"Gejala diamati pada beberapa daun; penyebab belum dipastikan.",
       firstObservedAt:"2026-12-09T03:00:00.000Z"
     };
+    const plantHealthDeniedBefore=await tenantQuery(
+      "SELECT (SELECT count(*)::int FROM plant_health_cases WHERE tenant_id=$1) AS cases, (SELECT count(*)::int FROM audit_logs WHERE tenant_id=$1) AS audits",
+      [tenantId]
+    );
     const viewerCaseDenied=await app.inject({
       method:"POST",url:plantHealthUrl,headers:{authorization:`Bearer ${viewerToken}`},payload:plantHealthPayload
     });
     assert.equal(viewerCaseDenied.statusCode,403);
+    const plantHealthDeniedAfter=await tenantQuery(
+      "SELECT (SELECT count(*)::int FROM plant_health_cases WHERE tenant_id=$1) AS cases, (SELECT count(*)::int FROM audit_logs WHERE tenant_id=$1) AS audits",
+      [tenantId]
+    );
+    assert.deepEqual(plantHealthDeniedAfter.rows[0],plantHealthDeniedBefore.rows[0],
+      "viewer-denied plant-health case creation must not mutate cases or append audit events");
     const plantHealthCreated=await app.inject({method:"POST",url:plantHealthUrl,headers,payload:plantHealthPayload});
     assert.equal(plantHealthCreated.statusCode,201);
     const plantHealthCaseId=plantHealthCreated.json().data.id as string;
@@ -1875,6 +1885,40 @@ test("cultivation lifecycle enforces crop ownership, transitions, observations a
     assert.equal(plantHealthConflict.statusCode,409);
 
     const assessmentUrl=`${plantHealthUrl}/${plantHealthCaseId}/assessments`;
+    const viewerAssessmentBefore=await tenantQuery(
+      "SELECT (SELECT count(*)::int FROM plant_health_assessments WHERE tenant_id=$1) AS assessments, (SELECT count(*)::int FROM audit_logs WHERE tenant_id=$1) AS audits",
+      [tenantId]
+    );
+    const viewerAssessmentDenied=await app.inject({
+      method:"POST",url:assessmentUrl,headers:{authorization:`Bearer ${viewerToken}`},
+      payload:{assessmentKind:"differential",diagnosisMethod:"ai_assisted",
+        candidateCauses:[{category:"pathogen",label:"Viewer must not create assessment",confidence:0.4}],
+        evidenceSummary:"Denied viewer assessment attempt.",confidence:0.4}
+    });
+    assert.equal(viewerAssessmentDenied.statusCode,403);
+    const viewerAssessmentAfter=await tenantQuery(
+      "SELECT (SELECT count(*)::int FROM plant_health_assessments WHERE tenant_id=$1) AS assessments, (SELECT count(*)::int FROM audit_logs WHERE tenant_id=$1) AS audits",
+      [tenantId]
+    );
+    assert.deepEqual(viewerAssessmentAfter.rows[0],viewerAssessmentBefore.rows[0],
+      "viewer-denied plant-health assessment must not create an assessment or audit event");
+    const fieldWorkerExpertBefore=await tenantQuery(
+      "SELECT (SELECT count(*)::int FROM plant_health_assessments WHERE tenant_id=$1) AS assessments, (SELECT count(*)::int FROM audit_logs WHERE tenant_id=$1) AS audits",
+      [tenantId]
+    );
+    const fieldWorkerExpertDenied=await app.inject({
+      method:"POST",url:assessmentUrl,headers:{authorization:`Bearer ${roleTokens.field_worker}`},
+      payload:{assessmentKind:"confirmed",diagnosisMethod:"expert_review",
+        candidateCauses:[{category:"pathogen",label:"Unauthorized expert confirmation",confidence:0.9}],
+        evidenceSummary:"Field worker must not submit expert confirmation.",confidence:0.9}
+    });
+    assert.equal(fieldWorkerExpertDenied.statusCode,403);
+    const fieldWorkerExpertAfter=await tenantQuery(
+      "SELECT (SELECT count(*)::int FROM plant_health_assessments WHERE tenant_id=$1) AS assessments, (SELECT count(*)::int FROM audit_logs WHERE tenant_id=$1) AS audits",
+      [tenantId]
+    );
+    assert.deepEqual(fieldWorkerExpertAfter.rows[0],fieldWorkerExpertBefore.rows[0],
+      "field-worker-denied expert assessment must not create an assessment or audit event");
     const preliminaryAssessment=await app.inject({
       method:"POST",url:assessmentUrl,headers:{authorization:`Bearer ${roleTokens.field_worker}`},
       payload:{assessmentKind:"differential",diagnosisMethod:"ai_assisted",
@@ -1907,6 +1951,67 @@ test("cultivation lifecycle enforces crop ownership, transitions, observations a
     });
     assert.equal(crossTenantCase.statusCode,404);
 
+    const plantHealthStatusApp=buildApp(pool,testAdmissionGate);
+    try {
+      const statusBefore=await tenantQuery(
+        "SELECT case_status, (SELECT count(*)::int FROM audit_logs WHERE tenant_id=$1) AS audits FROM plant_health_cases WHERE tenant_id=$1 AND id=$2",
+        [tenantId,plantHealthCaseId]
+      );
+      assert.equal(statusBefore.rows[0].case_status,"triaged");
+      const viewerStatusDenied=await plantHealthStatusApp.inject({
+        method:"PATCH",
+        url:`/api/v1/tenants/${tenantId}/planting-cycles/${cycleId}/plant-health-cases/${plantHealthCaseId}/status`,
+        headers:{authorization:`Bearer ${viewerToken}`},
+        payload:{status:"monitoring"}
+      });
+      assert.equal(viewerStatusDenied.statusCode,403);
+      const statusAfterDenied=await tenantQuery(
+        "SELECT case_status, (SELECT count(*)::int FROM audit_logs WHERE tenant_id=$1) AS audits FROM plant_health_cases WHERE tenant_id=$1 AND id=$2",
+        [tenantId,plantHealthCaseId]
+      );
+      assert.deepEqual(statusAfterDenied.rows[0],statusBefore.rows[0],
+        "viewer-denied case status update must not change status or append audit");
+
+      const monitoring=await plantHealthStatusApp.inject({
+        method:"PATCH",
+        url:`/api/v1/tenants/${tenantId}/planting-cycles/${cycleId}/plant-health-cases/${plantHealthCaseId}/status`,
+        headers:{authorization:`Bearer ${token}`},
+        payload:{status:"monitoring"}
+      });
+      assert.equal(monitoring.statusCode,200);
+      assert.equal(monitoring.json().data.status,"monitoring");
+      assert.equal(monitoring.json().previousStatus,"triaged");
+
+      const resolved=await plantHealthStatusApp.inject({
+        method:"PATCH",
+        url:`/api/v1/tenants/${tenantId}/planting-cycles/${cycleId}/plant-health-cases/${plantHealthCaseId}/status`,
+        headers:{authorization:`Bearer ${roleTokens.agronomist}`},
+        payload:{status:"resolved",resolutionSummary:"Gejala terkendali setelah pemantauan dan perlakuan."}
+      });
+      assert.equal(resolved.statusCode,200);
+      assert.equal(resolved.json().data.status,"resolved");
+      assert.ok(resolved.json().data.resolved_at);
+
+      const invalidTerminalTransition=await plantHealthStatusApp.inject({
+        method:"PATCH",
+        url:`/api/v1/tenants/${tenantId}/planting-cycles/${cycleId}/plant-health-cases/${plantHealthCaseId}/status`,
+        headers:{authorization:`Bearer ${token}`},
+        payload:{status:"monitoring"}
+      });
+      assert.equal(invalidTerminalTransition.statusCode,409);
+      assert.equal(invalidTerminalTransition.json().error.code,"INVALID_CASE_TRANSITION");
+
+      const foreignStatus=await plantHealthStatusApp.inject({
+        method:"PATCH",
+        url:`/api/v1/tenants/${tenantId}/planting-cycles/${betaCycleId}/plant-health-cases/${plantHealthCaseId}/status`,
+        headers:{authorization:`Bearer ${token}`},
+        payload:{status:"monitoring"}
+      });
+      assert.equal(foreignStatus.statusCode,404);
+    } finally {
+      await plantHealthStatusApp.close();
+    }
+
     const soilApp=buildApp(pool, testAdmissionGate);
     const soilSamplesUrl=`/api/v1/tenants/${tenantId}/plots/${plotId}/soil-samples`;
     const soilSamplePayload={
@@ -1914,10 +2019,37 @@ test("cultivation lifecycle enforces crop ownership, transitions, observations a
       plantingCycleId:cycleId,sampledAt:"2026-12-09T02:00:00.000Z",sampleDepthCm:20,
       samplingMethod:"composite",sampleNotes:"Five-point composite sample."
     };
+    const soilSampleDeniedBefore=await tenantQuery(
+      "SELECT (SELECT count(*)::int FROM soil_samples WHERE tenant_id=$1) AS samples, (SELECT count(*)::int FROM audit_logs WHERE tenant_id=$1) AS audits",
+      [tenantId]
+    );
     const soilSampleDenied=await soilApp.inject({
       method:"POST",url:soilSamplesUrl,headers:{authorization:`Bearer ${viewerToken}`},payload:soilSamplePayload
     });
     assert.equal(soilSampleDenied.statusCode,403);
+    const soilSampleDeniedAfter=await tenantQuery(
+      "SELECT (SELECT count(*)::int FROM soil_samples WHERE tenant_id=$1) AS samples, (SELECT count(*)::int FROM audit_logs WHERE tenant_id=$1) AS audits",
+      [tenantId]
+    );
+    assert.deepEqual(soilSampleDeniedAfter.rows[0],soilSampleDeniedBefore.rows[0],
+      "viewer-denied soil sample creation must not mutate samples or append audit events");
+    const soilCrossTenantCycleBefore=await tenantQuery(
+      "SELECT (SELECT count(*)::int FROM soil_samples WHERE tenant_id=$1) AS samples, (SELECT count(*)::int FROM audit_logs WHERE tenant_id=$1) AS audits",
+      [tenantId]
+    );
+    const soilCrossTenantCycle=await soilApp.inject({
+      method:"POST",url:soilSamplesUrl,headers:{authorization:`Bearer ${roleTokens.field_worker}`},
+      payload:{...soilSamplePayload,clientMutationId:"81000000-0000-4000-8000-000000000099",plantingCycleId:betaCycleId}
+    });
+    assert.equal(soilCrossTenantCycle.statusCode,404,
+      "soil sample must reject a planting cycle outside the requested tenant/plot");
+    const soilCrossTenantCycleAfter=await tenantQuery(
+      "SELECT (SELECT count(*)::int FROM soil_samples WHERE tenant_id=$1) AS samples, (SELECT count(*)::int FROM audit_logs WHERE tenant_id=$1) AS audits",
+      [tenantId]
+    );
+    assert.deepEqual(soilCrossTenantCycleAfter.rows[0],soilCrossTenantCycleBefore.rows[0],
+      "foreign-cycle soil sample must not persist or append audit");
+
     const soilSampleCreated=await soilApp.inject({
       method:"POST",url:soilSamplesUrl,headers:{authorization:`Bearer ${roleTokens.field_worker}`},payload:soilSamplePayload
     });
@@ -1929,11 +2061,21 @@ test("cultivation lifecycle enforces crop ownership, transitions, observations a
     assert.equal(soilSampleReplay.statusCode,200);
     assert.equal(soilSampleReplay.json().replayed,true);
     const soilResultUrl=soilSamplesUrl+`/${soilSampleId}/results`;
+    const soilResultDeniedBefore=await tenantQuery(
+      "SELECT (SELECT count(*)::int FROM soil_test_results WHERE tenant_id=$1) AS results, (SELECT count(*)::int FROM audit_logs WHERE tenant_id=$1) AS audits",
+      [tenantId]
+    );
     const soilResultDenied=await soilApp.inject({
       method:"POST",url:soilResultUrl,headers:{authorization:`Bearer ${roleTokens.field_worker}`},
       payload:{parameterCode:"ph_water",parameterLabel:"pH H2O",numericValue:6.2,unit:"pH",analyticalMethod:"Glass electrode"}
     });
     assert.equal(soilResultDenied.statusCode,403);
+    const soilResultDeniedAfter=await tenantQuery(
+      "SELECT (SELECT count(*)::int FROM soil_test_results WHERE tenant_id=$1) AS results, (SELECT count(*)::int FROM audit_logs WHERE tenant_id=$1) AS audits",
+      [tenantId]
+    );
+    assert.deepEqual(soilResultDeniedAfter.rows[0],soilResultDeniedBefore.rows[0],
+      "field-worker-denied soil result creation must not mutate results or append audit events");
     const soilResult=await soilApp.inject({
       method:"POST",url:soilResultUrl,headers:{authorization:`Bearer ${roleTokens.agronomist}`},
       payload:{parameterCode:"ph_water",parameterLabel:"pH H2O",numericValue:6.2,unit:"pH",analyticalMethod:"Glass electrode",referenceMin:5.5,referenceMax:7}
@@ -2047,7 +2189,10 @@ test("cultivation lifecycle enforces crop ownership, transitions, observations a
     assert.deepEqual(onlineCrossCropAfter.rows[0], onlineCrossCropBefore.rows[0],
       "cross-crop online observation rejection must not persist observation, metrics or audit rows");
 
-    const syncDevice = await app.inject({
+    // Isolate the sync integration flow from earlier API writes so its rate-limit
+    // assertions do not depend on unrelated requests in the shared test app.
+    const syncApp=buildApp(pool,testAdmissionGate);
+    const syncDevice = await syncApp.inject({
       method: "POST", url: `/api/v1/tenants/${tenantId}/sync/devices`, headers,
       payload: {
         deviceCode: "CI-CULTIVATION-SYNC-DEVICE",
@@ -2058,7 +2203,7 @@ test("cultivation lifecycle enforces crop ownership, transitions, observations a
     });
     assert.equal(syncDevice.statusCode, 201);
     const syncDeviceId = syncDevice.json().data.deviceId as string;
-    const syncActivation = await app.inject({
+    const syncActivation = await syncApp.inject({
       method: "POST", url: `/api/v1/tenants/${tenantId}/sync/devices/${syncDeviceId}/activate`, headers,
       payload: { enrollmentCode: syncDevice.json().data.enrollmentCode }
     });
@@ -2077,7 +2222,7 @@ test("cultivation lifecycle enforces crop ownership, transitions, observations a
         }
       }]
     };
-    const syncFirst = await app.inject({
+    const syncFirst = await syncApp.inject({
       method: "POST", url: `/api/v1/tenants/${tenantId}/sync/batches`, headers: syncHeaders, payload: syncPayload
     });
     assert.equal(syncFirst.statusCode, 200);
@@ -2102,12 +2247,12 @@ test("cultivation lifecycle enforces crop ownership, transitions, observations a
     assert.equal(offlinePrematureOutcome.json().data.results[0].code,"CARE_TASK_NOT_COMPLETED");
     await outcomeEvaluationApp.close();
     outcomeEvaluationApp=undefined;
-    const syncReplay = await app.inject({
+    const syncReplay = await syncApp.inject({
       method: "POST", url: `/api/v1/tenants/${tenantId}/sync/batches`, headers: syncHeaders, payload: syncPayload
     });
     assert.equal(syncReplay.statusCode, 200);
     assert.equal(syncReplay.json().data.results[0].replayed, true);
-    const offlineWrongUnit = await app.inject({
+    const offlineWrongUnit = await syncApp.inject({
       method: "POST", url: `/api/v1/tenants/${tenantId}/sync/batches`, headers: syncHeaders,
       payload: { operations: [{
         operationId: "60000000-0000-4000-8000-000000000004",
@@ -2121,7 +2266,7 @@ test("cultivation lifecycle enforces crop ownership, transitions, observations a
     assert.equal(offlineWrongUnit.statusCode, 200);
     assert.equal(offlineWrongUnit.json().data.counts.rejected, 1);
     assert.equal(offlineWrongUnit.json().data.results[0].code, "METRIC_UNIT_MISMATCH");
-    const syncConflict = await app.inject({
+    const syncConflict = await syncApp.inject({
       method: "POST", url: `/api/v1/tenants/${tenantId}/sync/batches`, headers: syncHeaders,
       payload: { ...syncPayload, operations: [{ ...syncPayload.operations[0], payload: { ...syncPayload.operations[0].payload, summary: "Changed offline payload" } }] }
     });
@@ -2135,7 +2280,7 @@ test("cultivation lifecycle enforces crop ownership, transitions, observations a
         (SELECT count(*)::int FROM audit_logs WHERE tenant_id=$1 AND resource_type='observation') AS audits`,
       [tenantId, cycleId]
     );
-    const offlineCrossCrop = await app.inject({
+    const offlineCrossCrop = await syncApp.inject({
       method: "POST",
       url: `/api/v1/tenants/${tenantId}/sync/batches`,
       headers: syncHeaders,
@@ -2165,21 +2310,21 @@ test("cultivation lifecycle enforces crop ownership, transitions, observations a
     assert.deepEqual(offlineCrossCropAfter.rows[0], offlineCrossCropBefore.rows[0],
       "cross-crop offline sync rejection must not persist observation, metrics or audit rows");
 
-    const pulled = await app.inject({
+    const pulled = await syncApp.inject({
       method: "GET", url: `/api/v1/tenants/${tenantId}/sync/changes?after=0&limit=200`, headers: syncHeaders
     });
     assert.equal(pulled.statusCode, 200);
     assert.ok(pulled.json().data.length >= 5);
     assert.ok(pulled.json().data.some((change: {entityType:string}) => change.entityType === "observation"));
 
-    const bootstrap = await app.inject({
+    const bootstrap = await syncApp.inject({
       method: "POST", url: `/api/v1/tenants/${tenantId}/sync/bootstrap`, headers: syncHeaders
     });
     assert.equal(bootstrap.statusCode, 201);
     const bootstrapData = bootstrap.json().data as {sessionId:string;cursorWatermark:string;itemCount:number};
     assert.ok(bootstrapData.sessionId);
     assert.ok(bootstrapData.itemCount >= 6);
-    const snapshotPage = await app.inject({
+    const snapshotPage = await syncApp.inject({
       method: "GET", url: `/api/v1/tenants/${tenantId}/sync/bootstrap/${bootstrapData.sessionId}/items?after=0&limit=200`, headers: syncHeaders
     });
     assert.equal(snapshotPage.statusCode, 200);
@@ -2191,16 +2336,18 @@ test("cultivation lifecycle enforces crop ownership, transitions, observations a
     assert.ok(snapshotTypes.has("planting_cycle_event"));
     assert.ok(snapshotTypes.has("observation"));
     assert.ok(snapshotTypes.has("observation_metric"));
-    const postSnapshot = await app.inject({
+    const postSnapshot = await syncApp.inject({
       method: "POST", url: `/api/v1/tenants/${tenantId}/sync/batches`, headers: syncHeaders,
       payload: { ...syncPayload, operations: [{ ...syncPayload.operations[0], operationId: "60000000-0000-4000-8000-000000000002", payload: { ...syncPayload.operations[0].payload, summary: "Created after bootstrap watermark" } }] }
     });
     assert.equal(postSnapshot.statusCode, 200);
-    const delta = await app.inject({
+    const delta = await syncApp.inject({
       method: "GET", url: `/api/v1/tenants/${tenantId}/sync/changes?after=${bootstrapData.cursorWatermark}&limit=200`, headers: syncHeaders
     });
     assert.equal(delta.statusCode, 200);
     assert.ok(delta.json().data.some((change:{entityType:string})=>change.entityType==="observation"));
+
+    await syncApp.close();
 
     const timelineCursorApp=buildApp(pool, testAdmissionGate);
     try {

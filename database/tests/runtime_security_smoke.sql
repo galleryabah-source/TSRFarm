@@ -880,6 +880,13 @@ BEGIN
         function_record.function_signature;
     END IF;
 
+    IF function_record.proname = 'link_plant_analysis_verification_revision_bridge_after_audit'
+       AND (NOT function_record.prosecdef
+         OR function_record.owner_name <> 'app_plant_analysis_bridge_writer') THEN
+      RAISE EXCEPTION 'A19 revision bridge trigger must use its dedicated SECURITY DEFINER owner: %',
+        function_record.function_signature;
+    END IF;
+
     IF function_record.proname NOT IN (
          'lock_active_tenant_membership',
          'lock_active_app_user',
@@ -897,6 +904,166 @@ BEGIN
         function_record.function_signature;
     END IF;
   END LOOP;
+
+  IF NOT EXISTS (
+    SELECT 1 FROM pg_roles
+    WHERE rolname = 'app_plant_analysis_bridge_writer'
+      AND NOT rolcanlogin AND NOT rolinherit
+      AND NOT rolsuper AND NOT rolbypassrls
+      AND NOT rolcreatedb AND NOT rolcreaterole AND NOT rolreplication
+  ) THEN
+    RAISE EXCEPTION 'A19 revision bridge owner must be a restricted NOLOGIN role';
+  END IF;
+
+  IF EXISTS (
+    SELECT 1
+    FROM pg_auth_members m
+    WHERE m.member = (
+      SELECT oid FROM pg_roles WHERE rolname = 'app_plant_analysis_bridge_writer'
+    )
+  ) THEN
+    RAISE EXCEPTION 'A19 bridge owner must not inherit membership in another role';
+  END IF;
+
+  IF NOT has_table_privilege('app_plant_analysis_bridge_writer',
+       'tsrfarm.plant_analysis_advisory_followup_evaluations', 'SELECT')
+     OR NOT has_table_privilege('app_plant_analysis_bridge_writer',
+       'tsrfarm.plant_analysis_verification_audits', 'SELECT')
+     OR NOT has_table_privilege('app_plant_analysis_bridge_writer',
+       'tsrfarm.plant_analysis_verification_revision_bridges', 'SELECT')
+     OR NOT has_table_privilege('app_plant_analysis_bridge_writer',
+       'tsrfarm.plant_analysis_verification_revision_bridges', 'INSERT')
+     OR has_table_privilege('app_plant_analysis_bridge_writer',
+       'tsrfarm.plant_analysis_verification_revision_bridges', 'UPDATE')
+     OR has_table_privilege('app_plant_analysis_bridge_writer',
+       'tsrfarm.plant_analysis_verification_revision_bridges', 'DELETE')
+     OR has_table_privilege('app_plant_analysis_bridge_writer',
+       'tsrfarm.plant_analysis_advisory_followup_evaluations', 'INSERT')
+     OR has_table_privilege('app_plant_analysis_bridge_writer',
+       'tsrfarm.plant_analysis_advisory_followup_evaluations', 'UPDATE')
+     OR has_table_privilege('app_plant_analysis_bridge_writer',
+       'tsrfarm.plant_analysis_verification_audits', 'INSERT')
+     OR has_table_privilege('app_plant_analysis_bridge_writer',
+       'tsrfarm.plant_analysis_verification_audits', 'UPDATE')
+     OR has_schema_privilege('app_plant_analysis_bridge_writer', 'tsrfarm', 'CREATE')
+     OR NOT has_function_privilege('app_plant_analysis_bridge_writer',
+       'tsrfarm.plant_analysis_verification_audit_sha256(jsonb)', 'EXECUTE') THEN
+    RAISE EXCEPTION 'A19 bridge owner privileges do not match the reviewed minimal capability';
+  END IF;
+
+  IF (
+    SELECT count(*)
+    FROM pg_proc p
+    JOIN pg_namespace n ON n.oid = p.pronamespace
+    WHERE n.nspname = 'tsrfarm'
+      AND p.proname IN (
+        'guard_plant_analysis_rule_set_identity',
+        'guard_plant_analysis_rule_revision',
+        'guard_plant_analysis_rule_review',
+        'guard_plant_analysis_rule_child_mutation',
+        'record_plant_analysis_rule_lifecycle_event'
+      )
+      AND p.prosecdef
+      AND pg_get_userbyid(p.proowner) = 'app_plant_analysis_rule_guard'
+  ) <> 5 THEN
+    RAISE EXCEPTION 'All five A3 rule-governance SECURITY DEFINER triggers must use the dedicated guard owner';
+  END IF;
+
+  IF NOT EXISTS (
+    SELECT 1 FROM pg_roles
+    WHERE rolname = 'app_plant_analysis_rule_guard'
+      AND NOT rolcanlogin AND NOT rolsuper AND NOT rolbypassrls
+      AND NOT rolcreatedb AND NOT rolcreaterole AND NOT rolreplication
+      AND NOT rolinherit
+  ) THEN
+    RAISE EXCEPTION 'A3 rule-governance owner must be a restricted NOLOGIN NOINHERIT role';
+  END IF;
+
+  IF has_schema_privilege('app_plant_analysis_rule_guard', 'tsrfarm', 'CREATE')
+     OR NOT has_schema_privilege('app_plant_analysis_rule_guard', 'tsrfarm', 'USAGE')
+     OR NOT has_table_privilege('app_plant_analysis_rule_guard',
+       'tsrfarm.plant_analysis_rule_sets', 'SELECT')
+     OR has_table_privilege('app_plant_analysis_rule_guard',
+       'tsrfarm.plant_analysis_rule_sets', 'UPDATE')
+     OR NOT has_column_privilege('app_plant_analysis_rule_guard',
+       'tsrfarm.plant_analysis_rule_sets', 'id', 'UPDATE')
+     OR EXISTS (
+       SELECT 1
+       FROM pg_attribute a
+       WHERE a.attrelid = 'tsrfarm.plant_analysis_rule_sets'::regclass
+         AND a.attnum > 0 AND NOT a.attisdropped AND a.attname <> 'id'
+         AND has_column_privilege('app_plant_analysis_rule_guard',
+           a.attrelid, a.attnum, 'UPDATE')
+     )
+     OR NOT has_table_privilege('app_plant_analysis_rule_guard',
+       'tsrfarm.plant_analysis_rule_set_revisions', 'SELECT')
+     OR NOT has_table_privilege('app_plant_analysis_rule_guard',
+       'tsrfarm.plant_analysis_rule_revision_sources', 'SELECT')
+     OR NOT has_table_privilege('app_plant_analysis_rule_guard',
+       'tsrfarm.plant_analysis_rule_reviews', 'SELECT')
+     OR NOT has_table_privilege('app_plant_analysis_rule_guard',
+       'tsrfarm.plant_analysis_rule_fixtures', 'SELECT')
+     OR NOT has_table_privilege('app_plant_analysis_rule_guard',
+       'tsrfarm.approved_plant_health_evidence', 'SELECT')
+     OR NOT has_table_privilege('app_plant_analysis_rule_guard',
+       'tsrfarm.plant_analysis_rule_lifecycle_events', 'INSERT')
+     OR NOT has_table_privilege('app_plant_analysis_rule_guard',
+       'tsrfarm.maintenance_audit_events', 'INSERT') THEN
+    RAISE EXCEPTION 'A3 rule-governance owner is missing a reviewed minimal capability';
+  END IF;
+
+  IF has_table_privilege('app_plant_analysis_rule_guard',
+       'tsrfarm.plant_analysis_rule_sets', 'INSERT')
+     OR has_table_privilege('app_plant_analysis_rule_guard',
+       'tsrfarm.plant_analysis_rule_sets', 'DELETE')
+     OR has_table_privilege('app_plant_analysis_rule_guard',
+       'tsrfarm.plant_analysis_rule_set_revisions', 'INSERT')
+     OR has_table_privilege('app_plant_analysis_rule_guard',
+       'tsrfarm.plant_analysis_rule_set_revisions', 'UPDATE')
+     OR has_table_privilege('app_plant_analysis_rule_guard',
+       'tsrfarm.plant_analysis_rule_set_revisions', 'DELETE')
+     OR has_table_privilege('app_plant_analysis_rule_guard',
+       'tsrfarm.plant_analysis_rule_reviews', 'INSERT')
+     OR has_table_privilege('app_plant_analysis_rule_guard',
+       'tsrfarm.plant_analysis_rule_fixtures', 'INSERT')
+     OR has_table_privilege('app_plant_analysis_rule_guard',
+       'tsrfarm.plant_analysis_rule_lifecycle_events', 'UPDATE')
+     OR has_table_privilege('app_plant_analysis_rule_guard',
+       'tsrfarm.plant_analysis_rule_lifecycle_events', 'DELETE')
+     OR has_table_privilege('app_plant_analysis_rule_guard',
+       'tsrfarm.maintenance_audit_events', 'UPDATE')
+     OR has_table_privilege('app_plant_analysis_rule_guard',
+       'tsrfarm.maintenance_audit_events', 'DELETE') THEN
+    RAISE EXCEPTION 'A3 rule-governance owner has unexpected write privileges';
+  END IF;
+
+  IF NOT has_sequence_privilege(
+       'app_plant_analysis_rule_guard',
+       pg_get_serial_sequence('tsrfarm.maintenance_audit_events', 'id'),
+       'USAGE'
+     )
+     OR NOT has_sequence_privilege(
+       'app_plant_analysis_rule_guard',
+       pg_get_serial_sequence('tsrfarm.maintenance_audit_events', 'id'),
+       'SELECT'
+     )
+     OR has_sequence_privilege(
+       'app_plant_analysis_rule_guard',
+       pg_get_serial_sequence('tsrfarm.maintenance_audit_events', 'id'),
+       'UPDATE'
+     ) THEN
+    RAISE EXCEPTION 'A3 rule-governance owner audit sequence privileges are not least-privilege';
+  END IF;
+
+  IF EXISTS (
+    SELECT 1
+    FROM pg_auth_members m
+    WHERE m.member = (
+      SELECT oid FROM pg_roles WHERE rolname = 'app_plant_analysis_rule_guard'
+    )
+  ) THEN
+    RAISE EXCEPTION 'A3 rule-governance owner must not inherit membership in another role';
+  END IF;
 
   IF audited_count <> 28 THEN
     RAISE EXCEPTION 'Expected twenty-eight audited trigger/identity/CIME/costing functions, found %', audited_count;
@@ -1183,3 +1350,33 @@ BEGIN
   END LOOP;
 END;
 $cime_runtime_isolation$;
+
+-- Catalog-driven trigger-function search_path guard. Unlike the named function
+-- inventory above, this covers every non-internal trigger attached to a
+-- relation in tsrfarm, including trigger functions added by future migrations.
+DO $trigger_function_search_path$
+DECLARE
+  unsafe_functions text;
+BEGIN
+  SELECT string_agg(p.oid::regprocedure::text, ', ' ORDER BY p.oid::regprocedure::text)
+    INTO unsafe_functions
+  FROM pg_trigger t
+  JOIN pg_class c ON c.oid = t.tgrelid
+  JOIN pg_namespace n ON n.oid = c.relnamespace
+  JOIN pg_proc p ON p.oid = t.tgfoid
+  JOIN pg_language l ON l.oid = p.prolang
+  WHERE NOT t.tgisinternal
+    AND n.nspname = 'tsrfarm'
+    AND l.lanname IN ('sql', 'plpgsql')
+    AND (
+      p.proconfig IS NULL
+      OR NOT (p.proconfig @> ARRAY['search_path=pg_catalog, tsrfarm, pg_temp'])
+    );
+
+  IF unsafe_functions IS NOT NULL THEN
+    RAISE EXCEPTION
+      'Every SQL/PLpgSQL trigger function in tsrfarm must pin trusted search_path; unsafe functions: %',
+      unsafe_functions;
+  END IF;
+END;
+$trigger_function_search_path$;

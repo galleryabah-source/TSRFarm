@@ -7,11 +7,27 @@ set -euo pipefail
 : "${PGUSER:?PGUSER is required}"
 : "${PGPASSWORD:?PGPASSWORD is required}"
 
-worker_password="ci-only-not-for-production"
-worker_one="cime_monitor_worker_ci"
-worker_two="cime_monitor_worker_ci_alt"
+# Use isolated per-run LOGIN principals and a throwaway random password.
+# Never reuse or rotate a persistent staging credential from this test.
+run_suffix="$(date +%s)_${BASHPID}"
+worker_password="$(od -An -N24 -tx1 /dev/urandom | tr -d '[:space:]')"
+worker_one="cime_monitor_ci_${run_suffix}"
+worker_two="cime_monitor_ci_alt_${run_suffix}"
 tmp_dir="$(mktemp -d)"
-cleanup() { rm -rf "$tmp_dir"; }
+roles_created=0
+cleanup() {
+  if [[ "$roles_created" == "1" ]]; then
+    psql_admin -v ON_ERROR_STOP=1 -c "
+      SELECT pg_terminate_backend(pid)
+      FROM pg_stat_activity
+      WHERE usename IN ('$worker_one', '$worker_two')
+        AND pid <> pg_backend_pid();
+      DROP ROLE IF EXISTS $worker_one;
+      DROP ROLE IF EXISTS $worker_two;
+    " >/dev/null 2>&1 || true
+  fi
+  rm -rf "$tmp_dir"
+}
 trap cleanup EXIT
 
 psql_admin() {
@@ -22,19 +38,10 @@ psql_worker() {
   PGPASSWORD="$worker_password" psql -X -v ON_ERROR_STOP=1 -h "$PGHOST" -p "$PGPORT" -U "$username" -d "$PGDATABASE" "$@"
 }
 
+roles_created=1
 psql_admin <<SQL
-DO \$roles\$
-BEGIN
-  IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = '$worker_one') THEN
-    CREATE ROLE $worker_one LOGIN INHERIT NOSUPERUSER NOBYPASSRLS NOCREATEDB NOCREATEROLE NOREPLICATION PASSWORD '$worker_password';
-  END IF;
-  IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = '$worker_two') THEN
-    CREATE ROLE $worker_two LOGIN INHERIT NOSUPERUSER NOBYPASSRLS NOCREATEDB NOCREATEROLE NOREPLICATION PASSWORD '$worker_password';
-  END IF;
-END
-\$roles\$;
-ALTER ROLE $worker_one LOGIN INHERIT NOSUPERUSER NOBYPASSRLS NOCREATEDB NOCREATEROLE NOREPLICATION PASSWORD '$worker_password';
-ALTER ROLE $worker_two LOGIN INHERIT NOSUPERUSER NOBYPASSRLS NOCREATEDB NOCREATEROLE NOREPLICATION PASSWORD '$worker_password';
+CREATE ROLE $worker_one LOGIN INHERIT NOSUPERUSER NOBYPASSRLS NOCREATEDB NOCREATEROLE NOREPLICATION PASSWORD '$worker_password';
+CREATE ROLE $worker_two LOGIN INHERIT NOSUPERUSER NOBYPASSRLS NOCREATEDB NOCREATEROLE NOREPLICATION PASSWORD '$worker_password';
 GRANT cime_monitor_worker TO $worker_one, $worker_two;
 
 INSERT INTO tsrfarm.maintenance_jobs(
