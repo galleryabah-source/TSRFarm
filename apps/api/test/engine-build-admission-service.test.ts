@@ -8,7 +8,10 @@ import {
   admitPlantAnalysisEngineBuild,
   type EngineAdmissionRecord
 } from "../src/plant-analysis/engine-build-admission-service.js";
-import { createSignedEngineBuildAttestation } from "../src/plant-analysis/engine-build-attestation-signer.js";
+import {
+  createSignedEngineBuildAttestation,
+  type EngineBuildInfoForSigning
+} from "../src/plant-analysis/engine-build-attestation-signer.js";
 import type { EngineBuildInfo } from "../src/plant-analysis/engine-attestation-verifier.js";
 import type { VerifiedGitHubReleaseIdentity } from "../src/plant-analysis/github-oidc-release-identity.js";
 
@@ -95,15 +98,14 @@ const artifactVerifier = {
 };
 
 const signer = {
-  async sign(input: Parameters<typeof createSignedEngineBuildAttestation>[0] extends never
-    ? never : {
-      buildInfo: EngineBuildInfo;
-      identity: VerifiedGitHubReleaseIdentity;
-      buildArtifactDigest: string;
-      buildArtifactUri: string;
-      buildStartedAt: string;
-      buildFinishedAt: string;
-    }) {
+  async sign(input: {
+    buildInfo: EngineBuildInfoForSigning;
+    identity: VerifiedGitHubReleaseIdentity;
+    buildArtifactDigest: string;
+    buildArtifactUri: string;
+    buildStartedAt: string;
+    buildFinishedAt: string;
+  }) {
     return createSignedEngineBuildAttestation({
       ...input,
       signerKeyId,
