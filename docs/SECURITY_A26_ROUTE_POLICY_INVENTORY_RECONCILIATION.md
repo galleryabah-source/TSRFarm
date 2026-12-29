@@ -737,3 +737,16 @@ A targeted review of migrations `0001`, `0053`, `0060`, and `0061` distinguished
 - Core `crops`, `crop_varieties`, and `growth_stages` are shared reference catalogs; their lack of `tenant_id` is not itself a missing tenant RLS policy. Tenant-owned planting and operational records bind to those reference IDs through their schema constraints.
 
 This classification is based on migration DDL and ACL statements, not an assumption that every table lacking `tenant_id` is global. Other no-tenant tables must be individually classified before acceptance. No runtime access or ownership changes were made.
+
+### Exact-head tenant-bound child relation diagnostic result
+
+The PostgreSQL migration/RLS workflow on candidate `2cd211f10efbd4f09c3d05f6419a5ea7d79c7059` executed the new foreign-key catalog diagnostic after all migrations. Result:
+
+- `child_relation | tenant_parent | foreign_key | runtime_select`
+- **0 rows**
+
+Within the diagnostic's defined scope (ordinary/partitioned relations in `tsrfarm`, direct foreign keys to a local parent relation with a live `tenant_id` column, and child relation with no local `tenant_id`), no dependent child relation was found. This is stronger than an unverified static guess, but does not prove the absence of other indirect ownership paths such as application-level references, polymorphic identifiers, JSON references, or multi-hop relations whose immediate parent also lacks `tenant_id`.
+
+The diagnostic completed before the catalog smoke success marker; the same job then executed `runtime_security_smoke.sql` using `app_runtime_ci` and reported restricted runtime security checks passed. All seven check runs for the candidate completed successfully.
+
+No additional dependent-table RLS policy was added because the diagnostic found no relation within the defined category. No runtime permission or schema behavior changed.
