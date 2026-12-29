@@ -1,0 +1,178 @@
+import "dotenv/config";
+import { Pool } from "pg";
+
+type OutboxEvent = {
+  event_id: string;
+  event_type: string;
+  schema_version: number;
+  aggregate_type: string;
+  aggregate_id: string;
+  idempotency_key: string;
+  payload: Record<string, unknown>;
+  attempt: number;
+  max_attempts: number;
+  lease_generation: string | number;
+};
+
+const connectionString = process.env.DATABASE_URL;
+const deliveryUrl = process.env.CIME_OUTBOX_DELIVERY_URL;
+const deliveryToken = process.env.CIME_OUTBOX_DELIVERY_TOKEN;
+const pollMs = Number(process.env.CIME_OUTBOX_POLL_MS ?? "2000");
+const batchSize = Number(process.env.CIME_OUTBOX_BATCH_SIZE ?? "5");
+const requestTimeoutMs = Number(process.env.CIME_OUTBOX_REQUEST_TIMEOUT_MS ?? "15000");
+
+if (!connectionString) throw new Error("DATABASE_URL wajib diatur untuk CIME worker.");
+if (!deliveryUrl) throw new Error("CIME_OUTBOX_DELIVERY_URL wajib diatur.");
+const endpoint = new URL(deliveryUrl);
+if (endpoint.protocol !== "https:" && !(process.env.NODE_ENV !== "production" && endpoint.hostname === "127.0.0.1" && endpoint.protocol === "http:")) {
+  throw new Error("CIME delivery endpoint wajib menggunakan HTTPS (HTTP localhost hanya untuk development).");
+}
+if (!Number.isInteger(pollMs) || pollMs < 250 || pollMs > 60_000) throw new Error("CIME_OUTBOX_POLL_MS tidak valid.");
+if (!Number.isInteger(batchSize) || batchSize < 1 || batchSize > 10) throw new Error("CIME_OUTBOX_BATCH_SIZE harus 1–10.");
+if (!Number.isInteger(requestTimeoutMs) || requestTimeoutMs < 1000 || requestTimeoutMs > 60_000) throw new Error("CIME_OUTBOX_REQUEST_TIMEOUT_MS tidak valid.");
+
+const pool = new Pool({
+  connectionString,
+  max: 2,
+  idleTimeoutMillis: 30_000,
+  connectionTimeoutMillis: 5_000,
+  statement_timeout: 10_000,
+  application_name: "tsrfarm-cime-outbox-worker",
+  options: "-c search_path=tsrfarm",
+  ...(process.env.DATABASE_SSL === "true" ? { ssl: { rejectUnauthorized: true } } : {})
+});
+
+let stopping = false;
+let active = false;
+let wakeTimer: NodeJS.Timeout | undefined;
+
+function log(level: "info" | "warn" | "error", message: string, fields: Record<string, unknown> = {}) {
+  process.stdout.write(JSON.stringify({ time: new Date().toISOString(), level, service: "tsrfarm-cime-outbox-worker", message, ...fields }) + "\n");
+}
+
+function safeErrorCode(error: unknown): string {
+  if (error instanceof DeliveryError) return error.code;
+  if (error instanceof Error && error.name === "TimeoutError") return "DELIVERY_TIMEOUT";
+  return "DELIVERY_NETWORK_ERROR";
+}
+
+class DeliveryError extends Error {
+  constructor(readonly code: string, message: string, readonly retryable: boolean) {
+    super(message);
+    this.name = "DeliveryError";
+  }
+}
+
+async function deliver(event: OutboxEvent): Promise<void> {
+  // Only the first approved business event is enabled. Unknown event types are
+  // dead-lettered rather than forwarded to an arbitrary downstream handler.
+  if (event.event_type !== "care_task.completed" || event.schema_version !== 1) {
+    throw new DeliveryError("UNSUPPORTED_EVENT", "Event type or schema version is not enabled.", false);
+  }
+  const headers: Record<string, string> = {
+    "content-type": "application/json",
+    "idempotency-key": event.idempotency_key,
+    "x-tsrfarm-event-id": event.event_id,
+    "x-tsrfarm-event-type": event.event_type,
+    "x-tsrfarm-schema-version": String(event.schema_version)
+  };
+  if (deliveryToken) headers.authorization = `Bearer ${deliveryToken}`;
+  let response: Response;
+  try {
+    response = await fetch(endpoint, {
+      method: "POST",
+      headers,
+      body: JSON.stringify({
+        eventId: event.event_id,
+        eventType: event.event_type,
+        schemaVersion: event.schema_version,
+        aggregateType: event.aggregate_type,
+        aggregateId: event.aggregate_id,
+        idempotencyKey: event.idempotency_key,
+        payload: event.payload
+      }),
+      signal: AbortSignal.timeout(requestTimeoutMs),
+      redirect: "error"
+    });
+  } catch (error) {
+    throw new DeliveryError(safeErrorCode(error), "Delivery endpoint request failed.", true);
+  }
+  if (!response.ok) {
+    const retryable = response.status === 408 || response.status === 429 || response.status >= 500;
+    throw new DeliveryError(`DELIVERY_HTTP_${response.status}`, `Delivery endpoint returned HTTP ${response.status}.`, retryable);
+  }
+}
+
+async function processEvent(event: OutboxEvent): Promise<void> {
+  try {
+    await deliver(event);
+    const ack = await pool.query<{ acknowledged: boolean }>(
+      "SELECT tsrfarm.cime_ack_outbox_event($1::uuid, $2::bigint) AS acknowledged",
+      [event.event_id, event.lease_generation]
+    );
+    if (ack.rows[0]?.acknowledged !== true) {
+      log("warn", "ACK rejected; lease may have expired or been reclaimed.", { eventId: event.event_id, leaseGeneration: event.lease_generation });
+      return;
+    }
+    log("info", "Event delivered and acknowledged.", { eventId: event.event_id, eventType: event.event_type, attempt: event.attempt });
+  } catch (error) {
+    const code = safeErrorCode(error);
+    const summary = error instanceof Error ? error.message.slice(0, 500) : "Unknown delivery failure.";
+    const retryable = error instanceof DeliveryError ? error.retryable : true;
+    try {
+      const failed = await pool.query<{ status: string | null }>(
+        "SELECT tsrfarm.cime_fail_outbox_event($1::uuid, $2::bigint, $3::text, $4::text, $5::boolean) AS status",
+        [event.event_id, event.lease_generation, code, summary, retryable]
+      );
+      log("warn", "Event delivery failed.", { eventId: event.event_id, eventType: event.event_type, failureCode: code, retryable, resultingStatus: failed.rows[0]?.status ?? "lease_lost" });
+    } catch {
+      log("error", "Could not persist event delivery failure; lease recovery will handle it.", { eventId: event.event_id, failureCode: code });
+    }
+  }
+}
+
+async function pollOnce(): Promise<void> {
+  if (active || stopping) return;
+  active = true;
+  try {
+    const claimed = await pool.query<OutboxEvent>(
+      "SELECT * FROM tsrfarm.cime_claim_outbox_events($1::integer, 600)",
+      [batchSize]
+    );
+    for (const event of claimed.rows) {
+      if (stopping) break;
+      await processEvent(event);
+    }
+  } catch (error) {
+    log("error", "Outbox polling failed.", { error: error instanceof Error ? error.message : "Unknown database error." });
+  } finally {
+    active = false;
+  }
+}
+
+async function loop(): Promise<void> {
+  while (!stopping) {
+    await pollOnce();
+    if (!stopping) await new Promise<void>(resolve => {
+      wakeTimer = setTimeout(resolve, pollMs);
+    });
+  }
+}
+
+async function shutdown(signal: string): Promise<void> {
+  if (stopping) return;
+  stopping = true;
+  if (wakeTimer) clearTimeout(wakeTimer);
+  log("info", "Shutdown requested.", { signal });
+  // A running request has a strict timeout; wait for it to settle before closing PG.
+  while (active) await new Promise(resolve => setTimeout(resolve, 50));
+  await pool.end();
+  log("info", "Worker stopped.");
+}
+
+process.once("SIGINT", () => void shutdown("SIGINT"));
+process.once("SIGTERM", () => void shutdown("SIGTERM"));
+
+log("info", "Worker starting.", { endpointHost: endpoint.host, pollMs, batchSize, requestTimeoutMs });
+await loop();
+await pool.end();
