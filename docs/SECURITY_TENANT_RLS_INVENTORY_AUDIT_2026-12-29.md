@@ -328,3 +328,64 @@ All six exact-head workflows completed successfully:
 These probes strengthen real-login evidence for the listed relations; they do not establish complete per-table adversarial coverage. Cross-tenant INSERT probes are not yet present for every relation, and the assessment mismatch case is a specific composite-FK test rather than a universal nested-resource proof. Further coverage remains open for harvest/stock, inventory and ledger side effects, IoT telemetry, outbox and other tenant-owned relations. Policy-command/role semantics and domain/audit/ledger/outbox side-effect invariance also remain open where not separately evidenced.
 
 PR #293 remains Draft/Open/unmerged. This exact-head CI evidence does not authorize merge, production migration or deployment. Overall tenant RLS/security acceptance remains **OPEN**.
+
+## 11. Next-domain classification — inventory, harvest stock and CIME outbox (2026-12-29)
+
+The schema review for the next security increment inspected migrations
+`0038_harvest_stock_and_sales_ledger.sql`, `0039_farm_input_inventory.sql`,
+`0023_cime_lease_metadata_and_transactional_outbox.sql` and
+`0049_cime_outbox_dispatcher_fenced.sql` on the runtime-probe branch.
+
+### Tenant-owned inventory and harvest relations
+
+The following relations carry `tenant_id` and define ENABLE/FORCE RLS
+with tenant-context USING and WITH CHECK policies:
+
+- `farm_input_items`: tenant-owned inventory catalog. Runtime has SELECT,
+  INSERT and UPDATE; hard DELETE, TRUNCATE, REFERENCES and TRIGGER are revoked.
+- `farm_input_movements`: tenant-owned movement history. Runtime has SELECT
+  and INSERT only; UPDATE, DELETE, TRUNCATE, REFERENCES and TRIGGER are revoked.
+- `harvest_stock_lots`: tenant-owned stock lots. Runtime has SELECT/INSERT
+  and narrowly scoped UPDATE on `quantity_available`, `status`, and
+  `updated_at`; hard DELETE and elevated table privileges are revoked.
+- `harvest_stock_sales`: tenant-owned sales records. Runtime has SELECT and
+  INSERT only; UPDATE and hard-delete privileges are revoked.
+- `harvest_stock_movements`: tenant-owned stock movement ledger. Runtime has
+  SELECT and INSERT only; UPDATE and hard-delete privileges are revoked.
+
+These tables use tenant-composite foreign keys to bind stock, sales, cycles,
+harvest records, memberships, inventory items, treatments and ledger entries.
+The harvest stock schema also enforces positive received quantity, bounded
+available quantity and status consistency. Existing domain smoke tests check
+forced RLS, least-privilege grants and stock/movement/revenue reconciliation.
+Those checks are not yet equivalent to actual `app_runtime_ci` Alpha/Beta
+adversarial probes for every relation.
+
+### CIME outbox classification
+
+`maintenance_outbox_events` is **not a tenant-owned RLS table** in the
+reviewed schema: it has no `tenant_id` column and is deliberately treated as
+platform control-plane state. Migrations revoke direct access from
+`PUBLIC`, `app_runtime` and `app_runtime_ci`; fenced SECURITY DEFINER
+functions owned by `cime_control_owner` provide the worker claim/ack/fail
+contract, with execution granted to `cime_monitor_worker`.
+
+Therefore do not add a fabricated tenant RLS policy or include this global
+outbox relation in the tenant-owned row-isolation denominator. Its security
+gate is separate: control-plane ACL isolation, SECURITY DEFINER ownership and
+search-path hardening, worker identity, lease-generation fencing, retry/dead
+letter semantics, and audit effects. Existing CIME worker tests cover claim
+and lease fencing, but a complete side-effect and adversarial authorization
+review remains a separate task.
+
+### Next implementation gate
+
+Add real-login Alpha/Beta/no-context probes for the five tenant-owned inventory
+and harvest relations. Seed valid parent rows using the existing harvest and
+inventory fixture contracts; test read visibility, cross-tenant INSERT denial,
+permitted versus prohibited UPDATE behavior, nested tenant-parent mismatches,
+and unchanged stock/movement/sales/ledger snapshots after denied writes.
+Keep the outbox on its distinct CIME control-plane test track.
+
+No new runtime probe is claimed by this schema review. Overall tenant
+RLS/security acceptance remains **OPEN**.
