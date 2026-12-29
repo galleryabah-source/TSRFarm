@@ -199,12 +199,12 @@ function matchesBuildIdentity(
       typeof runAttempt !== "number" || !Number.isSafeInteger(runAttempt) || runAttempt < 1 ||
       typeof workflowSha !== "string" || !/^[0-9a-f]{40}$/.test(workflowSha) ||
       typeof repositoryId !== "string" || !/^[0-9]+$/.test(repositoryId) ||
-      typeof workflowRef !== "string" || !/^[^/]+\\/[^/]+\\/.github\\/workflows\\/[^@]+@refs\\/heads\\/[^ ]+$/.test(workflowRef) ||
+      typeof workflowRef !== "string" || !/^[^/]+\/[^/]+\/.github\/workflows\/[^@]+@refs\/heads\/[^ ]+$/.test(workflowRef) ||
       typeof artifactUri !== "string" || !artifactUri.endsWith("@sha256:" + deployedDigest) ||
       typeof buildStartedAt !== "string" || typeof buildFinishedAt !== "string" ||
       !Number.isFinite(Date.parse(buildStartedAt)) || !Number.isFinite(Date.parse(buildFinishedAt)) ||
       Date.parse(buildFinishedAt) < Date.parse(buildStartedAt) ||
-      !/^https:\\/\\/github\\.com\\/[^/]+\\/[^/]+\\/actions\\/runs\\/[1-9][0-9]*$/.test(row.workflow_run_uri) ||
+      !/^https:\/\/github\\.com\/[^/]+\/[^/]+\/actions\/runs\/[1-9][0-9]*$/.test(row.workflow_run_uri) ||
       !row.workflow_run_uri.endsWith("/" + runId)) return false;
   return row.engine_version === build.engineVersion &&
     row.source_commit_sha === build.sourceCommitSha &&
