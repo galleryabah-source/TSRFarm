@@ -395,3 +395,12 @@ Review records persist reviewer membership, role, rationale, selected candidate/
 - Adds database smoke coverage and a PostgreSQL integration race probe that verifies the metric writer waits and is rejected after evaluation commit.
 - No additional runtime function grants, production migration, or deployment.
 - Exact-head CI and owner review required.
+
+### A16 — Plant Analysis Evidence Integrity Monitoring — 2026-12-29
+
+- Adds a bounded tenant-scoped index of recent immutable follow-up evaluations.
+- Adds a web monitoring panel to the selected tenant workspace with explicit on-demand A14 verification.
+- Shows checked/verified/attention/legacy counts and individual verification check outcomes.
+- Does not infer integrity status for unchecked records; A14 remains the authoritative verifier.
+- Adds no database migration, grants, automatic repair, background polling, diagnosis or treatment automation.
+- Route inventory and authorization matrix updated; exact-head CI and owner review required.

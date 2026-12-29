@@ -1,0 +1,139 @@
+"use client";
+
+import { useCallback,useEffect,useMemo,useState } from "react";
+import { createSupabaseBrowserClient } from "@/lib/supabase/client";
+
+type Envelope<T>={data:T;error?:{code?:string;message?:string}};
+type Item={
+ evaluationId:string;cycleId:string;cycleName:string;cropName:string;
+ advisoryId:string;runId:string;followupObservationId:string;
+ outcome:string;summary:string;evaluatedAt:string;revisionNo:number;
+ evidenceSchemaVersion:string;evidenceHash:string|null;
+};
+type Integrity={
+ evaluationId:string;status:"verified"|"integrity_mismatch"|"incomplete_provenance"|
+  "legacy_unverifiable"|"unsupported_schema";
+ checks:Array<{code:string;status:"pass"|"fail"|"not_applicable"|"unknown"}>;
+ verifiedAt?:string;evidenceSchemaVersion:string;storedEvidenceHash?:string|null;
+ message?:string;
+};
+const statusLabels:Record<string,string>={
+ verified:"Terverifikasi",
+ integrity_mismatch:"Ketidaksesuaian integritas",
+ incomplete_provenance:"Provenance belum lengkap",
+ legacy_unverifiable:"Legacy · tidak dapat diverifikasi",
+ unsupported_schema:"Schema belum didukung"
+};
+const outcomeLabels:Record<string,string>={
+ improved:"Membaik",unchanged:"Tidak berubah",worsened:"Memburuk",mixed:"Campuran",inconclusive:"Belum konklusif"
+};
+const dateLabel=(value:string)=>new Date(value).toLocaleString("id-ID",{
+ dateStyle:"medium",timeStyle:"short",timeZone:"Asia/Jakarta"
+});
+
+export function PlantAnalysisIntegrityMonitoring({tenantId,role}:{tenantId:string;role:string}){
+ const [items,setItems]=useState<Item[]>([]);
+ const [results,setResults]=useState<Record<string,Integrity>>({});
+ const [busyId,setBusyId]=useState<string|null>(null);
+ const [loading,setLoading]=useState(true);
+ const [error,setError]=useState("");
+ const [notice,setNotice]=useState("");
+ const canRead=["owner","admin","farm_manager","agronomist","field_worker","viewer"].includes(role);
+
+ const request=useCallback(async<T,>(path:string):Promise<T>=>{
+  const supabase=createSupabaseBrowserClient();
+  const {data,error:authError}=await supabase.auth.getSession();
+  if(authError)throw authError;
+  const token=data.session?.access_token;
+  if(!token)throw new Error("Sesi login tidak tersedia. Silakan masuk kembali.");
+  const response=await fetch(path,{headers:{Authorization:`Bearer ${token}`}});
+  const payload=await response.json().catch(()=>({})) as Envelope<T>;
+  if(!response.ok)throw new Error(payload.error?.message??`Permintaan gagal (HTTP ${response.status}).`);
+  return payload as T;
+ },[]);
+
+ const load=useCallback(async()=>{
+  setLoading(true);setError("");setNotice("");
+  try{
+   const response=await request<Envelope<{items:Item[];limit:number;scope:string;verificationMode:string}>>(
+    `/api/v1/tenants/${tenantId}/plant-analysis/integrity-monitoring?limit=25`
+   );
+   setItems(response.data.items);
+   setResults(current=>Object.fromEntries(Object.entries(current).filter(([id])=>
+    response.data.items.some(item=>item.evaluationId===id)
+   )));
+  }catch(e){setError(e instanceof Error?e.message:"Indeks integritas gagal dimuat.");}
+  finally{setLoading(false);}
+ },[request,tenantId]);
+
+ useEffect(()=>{void load();},[load]);
+
+ async function verify(item:Item){
+  setBusyId(item.evaluationId);setError("");setNotice("");
+  try{
+   const result=await request<Envelope<Integrity>>(
+    `/api/v1/tenants/${tenantId}/planting-cycles/${item.cycleId}/plant-analysis/runs/${item.runId}/advisories/${item.advisoryId}/followup-evaluations/${item.evaluationId}/integrity`
+   );
+   setResults(current=>({...current,[item.evaluationId]:result.data}));
+   setNotice(`Pemeriksaan ${item.evaluationId.slice(0,8)} selesai: ${statusLabels[result.data.status]??result.data.status}.`);
+  }catch(e){setError(e instanceof Error?e.message:"Verifikasi bukti gagal dijalankan.");}
+  finally{setBusyId(null);}
+ }
+
+ const summary=useMemo(()=>{
+  const values=Object.values(results);
+  return{
+   total:items.length,checked:values.length,
+   verified:values.filter(item=>item.status==="verified").length,
+   flagged:values.filter(item=>item.status==="integrity_mismatch"||item.status==="incomplete_provenance"||item.status==="unsupported_schema").length,
+   legacy:values.filter(item=>item.status==="legacy_unverifiable").length
+  };
+ },[items,results]);
+
+ if(!canRead)return null;
+ return <section className="plant-integrity-monitor" aria-labelledby="plant-integrity-heading">
+  <div className="plant-integrity-heading">
+   <div><p className="eyebrow">PLANT ANALYSIS · A16</p><h3 id="plant-integrity-heading">Monitoring integritas bukti</h3>
+    <p className="muted">Indeks evaluasi tindak lanjut lintas siklus pada tenant aktif. Verifikasi dilakukan saat diminta, bukan dianggap otomatis selesai.</p></div>
+   <button type="button" className="button-quiet" onClick={()=>void load()} disabled={loading||busyId!==null}>Muat ulang</button>
+  </div>
+  <div className="plant-integrity-metrics">
+   <article><span>Evaluasi terbaru</span><strong>{summary.total}</strong></article>
+   <article><span>Sudah diperiksa</span><strong>{summary.checked}</strong></article>
+   <article><span>Terverifikasi</span><strong>{summary.verified}</strong></article>
+   <article><span>Perlu perhatian</span><strong>{summary.flagged}</strong></article>
+  </div>
+  {error&&<p className="error" role="alert">{error}</p>}
+  {notice&&<p className="success-note" role="status">{notice}</p>}
+  {loading?<p className="muted">Memuat indeks integritas…</p>:items.length===0?
+   <div className="empty-state"><strong>Belum ada evaluasi tindak lanjut.</strong><p>Evaluasi agronomist yang sudah dicatat akan muncul di sini.</p></div>:
+   <div className="plant-integrity-list">
+    {items.map(item=>{
+     const result=results[item.evaluationId];
+     return <article key={item.evaluationId} className="plant-integrity-item">
+      <div className="plant-integrity-item-main">
+       <div><strong>{item.cropName} · {item.cycleName}</strong>
+        <small>{dateLabel(item.evaluatedAt)} · Revisi {item.revisionNo} · {outcomeLabels[item.outcome]??item.outcome}</small></div>
+       <span className={result?.status==="verified"?"state-pill state-active":"state-pill"}>
+        {result?statusLabels[result.status]:"Belum diverifikasi"}
+       </span>
+      </div>
+      <p>{item.summary}</p>
+      <small className="muted">Evaluasi {item.evaluationId.slice(0,8)} · Schema {item.evidenceSchemaVersion}</small>
+      {result&&<div className="plant-integrity-checks">
+       <strong>{result.checks.filter(check=>check.status==="pass").length} pemeriksaan lolos dari {result.checks.length}</strong>
+       <ul>{result.checks.map(check=><li key={check.code}>
+        <span>{check.code.replaceAll("_"," ")}</span><span>{check.status}</span>
+       </li>)}</ul>
+       {result.verifiedAt&&<small className="muted">Diperiksa {dateLabel(result.verifiedAt)}</small>}
+       {result.message&&<small className="muted">{result.message}</small>}
+      </div>}
+      <button type="button" disabled={busyId!==null} onClick={()=>void verify(item)}>
+       {busyId===item.evaluationId?"Memeriksa…":result?"Periksa ulang integritas":"Verifikasi integritas"}
+      </button>
+     </article>;
+    })}
+   </div>}
+  <small className="muted">Cakupan indeks: maksimal 25 evaluasi terbaru. Status yang belum diperiksa bukan berarti valid maupun rusak. Pemeriksaan ulang tidak mengubah data asli.</small>
+ </section>;
+}
