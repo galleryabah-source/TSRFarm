@@ -95,4 +95,80 @@ BEGIN
 END;
 $outbox_fencing$;
 
-SELECT 'cime_outbox_dispatcher_fencing_checks_passed' AS result;
+
+-- Retry is bounded; an expired final lease is moved to dead_letter and audited.
+INSERT INTO tsrfarm.maintenance_outbox_events(
+  event_type, aggregate_type, aggregate_id, idempotency_key, payload,
+  status, attempt, max_attempts, available_at
+)
+VALUES (
+  'ci.outbox.retry', 'ci_test', 'aggregate-retry-id',
+  'ci-outbox-retry-' || gen_random_uuid()::text,
+  '{"correlationId":"ci-outbox-retry"}'::jsonb,
+  'queued', 0, 2, clock_timestamp()
+)
+RETURNING id AS outbox_retry_event_id \\gset
+SELECT set_config('cime.outbox_retry_id', :'outbox_retry_event_id', false);
+
+SET ROLE cime_monitor_worker;
+SELECT event_id AS outbox_retry_first_id, lease_generation AS outbox_retry_first_generation
+FROM tsrfarm.cime_claim_outbox_events(5, 60)
+WHERE event_id = :'outbox_retry_event_id'::uuid
+\\gset
+SELECT tsrfarm.cime_fail_outbox_event(
+  :'outbox_retry_first_id'::uuid, :'outbox_retry_first_generation'::bigint,
+  'CI_TRANSIENT_FAILURE', 'Disposable transient delivery failure.', true
+) AS outbox_retry_first_status \\gset
+SELECT set_config('cime.outbox_retry_first_status', :'outbox_retry_first_status', false);
+RESET ROLE;
+
+UPDATE tsrfarm.maintenance_outbox_events
+SET available_at = clock_timestamp()
+WHERE id = current_setting('cime.outbox_retry_id')::uuid;
+
+SET ROLE cime_monitor_worker;
+SELECT event_id AS outbox_retry_second_id, lease_generation AS outbox_retry_second_generation
+FROM tsrfarm.cime_claim_outbox_events(5, 60)
+WHERE event_id = :'outbox_retry_event_id'::uuid
+\\gset
+RESET ROLE;
+
+UPDATE tsrfarm.maintenance_outbox_events
+SET lease_until = clock_timestamp() - interval '1 second'
+WHERE id = current_setting('cime.outbox_retry_id')::uuid;
+
+SET ROLE cime_monitor_worker;
+SELECT count(*) AS outbox_retry_reclaim_count
+FROM tsrfarm.cime_claim_outbox_events(5, 60)
+WHERE event_id = :'outbox_retry_event_id'::uuid
+\\gset
+SELECT set_config('cime.outbox_retry_reclaim_count', :'outbox_retry_reclaim_count', false);
+RESET ROLE;
+
+DO $outbox_retry_assertions$
+DECLARE
+  v_status text;
+  v_attempt integer;
+  v_generation bigint;
+BEGIN
+  SELECT status, attempt, lease_generation
+  INTO v_status, v_attempt, v_generation
+  FROM tsrfarm.maintenance_outbox_events
+  WHERE id = current_setting('cime.outbox_retry_id')::uuid;
+  IF current_setting('cime.outbox_retry_first_status') <> 'queued'
+     OR current_setting('cime.outbox_retry_reclaim_count')::integer <> 0
+     OR v_status <> 'dead_letter' OR v_attempt <> 2 OR v_generation <> 2 THEN
+    RAISE EXCEPTION 'Outbox retry exhaustion invariant failed: %, %, %', v_status, v_attempt, v_generation;
+  END IF;
+  IF NOT EXISTS (
+    SELECT 1 FROM tsrfarm.maintenance_audit_events
+    WHERE target_id = current_setting('cime.outbox_retry_id')
+      AND action = 'maintenance_outbox.dead_letter'
+  ) THEN
+    RAISE EXCEPTION 'Outbox retry exhaustion did not write a dead-letter audit event';
+  END IF;
+END;
+$outbox_retry_assertions$;
+
+SELECT 'cime_outbox_retry_and_dead_letter_checks_passed' AS result;
+
