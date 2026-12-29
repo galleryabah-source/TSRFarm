@@ -574,6 +574,19 @@ test("cultivation lifecycle enforces crop ownership, transitions, observations a
     });
     assert.equal(a14IntegrityWrongCycle.statusCode,404);
 
+    const a16IntegrityIndex=await snapshotRegistryApp.inject({
+      method:"GET",
+      url:`/api/v1/tenants/${tenantId}/plant-analysis/integrity-monitoring?limit=25`,
+      headers
+    });
+    assert.equal(a16IntegrityIndex.statusCode,200);
+    assert.equal(a16IntegrityIndex.json().data.scope,"active_tenant");
+    assert.equal(a16IntegrityIndex.json().data.verificationMode,"on_demand");
+    assert.ok(a16IntegrityIndex.json().data.items.some(
+      (item:{evaluationId:string})=>item.evaluationId===a7Evaluation.json().data.id
+    ));
+    assert.ok(a16IntegrityIndex.headers["cache-control"]?.includes("no-store"));
+
     // A13 database authority: a forged SHA-256 value cannot be inserted even
     // when the caller copies an otherwise valid evaluation payload.
     const a13IntegrityClient=await pool.connect();
