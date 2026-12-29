@@ -200,3 +200,25 @@ This mapping is based on inspection of the named integration-test source files o
 5. PostgreSQL RLS smoke SQL files exist and the previous exact candidate's Database workflow passed, but the PR still needs explicit traceability from the CI job to the runtime role, test database, and table coverage before full RLS acceptance.
 
 **Current measured result:** 116/116 route policy classifications complete. Negative-test mapping has been completed at route-family level for this audit slice; uncovered route families are explicitly listed above. Per-route negative authorization acceptance remains OPEN.
+
+
+## PostgreSQL RLS CI execution trace — 29 December 2026
+
+The Database workflow was inspected directly at `.github/workflows/database-check.yml`. The successful Database CI run for commit `ab47ce08b8b0d641a22e661cba651345fed1963b` executes the following relevant sequence:
+
+1. Starts an isolated PostgreSQL 16 service database named `tsrfarm_test`.
+2. Runs `scripts/db/check-migration-order.sh`, which compares the canonical numbered migration directory against the API PostgreSQL integration runner, Database CI runner, and disposable staging runner. The script fails if any runner has a missing, extra, duplicated, or out-of-order migration reference.
+3. Creates the private `tsrfarm` schema and provisions the restricted `app_runtime` privilege role plus login-capable `app_runtime_ci` through `database/tests/prepare_runtime_role.sql`.
+4. Applies the full migration sequence from the empty database; the workflow explicitly includes the current 0068 engine-build identity migration and the parity script checks all numbered migration files against all three runners.
+5. Runs `database/tests/tenant_rls_smoke.sql`. That script uses `SET LOCAL ROLE app_runtime` to verify issuer-aware membership bootstrap, tenant read isolation, cross-tenant write rejection, protected hard deletes, append-only audit behavior, and fail-closed behavior without tenant context.
+6. Runs `database/tests/tenant_rls_catalog_smoke.sql` as the migration owner after migrations. It checks the named core tenant tables and also dynamically enumerates every non-dropped `tenant_id` column on tables in the `tsrfarm` schema, requiring ENABLE + FORCE RLS and tenant-scoped permissive policies. It also checks runtime roles cannot bypass RLS, checks the reviewed view inventory/security options, and validates the function security inventory.
+7. Runs `database/tests/runtime_security_smoke.sql` using an actual PostgreSQL login as `app_runtime_ci`, not merely `SET ROLE`. The SQL asserts both `session_user` and `current_user` are `app_runtime_ci`, checks it inherits only the restricted `app_runtime` bundle, verifies least-privilege schema/table/sequence/function grants, and confirms no-tenant-context reads fail closed.
+
+### What this proves — and what it does not
+
+- The CI workflow has a real non-owner runtime-login check, not only catalog inspection or `SET ROLE`.
+- The RLS catalog test's explicit named list is a core-table presence check; the subsequent dynamic `tenant_id` scan is the broader future-proof RLS enforcement check. Do not describe the test as covering only the 27 explicitly named tables.
+- The SQL smoke scenarios are representative PostgreSQL authorization/RLS probes. They are not a substitute for API-level negative tests for every A26 HTTP route.
+- The CI run's success is evidence for the exact commit on which it ran. The newest documentation-only commit must have its own completed workflow results before being cited as current-head CI evidence.
+
+**RLS evidence status:** meaningful catalog, simulated runtime-role, and actual runtime-login checks are present in CI. The audit still requires exact-head workflow confirmation and explicit linkage of the API negative-test gaps above. Do not close A26 solely because the Database workflow is green.
