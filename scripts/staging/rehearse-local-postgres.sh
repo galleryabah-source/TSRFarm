@@ -147,7 +147,8 @@ for migration in \
   0067_plant_analysis_engine_build_attestation_registry.sql \
   0068_plant_analysis_run_engine_build_identity.sql \
   0069_a19_revision_bridge_definer_owner.sql \
-  0070_plant_analysis_rule_guard_definer_owner.sql; do
+  0070_plant_analysis_rule_guard_definer_owner.sql \
+  0071_farm_weather_snapshot_registry.sql; do
   psql_file "database/migrations/$migration"
 done
 
@@ -179,6 +180,7 @@ for test_file in \
   production_costing_policy_smoke.sql \
   costing_decision_evidence_smoke.sql \
   costing_run_snapshot_registry_smoke.sql \
+  farm_weather_snapshot_registry_smoke.sql \
   plant_analysis_evidence_snapshot_registry_smoke.sql \
   plant_analysis_run_ledger_smoke.sql \
   plant_analysis_review_ledger_smoke.sql \
