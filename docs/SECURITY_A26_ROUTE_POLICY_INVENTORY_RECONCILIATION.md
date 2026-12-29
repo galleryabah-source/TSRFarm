@@ -16,6 +16,9 @@ The following source artifacts were inspected on the A25 review branch and the e
 | `docs/ROUTE_AUTHORIZATION_POLICY_CONTRACT.json` on the route-policy acceptance branch | Declares `inventoryCount: 91`, references a 2026-12-24 manifest, and contains 91 policy entries. |
 | `docs/PHASE_6_1_16_RESOURCE_AUTHORIZATION_MATRIX.md` on A25 | Explicitly says full authorization acceptance remains open and requires reconciliation against all migrations and route SQL. |
 | `apps/api/src/auth/tenant-context.ts` on A25 | Contains the role-to-permission registry and a fail-closed `roleCan` lookup for unknown roles. |
+| `apps/api/test/tenant-context.test.ts` on A25 | Exercises all six declared roles against the 29 declared permissions, checks unknown roles fail closed, and adds focused costing/decision-support assertions. It does not test an arbitrary unknown permission string because `TenantPermission` is a compile-time union. |
+| `database/tests/tenant_rls_catalog_smoke.sql` on A25 | Contains catalog assertions for forced RLS, tenant-scoped permissive policies, runtime-role bypass/ownership constraints, and tenant-bearing table coverage. |
+| `database/tests/tenant_rls_smoke.sql` on A25 | Contains runtime-role smoke scenarios for identity bootstrap, tenant isolation, cross-tenant write denial, append-only audit, and missing-context fail-closed behavior. |
 
 The A25 route-registration drift guard already provides the runtime-derived route-set comparison against its 116-entry fixture. The remaining gap is that the older 91-entry JSON policy contract and its structural test are not reconciled with that current route set. The policy contract also contains analytics route entries that are not present in the 116-entry A25 inventory. Therefore, do not describe A25 as lacking a runtime route inventory guard, and do not treat the older contract or its passing structural test as proof that the current route set is fully authorized.
 
@@ -55,9 +58,10 @@ For every method/path, record:
 Do not assign a permission from route naming alone. Confirm it from the actual handler and its SQL predicates.
 
 ### C. Role/permission contract
-- [ ] Extract the current role-permission registry from `tenant-context.ts`.
-- [ ] Test every known role against every declared permission.
-- [ ] Test unknown roles and unknown permissions as denied.
+- [x] A25 contains the role-permission registry in `tenant-context.ts` and a unit test covering six declared roles against 29 declared permissions.
+- [x] A25 unit test verifies unknown roles are denied for each declared permission.
+- [ ] Add an explicit runtime test for unrecognized permission input if the API boundary can receive non-typed values; otherwise document why the compile-time union plus internal call sites make this unnecessary.
+- [ ] Verify role matrix expectations against every route handler, including route-specific guards.
 - [ ] Verify route-specific additional role guards independently of the base permission.
 - [ ] Reconcile policy claims with the existing role matrix; document any intentional deviations.
 
@@ -75,8 +79,9 @@ For every protected route family, cover:
 - pooled connection is clean after commit and rollback.
 
 ### E. RLS and schema reconciliation
-- [ ] Enumerate tenant-owned tables from the complete migration sequence on the candidate branch.
-- [ ] Verify ENABLE and FORCE ROW LEVEL SECURITY where required.
+- [ ] Enumerate tenant-owned tables from the complete migration sequence on the candidate branch and reconcile the static catalog inventory with every tenant-bearing table.
+- [x] A25 contains catalog-level checks for ENABLE/FORCE RLS and tenant-scoped permissive policies in `tenant_rls_catalog_smoke.sql`.
+- [x] A25 contains runtime-role RLS scenarios in `tenant_rls_smoke.sql`; execution evidence on the exact candidate commit remains required.
 - [ ] Inspect policies, USING/WITH CHECK predicates, table grants, sequence grants, function EXECUTE grants, and view ownership/security-invoker behavior.
 - [ ] Execute tests with the actual non-owner runtime database role.
 - [ ] Verify missing and incorrect tenant context fail closed.
@@ -89,8 +94,8 @@ The finding can be closed only when all of the following are attached to the PR:
 2. A machine-readable policy contract with no stale or missing entries.
 3. A passing structural drift test.
 4. Passing route-level authorization tests for the declared role and additional-guard semantics.
-5. Passing PostgreSQL negative tests for cross-tenant and parent-child isolation.
-6. Passing RLS tests using the real runtime role.
+5. Passing PostgreSQL negative tests for cross-tenant and parent-child isolation; existing RLS smoke SQL must be executed on the exact candidate commit and supplemented for any uncovered parent-child route.
+6. Passing RLS tests using the real runtime role; static/catalog SQL presence alone is not execution evidence.
 7. A reviewed table/function/view inventory reconciled to all candidate-branch migrations.
 8. CI evidence from the exact candidate commit.
 9. Effective `main` protection/ruleset evidence, including required checks and force-push restrictions.
