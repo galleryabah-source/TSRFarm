@@ -114,6 +114,27 @@ BEGIN
     RAISE EXCEPTION 'Cross-tenant costing INSERT unexpectedly succeeded';
   EXCEPTION WHEN insufficient_privilege THEN NULL;
   END;
+  BEGIN
+    INSERT INTO tsrfarm.sync_operations
+      (tenant_id,device_id,operation_id,operation_type,payload_hash,status,result)
+    VALUES
+      ('20000000-0000-0000-0000-000000000002',
+       '20000000-0000-0000-0000-000000000302',
+       '20000000-0000-0000-0000-000000000901',
+       'observation.create',repeat('e',64),'accepted','{}'::jsonb);
+    RAISE EXCEPTION 'Cross-tenant sync operation INSERT unexpectedly succeeded';
+  EXCEPTION WHEN insufficient_privilege THEN NULL;
+  END;
+  BEGIN
+    INSERT INTO tsrfarm.sync_changes
+      (tenant_id,entity_type,entity_id,change_type,payload)
+    VALUES
+      ('20000000-0000-0000-0000-000000000002',
+       'observation','20000000-0000-0000-0000-000000000902',
+       'created','{}'::jsonb);
+    RAISE EXCEPTION 'Cross-tenant sync change INSERT unexpectedly succeeded';
+  EXCEPTION WHEN insufficient_privilege THEN NULL;
+  END;
 
   IF (SELECT count(*) FROM tsrfarm.care_tasks) <> 1
      OR (SELECT count(*) FROM tsrfarm.farm_input_items) <> 1
