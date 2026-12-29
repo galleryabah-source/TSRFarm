@@ -926,6 +926,15 @@ BEGIN
        'tsrfarm.plant_analysis_verification_revision_bridges', 'UPDATE')
      OR has_table_privilege('app_plant_analysis_bridge_writer',
        'tsrfarm.plant_analysis_verification_revision_bridges', 'DELETE')
+     OR has_table_privilege('app_plant_analysis_bridge_writer',
+       'tsrfarm.plant_analysis_advisory_followup_evaluations', 'INSERT')
+     OR has_table_privilege('app_plant_analysis_bridge_writer',
+       'tsrfarm.plant_analysis_advisory_followup_evaluations', 'UPDATE')
+     OR has_table_privilege('app_plant_analysis_bridge_writer',
+       'tsrfarm.plant_analysis_verification_audits', 'INSERT')
+     OR has_table_privilege('app_plant_analysis_bridge_writer',
+       'tsrfarm.plant_analysis_verification_audits', 'UPDATE')
+     OR has_schema_privilege('app_plant_analysis_bridge_writer', 'tsrfarm', 'CREATE')
      OR NOT has_function_privilege('app_plant_analysis_bridge_writer',
        'tsrfarm.plant_analysis_verification_audit_sha256(jsonb)', 'EXECUTE') THEN
     RAISE EXCEPTION 'A19 bridge owner privileges do not match the reviewed minimal capability';
