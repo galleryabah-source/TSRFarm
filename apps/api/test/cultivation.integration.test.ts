@@ -1885,6 +1885,40 @@ test("cultivation lifecycle enforces crop ownership, transitions, observations a
     assert.equal(plantHealthConflict.statusCode,409);
 
     const assessmentUrl=`${plantHealthUrl}/${plantHealthCaseId}/assessments`;
+    const viewerAssessmentBefore=await tenantQuery(
+      "SELECT (SELECT count(*)::int FROM plant_health_assessments WHERE tenant_id=$1) AS assessments, (SELECT count(*)::int FROM audit_logs WHERE tenant_id=$1) AS audits",
+      [tenantId]
+    );
+    const viewerAssessmentDenied=await app.inject({
+      method:"POST",url:assessmentUrl,headers:{authorization:`Bearer ${viewerToken}`},
+      payload:{assessmentKind:"differential",diagnosisMethod:"ai_assisted",
+        candidateCauses:[{category:"pathogen",label:"Viewer must not create assessment",confidence:0.4}],
+        evidenceSummary:"Denied viewer assessment attempt.",confidence:0.4}
+    });
+    assert.equal(viewerAssessmentDenied.statusCode,403);
+    const viewerAssessmentAfter=await tenantQuery(
+      "SELECT (SELECT count(*)::int FROM plant_health_assessments WHERE tenant_id=$1) AS assessments, (SELECT count(*)::int FROM audit_logs WHERE tenant_id=$1) AS audits",
+      [tenantId]
+    );
+    assert.deepEqual(viewerAssessmentAfter.rows[0],viewerAssessmentBefore.rows[0],
+      "viewer-denied plant-health assessment must not create an assessment or audit event");
+    const fieldWorkerExpertBefore=await tenantQuery(
+      "SELECT (SELECT count(*)::int FROM plant_health_assessments WHERE tenant_id=$1) AS assessments, (SELECT count(*)::int FROM audit_logs WHERE tenant_id=$1) AS audits",
+      [tenantId]
+    );
+    const fieldWorkerExpertDenied=await app.inject({
+      method:"POST",url:assessmentUrl,headers:{authorization:`Bearer ${roleTokens.field_worker}`},
+      payload:{assessmentKind:"confirmed",diagnosisMethod:"expert_review",
+        candidateCauses:[{category:"pathogen",label:"Unauthorized expert confirmation",confidence:0.9}],
+        evidenceSummary:"Field worker must not submit expert confirmation.",confidence:0.9}
+    });
+    assert.equal(fieldWorkerExpertDenied.statusCode,403);
+    const fieldWorkerExpertAfter=await tenantQuery(
+      "SELECT (SELECT count(*)::int FROM plant_health_assessments WHERE tenant_id=$1) AS assessments, (SELECT count(*)::int FROM audit_logs WHERE tenant_id=$1) AS audits",
+      [tenantId]
+    );
+    assert.deepEqual(fieldWorkerExpertAfter.rows[0],fieldWorkerExpertBefore.rows[0],
+      "field-worker-denied expert assessment must not create an assessment or audit event");
     const preliminaryAssessment=await app.inject({
       method:"POST",url:assessmentUrl,headers:{authorization:`Bearer ${roleTokens.field_worker}`},
       payload:{assessmentKind:"differential",diagnosisMethod:"ai_assisted",
