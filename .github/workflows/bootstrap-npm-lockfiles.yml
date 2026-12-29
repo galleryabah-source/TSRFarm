@@ -20,7 +20,7 @@ permissions:
   contents: write
 
 concurrency:
-  group: npm-lockfile-bootstrap-${{ inputs.target_branch }}
+  group: npm-lockfile-bootstrap-${{ inputs.target_branch || github.ref_name }}
   cancel-in-progress: false
 
 jobs:
@@ -38,7 +38,6 @@ jobs:
             echo "Refusing target outside feature/plant-analysis-a22-*."
             exit 1
           }
-          [[ "$TARGET_BRANCH" != "feature/plant-analysis-a22-deterministic-dependencies" ]] || true
 
       - name: Checkout target feature branch
         uses: actions/checkout@v4
@@ -72,7 +71,7 @@ jobs:
 
       - name: Commit only the two reviewed lockfiles
         env:
-          TARGET_BRANCH: ${{ inputs.target_branch }}
+          TARGET_BRANCH: ${{ inputs.target_branch || github.ref_name }}
         run: |
           set -Eeuo pipefail
           git add apps/api/package-lock.json apps/sync-client/package-lock.json
