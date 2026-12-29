@@ -1043,16 +1043,16 @@ BEGIN
     RAISE EXCEPTION 'Restricted runtime role and CI login must inherit required identity lock EXECUTE';
   END IF;
 
-  -- The schema contains exactly thirty-five reviewed application functions.
+  -- The schema contains exactly forty-one reviewed application functions, including three explicitly granted A13 evidence helpers.
   -- This includes costing and plant-analysis immutable snapshot/run/review/advisory/follow-up trigger functions.
   -- PostgreSQL grants EXECUTE to PUBLIC by default; migrations revoke that
-  -- default. Runtime may execute only the two approved identity-lock entry points.
+  -- default. Runtime may execute only the two identity-lock entry points and the three approved A13 evidence helpers.
   IF (
     SELECT count(*)
     FROM pg_proc p
     JOIN pg_namespace n ON n.oid = p.pronamespace
     WHERE n.nspname = 'tsrfarm'
-  ) <> 35 THEN
+  ) <> 41 THEN
     RAISE EXCEPTION 'Unexpected application function inventory; review every new tsrfarm function';
   END IF;
 
@@ -1079,7 +1079,10 @@ BEGIN
         (
           p.oid IN (
             'tsrfarm.lock_active_tenant_membership(uuid,uuid)'::regprocedure,
-            'tsrfarm.lock_active_app_user(text,text)'::regprocedure
+            'tsrfarm.lock_active_app_user(text,text)'::regprocedure,
+            'tsrfarm.plant_analysis_timestamp_utc_text(timestamptz)'::regprocedure,
+            'tsrfarm.plant_analysis_followup_metric_comparisons(uuid,uuid,uuid,text,text)'::regprocedure,
+            'tsrfarm.plant_analysis_followup_evidence_sha256(text,uuid,text,uuid,text,jsonb)'::regprocedure
           )
           AND NOT has_function_privilege('app_runtime_ci', p.oid, 'EXECUTE')
         )
@@ -1087,7 +1090,10 @@ BEGIN
         (
           p.oid NOT IN (
             'tsrfarm.lock_active_tenant_membership(uuid,uuid)'::regprocedure,
-            'tsrfarm.lock_active_app_user(text,text)'::regprocedure
+            'tsrfarm.lock_active_app_user(text,text)'::regprocedure,
+            'tsrfarm.plant_analysis_timestamp_utc_text(timestamptz)'::regprocedure,
+            'tsrfarm.plant_analysis_followup_metric_comparisons(uuid,uuid,uuid,text,text)'::regprocedure,
+            'tsrfarm.plant_analysis_followup_evidence_sha256(text,uuid,text,uuid,text,jsonb)'::regprocedure
           )
           AND has_function_privilege('app_runtime_ci', p.oid, 'EXECUTE')
         )

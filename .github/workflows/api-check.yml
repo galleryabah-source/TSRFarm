@@ -158,12 +158,14 @@ jobs:
           psql -v ON_ERROR_STOP=1 -f database/migrations/0059_plant_analysis_advisory_followup_links.sql
           psql -v ON_ERROR_STOP=1 -f database/migrations/0060_plant_analysis_advisory_followup_revisions.sql
           psql -v ON_ERROR_STOP=1 -f database/migrations/0061_plant_analysis_advisory_followup_evidence_provenance.sql
+          psql -v ON_ERROR_STOP=1 -f database/migrations/0062_plant_analysis_advisory_followup_evidence_hash_integrity.sql
           psql -v ON_ERROR_STOP=1 -f database/tests/plant_analysis_run_ledger_smoke.sql
           psql -v ON_ERROR_STOP=1 -f database/tests/plant_analysis_review_ledger_smoke.sql
           psql -v ON_ERROR_STOP=1 -f database/tests/plant_analysis_advisory_ledger_smoke.sql
           psql -v ON_ERROR_STOP=1 -f database/tests/plant_analysis_advisory_followup_smoke.sql
           psql -v ON_ERROR_STOP=1 -f database/tests/plant_analysis_advisory_followup_revision_smoke.sql
           psql -v ON_ERROR_STOP=1 -f database/tests/plant_analysis_advisory_followup_evidence_provenance_smoke.sql
+          psql -v ON_ERROR_STOP=1 -f database/tests/plant_analysis_advisory_followup_evidence_hash_integrity_smoke.sql
           psql -v ON_ERROR_STOP=1 -f database/tests/plant_analysis_lifecycle_integrity_smoke.sql
           psql -v ON_ERROR_STOP=1 -f database/tests/plant_analysis_evidence_snapshot_registry_smoke.sql
           psql -v ON_ERROR_STOP=1 -f database/tests/production_costing_policy_smoke.sql
