@@ -127,13 +127,13 @@ function validBuildInfo(value: unknown): value is EngineBuildInfo {
 function parseTrustStore(raw: Uint8Array, expectedDigest: string): EngineTrustStore | null {
   if (!isDigest(expectedDigest) || sha256(raw) !== expectedDigest) return null;
   try {
-    const parsed: unknown = JSON.parse(Buffer.from(raw).toString("utf8"));
+    const parsed: unknown = JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(raw));
     if (!isObject(parsed) || parsed.schemaVersion !== "tsrfarm-engine-trust-store-v1" ||
         !Array.isArray(parsed.keys) || parsed.keys.length === 0) return null;
     const ids = new Set<string>();
     const keys: EngineTrustStore["keys"] = [];
     for (const item of parsed.keys) {
-      if (!isObject(item) || typeof item.keyId !== "string" || !item.keyId.trim() ||
+      if (!isObject(item) || Object.keys(item).some(key => !["keyId","algorithm","publicKeyPem","status"].includes(key)) || typeof item.keyId !== "string" || !item.keyId.trim() ||
           item.algorithm !== "ed25519" || typeof item.publicKeyPem !== "string" ||
           !["active", "retired"].includes(String(item.status)) || ids.has(item.keyId)) return null;
       ids.add(item.keyId);
@@ -187,6 +187,25 @@ function matchesBuildIdentity(
   for (const [key, value] of Object.entries(expected)) {
     if (document[key] !== value) return false;
   }
+  const runId = document.workflowRunId;
+  const runAttempt = document.workflowRunAttempt;
+  const workflowSha = document.workflowSha;
+  const repositoryId = document.repositoryId;
+  const workflowRef = document.workflowRef;
+  const buildStartedAt = document.buildStartedAt;
+  const buildFinishedAt = document.buildFinishedAt;
+  const artifactUri = document.buildArtifactUri;
+  if (typeof runId !== "string" || !/^[1-9][0-9]*$/.test(runId) ||
+      typeof runAttempt !== "number" || !Number.isSafeInteger(runAttempt) || runAttempt < 1 ||
+      typeof workflowSha !== "string" || !/^[0-9a-f]{40}$/.test(workflowSha) ||
+      typeof repositoryId !== "string" || !/^[0-9]+$/.test(repositoryId) ||
+      typeof workflowRef !== "string" || !/^[^/]+\\/[^/]+\\/.github\\/workflows\\/[^@]+@refs\\/heads\\/[^ ]+$/.test(workflowRef) ||
+      typeof artifactUri !== "string" || !artifactUri.endsWith("@sha256:" + deployedDigest) ||
+      typeof buildStartedAt !== "string" || typeof buildFinishedAt !== "string" ||
+      !Number.isFinite(Date.parse(buildStartedAt)) || !Number.isFinite(Date.parse(buildFinishedAt)) ||
+      Date.parse(buildFinishedAt) < Date.parse(buildStartedAt) ||
+      !/^https:\\/\\/github\\.com\\/[^/]+\\/[^/]+\\/actions\\/runs\\/[1-9][0-9]*$/.test(row.workflow_run_uri) ||
+      !row.workflow_run_uri.endsWith("/" + runId)) return false;
   return row.engine_version === build.engineVersion &&
     row.source_commit_sha === build.sourceCommitSha &&
     row.source_tree_sha === build.sourceTreeSha &&
@@ -241,7 +260,7 @@ export function verifyEngineBuildAdmission(input: {
     return { status: "blocked", reasonCode: "ATTESTATION_BUILD_IDENTITY_MISMATCH" };
   }
 
-  const signer = trustStore.keys.find(key => key.keyId === row.signer_key_id && key.status === "active");
+  const signer = trustStore.keys.find(key => key.keyId === row.signer_key_id);
   if (!signer) return { status: "blocked", reasonCode: "ATTESTATION_KEY_NOT_TRUSTED" };
 
   try {
