@@ -35,26 +35,11 @@ import { ProcessLocalRateLimiter, rateLimitPolicy } from "./security-controls.js
 import type { EngineAdmissionGate } from "./plant-analysis/engine-admission-gate.js";
 
 export function buildApp(pool: Pool, configuredAdmissionGate?: EngineAdmissionGate): FastifyInstance {
-  const testAdmissionGate: EngineAdmissionGate = {
-    status: () => ({ status: "verified", attestationId: "00000000-0000-4000-8000-000000000000", buildArtifactSha256: "0".repeat(64), signerKeyId: "test-only" }),
-    checkForNewRun: async () => ({
-      allowed: true,
-      attestationId: "00000000-0000-4000-8000-000000000000",
-      buildArtifactSha256: "0".repeat(64),
-      sourceCommitSha: "0".repeat(40),
-      sourceTreeSha: "0".repeat(40),
-      dependencyLockSha256: "0".repeat(64),
-      runtimeContractSha256: "0".repeat(64),
-      attestationSha256: "0".repeat(64),
-      signerKeyId: "test-only"
-    })
-  };
   const blockedAdmissionGate: EngineAdmissionGate = {
     status: () => ({ status: "blocked", reasonCode: "ADMISSION_CONFIGURATION_MISSING" }),
     checkForNewRun: async () => ({ allowed: false, reasonCode: "ENGINE_BUILD_NOT_ATTESTED" })
   };
-  const admissionGate = configuredAdmissionGate ??
-    (process.env.NODE_ENV === "test" ? testAdmissionGate : blockedAdmissionGate);
+  const admissionGate = configuredAdmissionGate ?? blockedAdmissionGate;
   const limiter = new ProcessLocalRateLimiter();
   const app = Fastify({
     logger: process.env.NODE_ENV !== "test" ? {
