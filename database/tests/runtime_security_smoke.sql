@@ -679,7 +679,8 @@ DECLARE
     'crops', 'crop_varieties', 'growth_stages', 'crop_metrics', 'crop_metric_interpretations',
     'published_crop_encyclopedia', 'approved_agronomy_evidence', 'approved_plant_health_evidence',
     'published_plant_analysis_rule_sets', 'plant_analysis_evidence_snapshots', 'plant_analysis_runs', 'plant_analysis_reviews', 'plant_analysis_advisories', 'plant_analysis_advisory_events', 'plant_analysis_advisory_followup_evaluations', 'plant_analysis_advisory_followup_links',
-    'plant_analysis_verification_audits', 'plant_analysis_verification_revision_bridges'
+    'plant_analysis_verification_audits', 'plant_analysis_verification_revision_bridges',
+    'published_plant_analysis_engine_build_attestations'
   ];
 BEGIN
   -- Check effective privileges, including inherited grants and PUBLIC, rather
@@ -1047,7 +1048,7 @@ BEGIN
     RAISE EXCEPTION 'Restricted runtime role and CI login must inherit required identity lock EXECUTE';
   END IF;
 
-  -- The schema contains exactly forty-seven reviewed application functions, including three A13 evidence helpers and the A17/A18/A19 audit continuity helpers.
+  -- The schema contains exactly forty-eight reviewed application functions, including three A13 evidence helpers and the A17/A18/A19 audit continuity helpers.
   -- This includes costing and plant-analysis immutable snapshot/run/review/advisory/follow-up trigger functions.
   -- PostgreSQL grants EXECUTE to PUBLIC by default; migrations revoke that
   -- default. Runtime may execute only the two identity-lock entry points, three approved A13 evidence helpers, the A17 audit hash helper, the A18 chain integrity checker and the A19 revision continuity checker.
@@ -1056,7 +1057,7 @@ BEGIN
     FROM pg_proc p
     JOIN pg_namespace n ON n.oid = p.pronamespace
     WHERE n.nspname = 'tsrfarm'
-  ) <> 47 THEN
+  ) <> 48 THEN
     RAISE EXCEPTION 'Unexpected application function inventory; review every new tsrfarm function';
   END IF;
 

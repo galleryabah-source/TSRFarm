@@ -446,3 +446,14 @@ Review records persist reviewer membership, role, rationale, selected candidate/
 - Tenant authorization and exact cycle/run scoping apply; response is no-store and performs no database writes.
 - The current run ledger records engine version but not immutable source commit/build-artifact digest. The manifest therefore reports historical engine replay as blocked; it does not claim exact re-execution.
 - No production migration, diagnosis activation, treatment execution, merge or deployment.
+
+### A21 — Engine Build Attestation Registry — 2026-12-29
+
+- Adds migration 0067 with immutable engine build attestation and append-only revocation ledgers.
+- Attestation captures source commit/tree, exact artifact SHA-256, dependency-lock SHA-256, runtime-contract SHA-256, canonical attestation digest, detached Ed25519 signature, signer key ID, builder workflow URI and admission-verifier identity.
+- Adds a security-barrier runtime projection that excludes revoked builds; application runtime receives SELECT only through this projection.
+- Only a NOLOGIN release-operator role may append attestation/revocation records; no UPDATE/DELETE.
+- Database stores admitted signature evidence but does not itself verify Ed25519. A trusted release admission workflow must verify signature and GitHub Actions OIDC identity before privileged insertion.
+- Exact repository inspection found no committed package lockfile and API CI currently uses npm install without a lockfile. No build attestation can be issued until dependency resolution is pinned.
+- Adds migration-order parity and disposable staging smoke coverage for immutability, least privilege and revocation filtering.
+- A21 is registry groundwork; no engine-run binding, diagnosis activation, production deployment or merge. A22 must deliver deterministic dependency locking, signed build generation/admission and immutable run binding.
