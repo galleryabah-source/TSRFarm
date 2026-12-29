@@ -1,6 +1,7 @@
 import "dotenv/config";
 import { buildApp } from "./app.js";
 import { createPool } from "./db.js";
+import { loadEngineAdmissionGate } from "./plant-analysis/engine-admission-gate.js";
 
 const connectionString = process.env.DATABASE_URL;
 if (!connectionString) {
@@ -14,7 +15,8 @@ if (!Number.isInteger(port) || port < 1 || port > 65535) {
 }
 
 const pool = createPool(connectionString);
-const app = buildApp(pool);
+const engineAdmissionGate = await loadEngineAdmissionGate(pool);
+const app = buildApp(pool, engineAdmissionGate);
 
 const shutdown = async (signal: string) => {
   app.log.info({ signal }, "shutting down");
