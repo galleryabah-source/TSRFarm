@@ -1,7 +1,7 @@
 # TSRFARM — Route Authorization Matrix
 
 **Snapshot:** `integration/tsrfarm-plant-health-effectiveness`, 2026-12-24  
-**Status:** 113 route patterns are registered, including A1 immutable evidence snapshots, A2 governed knowledge matching, A3 immutable analysis runs and A4 human review ledger; full route × role × method × object integration acceptance remains OPEN.  
+**Status:** 114 route patterns are registered, including A1 immutable evidence snapshots, A2 governed knowledge matching, A3 immutable analysis runs and A4 human review ledger; full route × role × method × object integration acceptance remains OPEN.  
 **Purpose:** Enumerate every registered API route in the current API composition and bind it to its authentication, permission and object-scope requirements.
 
 This matrix is derived from route registration in `apps/api/src/app.ts` and route modules. It is not proof that every authorization branch has passing adversarial integration coverage. Update this inventory whenever a route is added, removed or changes its permission contract.
@@ -520,6 +520,7 @@ Route inventory count is 111. This index does not treat an unchecked evaluation 
 | Method | Route | Permission / role | Boundary and control |
 |---|---|---|---|
 | POST | `/api/v1/tenants/:tenantId/planting-cycles/:cycleId/plant-analysis/runs/:runId/advisories/:advisoryId/followup-evaluations/:evaluationId/verification-audits` | `plant_health:read`; active tenant membership | Re-runs canonical A14 verification server-side and appends an immutable audit event. Client supplies only an idempotency UUID; result/checks are not client-trusted. Database trigger serializes per evaluation and derives sequence, previous hash and audit hash. |
+| GET | `/api/v1/tenants/:tenantId/planting-cycles/:cycleId/plant-analysis/runs/:runId/advisories/:advisoryId/followup-evaluations/:evaluationId/verification-audits/integrity` | `plant_health:read`; active tenant membership | Exact tenant/cycle/run/advisory/evaluation scope; recomputes the full audit hash chain, reports tampering, never repairs history; no-store. |
 | GET | Same path | `plant_health:read`; active tenant membership | Returns bounded audit history for the exact tenant/cycle/run/advisory/evaluation tuple. Read-only and no-store. |
 
 The audit ledger is append-only, FORCE RLS tenant-scoped, and runtime SELECT/INSERT-only. A17 does not mutate A7/A9 evidence or replace A14's verification semantics.
