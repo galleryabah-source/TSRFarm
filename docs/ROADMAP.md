@@ -509,3 +509,14 @@ Review records persist reviewer membership, role, rationale, selected candidate/
 - This is a reusable verification library only. It does not issue tokens, sign artifacts, provide durable replay protection, access the A21 release-operator role or admit a build.
 - No paid service, key, secret, production OIDC credential, registry write, image publication, merge or deployment.
 - Next: A22.4b.2 isolated signer design and durable replay ledger, subject to owner approval for key custody.
+
+
+### A22.4b.2 — Detached Ed25519 attestation core — 2026-12-29
+
+- Added a key-injected signing primitive that consumes only a private Ed25519 `KeyObject`; the code does not generate, read, export, persist or transport key material.
+- Validates the already-verified OIDC identity at the signer boundary, including issuer, repository/owner IDs, exact workflow/ref, source commit, push event, environment subject, token ID, run ID/attempt and workflow URI.
+- Binds OCI digest and immutable URI to build-info, source tree, lockfile, runtime contract, base-image lock/platform, package identity and toolchain.
+- Generates the JCS non-circular attestation SHA-256 and detached Ed25519 signature in the format expected by A21/A22.5.
+- Synthetic tests use ephemeral in-memory keys and cover valid signature, source/artifact mismatch, invalid OIDC identity, invalid key type and invalid timestamps.
+- This is not a running signer service. Durable OIDC `jti` replay prevention, external key custody, independent OCI artifact verification and A21 release-operator insertion remain pending.
+- No paid service, key, secret, production credential, registry write, image publication, merge or deployment.
