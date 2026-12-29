@@ -4264,7 +4264,7 @@ test("agricultural operations enforce role, assignment, cycle integrity and offl
         closedCycleProbeApps[4].inject({method:"POST",url:salesUrl,headers:headers(ownerToken),payload:salePayload}),
         closedCycleProbeApps[5].inject({method:"POST",url:stockLotUrl,headers:headers(fieldWorkerToken),payload:stockLotPayload})
       ]);
-      assert.deepEqual(closedCycleReplays.map(response=>response.statusCode),[200,200,200,200,200],
+      assert.deepEqual(closedCycleReplays.map(response=>response.statusCode),[200,200,200,200,200,200],
         "exact retries of committed operations must replay after the planting cycle is closed");
       assert.ok(closedCycleReplays.every(response=>response.json().replayed===true),
         "closed-cycle retries must be marked as replays");
@@ -4282,7 +4282,7 @@ test("agricultural operations enforce role, assignment, cycle integrity and offl
         closedCycleProbeApps[5].inject({method:"POST",url:stockLotUrl,headers:headers(fieldWorkerToken),
           payload:{...stockLotPayload,clientMutationId:"50000000-0000-4000-8000-000000000015"}})
       ]);
-      assert.deepEqual(closedCycleNewWrites.map(response=>response.statusCode),[409,409,409,409,409],
+      assert.deepEqual(closedCycleNewWrites.map(response=>response.statusCode),[409,409,409,409,409,409],
         "new writes must remain blocked after the cycle is cancelled");
       assert.deepEqual(closedCycleNewWrites.map(response=>response.json().error.code),
         ["CYCLE_CLOSED","CYCLE_NOT_ACTIVE","CYCLE_NOT_HARVESTABLE","CYCLE_NOT_ACCOUNTABLE","CYCLE_NOT_SELLABLE","CYCLE_NOT_STOCKABLE"]);
