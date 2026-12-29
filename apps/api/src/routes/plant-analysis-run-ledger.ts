@@ -572,6 +572,16 @@ export async function registerPlantAnalysisRunLedgerRoutes(
         }));
         const a2ResultSha256 = sha256(canonicalJson(a2ResultDocument));
         const ruleSetManifestSha256 = sha256(canonicalJson(ruleSetManifest));
+        const engineBuild = {
+          engineAttestationId: admission.attestationId,
+          buildArtifactSha256: admission.buildArtifactSha256,
+          sourceCommitSha: admission.sourceCommitSha,
+          sourceTreeSha: admission.sourceTreeSha,
+          dependencyLockSha256: admission.dependencyLockSha256,
+          runtimeContractSha256: admission.runtimeContractSha256,
+          attestationSha256: admission.attestationSha256,
+          signerKeyId: admission.signerKeyId
+        };
         const inputSha256 = sha256(canonicalJson({
           runContractVersion:RUN_CONTRACT_VERSION,
           tenantId:actor.tenantId,
@@ -583,6 +593,7 @@ export async function registerPlantAnalysisRunLedgerRoutes(
           asOfDate:snapshot.asOfDate,
           a2ContractVersion:A2_CONTRACT_VERSION,
           engineVersion:A3_ENGINE_VERSION,
+          engineBuild,
           a2ResultSha256,
           ruleSetManifestSha256
         }));
@@ -597,6 +608,7 @@ export async function registerPlantAnalysisRunLedgerRoutes(
           asOfDate:snapshot.asOfDate,
           a2ContractVersion:A2_CONTRACT_VERSION,
           engineVersion:A3_ENGINE_VERSION,
+          engineBuild,
           analysisStatus,
           inputSha256,
           a2ResultSha256,
@@ -640,22 +652,26 @@ export async function registerPlantAnalysisRunLedgerRoutes(
           INSERT INTO plant_analysis_runs (
             tenant_id,planting_cycle_id,evidence_snapshot_id,run_contract_version,
             snapshot_schema_version,snapshot_assembler_version,a2_contract_version,
-            as_of_date,engine_version,analysis_status,client_mutation_id,
+            as_of_date,engine_version,engine_attestation_id,build_artifact_sha256,
+            source_commit_sha,source_tree_sha,dependency_lock_sha256,runtime_contract_sha256,
+            attestation_sha256,signer_key_id,analysis_status,client_mutation_id,
             snapshot_sha256,input_sha256,a2_result_sha256,rule_set_manifest_sha256,
             result_sha256,a2_result_document,rule_set_manifest,result_document,
             created_by_membership_id
           ) VALUES (
-            $1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,
-            $17::jsonb,$18::jsonb,$19::jsonb,$20
+            $1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,
+            $19,$20,$21,$22,$23,$24,$25::jsonb,$26::jsonb,$27::jsonb,$28
           )
           ON CONFLICT (tenant_id,planting_cycle_id,client_mutation_id) DO NOTHING
           RETURNING id,input_sha256 AS "inputSha256",result_sha256 AS "resultSha256",created_at AS "createdAt"
         `,[
           actor.tenantId,snapshot.cycleId,snapshotRow.id,RUN_CONTRACT_VERSION,
           snapshotRow.schemaVersion,snapshotRow.assemblerVersion,A2_CONTRACT_VERSION,
-          snapshot.asOfDate,A3_ENGINE_VERSION,analysisStatus,req.body.clientMutationId,
-          snapshotRow.contentSha256,inputSha256,a2ResultSha256,ruleSetManifestSha256,
-          resultSha256,a2ResultJson,ruleSetManifestJson,
+          snapshot.asOfDate,A3_ENGINE_VERSION,admission.attestationId,admission.buildArtifactSha256,
+          admission.sourceCommitSha,admission.sourceTreeSha,admission.dependencyLockSha256,
+          admission.runtimeContractSha256,admission.attestationSha256,admission.signerKeyId,
+          analysisStatus,req.body.clientMutationId,snapshotRow.contentSha256,inputSha256,
+          a2ResultSha256,ruleSetManifestSha256,resultSha256,a2ResultJson,ruleSetManifestJson,
           canonicalJson(resultDocument),actor.membershipId
         ]);
 
