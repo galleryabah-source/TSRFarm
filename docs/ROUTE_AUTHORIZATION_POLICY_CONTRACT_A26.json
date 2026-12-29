@@ -1036,7 +1036,7 @@
       "additionalGuard": "withTenantContext enforces active tenant membership and the declared permission; handler verifies the referenced tenant-owned resource before access or mutation.",
       "sourceModule": "plant-health.ts",
       "reviewStatus": "REVIEWED",
-      "negativeTest": "cultivation.integration.test.ts — viewerCaseDenied returns 403 for plant-health case creation"
+      "negativeTest": "cultivation.integration.test.ts — viewerCaseDenied returns 403; before/after tenant-scoped counts prove no plant_health_cases row or audit event is added"
     },
     {
       "number": 94,
@@ -1113,7 +1113,7 @@
       "additionalGuard": "withTenantContext enforces active tenant membership and the declared permission; handler verifies the referenced tenant-owned resource before access or mutation.",
       "sourceModule": "soil-health.ts",
       "reviewStatus": "REVIEWED",
-      "negativeTest": "cultivation.integration.test.ts — soilSampleDenied returns 403 for viewer sample creation"
+      "negativeTest": "cultivation.integration.test.ts — soilSampleDenied returns 403; before/after tenant-scoped counts prove no soil_samples row or audit event is added"
     },
     {
       "number": 101,
@@ -1135,7 +1135,7 @@
       "additionalGuard": "withTenantContext enforces active tenant membership and the declared permission; handler verifies the referenced tenant-owned resource before access or mutation.",
       "sourceModule": "soil-health.ts",
       "reviewStatus": "REVIEWED",
-      "negativeTest": "cultivation.integration.test.ts — soilResultDenied returns 403 for field-worker result creation"
+      "negativeTest": "cultivation.integration.test.ts — soilResultDenied returns 403; before/after tenant-scoped counts prove no soil_test_results row or audit event is added"
     },
     {
       "number": 103,
