@@ -1951,6 +1951,67 @@ test("cultivation lifecycle enforces crop ownership, transitions, observations a
     });
     assert.equal(crossTenantCase.statusCode,404);
 
+    const plantHealthStatusApp=buildApp(pool,testAdmissionGate);
+    try {
+      const statusBefore=await tenantQuery(
+        "SELECT case_status, (SELECT count(*)::int FROM audit_logs WHERE tenant_id=$1) AS audits FROM plant_health_cases WHERE tenant_id=$1 AND id=$2",
+        [tenantId,plantHealthCaseId]
+      );
+      assert.equal(statusBefore.rows[0].case_status,"triaged");
+      const viewerStatusDenied=await plantHealthStatusApp.inject({
+        method:"PATCH",
+        url:`/api/v1/tenants/${tenantId}/planting-cycles/${cycleId}/plant-health-cases/${plantHealthCaseId}/status`,
+        headers:{authorization:`Bearer ${viewerToken}`},
+        payload:{status:"monitoring"}
+      });
+      assert.equal(viewerStatusDenied.statusCode,403);
+      const statusAfterDenied=await tenantQuery(
+        "SELECT case_status, (SELECT count(*)::int FROM audit_logs WHERE tenant_id=$1) AS audits FROM plant_health_cases WHERE tenant_id=$1 AND id=$2",
+        [tenantId,plantHealthCaseId]
+      );
+      assert.deepEqual(statusAfterDenied.rows[0],statusBefore.rows[0],
+        "viewer-denied case status update must not change status or append audit");
+
+      const monitoring=await plantHealthStatusApp.inject({
+        method:"PATCH",
+        url:`/api/v1/tenants/${tenantId}/planting-cycles/${cycleId}/plant-health-cases/${plantHealthCaseId}/status`,
+        headers:{authorization:`Bearer ${ownerToken}`},
+        payload:{status:"monitoring"}
+      });
+      assert.equal(monitoring.statusCode,200);
+      assert.equal(monitoring.json().data.status,"monitoring");
+      assert.equal(monitoring.json().previousStatus,"triaged");
+
+      const resolved=await plantHealthStatusApp.inject({
+        method:"PATCH",
+        url:`/api/v1/tenants/${tenantId}/planting-cycles/${cycleId}/plant-health-cases/${plantHealthCaseId}/status`,
+        headers:{authorization:`Bearer ${roleTokens.agronomist}`},
+        payload:{status:"resolved",resolutionSummary:"Gejala terkendali setelah pemantauan dan perlakuan."}
+      });
+      assert.equal(resolved.statusCode,200);
+      assert.equal(resolved.json().data.status,"resolved");
+      assert.ok(resolved.json().data.resolved_at);
+
+      const invalidTerminalTransition=await plantHealthStatusApp.inject({
+        method:"PATCH",
+        url:`/api/v1/tenants/${tenantId}/planting-cycles/${cycleId}/plant-health-cases/${plantHealthCaseId}/status`,
+        headers:{authorization:`Bearer ${ownerToken}`},
+        payload:{status:"monitoring"}
+      });
+      assert.equal(invalidTerminalTransition.statusCode,409);
+      assert.equal(invalidTerminalTransition.json().error.code,"INVALID_CASE_TRANSITION");
+
+      const foreignStatus=await plantHealthStatusApp.inject({
+        method:"PATCH",
+        url:`/api/v1/tenants/${tenantId}/planting-cycles/${betaCycleId}/plant-health-cases/${plantHealthCaseId}/status`,
+        headers:{authorization:`Bearer ${ownerToken}`},
+        payload:{status:"monitoring"}
+      });
+      assert.equal(foreignStatus.statusCode,404);
+    } finally {
+      await plantHealthStatusApp.close();
+    }
+
     const soilApp=buildApp(pool, testAdmissionGate);
     const soilSamplesUrl=`/api/v1/tenants/${tenantId}/plots/${plotId}/soil-samples`;
     const soilSamplePayload={
