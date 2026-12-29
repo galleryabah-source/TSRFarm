@@ -29,8 +29,8 @@ export interface OfflineOutbox {
   enqueue(operation: OfflineSyncOperation): Promise<void>;
   pending(now: number, limit: number): Promise<OfflineSyncOperation[]>;
   claimPending?(now: number, limit: number, leaseMs: number, claimOwner: string): Promise<OfflineSyncOperation[]>;
-  acknowledge(operationId: string, acknowledgement: SyncAcknowledgement, claimToken?: string): Promise<void>;
-  defer(operationId: string, nextAttemptAt: number, error: string, claimToken?: string): Promise<void>;
+  acknowledge(operationId: string, acknowledgement: SyncAcknowledgement, claimToken?: string): Promise<boolean>;
+  defer(operationId: string, nextAttemptAt: number, error: string, claimToken?: string): Promise<boolean>;
 }
 export type SyncTransport = (operations: OfflineSyncOperation[]) => Promise<SyncAcknowledgement[]>;
 export type SyncCheckpoint = () => Promise<void>;
@@ -144,9 +144,9 @@ export class IndexedDbOutbox implements OfflineOutbox {
       tx.onabort=()=>reject(tx.error??new Error("Outbox claim aborted"));
     });
   }
-  async acknowledge(operationId: string, acknowledgement: SyncAcknowledgement, claimToken?: string): Promise<void> {
+  async acknowledge(operationId: string, acknowledgement: SyncAcknowledgement, claimToken?: string): Promise<boolean> {
     const db=await this.openDatabase();
-    await this.update(db,operationId,item=>{
+    return this.update(db,operationId,item=>{
       if(claimToken && item.claimToken!==claimToken) return item;
       const updated={...item,status:acknowledgement.status==="accepted"?"accepted" as const:"rejected" as const};
       if(acknowledgement.message!==undefined) updated.lastError=acknowledgement.message;
@@ -154,20 +154,23 @@ export class IndexedDbOutbox implements OfflineOutbox {
       return updated;
     });
   }
-  async defer(operationId: string, nextAttemptAt: number, error: string, claimToken?: string): Promise<void> {
+  async defer(operationId: string, nextAttemptAt: number, error: string, claimToken?: string): Promise<boolean> {
     const db=await this.openDatabase();
-    await this.update(db,operationId,item=>claimToken && item.claimToken!==claimToken ? item : (()=>{const {claimToken:_claimToken,...unclaimed}=item;return {...unclaimed,status:"pending" as const,attempts:item.attempts+1,nextAttemptAt,lastError:error};})());
+    return this.update(db,operationId,item=>claimToken && item.claimToken!==claimToken ? item : (()=>{const {claimToken:_claimToken,...unclaimed}=item;return {...unclaimed,status:"pending" as const,attempts:item.attempts+1,nextAttemptAt,lastError:error};})());
   }
-  private async update(db: IDBDatabase,id:string,change:(item:OfflineSyncOperation)=>OfflineSyncOperation):Promise<void>{
-    await new Promise<void>((resolve,reject)=>{
+  private async update(db: IDBDatabase,id:string,change:(item:OfflineSyncOperation)=>OfflineSyncOperation):Promise<boolean>{
+    return new Promise<boolean>((resolve,reject)=>{
       const tx=db.transaction(STORE,"readwrite"); const store=tx.objectStore(STORE); const get=store.get([this.tenantId,this.deviceId,id]);
+      let applied=false;
       get.onsuccess=()=>{
         const stored=get.result as (OfflineSyncOperation & {tenantId?:string;deviceId?:string})|undefined;
         if(stored?.tenantId===this.tenantId && stored.deviceId===this.deviceId) {
-          store.put({...change(stored),tenantId:this.tenantId,deviceId:this.deviceId});
+          const updated=change(stored);
+          applied=updated!==stored;
+          if(applied) store.put({...updated,tenantId:this.tenantId,deviceId:this.deviceId});
         }
       };
-      tx.oncomplete=()=>resolve(); tx.onerror=()=>reject(tx.error); tx.onabort=()=>reject(tx.error);
+      tx.oncomplete=()=>resolve(applied); tx.onerror=()=>reject(tx.error); tx.onabort=()=>reject(tx.error);
     });
   }
   private async transaction<T=void>(db:IDBDatabase,mode:IDBTransactionMode,action:(store:IDBObjectStore)=>IDBRequest):Promise<T>{
@@ -234,7 +237,8 @@ export async function flushOutbox(
       deferred++;
       continue;
     }
-    await outbox.acknowledge(operation.operationId,ack,outbox.claimPending?claimToken:undefined);
+    const applied=await outbox.acknowledge(operation.operationId,ack,outbox.claimPending?claimToken:undefined);
+    if(!applied){ deferred++; continue; }
     if(ack.status==="accepted") sent++; else rejected++;
   }
   return {sent,deferred,rejected};
