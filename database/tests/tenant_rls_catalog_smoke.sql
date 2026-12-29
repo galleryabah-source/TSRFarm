@@ -412,6 +412,18 @@ BEGIN
         OR p.tablename = 'app_users'
       )
   LOOP
+    -- app_users has no tenant_id column: it is scoped by the verified
+    -- OIDC issuer/subject pair, so do not apply tenant_id policy clauses.
+    IF policy_record.tablename = 'app_users' THEN
+      IF position('app.auth_issuer' IN coalesce(policy_record.qual, '')) = 0
+         OR position('app.auth_subject' IN coalesce(policy_record.qual, '')) = 0 THEN
+        RAISE EXCEPTION
+          'app_users policy must bind verified issuer and subject in USING: %',
+          policy_record.policyname;
+      END IF;
+      CONTINUE;
+    END IF;
+
     is_identity_lock :=
       policy_record.tablename IN ('tenants', 'tenant_memberships')
       AND policy_record.policyname IN ('tenants_identity_lock', 'memberships_identity_lock')
@@ -466,17 +478,6 @@ BEGIN
           policy_record.cmd, policy_record.tablename, policy_record.policyname;
     END CASE;
 
-    -- app_users is identity-scoped rather than tenant_id-scoped. Its policy
-    -- must bind both verified OIDC dimensions in the applicable clauses.
-    IF policy_record.tablename = 'app_users'
-       AND (
-         position('app.auth_issuer' IN concat_ws(' ', policy_record.qual, policy_record.with_check)) = 0
-         OR position('app.auth_subject' IN concat_ws(' ', policy_record.qual, policy_record.with_check)) = 0
-       ) THEN
-      RAISE EXCEPTION
-        'app_users policy must bind verified issuer and subject: %',
-        policy_record.policyname;
-    END IF;
   END LOOP;
 END;
 $tenant_rls_command_contract$;
