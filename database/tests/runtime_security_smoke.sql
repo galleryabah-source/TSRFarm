@@ -1046,7 +1046,7 @@ BEGIN
   -- The schema contains exactly forty-one reviewed application functions, including three explicitly granted A13 evidence helpers.
   -- This includes costing and plant-analysis immutable snapshot/run/review/advisory/follow-up trigger functions.
   -- PostgreSQL grants EXECUTE to PUBLIC by default; migrations revoke that
-  -- default. Runtime may execute only the two approved identity-lock entry points.
+  -- default. Runtime may execute only the two identity-lock entry points and the three approved A13 evidence helpers.
   IF (
     SELECT count(*)
     FROM pg_proc p
