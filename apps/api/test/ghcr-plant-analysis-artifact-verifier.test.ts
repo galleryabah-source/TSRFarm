@@ -250,3 +250,59 @@ test("rejects a registry auth challenge that redirects token acquisition outside
     expectedSourceCommitSha: fixture.buildInfo.sourceCommitSha
   }), /OCI_REGISTRY_AUTH_CHALLENGE_NOT_ALLOWLISTED/);
 });
+
+
+test("follows only allowlisted HTTPS blob CDN redirects and never forwards registry bearer tokens", async () => {
+  const fixture = buildFixture();
+  const blobs = new Map<string, Buffer>();
+  const redirectingFetch: typeof fetch = async (input, init) => {
+    const url = new URL(typeof input === "string" || input instanceof URL ? input : input.url);
+    const headers = new Headers(init?.headers);
+    if (url.hostname === "ghcr.io" && url.pathname.includes("/blobs/")) {
+      const original = await fixture.fetcher(input, init);
+      const bytes = Buffer.from(await original.arrayBuffer());
+      const digest = url.pathname.split("/").pop()!;
+      const path = `/blobs/${digest}`;
+      blobs.set(path, bytes);
+      return new Response(null, {
+        status: 307,
+        headers: { location: `https://pkg-containers.githubusercontent.com${path}` }
+      });
+    }
+    if (url.hostname === "pkg-containers.githubusercontent.com") {
+      assert.equal(headers.get("authorization"), null);
+      const bytes = blobs.get(url.pathname);
+      return bytes ? new Response(bytes) : new Response("missing", { status: 404 });
+    }
+    return fixture.fetcher(input, init);
+  };
+  const result = await new GhcrPlantAnalysisArtifactVerifier({ fetcher: redirectingFetch }).verify({
+    artifactReference: fixture.imageReference,
+    expectedBuildInfo: fixture.buildInfo,
+    expectedSourceCommitSha: fixture.buildInfo.sourceCommitSha
+  });
+  assert.equal(result.baseImageProvenanceVerified, true);
+});
+
+test("blocks a blob redirect to an untrusted hostname before issuing the redirected request", async () => {
+  const fixture = buildFixture();
+  let attackerRequests = 0;
+  const unsafeRedirectFetch: typeof fetch = async (input, init) => {
+    const url = new URL(typeof input === "string" || input instanceof URL ? input : input.url);
+    if (url.hostname === "ghcr.io" && url.pathname.includes("/blobs/")) {
+      return new Response(null, {
+        status: 307,
+        headers: { location: "https://attacker.example/collect" }
+      });
+    }
+    if (url.hostname === "attacker.example") attackerRequests++;
+    return fixture.fetcher(input, init);
+  };
+  const verifier = new GhcrPlantAnalysisArtifactVerifier({ fetcher: unsafeRedirectFetch });
+  await assert.rejects(verifier.verify({
+    artifactReference: fixture.imageReference,
+    expectedBuildInfo: fixture.buildInfo,
+    expectedSourceCommitSha: fixture.buildInfo.sourceCommitSha
+  }), /OCI_BLOB_REDIRECT_NOT_ALLOWLISTED/);
+  assert.equal(attackerRequests, 0);
+});
