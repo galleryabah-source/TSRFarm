@@ -234,6 +234,16 @@ test("rejects artifact/source mismatch before signing or storage", async () => {
   assert.equal(repository.calls.length, 0);
 });
 
+test("rejects any build-info field mismatch before signing or storage", async () => {
+  const repository = repositoryStub();
+  const { result } = await admit({
+    expectedBuildInfo: { ...buildInfo, dependencyLockSha256: "7".repeat(64) },
+    repository
+  });
+  assert.deepEqual(result, { status: "blocked", reasonCode: "BUILD_IDENTITY_MISMATCH" });
+  assert.equal(repository.calls.length, 0);
+});
+
 test("rejects invalid signature from an untrusted signer before storage", async () => {
   const repository = repositoryStub();
   const { result } = await admit({
