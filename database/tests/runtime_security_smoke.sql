@@ -716,7 +716,8 @@ BEGIN
          'cime_monitor_acknowledge_cancel',
          'cime_claim_outbox_events',
          'cime_ack_outbox_event',
-         'cime_fail_outbox_event'
+         'cime_fail_outbox_event',
+         'cime_enqueue_care_task_completed'
        )
        AND (NOT function_record.prosecdef
          OR function_record.owner_name <> 'cime_control_owner') THEN
@@ -734,7 +735,8 @@ BEGIN
          'cime_monitor_acknowledge_cancel',
          'cime_claim_outbox_events',
          'cime_ack_outbox_event',
-         'cime_fail_outbox_event'
+         'cime_fail_outbox_event',
+         'cime_enqueue_care_task_completed'
        )
        AND function_record.prosecdef THEN
       RAISE EXCEPTION 'Trigger helper must not be SECURITY DEFINER: %',
