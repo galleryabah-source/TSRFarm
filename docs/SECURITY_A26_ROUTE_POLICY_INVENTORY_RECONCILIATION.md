@@ -19,6 +19,8 @@ The following source artifacts were inspected on the A25 review branch and the e
 
 The 91-entry policy contract is therefore not a current acceptance baseline for the 116-entry A25 route inventory. It also contains analytics route entries that are not present in the 116-entry route inventory inspected. Do not treat that contract or its passing structural test as proof that the current route set is fully authorized.
 
+The GitHub API also reported the `main` branch as **unprotected**, with branch protection disabled and no required status checks configured. The inspected `main` head was `f6190cfc8f44320ce7e973c2fe6db61848a8b8e3`. This is a release-governance risk: CI can pass on a feature branch without GitHub enforcing those checks before a direct update to `main`.
+
 ## 2. Security impact and interpretation
 
 This is an inventory drift and assurance gap. It is not, by itself, proof of an exploitable authorization bypass.
@@ -91,8 +93,18 @@ The finding can be closed only when all of the following are attached to the PR:
 6. Passing RLS tests using the real runtime role.
 7. A reviewed table/function/view inventory reconciled to all candidate-branch migrations.
 8. CI evidence from the exact candidate commit.
+9. Effective `main` protection/ruleset evidence, including required checks and force-push restrictions.
 
 A passing route-count test alone is insufficient.
+
+### F. Main-branch release governance
+- [ ] Enable branch protection or a ruleset for `main` after confirming the intended required CI checks.
+- [ ] Require pull requests and successful required checks before merge.
+- [ ] Block force pushes and branch deletion.
+- [ ] Keep merge authority with the project owner; do not enable automatic merge as a substitute for review.
+- [ ] Verify the effective ruleset after configuration.
+
+Do not guess required check names. First inspect the latest workflow runs on the exact candidate commit and configure only stable, consistently reported checks.
 
 ## 5. Explicit non-goals
 
