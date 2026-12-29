@@ -43,7 +43,7 @@ BEGIN
   END IF;
 
   IF (SELECT count(*) FROM tsrfarm.sync_operations) <> 1
-     OR (SELECT count(*) FROM tsrfarm.sync_changes) <> 1
+     OR (SELECT count(*) FROM tsrfarm.sync_changes) <> 2
      OR (SELECT count(*) FROM tsrfarm.sync_devices) <> 1
      OR (SELECT count(*) FROM tsrfarm.sync_device_credentials) <> 1
      OR (SELECT count(*) FROM tsrfarm.sync_device_enrollment_challenges) <> 1 THEN
