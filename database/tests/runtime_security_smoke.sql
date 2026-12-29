@@ -972,10 +972,18 @@ BEGIN
      OR NOT has_schema_privilege('app_plant_analysis_rule_guard', 'tsrfarm', 'USAGE')
      OR NOT has_table_privilege('app_plant_analysis_rule_guard',
        'tsrfarm.plant_analysis_rule_sets', 'SELECT')
-     OR NOT has_table_privilege('app_plant_analysis_rule_guard',
+     OR has_table_privilege('app_plant_analysis_rule_guard',
        'tsrfarm.plant_analysis_rule_sets', 'UPDATE')
      OR NOT has_column_privilege('app_plant_analysis_rule_guard',
        'tsrfarm.plant_analysis_rule_sets', 'id', 'UPDATE')
+     OR EXISTS (
+       SELECT 1
+       FROM pg_attribute a
+       WHERE a.attrelid = 'tsrfarm.plant_analysis_rule_sets'::regclass
+         AND a.attnum > 0 AND NOT a.attisdropped AND a.attname <> 'id'
+         AND has_column_privilege('app_plant_analysis_rule_guard',
+           a.attrelid, a.attnum, 'UPDATE')
+     )
      OR NOT has_table_privilege('app_plant_analysis_rule_guard',
        'tsrfarm.plant_analysis_rule_set_revisions', 'SELECT')
      OR NOT has_table_privilege('app_plant_analysis_rule_guard',
