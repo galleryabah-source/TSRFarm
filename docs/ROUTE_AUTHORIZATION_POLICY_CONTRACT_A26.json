@@ -838,7 +838,7 @@
       "additionalGuard": "withTenantContext enforces the declared tenant permission; handler scopes referenced cycle/run/evidence records by tenant_id and parent identifiers.",
       "sourceModule": "plant-analysis-review-ledger.ts",
       "reviewStatus": "REVIEWED",
-      "negativeTest": null
+      "negativeTest": "cultivation.integration.test.ts — viewerCannotReview POST /reviews returns 403."
     },
     {
       "number": 76,
@@ -860,7 +860,7 @@
       "additionalGuard": "withTenantContext enforces the declared tenant permission; handler scopes referenced cycle/run/evidence records by tenant_id and parent identifiers.",
       "sourceModule": "plant-analysis-advisory-ledger.ts",
       "reviewStatus": "REVIEWED",
-      "negativeTest": null
+      "negativeTest": "cultivation.integration.test.ts — viewerCannotCreateAdvisory POST /advisories returns 403."
     },
     {
       "number": 78,
@@ -882,7 +882,7 @@
       "additionalGuard": "withTenantContext enforces the declared tenant permission; handler scopes referenced cycle/run/evidence records by tenant_id and parent identifiers.",
       "sourceModule": "plant-analysis-advisory-ledger.ts",
       "reviewStatus": "REVIEWED",
-      "negativeTest": null
+      "negativeTest": "cultivation.integration.test.ts — viewerCannotAcknowledge POST /advisories/:advisoryId/acknowledge returns 403."
     },
     {
       "number": 80,
@@ -893,7 +893,7 @@
       "additionalGuard": "withTenantContext enforces the declared tenant permission; handler scopes referenced cycle/run/evidence records by tenant_id and parent identifiers.",
       "sourceModule": "plant-analysis-advisory-ledger.ts",
       "reviewStatus": "REVIEWED",
-      "negativeTest": null
+      "negativeTest": "cultivation.integration.test.ts — viewerCannotComplete POST /advisories/:advisoryId/complete returns 403."
     },
     {
       "number": 81,
@@ -904,7 +904,7 @@
       "additionalGuard": "withTenantContext enforces the declared tenant permission; handler scopes referenced cycle/run/evidence records by tenant_id and parent identifiers.",
       "sourceModule": "plant-analysis-advisory-ledger.ts",
       "reviewStatus": "REVIEWED",
-      "negativeTest": null
+      "negativeTest": "cultivation.integration.test.ts — viewerCannotWithdraw POST /advisories/:advisoryId/withdraw returns 403."
     },
     {
       "number": 82,
@@ -948,7 +948,7 @@
       "additionalGuard": "withTenantContext enforces the declared tenant permission; handler scopes referenced cycle/run/evidence records by tenant_id and parent identifiers.",
       "sourceModule": "plant-analysis-advisory-followups.ts",
       "reviewStatus": "REVIEWED",
-      "negativeTest": null
+      "negativeTest": "cultivation.integration.test.ts — viewerCannotEvaluateA7 POST /followup-evaluations returns 403."
     },
     {
       "number": 86,
