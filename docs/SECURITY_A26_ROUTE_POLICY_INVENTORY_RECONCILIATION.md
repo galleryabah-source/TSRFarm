@@ -134,3 +134,12 @@ A26 now has a 116-entry candidate policy inventory and a new test that checks it
 The candidate contract now records 62 of 116 routes as reviewed (53.4%). This batch covers cultivation lifecycle and observations, care tasks/calendar/templates/outcome evaluations, treatment and harvest/ledger operations, plant-health cases, soil-health routes, and device administration. The route policies are taken from each handler's `withTenantContext` permission argument and inspected tenant predicates. Device administration additionally enforces owner/admin role; plant-health expert review uses a conditional permission and role gate. The remaining 54 routes stay explicitly `UNREVIEWED` with null permission; no permission is inferred for them.
 
 This is route-contract classification evidence, not a declaration that every security acceptance criterion is closed. Negative authorization tests for each reviewed route, full tenant RLS runtime evidence, and final acceptance remain outstanding. CI status must be evaluated against the latest PR head SHA.
+
+
+## A26 full route inventory classification — 29 December 2026
+
+All 116 route identities now have a handler-derived policy classification (116/116, 100%). This final batch covers production-costing policies, farm/plot administration, care-task media, recovery intelligence, decision-support evidence, sync push/pull and bootstrap, plus the plant-analysis evidence, run, review, advisory, follow-up, and verification-audit lifecycle. The contract records the exact permission argument observed in each `withTenantContext` call and notes additional role/device guards where present.
+
+Important least-privilege review item: the POST verification-audits route currently invokes `withTenantContext` with `plant_health:read`. The contract records implemented behavior faithfully and flags it for a separate policy decision; no permission behavior was changed. Likewise, the evidence snapshot read route uses `cycle:read` while conditionally redacting health/soil evidence via `roleCan`.
+
+**Acceptance remains OPEN.** Classification is not equivalent to authorization verification. Remaining work: add/confirm negative tests for missing permission, wrong tenant, inactive membership/device, role-guard bypass, and cross-tenant parent-child identifiers; run those tests and the PostgreSQL RLS catalog/runtime smoke suite on the exact candidate commit; then review all findings before any merge/deployment.
