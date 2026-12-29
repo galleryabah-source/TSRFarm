@@ -57,7 +57,7 @@
       "additionalGuard": "Care alerts are additionally gated by care_task:read; inventory, stock, sales and financial aggregates are additionally gated by ledger:read.",
       "sourceModule": "command-center.ts",
       "reviewStatus": "REVIEWED",
-      "negativeTest": null
+      "negativeTest": "operations.integration.test.ts — foreignTenantCommandCenter returns 403 when an Alpha owner attempts to access the Beta tenant command center; field-worker response separately redacts finance and inventory fields."
     },
     {
       "number": 5,
@@ -343,7 +343,7 @@
       "additionalGuard": "withTenantContext enforces active tenant membership and the declared permission; handler verifies the referenced tenant-owned resource before access or mutation.",
       "sourceModule": "cultivation.ts",
       "reviewStatus": "REVIEWED",
-      "negativeTest": null
+      "negativeTest": "cultivation.integration.test.ts — cross-tenant cycle probe returns 404 for GET observations when Alpha supplies a Beta-owned cycle identifier."
     },
     {
       "number": 31,
@@ -376,7 +376,7 @@
       "additionalGuard": "withTenantContext enforces active tenant membership and the declared permission; handler verifies the referenced tenant-owned resource before access or mutation.",
       "sourceModule": "cultivation.ts",
       "reviewStatus": "REVIEWED",
-      "negativeTest": null
+      "negativeTest": "cultivation.integration.test.ts — cross-tenant cycle probe returns 404 for GET field-guide when Alpha supplies a Beta-owned cycle identifier."
     },
     {
       "number": 34,
@@ -387,7 +387,7 @@
       "additionalGuard": "withTenantContext enforces active tenant membership and the declared permission; handler verifies the referenced tenant-owned resource before access or mutation.",
       "sourceModule": "cultivation.ts",
       "reviewStatus": "REVIEWED",
-      "negativeTest": null
+      "negativeTest": "cultivation.integration.test.ts — cross-tenant cycle probe returns 404 for GET events when Alpha supplies a Beta-owned cycle identifier."
     },
     {
       "number": 35,
@@ -398,7 +398,7 @@
       "additionalGuard": "withTenantContext requires cycle:read; cycle lookup and recovery evidence are tenant-scoped.",
       "sourceModule": "recovery-timeline.ts / recovery-intelligence.ts",
       "reviewStatus": "REVIEWED",
-      "negativeTest": null
+      "negativeTest": "cultivation.integration.test.ts — cross-tenant cycle probe returns 404 for GET recovery-timeline when Alpha supplies a Beta-owned cycle identifier."
     },
     {
       "number": 36,
@@ -409,7 +409,7 @@
       "additionalGuard": "withTenantContext requires cycle:read; cycle lookup and recovery evidence are tenant-scoped.",
       "sourceModule": "recovery-timeline.ts / recovery-intelligence.ts",
       "reviewStatus": "REVIEWED",
-      "negativeTest": null
+      "negativeTest": "cultivation.integration.test.ts — cross-tenant cycle probe returns 404 for GET recovery-intelligence when Alpha supplies a Beta-owned cycle identifier."
     },
     {
       "number": 37,
