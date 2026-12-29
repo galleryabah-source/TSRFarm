@@ -756,8 +756,6 @@ export async function registerOperationsRoutes(app: FastifyInstance, pool: Pool)
     (req,reply)=>withTenantContext(req,reply,pool,req.params.tenantId,"ledger:write",async(client,actor)=>{
       const cycle=await cycleState(client,actor.tenantId,req.params.cycleId);
       if(!cycle.rows[0]) return missing("Siklus tanam");
-      if(!["active","harvested"].includes(cycle.rows[0].status))
-        return invalid("CYCLE_NOT_SELLABLE","Penjualan stok hanya dapat dilakukan pada siklus aktif atau fase panen.",409);
       const b=req.body, requestHash=digest({cycleId:req.params.cycleId,stockLotId:req.params.lotId,...b});
       if(Number((b.quantity*b.unitPrice).toFixed(2))<=0)
         return invalid("SALE_AMOUNT_TOO_SMALL","Nilai penjualan setelah pembulatan harus lebih besar dari nol.");
@@ -770,6 +768,8 @@ export async function registerOperationsRoutes(app: FastifyInstance, pool: Pool)
           return invalid("IDEMPOTENCY_KEY_REUSED","clientMutationId telah digunakan untuk penjualan berbeda.",409);
         return {body:{data:replay.rows[0],replayed:true}};
       }
+      if(!["active","harvested"].includes(cycle.rows[0].status))
+        return invalid("CYCLE_NOT_SELLABLE","Penjualan stok hanya dapat dilakukan pada siklus aktif atau fase panen.",409);
       const lotResult=await client.query(
         `SELECT id,harvest_record_id,quantity_unit,quantity_available,status
          FROM harvest_stock_lots
