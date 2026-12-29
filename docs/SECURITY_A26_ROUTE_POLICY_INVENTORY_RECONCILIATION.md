@@ -386,3 +386,18 @@ The route contract now links the existing cross-tenant integrity/revision-contin
 **Unresolved policy gap (not silently changed):** route #88 POST verification-audits currently enters `withTenantContext` using `plant_health:read`. The integration scenario that creates/replays audit rows uses the owner token; it does not prove that viewer or field_worker are denied, nor establish which role should be allowed to append a verification audit. The permission registry has `plant_health:review` for agronomist, but not owner/admin, so replacing the current permission with that value would change role semantics and could deny existing owner/admin workflows. A deliberate policy decision is required before runtime changes. The database-level append-only ledger controls are strong, but they do not substitute for the API authorization decision.
 
 Latest exact-head CI is still running at the time of this review; no green claim is made for the newest commit.
+
+
+### Plant Analysis mutation-route evidence mapping — 29 December 2026
+
+A line-level review of the existing cultivation integration test linked six further mutation routes to concrete viewer-denial assertions:
+- #75 POST human review: `viewerCannotReview` → 403.
+- #77 POST advisory creation: `viewerCannotCreateAdvisory` → 403.
+- #79 POST advisory acknowledgement: `viewerCannotAcknowledge` → 403.
+- #80 POST advisory completion: `viewerCannotComplete` → 403.
+- #81 POST advisory withdrawal: `viewerCannotWithdraw` → 403.
+- #85 POST follow-up evaluation: `viewerCannotEvaluateA7` → 403.
+
+Explicit route-level negative-test traceability is now **51/116 (44.0%)**. These are links to existing tests; they do not represent six newly added runtime tests. The existing assertions prove viewer role denial but do not all assert before/after database and audit invariance. That stronger mutation-safety evidence remains a separate acceptance criterion.
+
+The verification-audit POST (#88) remains unresolved because its current permission is `plant_health:read`. Do not infer its intended role policy from the other Plant Analysis mutation routes. It needs an explicit least-privilege decision and dedicated role matrix.
