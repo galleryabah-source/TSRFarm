@@ -48,6 +48,16 @@ jobs:
           node scripts/dependencies/verify-npm-lockfiles.mjs
           node -e 'const c=require("./release/plant-analysis-runtime-contract.json"); if(c.nodeVersion!=="v22.24.0"||c.npmVersion!=="10.9.4"||c.engineVersion!=="a3-engine-v1") process.exit(1)'
 
+      - name: Verify pinned Node base-image index and platform manifest
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+          BASE_REF="$(node -p 'const b=require("./release/base-image-lock.json"); b.reference+"@"+b.indexDigest')"
+          EXPECTED_PLATFORM_DIGEST="$(node -p 'require("./release/base-image-lock.json").platformManifestDigest')"
+          ACTUAL_PLATFORM_DIGEST="$(docker buildx imagetools inspect --raw "$BASE_REF" | jq -r '.manifests[] | select(.platform.os=="linux" and .platform.architecture=="amd64") | .digest')"
+          test "$ACTUAL_PLATFORM_DIGEST" = "$EXPECTED_PLATFORM_DIGEST"
+          echo "Pinned Node base image verified: $BASE_REF (linux/amd64 $ACTUAL_PLATFORM_DIGEST)"
+
       - name: Build OCI image without publishing
         env:
           SOURCE_COMMIT_SHA: ${{ steps.source.outputs.commit }}
@@ -56,12 +66,14 @@ jobs:
           set -Eeuo pipefail
           LOCK_SHA="$(sha256sum apps/api/package-lock.json | cut -d' ' -f1)"
           CONTRACT_SHA="$(sha256sum release/plant-analysis-runtime-contract.json | cut -d' ' -f1)"
-          docker build --pull --file apps/api/Dockerfile --tag tsrfarm-api:ci \
+          BASE_LOCK_SHA="$(sha256sum release/base-image-lock.json | cut -d' ' -f1)"
+          docker build --pull --platform linux/amd64 --file apps/api/Dockerfile --tag tsrfarm-api:ci \
             --build-arg SOURCE_COMMIT_SHA="$SOURCE_COMMIT_SHA" \
             --build-arg SOURCE_TREE_SHA="$SOURCE_TREE_SHA" \
             --build-arg ENGINE_VERSION=a3-engine-v1 \
             --build-arg DEPENDENCY_LOCK_SHA256="$LOCK_SHA" \
-            --build-arg RUNTIME_CONTRACT_SHA256="$CONTRACT_SHA" .
+            --build-arg RUNTIME_CONTRACT_SHA256="$CONTRACT_SHA" \
+            --build-arg BASE_IMAGE_LOCK_SHA256="$BASE_LOCK_SHA" .
 
       - name: Verify embedded build identity and OCI labels
         env:
@@ -74,7 +86,8 @@ jobs:
             const b=JSON.parse(fs.readFileSync("/app/build-info.json","utf8"));
             const expected={schemaVersion:"tsrfarm-build-info-v1",engineVersion:"a3-engine-v1",sourceCommitSha:process.env.SOURCE_COMMIT_SHA,sourceTreeSha:process.env.SOURCE_TREE_SHA,nodeVersion:"v22.24.0",npmVersion:"10.9.4",entrypoint:"apps/api/dist/server.js"};
             for(const [k,v] of Object.entries(expected)){if(b[k]!==v)throw new Error("build-info mismatch: "+k)}
-            for(const k of ["dependencyLockSha256","runtimeContractSha256"]){if(!/^[0-9a-f]{64}$/.test(b[k]))throw new Error("invalid digest: "+k)}
+            for(const k of ["dependencyLockSha256","runtimeContractSha256","baseImageLockSha256"]){if(!/^[0-9a-f]{64}$/.test(b[k]))throw new Error("invalid digest: "+k)}
+            if(b.baseImageIndexDigest!=="sha256:c88745c2d38bc82ba20d2bdfdb18423b1d2b8968dbcfc6dbae140044ed14b31e"||b.baseImagePlatform!=="linux/amd64"||b.baseImagePlatformManifestDigest!=="sha256:3f85f6ebae3420802287ac84c5d8f12390b5b594d1348c23940151ea59a2e3e6") throw new Error("base-image provenance mismatch");
             console.log("Embedded build identity verified.");
           '
           docker image inspect tsrfarm-api:ci --format '{{json .Config.Labels}}' > /tmp/tsrfarm-oci-labels.json
@@ -86,6 +99,8 @@ jobs:
             const b=JSON.parse(require("node:fs").readFileSync("/tmp/tsrfarm-build-info.json","utf8"));
             if(l["io.tsrfarm.plant-analysis.runtime-contract-sha256"]!==b.runtimeContractSha256) throw new Error("OCI runtime contract label mismatch");
             if(l["io.tsrfarm.plant-analysis.dependency-lock-sha256"]!==b.dependencyLockSha256) throw new Error("OCI lockfile label mismatch");
+            if(l["io.tsrfarm.plant-analysis.base-image-lock-sha256"]!==b.baseImageLockSha256) throw new Error("OCI base-image lock label mismatch");
+            if(l["io.tsrfarm.plant-analysis.base-image-index-digest"]!==b.baseImageIndexDigest) throw new Error("OCI base-image index label mismatch");
             console.log("OCI labels verified against embedded build identity.");
           '
 
