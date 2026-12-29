@@ -4254,14 +4254,15 @@ test("agricultural operations enforce role, assignment, cycle integrity and offl
     assert.equal(cancelledCycle.statusCode,200);
     // Isolate each route probe so the integration test exercises lifecycle
     // semantics rather than exhausting the in-memory write rate-limit bucket.
-    const closedCycleProbeApps=[buildApp(pool),buildApp(pool),buildApp(pool),buildApp(pool),buildApp(pool)];
+    const closedCycleProbeApps=[buildApp(pool),buildApp(pool),buildApp(pool),buildApp(pool),buildApp(pool),buildApp(pool)];
     try{
       const closedCycleReplays=await Promise.all([
         closedCycleProbeApps[0].inject({method:"POST",url:taskUrl,headers:headers(ownerToken),payload:taskPayload}),
         closedCycleProbeApps[1].inject({method:"POST",url:treatmentUrl,headers:headers(agronomistToken),payload:treatmentPayload}),
         closedCycleProbeApps[2].inject({method:"POST",url:harvestUrl,headers:headers(fieldWorkerToken),payload:harvestPayload}),
         closedCycleProbeApps[3].inject({method:"POST",url:ledgerUrl,headers:headers(ownerToken),payload:ledgerPayload}),
-        closedCycleProbeApps[4].inject({method:"POST",url:salesUrl,headers:headers(ownerToken),payload:salePayload})
+        closedCycleProbeApps[4].inject({method:"POST",url:salesUrl,headers:headers(ownerToken),payload:salePayload}),
+        closedCycleProbeApps[5].inject({method:"POST",url:stockLotUrl,headers:headers(fieldWorkerToken),payload:stockLotPayload})
       ]);
       assert.deepEqual(closedCycleReplays.map(response=>response.statusCode),[200,200,200,200,200],
         "exact retries of committed operations must replay after the planting cycle is closed");
@@ -4277,12 +4278,14 @@ test("agricultural operations enforce role, assignment, cycle integrity and offl
         closedCycleProbeApps[3].inject({method:"POST",url:ledgerUrl,headers:headers(ownerToken),
           payload:{...ledgerPayload,clientMutationId:"40000000-0000-4000-8000-000000000034",amount:260000}}),
         closedCycleProbeApps[4].inject({method:"POST",url:salesUrl,headers:headers(ownerToken),
-          payload:{...salePayload,clientMutationId:"50000000-0000-4000-8000-000000000014",quantity:0.25}})
+          payload:{...salePayload,clientMutationId:"50000000-0000-4000-8000-000000000014",quantity:0.25}}),
+        closedCycleProbeApps[5].inject({method:"POST",url:stockLotUrl,headers:headers(fieldWorkerToken),
+          payload:{...stockLotPayload,clientMutationId:"50000000-0000-4000-8000-000000000015"}})
       ]);
       assert.deepEqual(closedCycleNewWrites.map(response=>response.statusCode),[409,409,409,409,409],
         "new writes must remain blocked after the cycle is cancelled");
       assert.deepEqual(closedCycleNewWrites.map(response=>response.json().error.code),
-        ["CYCLE_CLOSED","CYCLE_NOT_ACTIVE","CYCLE_NOT_HARVESTABLE","CYCLE_NOT_ACCOUNTABLE","CYCLE_NOT_SELLABLE"]);
+        ["CYCLE_CLOSED","CYCLE_NOT_ACTIVE","CYCLE_NOT_HARVESTABLE","CYCLE_NOT_ACCOUNTABLE","CYCLE_NOT_SELLABLE","CYCLE_NOT_STOCKABLE"]);
       const closedCycleCaseReplayApp=buildApp(pool);
       try{
         const closedCycleCaseReplay=await closedCycleCaseReplayApp.inject({
