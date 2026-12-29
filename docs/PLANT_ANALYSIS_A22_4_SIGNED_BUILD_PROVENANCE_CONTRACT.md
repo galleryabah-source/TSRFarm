@@ -67,6 +67,8 @@ Required fields:
 | `buildArtifactUri` | Immutable OCI repository and digest reference |
 | `dependencyLockSha256` | Embedded build-info and committed API lockfile |
 | `runtimeContractSha256` | Embedded build-info and committed runtime contract |
+| `baseImageLockSha256` | Embedded build-info and committed base-image lock |
+| `baseImageIndexDigest`, `baseImagePlatform`, `baseImagePlatformManifestDigest` | Embedded build-info and committed base-image lock |
 | `baseImages` | Exact image references, manifest digests and platform tuples |
 | `apiPackageName`, `apiPackageVersion` | Build-info |
 | `nodeVersion`, `npmVersion` | Build-info |
@@ -161,7 +163,7 @@ The admission service uses the restricted release-operator database identity. Th
 ## 10. Delivery gates
 
 - A22.3: local OCI packaging and build-info verification — completed in CI; image not published.
-- A22.4a: pin and verify immutable base-image digests — implementation committed; exact-head CI pending.
+- A22.4a: pin and verify immutable base-image digests — implemented and exact-head CI passed in PR #284.
 - A22.4b: implement external OIDC-aware Ed25519 signer and trust-store lifecycle.
 - A22.4c: implement independent admission verifier and least-privilege A21 insert.
 - A22.4d: test negative identity, tampering, replay, key rotation and revocation cases.
