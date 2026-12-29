@@ -40,6 +40,7 @@ async function token(overrides: Record<string, unknown> = {}, options: {
   subject?: string;
   tokenAudience?: string;
   expired?: boolean;
+  jti?: string;
 } = {}) {
   const now = Math.floor(Date.now() / 1000);
   const claims = {
@@ -63,7 +64,7 @@ async function token(overrides: Record<string, unknown> = {}, options: {
     .setIssuer(GITHUB_ACTIONS_OIDC_ISSUER)
     .setAudience(options.tokenAudience ?? audience)
     .setSubject(options.subject ?? `repo:${repository}:environment:${environment}`)
-    .setJti("test-jti-123456789")
+    .setJti(options.jti ?? "test-jti-123456789")
     .setIssuedAt(options.expired ? now - 600 : now)
     .setExpirationTime(options.expired ? now - 300 : now + 300)
     .sign(privateKey);
@@ -170,6 +171,13 @@ test("rejects run identifiers outside PostgreSQL bigint and integer bounds", asy
     });
     assert.deepEqual(result, { status: "blocked", reasonCode: "OIDC_CLAIMS_INVALID" });
   }
+});
+
+test("rejects an OIDC jti longer than the durable replay ledger accepts", async () => {
+  const result = await verifyGitHubReleaseIdentity({
+    token: await token({}, { jti: "j".repeat(257) }), keySet, policy
+  });
+  assert.deepEqual(result, { status: "blocked", reasonCode: "OIDC_CLAIMS_INVALID" });
 });
 
 test("rejects malformed or oversized token input and malformed policy", async () => {
