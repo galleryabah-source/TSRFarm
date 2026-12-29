@@ -54,3 +54,17 @@ No live GitHub OIDC token or production secret is used in tests.
 5. Run negative end-to-end tests before any artifact is admitted.
 
 No paid service is required by this verifier. Any future paid KMS/HSM or external service requires cost disclosure and explicit owner approval. No signing key, secret, image publication, A21 registry write, merge or deployment is authorized here.
+
+
+## A22.4b.2 — Detached Ed25519 attestation core
+
+Source: `apps/api/src/plant-analysis/engine-build-attestation-signer.ts`
+
+- Accepts only a private `KeyObject` whose asymmetric key type is Ed25519; no key generation, loading, export, persistence or transport occurs in this library.
+- Requires the already-verified OIDC identity object and independently checks its issuer, audience presence, repository/owner IDs, workflow path/ref, protected branch, source SHA, event, environment subject, token ID, run ID/attempt and normalized workflow URL.
+- Binds the exact OCI manifest digest/immutable URI to build-info, dependency lock, runtime contract, pinned base-image identity and toolchain.
+- Creates the non-circular JCS SHA-256 attestation digest and detached Ed25519 signature compatible with the A21 registry and A22.5 runtime verifier.
+- Rejects invalid signer key type, mismatched source commit, non-push identity, malformed artifact URI and invalid/reversed build timestamps.
+- Tests use ephemeral in-memory keys only. No persistent key or secret is created.
+
+This is a signing primitive, not an isolated signer service. Production safety still depends on a separate process that obtains the OIDC token directly from GitHub, verifies it using the fixed JWKS helper, loads the private key from separately controlled custody, enforces durable `jti` replay prevention, and performs independent artifact verification before calling this function. The API runtime must never receive the private key.
