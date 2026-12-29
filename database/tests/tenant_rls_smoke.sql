@@ -17,6 +17,40 @@ INSERT INTO farms (id, tenant_id, name) VALUES
   ('10000000-0000-0000-0000-000000000011', '10000000-0000-0000-0000-000000000001', 'Alpha Farm'),
   ('20000000-0000-0000-0000-000000000022', '20000000-0000-0000-0000-000000000002', 'Beta Farm');
 
+-- Minimal domain fixtures for actual-runtime tenant isolation probes.
+-- The crop is platform catalog data; every downstream record remains tenant-owned.
+INSERT INTO crops (id, code, name)
+VALUES ('30000000-0000-0000-0000-000000000001', 'rls-probe-crop', 'RLS Probe Crop')
+ON CONFLICT (code) DO NOTHING;
+
+INSERT INTO plots (id, tenant_id, farm_id, name) VALUES
+  ('10000000-0000-0000-0000-000000000031', '10000000-0000-0000-0000-000000000001', '10000000-0000-0000-0000-000000000011', 'Alpha Plot'),
+  ('20000000-0000-0000-0000-000000000032', '20000000-0000-0000-0000-000000000002', '20000000-0000-0000-0000-000000000022', 'Beta Plot');
+
+INSERT INTO planting_cycles (id, tenant_id, plot_id, crop_id, name, status)
+SELECT
+  '10000000-0000-0000-0000-000000000041',
+  '10000000-0000-0000-0000-000000000001',
+  '10000000-0000-0000-0000-000000000031',
+  crops.id,
+  'Alpha RLS Probe Cycle',
+  'planned'
+FROM crops WHERE code = 'rls-probe-crop';
+
+INSERT INTO planting_cycles (id, tenant_id, plot_id, crop_id, name, status)
+SELECT
+  '20000000-0000-0000-0000-000000000042',
+  '20000000-0000-0000-0000-000000000002',
+  '20000000-0000-0000-0000-000000000032',
+  crops.id,
+  'Beta RLS Probe Cycle',
+  'planned'
+FROM crops WHERE code = 'rls-probe-crop';
+
+INSERT INTO observations (id, tenant_id, planting_cycle_id, observed_at, summary) VALUES
+  ('10000000-0000-0000-0000-000000000051', '10000000-0000-0000-0000-000000000001', '10000000-0000-0000-0000-000000000041', now(), 'Alpha RLS probe observation'),
+  ('20000000-0000-0000-0000-000000000052', '20000000-0000-0000-0000-000000000002', '20000000-0000-0000-0000-000000000042', now(), 'Beta RLS probe observation');
+
 INSERT INTO audit_logs (tenant_id, action, resource_type) VALUES
   ('10000000-0000-0000-0000-000000000001', 'seed', 'tenant'),
   ('20000000-0000-0000-0000-000000000002', 'seed', 'tenant');
