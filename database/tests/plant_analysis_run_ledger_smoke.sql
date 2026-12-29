@@ -129,6 +129,51 @@ INSERT INTO plant_analysis_runs (
  'f3100000-0000-4000-8000-000000000001'
 );
 
+DO $run_engine_build_identity$
+BEGIN
+  BEGIN
+    INSERT INTO plant_analysis_runs (
+      tenant_id,planting_cycle_id,evidence_snapshot_id,run_contract_version,
+      snapshot_schema_version,snapshot_assembler_version,a2_contract_version,as_of_date,
+      engine_version,analysis_status,client_mutation_id,snapshot_sha256,input_sha256,
+      a2_result_sha256,rule_set_manifest_sha256,result_sha256,a2_result_document,
+      rule_set_manifest,result_document,created_by_membership_id
+    ) SELECT tenant_id,planting_cycle_id,evidence_snapshot_id,run_contract_version,
+      snapshot_schema_version,snapshot_assembler_version,a2_contract_version,as_of_date,
+      engine_version,analysis_status,'fa300000-0000-4000-8000-000000000001',
+      snapshot_sha256,input_sha256,a2_result_sha256,rule_set_manifest_sha256,result_sha256,
+      a2_result_document,rule_set_manifest,result_document,created_by_membership_id
+      FROM plant_analysis_runs
+      WHERE tenant_id='f1100000-0000-4000-8000-000000000001';
+    RAISE EXCEPTION 'new analysis run without build identity unexpectedly succeeded';
+  EXCEPTION WHEN check_violation THEN NULL;
+  END;
+
+  BEGIN
+    INSERT INTO plant_analysis_runs (
+      tenant_id,planting_cycle_id,evidence_snapshot_id,run_contract_version,
+      snapshot_schema_version,snapshot_assembler_version,a2_contract_version,as_of_date,
+      engine_version,engine_attestation_id,build_artifact_sha256,source_commit_sha,
+      source_tree_sha,dependency_lock_sha256,runtime_contract_sha256,attestation_sha256,
+      signer_key_id,analysis_status,client_mutation_id,snapshot_sha256,input_sha256,
+      a2_result_sha256,rule_set_manifest_sha256,result_sha256,a2_result_document,
+      rule_set_manifest,result_document,created_by_membership_id
+    ) SELECT tenant_id,planting_cycle_id,evidence_snapshot_id,run_contract_version,
+      snapshot_schema_version,snapshot_assembler_version,a2_contract_version,as_of_date,
+      engine_version,engine_attestation_id,repeat('9',64),source_commit_sha,
+      source_tree_sha,dependency_lock_sha256,runtime_contract_sha256,attestation_sha256,
+      signer_key_id,analysis_status,'fa400000-0000-4000-8000-000000000001',
+      snapshot_sha256,input_sha256,a2_result_sha256,rule_set_manifest_sha256,result_sha256,
+      result_document->'engineBuild' || jsonb_build_object('buildArtifactSha256',repeat('9',64)),
+      rule_set_manifest,result_document,created_by_membership_id
+      FROM plant_analysis_runs
+      WHERE tenant_id='f1100000-0000-4000-8000-000000000001';
+    RAISE EXCEPTION 'analysis run with mismatched build digest unexpectedly succeeded';
+  EXCEPTION WHEN check_violation THEN NULL;
+  END;
+END;
+$run_engine_build_identity$;
+
 DO $run_ledger_immutability$
 BEGIN
   BEGIN
