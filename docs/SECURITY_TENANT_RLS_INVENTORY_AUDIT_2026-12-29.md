@@ -298,3 +298,33 @@ staging push and pull-request workflows.
 
 This review narrows the next implementation scope but does not close any
 acceptance item. Overall tenant RLS/security acceptance remains **OPEN**.
+
+## 10. Follow-up evidence — plant health, soil and observation media runtime probes (2026-12-29)
+
+PR #293 added actual-login fixtures and adversarial probes for five further tenant-owned relations:
+- `plant_health_cases`;
+- `plant_health_assessments`;
+- `soil_samples`;
+- `soil_test_results`; and
+- `observation_media_assets`.
+
+Under the actual `app_runtime_ci` login, the same physical PostgreSQL session checks Alpha and Beta visibility and no-context fail-closed reads for these relations. Negative write probes include cross-tenant INSERT rejection for plant-health cases, soil samples and observation media. A nested-parent mismatch probe attempts an Alpha assessment referencing a Beta health case and expects the composite foreign-key violation. The fixture rows are seeded with valid tenant-matched parent references before runtime probes.
+
+### Exact-head CI evidence
+
+Tested PR #293 commit:
+`d3719b684a650dbe1f7b66f801b2a40b8f55bfde`
+
+All six exact-head workflows completed successfully:
+- [Database checks — push](https://github.com/galleryabah-source/TSRFarm/actions/runs/52499231423)
+- [API checks — push](https://github.com/galleryabah-source/TSRFarm/actions/runs/52499231440)
+- [Local staging rehearsal — push](https://github.com/galleryabah-source/TSRFarm/actions/runs/52499231464)
+- [Database checks — pull request](https://github.com/galleryabah-source/TSRFarm/actions/runs/52499236653)
+- [API checks — pull request](https://github.com/galleryabah-source/TSRFarm/actions/runs/52499236586)
+- [Local staging rehearsal — pull request](https://github.com/galleryabah-source/TSRFarm/actions/runs/52499236617)
+
+### Remaining boundary
+
+These probes strengthen real-login evidence for the listed relations; they do not establish complete per-table adversarial coverage. Cross-tenant INSERT probes are not yet present for every relation, and the assessment mismatch case is a specific composite-FK test rather than a universal nested-resource proof. Further coverage remains open for harvest/stock, inventory and ledger side effects, IoT telemetry, outbox and other tenant-owned relations. Policy-command/role semantics and domain/audit/ledger/outbox side-effect invariance also remain open where not separately evidenced.
+
+PR #293 remains Draft/Open/unmerged. This exact-head CI evidence does not authorize merge, production migration or deployment. Overall tenant RLS/security acceptance remains **OPEN**.
