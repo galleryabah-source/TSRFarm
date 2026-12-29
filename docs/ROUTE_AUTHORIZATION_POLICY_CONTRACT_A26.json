@@ -24,7 +24,15 @@
       "additionalGuard": "Reads only the published crop encyclopedia view; no tenant-owned data.",
       "sourceModule": "crops.ts",
       "reviewStatus": "REVIEWED",
-      "negativeTest": null
+      "negativeTest": null,
+      "testEvidence": [
+        {
+          "category": "input_validation",
+          "file": "apps/api/test/crops.test.ts",
+          "test": "repeated non-scalar search parameters are rejected before database access; invalid crop group is rejected before database access",
+          "assertion": "400 response and zero database calls"
+        }
+      ]
     },
     {
       "number": 2,
@@ -35,7 +43,15 @@
       "additionalGuard": "Reads only a published crop profile by validated code; no tenant-owned data.",
       "sourceModule": "crops.ts",
       "reviewStatus": "REVIEWED",
-      "negativeTest": null
+      "negativeTest": null,
+      "testEvidence": [
+        {
+          "category": "resource_not_found",
+          "file": "apps/api/test/crops.test.ts",
+          "test": "unpublished or missing crop profile returns 404",
+          "assertion": "404 for missing/unpublished crop profile"
+        }
+      ]
     },
     {
       "number": 3,
@@ -46,7 +62,27 @@
       "additionalGuard": "Requires valid OIDC bearer identity; locks active local user and returns only active memberships for active tenants.",
       "sourceModule": "identity.ts",
       "reviewStatus": "REVIEWED",
-      "negativeTest": null
+      "negativeTest": null,
+      "testEvidence": [
+        {
+          "category": "unauthenticated_denial",
+          "file": "apps/api/test/identity.test.ts",
+          "test": "identity endpoint rejects missing bearer token before database access; identity endpoint rejects malformed authorization header",
+          "assertion": "401 and zero database connections"
+        },
+        {
+          "category": "oidc_validation",
+          "file": "apps/api/test/oidc.test.ts",
+          "test": "OIDC verifier validates asymmetric signature, issuer, audience and expiry",
+          "assertion": "rejects invalid issuer/audience/expiry/key/algorithm/token"
+        },
+        {
+          "category": "identity_isolation",
+          "file": "apps/api/test/identity.integration.test.ts",
+          "test": "identity discovery exposes only active memberships and active tenants",
+          "assertion": "issuer+subject binding, foreign issuer rejection, suspended membership/tenant/user filtering"
+        }
+      ]
     },
     {
       "number": 4,
@@ -145,7 +181,21 @@
       "additionalGuard": "withTenantContext requires ledger:read; policy and rule queries are constrained by tenant_id and the requested policy identifier.",
       "sourceModule": "production-costing-policies.ts",
       "reviewStatus": "REVIEWED",
-      "negativeTest": null
+      "negativeTest": null,
+      "testEvidence": [
+        {
+          "category": "positive_role_access",
+          "file": "apps/api/test/production-costing-policies.integration.test.ts",
+          "test": "production costing policy API enforces tenant scope, owner/admin authority and immutable approval",
+          "assertion": "viewerRead returns 200 and one policy rule"
+        },
+        {
+          "category": "cross_tenant_isolation",
+          "file": "apps/api/test/production-costing-policies.integration.test.ts",
+          "test": "production costing policy API enforces tenant scope, owner/admin authority and immutable approval",
+          "assertion": "foreignTenantRead returns 404"
+        }
+      ]
     },
     {
       "number": 13,
@@ -156,7 +206,21 @@
       "additionalGuard": "withTenantContext requires ledger:read; policy and rule queries are constrained by tenant_id and the requested policy identifier.",
       "sourceModule": "production-costing-policies.ts",
       "reviewStatus": "REVIEWED",
-      "negativeTest": null
+      "negativeTest": null,
+      "testEvidence": [
+        {
+          "category": "positive_role_access",
+          "file": "apps/api/test/production-costing-policies.integration.test.ts",
+          "test": "production costing policy API enforces tenant scope, owner/admin authority and immutable approval",
+          "assertion": "initialReadiness returns 200 for viewer and readiness blockers are exposed"
+        },
+        {
+          "category": "cross_tenant_isolation",
+          "file": "apps/api/test/production-costing-policies.integration.test.ts",
+          "test": "production costing policy API enforces tenant scope, owner/admin authority and immutable approval",
+          "assertion": "foreignReadiness returns 404"
+        }
+      ]
     },
     {
       "number": 14,
