@@ -322,7 +322,10 @@ test("cultivation lifecycle enforces crop ownership, transitions, observations a
     assert.equal(reproducibilityManifest.json().data.sourceArtifacts.humanReviews[0].reviewSha256,
       agronomistReview.json().data.reviewSha256);
     assert.equal(reproducibilityManifest.json().data.completeness.complete,true);
-    assert.equal(reproducibilityManifest.json().data.replayability.status,"blocked_missing_engine_artifact_identity");
+    assert.equal(reproducibilityManifest.json().data.replayability.status,"build_identity_bound_replay_pending_artifact_retention");
+    assert.equal(reproducibilityManifest.json().data.replayability.sourceCommitSha,"0".repeat(40));
+    assert.equal(reproducibilityManifest.json().data.replayability.buildArtifactSha256,"0".repeat(64));
+    assert.equal(reproducibilityManifest.json().data.sourceArtifacts.analysisRun.engineBuild.signerKeyId,"test-only");
     assert.match(reproducibilityManifest.json().data.manifestSha256,/^[0-9a-f]{64}$/);
     assert.equal(reproducibilityManifest.headers["cache-control"]?.includes("no-store"),true);
     const reproducibilityManifestReplay=await snapshotRegistryApp.inject({
