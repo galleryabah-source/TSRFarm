@@ -1,0 +1,20 @@
+{
+  "schemaVersion": "tsrfarm-base-image-lock-v1",
+  "platform": "linux/amd64",
+  "images": [
+    {
+      "name": "node",
+      "reference": "docker.io/library/node:22.24.0-bookworm-slim",
+      "indexDigest": "sha256:c88745c2d38bc82ba20d2bdfdb18423b1d2b8968dbcfc6dbae140044ed14b31e",
+      "platformManifestDigest": "sha256:3f85f6ebae3420802287ac84c5d8f12390b5b594d1348c23940151ea59a2e3e6",
+      "platform": {
+        "os": "linux",
+        "architecture": "amd64"
+      },
+      "stages": [
+        "build",
+        "runtime"
+      ]
+    }
+  ]
+}
