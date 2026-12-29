@@ -71,7 +71,11 @@ CREATE TABLE plant_analysis_engine_build_attestation_revocations (
     AND octet_length(revocation_document::text)<=16384
   ),
   revocation_sha256 char(64) NOT NULL CHECK (revocation_sha256 ~ '^[0-9a-f]{64}$'),
-  UNIQUE (id,attestation_id)
+  UNIQUE (id,attestation_id),
+  CHECK (revocation_document->>'attestationId'=attestation_id::text),
+  CHECK (revocation_document->>'revokedBy'=revoked_by),
+  CHECK (revocation_document->>'reasonCode'=reason_code),
+  CHECK (revocation_document->>'revocationSha256'=revocation_sha256)
 );
 
 CREATE FUNCTION guard_plant_analysis_build_attestation_immutable()
