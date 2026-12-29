@@ -1,6 +1,13 @@
 name: Bootstrap deterministic npm lockfiles
 
 on:
+  push:
+    branches:
+      - "feature/plant-analysis-a22-*"
+    paths:
+      - ".github/workflows/bootstrap-npm-lockfiles.yml"
+      - "apps/api/package.json"
+      - "apps/sync-client/package.json"
   workflow_dispatch:
     inputs:
       target_branch:
@@ -18,13 +25,13 @@ concurrency:
 
 jobs:
   generate-and-commit-lockfiles:
-    if: startsWith(inputs.target_branch, 'feature/plant-analysis-a22-')
+    if: startsWith(inputs.target_branch || github.ref_name, 'feature/plant-analysis-a22-')
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
       - name: Validate target branch
         env:
-          TARGET_BRANCH: ${{ inputs.target_branch }}
+          TARGET_BRANCH: ${{ inputs.target_branch || github.ref_name }}
         run: |
           set -Eeuo pipefail
           [[ "$TARGET_BRANCH" =~ ^feature/plant-analysis-a22-[a-z0-9-]+$ ]] || {
@@ -36,7 +43,7 @@ jobs:
       - name: Checkout target feature branch
         uses: actions/checkout@v4
         with:
-          ref: ${{ inputs.target_branch }}
+          ref: ${{ inputs.target_branch || github.ref_name }}
           persist-credentials: true
 
       - name: Setup Node.js and npm
