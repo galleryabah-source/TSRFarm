@@ -10,6 +10,12 @@ type Item={
  outcome:string;summary:string;evaluatedAt:string;revisionNo:number;
  evidenceSchemaVersion:string;evidenceHash:string|null;
 };
+type AuditRecord={
+ id:string;evaluationId:string;verificationNo:number;verificationStatus:string;verifierVersion:string;
+ checks:Array<{code:string;status:"pass"|"fail"|"not_applicable"|"unknown"}>;
+ evidenceSchemaVersion:string;evidenceHash:string|null;verifiedAt:string;
+ verifiedByMembershipId:string;previousAuditHash:string|null;auditHash:string;clientMutationId:string;
+};
 type Integrity={
  evaluationId:string;status:"verified"|"integrity_mismatch"|"incomplete_provenance"|
   "legacy_unverifiable"|"unsupported_schema";
@@ -34,19 +40,20 @@ const dateLabel=(value:string)=>new Date(value).toLocaleString("id-ID",{
 export function PlantAnalysisIntegrityMonitoring({tenantId,role}:{tenantId:string;role:string}){
  const [items,setItems]=useState<Item[]>([]);
  const [results,setResults]=useState<Record<string,Integrity>>({});
+ const [auditHistory,setAuditHistory]=useState<Record<string,AuditRecord[]>>({});
  const [busyId,setBusyId]=useState<string|null>(null);
  const [loading,setLoading]=useState(true);
  const [error,setError]=useState("");
  const [notice,setNotice]=useState("");
  const canRead=["owner","admin","farm_manager","agronomist","field_worker","viewer"].includes(role);
 
- const request=useCallback(async<T,>(path:string):Promise<T>=>{
+ const request=useCallback(async<T,>(path:string,init:RequestInit={}):Promise<T>=>{
   const supabase=createSupabaseBrowserClient();
   const {data,error:authError}=await supabase.auth.getSession();
   if(authError)throw authError;
   const token=data.session?.access_token;
   if(!token)throw new Error("Sesi login tidak tersedia. Silakan masuk kembali.");
-  const response=await fetch(path,{headers:{Authorization:`Bearer ${token}`}});
+  const response=await fetch(path,{...init,headers:{Authorization:`Bearer ${token}`,...(init.body?{"Content-Type":"application/json"}:{}),...init.headers}});
   const payload=await response.json().catch(()=>({})) as Envelope<T>;
   if(!response.ok)throw new Error(payload.error?.message??`Permintaan gagal (HTTP ${response.status}).`);
   return payload as T;
@@ -71,11 +78,20 @@ export function PlantAnalysisIntegrityMonitoring({tenantId,role}:{tenantId:strin
  async function verify(item:Item){
   setBusyId(item.evaluationId);setError("");setNotice("");
   try{
-   const result=await request<Envelope<Integrity>>(
-    `/api/v1/tenants/${tenantId}/planting-cycles/${item.cycleId}/plant-analysis/runs/${item.runId}/advisories/${item.advisoryId}/followup-evaluations/${item.evaluationId}/integrity`
-   );
-   setResults(current=>({...current,[item.evaluationId]:result.data}));
-   setNotice(`Pemeriksaan ${item.evaluationId.slice(0,8)} selesai: ${statusLabels[result.data.status]??result.data.status}.`);
+   const path=`/api/v1/tenants/${tenantId}/planting-cycles/${item.cycleId}/plant-analysis/runs/${item.runId}/advisories/${item.advisoryId}/followup-evaluations/${item.evaluationId}/verification-audits`;
+   const result=await request<Envelope<AuditRecord>>(path,{
+    method:"POST",body:JSON.stringify({clientMutationId:crypto.randomUUID()})
+   });
+   const audit=result.data;
+   const integrity:Integrity={
+    evaluationId:item.evaluationId,status:audit.verificationStatus as Integrity["status"],
+    checks:audit.checks,verifiedAt:audit.verifiedAt,evidenceSchemaVersion:audit.evidenceSchemaVersion,
+    storedEvidenceHash:audit.evidenceHash
+   };
+   setResults(current=>({...current,[item.evaluationId]:integrity}));
+   const history=await request<Envelope<AuditRecord[]>>(path+"?limit=10");
+   setAuditHistory(current=>({...current,[item.evaluationId]:history.data}));
+   setNotice(`Audit verifikasi #${audit.verificationNo} tersimpan: ${statusLabels[audit.verificationStatus]??audit.verificationStatus}.`);
   }catch(e){setError(e instanceof Error?e.message:"Verifikasi bukti gagal dijalankan.");}
   finally{setBusyId(null);}
  }
@@ -93,8 +109,8 @@ export function PlantAnalysisIntegrityMonitoring({tenantId,role}:{tenantId:strin
  if(!canRead)return null;
  return <section className="plant-integrity-monitor" aria-labelledby="plant-integrity-heading">
   <div className="plant-integrity-heading">
-   <div><p className="eyebrow">PLANT ANALYSIS · A16</p><h3 id="plant-integrity-heading">Monitoring integritas bukti</h3>
-    <p className="muted">Indeks evaluasi tindak lanjut lintas siklus pada tenant aktif. Verifikasi dilakukan saat diminta, bukan dianggap otomatis selesai.</p></div>
+   <div><p className="eyebrow">PLANT ANALYSIS · A17</p><h3 id="plant-integrity-heading">Monitoring integritas dan jejak audit</h3>
+    <p className="muted">Indeks evaluasi tindak lanjut lintas siklus pada tenant aktif. Setiap verifikasi dijalankan ulang oleh A14 dan disimpan sebagai event audit immutable.</p></div>
    <button type="button" className="button-quiet" onClick={()=>void load()} disabled={loading||busyId!==null}>Muat ulang</button>
   </div>
   <div className="plant-integrity-metrics">
@@ -120,6 +136,17 @@ export function PlantAnalysisIntegrityMonitoring({tenantId,role}:{tenantId:strin
       </div>
       <p>{item.summary}</p>
       <small className="muted">Evaluasi {item.evaluationId.slice(0,8)} · Schema {item.evidenceSchemaVersion}</small>
+      {(auditHistory[item.evaluationId]??[]).length>0&&<div className="plant-integrity-checks">
+       <strong>Riwayat verifikasi · {(auditHistory[item.evaluationId]??[]).length} event</strong>
+       <ul>{(auditHistory[item.evaluationId]??[]).map(audit=><li key={audit.id}>
+        <span>#{audit.verificationNo} · {dateLabel(audit.verifiedAt)}</span>
+        <span>{statusLabels[audit.verificationStatus]??audit.verificationStatus}</span>
+       </li>)}</ul>
+       {(auditHistory[item.evaluationId]??[]).slice(0,3).map(audit=><div key={audit.id} className="plant-integrity-audit-hash">
+        <small>SHA-256 #{audit.verificationNo}: <code>{audit.auditHash}</code></small>
+        {audit.previousAuditHash&&<small>Prev: <code>{audit.previousAuditHash}</code></small>}
+       </div>)}
+      </div>}
       {result&&<div className="plant-integrity-checks">
        <strong>{result.checks.filter(check=>check.status==="pass").length} pemeriksaan lolos dari {result.checks.length}</strong>
        <ul>{result.checks.map(check=><li key={check.code}>
@@ -129,7 +156,7 @@ export function PlantAnalysisIntegrityMonitoring({tenantId,role}:{tenantId:strin
        {result.message&&<small className="muted">{result.message}</small>}
       </div>}
       <button type="button" disabled={busyId!==null} onClick={()=>void verify(item)}>
-       {busyId===item.evaluationId?"Memeriksa…":result?"Periksa ulang integritas":"Verifikasi integritas"}
+       {busyId===item.evaluationId?"Menyimpan…":result?"Verifikasi ulang & catat audit":"Verifikasi & catat audit"}
       </button>
      </article>;
     })}

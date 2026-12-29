@@ -404,3 +404,13 @@ Review records persist reviewer membership, role, rationale, selected candidate/
 - Does not infer integrity status for unchecked records; A14 remains the authoritative verifier.
 - Adds no database migration, grants, automatic repair, background polling, diagnosis or treatment automation.
 - Route inventory and authorization matrix updated; exact-head CI and owner review required.
+
+### A17 — Immutable Verification Audit Ledger — 2026-12-29
+
+- Adds migration `0064` for tenant-scoped append-only verification audit events.
+- Each event binds the exact immutable evaluation revision, A9 evidence hash/schema, verifier version, check outcomes, actor membership, timestamp and idempotency key.
+- PostgreSQL serializes concurrent verification events per evaluation and assigns monotonic verification numbers.
+- Database computes a SHA-256 hash chain using the previous event hash; runtime cannot UPDATE/DELETE/TRUNCATE.
+- Adds POST to re-run canonical A14 checks and persist the result; GET returns bounded per-evaluation history.
+- Adds API tests for verification, idempotent replay, sequential hash chaining and route isolation; schema smoke verifies FORCE RLS and least-privilege grants.
+- Exact-head API, database/RLS, web and disposable staging CI required. No production migration, merge or deployment.
