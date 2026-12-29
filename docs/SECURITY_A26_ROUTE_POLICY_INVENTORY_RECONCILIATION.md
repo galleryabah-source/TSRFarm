@@ -282,3 +282,13 @@ The operations integration test was extended with five additional denied-write p
 Stock balance is deliberately derived from the append-only movement ledger; no mutable `quantity_on_hand` column is assumed. The A26 JSON now links these assertions to route identities #7, #9, #10, #42 and #43.
 
 A26 explicit negative-test traceability is now **14/116 route identities (12.1%)**. This is a count of routes with a named negative-test assertion in the contract, not a global estimate of all test coverage. These latest integration changes remain subject to exact-commit CI.
+
+
+### Care-task media authorization denial tests
+
+The operations integration test now also checks two media endpoints:
+
+- Upload-intent creation: a viewer receives 403; the test compares upload-intent rows, media-asset rows and audit counts before/after.
+- Upload confirmation: a viewer receives 403; the test compares consumed-intent state, media-asset rows and audit counts before/after. The assigned field worker then proceeds through the existing successful confirmation flow.
+
+The A26 contract links these checks to route #52 and #53. Explicit negative-test traceability is now **16/116 route identities (13.8%)**. This is route-level traceability only; exact-commit API PostgreSQL integration CI remains the execution proof.
