@@ -18,6 +18,8 @@ export type WeatherContext = {
     precipitationSumMm: number | null;
   }>;
   reason: string | null;
+  rawPayload: Record<string, unknown> | null;
+  sourceUri: string;
 };
 
 type OpenMeteoResponse = {
@@ -38,6 +40,7 @@ type OpenMeteoResponse = {
 };
 
 const ATTRIBUTION = "Weather data by Open-Meteo (https://open-meteo.com/)";
+const SOURCE_URI = "https://api.open-meteo.com/v1/forecast";
 const CACHE_TTL_MS = 10 * 60 * 1000;
 const cache = new Map<string, { expiresAt: number; value: WeatherContext }>();
 
@@ -57,7 +60,9 @@ function unavailable(
     timezone: null,
     current: null,
     daily: [],
-    reason
+    reason,
+    rawPayload: null,
+    sourceUri: SOURCE_URI
   };
 }
 
@@ -77,7 +82,7 @@ export async function getWeatherContext(
   const cached = cache.get(cacheKey);
   if (cached && cached.expiresAt > Date.now()) return cached.value;
 
-  const url = new URL("https://api.open-meteo.com/v1/forecast");
+  const url = new URL(SOURCE_URI);
   url.search = new URLSearchParams({
     latitude: String(latitude),
     longitude: String(longitude),
@@ -137,7 +142,9 @@ export async function getWeatherContext(
         precipitationSumMm: numeric(rainfall[index])
       }] : []
     ),
-    reason: null
+    reason: null,
+    rawPayload: payload as Record<string, unknown>,
+    sourceUri: SOURCE_URI
   };
   cache.set(cacheKey, { expiresAt: Date.now() + CACHE_TTL_MS, value: result });
   if (cache.size > 500) {
