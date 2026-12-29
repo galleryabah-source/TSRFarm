@@ -680,15 +680,8 @@ export async function registerOperationsRoutes(app: FastifyInstance, pool: Pool)
                SELECT count(*)::integer AS entry_count
                FROM harvest_stock_movements m
                WHERE m.tenant_id=h.tenant_id AND m.planting_cycle_id=h.planting_cycle_id
-                 AND m.movement_type='receipt'
-                 AND NOT EXISTS (
-                   SELECT 1 FROM harvest_stock_lots l
-                   JOIN harvest_records hr ON hr.tenant_id=l.tenant_id
-                     AND hr.planting_cycle_id=l.planting_cycle_id AND hr.id=l.harvest_record_id
-                   WHERE l.tenant_id=m.tenant_id AND l.planting_cycle_id=m.planting_cycle_id
-                     AND l.id=m.stock_lot_id AND l.harvest_record_id=m.source_harvest_record_id
-                     AND hr.id=m.source_harvest_record_id
-                 )
+                 AND m.movement_type='receipt' AND m.source_harvest_record_id=h.id
+                 AND (sl.id IS NULL OR m.stock_lot_id<>sl.id)
              ) orphan_receipt_movement ON true
              LEFT JOIN LATERAL (
                SELECT count(*)::integer AS entry_count
