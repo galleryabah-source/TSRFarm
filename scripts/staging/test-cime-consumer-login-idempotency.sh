@@ -22,6 +22,11 @@ psql_consumer() {
   PGPASSWORD="$consumer_password" psql -X -v ON_ERROR_STOP=1 -h "$PGHOST" -p "$PGPORT" -U "$consumer_login" -d "$PGDATABASE" "$@"
 }
 
+cleanup_fixture() {
+  psql_admin -q -c "DELETE FROM tsrfarm.cime_care_task_completion_receipts WHERE event_id='$event_id'; DELETE FROM tsrfarm.cime_consumer_inbox WHERE event_id='$event_id';" >/dev/null 2>&1 || true
+}
+trap cleanup_fixture EXIT
+
 psql_admin <<SQL
 DO \$roles\$
 BEGIN
@@ -88,5 +93,4 @@ END
 \$assert_duplicate\$;
 SQL
 
-psql_admin -c "DELETE FROM tsrfarm.cime_care_task_completion_receipts WHERE event_id='$event_id'; DELETE FROM tsrfarm.cime_consumer_inbox WHERE event_id='$event_id';"
 echo "CIME consumer actual LOGIN, forced-RLS access, least privilege and duplicate receipt checks passed."
