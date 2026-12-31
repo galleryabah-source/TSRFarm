@@ -80,7 +80,7 @@ Inspection of `apps/api/test/devices.integration.test.ts` confirms the following
 - Invalidation rejects invalid reasons, is idempotent on replay, and writes exactly one audit event.
 - Page reads serialize with invalidation; a concurrent completion/invalidation race permits exactly one terminal transition and exactly one corresponding audit event.
 
-**Remaining source gap:** no explicit test was found for a distinct session creator identity that differs from the authorized tenant owner/device, nor for a bootstrap session that has expired by time. These must not be marked covered by the wrong-device or wrong-tenant tests. Add focused probes only after confirming the intended session ownership/expiry contract in the route implementation and schema.
+**Remaining source gap:** no explicit test was found for a distinct session creator identity that differs from the authorized tenant owner/device. Expiry enforcement is now directly exercised by a new deterministic source test, pending exact-head CI verification. Creator identity must not be marked as an authorization control unless the product contract explicitly defines it. Add focused probes only after confirming the intended session ownership/expiry contract in the route implementation and schema.
 
 
 ## 2D. Bootstrap ownership and expiry contract — schema review
@@ -95,7 +95,7 @@ Schema inspection confirms:
 
 **Important distinction:** `created_by` is nullable audit provenance, while `verified_device_id` is the explicit device binding. A creator-based authorization rule must not be invented from the existence of `created_by`. Before adding a wrong-creator test, the product contract must establish whether session access is bound to the verified device only, to the creator, or to both. Current evidence proves device binding, not creator authorization.
 
-**Expiry test design:** use a disposable integration fixture to set a newly created active session's `expires_at=now()-interval '1 second'`, then assert the intended API contract for item read and completion/invalidation, including no data exposure, no terminal mutation, and no extra audit event. Do not use a sleep-based 24-hour test. First verify the route SQL explicitly filters `expires_at > now()` for each operation; schema default alone does not prove enforcement.
+**Expiry enforcement verified in source:** item paging filters `expires_at>now()` in SQL; completion locks the session, checks the expiry timestamp before updating terminal state, and returns `BOOTSTRAP_SESSION_NOT_AVAILABLE` when expired. Invalidation intentionally does not require an unexpired session, allowing an administrator to invalidate a stale session. A deterministic integration probe has now been added to `devices.integration.test.ts`: it moves a fresh fixture's expiry into the past, asserts item paging returns 404 and completion returns 409, checks that no completion audit was added, and restores the fixture expiry for subsequent lifecycle assertions. This new test is not yet CI-verified; do not treat it as passed until the exact-head API workflow completes.
 
 ## 3. Required per-route evidence contract
 
