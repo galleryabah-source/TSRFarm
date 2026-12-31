@@ -25,11 +25,11 @@ AS $function$
     count(*) FILTER (WHERE e.status = 'delivered')::bigint,
     count(*) FILTER (WHERE e.status = 'dead_letter')::bigint,
     COALESCE(
-      floor(extract(epoch FROM clock_timestamp() - min(e.created_at)
+      floor(extract(epoch FROM statement_timestamp() - min(e.created_at)
         FILTER (WHERE e.status = 'queued'))), 0
     )::bigint,
     count(*) FILTER (
-      WHERE e.status = 'leased' AND e.lease_until <= clock_timestamp()
+      WHERE e.status = 'leased' AND e.lease_until <= statement_timestamp()
     )::bigint,
     COALESCE(sum(GREATEST(e.attempt - 1, 0)), 0)::bigint
   FROM tsrfarm.maintenance_outbox_events e;
