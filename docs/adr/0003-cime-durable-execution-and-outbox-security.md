@@ -424,3 +424,11 @@ All three services use a read-only root filesystem, non-root image user, dropped
 The consumer now exposes `/readyz`, which checks a real PostgreSQL query and returns 503 when the database is unavailable. `/healthz` remains process liveness only.
 
 The API workflow now validates Compose interpolation and topology using placeholder credentials. This is static configuration validation only. It does not yet prove that the three containers start together, that the supplied database logins have the intended grants, or that private HTTP transport is suitable for any environment beyond disposable local staging. Do not use this staging Compose file as a production manifest.
+
+## 17. CI finding — explicit staging transport opt-in in worker failure-injection tests
+
+The first Compose/readiness branch CI run passed database checks, web checks, API build/unit tests, browser sync E2E and container image build, but failed both API PostgreSQL integration and local staging rehearsal at the worker crash-window tests. The worker correctly rejected the test's loopback HTTP endpoint because the new guard requires `CIME_ALLOW_PRIVATE_HTTP_FOR_STAGING=true` in every non-production process that uses the explicit staging exception.
+
+Both disposable worker failure-injection scripts now set this opt-in flag for their localhost endpoint. The production guard remains unchanged: when `NODE_ENV=production`, the flag cannot permit HTTP. The test scripts use disposable localhost transport only and do not alter production network policy.
+
+The failing exact-head run was `d659aa3ddd658611f2c0c461a2534d103365ffaa`; corrections are in commits `efffe26c1b29e80f37ab40ab74982dd493610801` and `a831f9e0ae29826e31bed2f9c9a2f78cdff5eb35`. Fresh exact-head CI is required before treating crash-window/restart tests as passing with the new transport guard.
