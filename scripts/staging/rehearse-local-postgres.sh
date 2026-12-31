@@ -191,6 +191,8 @@ PGHOST=127.0.0.1 PGPORT="$HOST_PORT" PGUSER=postgres PGPASSWORD="$POSTGRES_PASSW
     bash "$ROOT_DIR/scripts/staging/test-cime-consumer-http-replay.sh"
   API_DIR="$API_DIR" PGHOST=127.0.0.1 PGPORT="$HOST_PORT" PGUSER=postgres PGPASSWORD="$POSTGRES_PASSWORD" PGDATABASE="$DB_NAME" \
     bash "$ROOT_DIR/scripts/staging/test-cime-worker-crash-window-replay.sh"
+  API_DIR="$API_DIR" PGHOST=127.0.0.1 PGPORT="$HOST_PORT" PGUSER=postgres PGPASSWORD="$POSTGRES_PASSWORD" PGDATABASE="$DB_NAME" \
+    bash "$ROOT_DIR/scripts/staging/test-cime-worker-restart-recovery.sh"
 )
 psql_admin "CREATE TABLE public.runtime_security_probe (id integer); REVOKE ALL ON public.runtime_security_probe FROM PUBLIC, app_runtime, app_runtime_ci;"
 docker exec -i \
