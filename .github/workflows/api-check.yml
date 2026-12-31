@@ -201,14 +201,6 @@ jobs:
           bash scripts/staging/test-cime-consumer-login-idempotency.sh
           bash scripts/staging/test-cime-worker-login-concurrency.sh
 
-      - name: Install API dependencies for CIME HTTP contract
-        run: npm ci --prefix apps/api --ignore-scripts --no-audit --no-fund
-
-      - name: Verify CIME consumer HTTP idempotency, conflict and persistence failure contract
-        env:
-          API_DIR: apps/api
-        run: bash scripts/staging/test-cime-consumer-http-contract.sh
-
       - name: Load encyclopedia candidate data
         run: |
           psql -v ON_ERROR_STOP=1 -f database/seeds/0001_indonesia_horticulture_starter.sql
@@ -219,6 +211,11 @@ jobs:
 
       - name: Install API dependencies
         run: npm ci --prefix apps/api --ignore-scripts --no-audit --no-fund
+
+      - name: Verify CIME consumer HTTP idempotency, conflict and persistence failure contract
+        env:
+          API_DIR: apps/api
+        run: bash scripts/staging/test-cime-consumer-http-contract.sh
 
       - name: Verify CIME consumer HTTP authentication and duplicate replay
         run: |
