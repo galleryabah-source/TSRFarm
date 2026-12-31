@@ -99,18 +99,27 @@ DECLARE
   v_inbox_id uuid;
   v_rejected boolean := false;
 BEGIN
-  SELECT id INTO v_inbox_id
-  FROM tsrfarm.cime_consumer_inbox
-  WHERE event_id='$event_id'::uuid;
+  INSERT INTO tsrfarm.cime_consumer_inbox
+    (event_id,idempotency_key,event_type,schema_version,payload)
+  VALUES
+    ('57000000-0000-4000-8000-000000000025',
+     'care_task.completed:57000000-0000-4000-8000-000000000026:57000000-0000-4000-8000-000000000027',
+     'care_task.completed',1,
+     jsonb_build_object(
+       'tenantId','57000000-0000-4000-8000-000000000026',
+       'plantingCycleId','57000000-0000-4000-8000-000000000028',
+       'careTaskId','57000000-0000-4000-8000-000000000027',
+       'correlationId','receipt-identity-negative-test'))
+  RETURNING id INTO v_inbox_id;
   BEGIN
     INSERT INTO tsrfarm.cime_care_task_completion_receipts
       (inbox_id,event_id,idempotency_key,tenant_id,planting_cycle_id,care_task_id)
     VALUES
-      (v_inbox_id,gen_random_uuid(),
-       'care_task.completed:57000000-0000-4000-8000-000000000099:57000000-0000-4000-8000-000000000098',
-       '57000000-0000-4000-8000-000000000099',
-       '57000000-0000-4000-8000-000000000097',
-       '57000000-0000-4000-8000-000000000098');
+      (v_inbox_id,'57000000-0000-4000-8000-000000000029',
+       'care_task.completed:57000000-0000-4000-8000-000000000026:57000000-0000-4000-8000-000000000027',
+       '57000000-0000-4000-8000-000000000026',
+       '57000000-0000-4000-8000-000000000028',
+       '57000000-0000-4000-8000-000000000027');
   EXCEPTION WHEN foreign_key_violation THEN
     v_rejected := true;
   END;
