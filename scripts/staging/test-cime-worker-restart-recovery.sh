@@ -53,6 +53,25 @@ export CIME_TEST_EVENT_ID="$event_id" CIME_TEST_TENANT_ID="$tenant_id" CIME_TEST
 ) > /tmp/tsrfarm-cime-consumer-restart.log 2>&1 &
 consumer_pid=$!
 
+consumer_ready=0
+for attempt in $(seq 1 100); do
+  if node -e "fetch('http://127.0.0.1:18092/healthz').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"; then
+    consumer_ready=1
+    break
+  fi
+  if ! kill -0 "$consumer_pid" 2>/dev/null; then
+    cat /tmp/tsrfarm-cime-consumer-restart.log >&2
+    echo "CIME consumer exited before becoming ready." >&2
+    exit 1
+  fi
+  sleep 0.1
+done
+if [[ "$consumer_ready" -ne 1 ]]; then
+  cat /tmp/tsrfarm-cime-consumer-restart.log >&2
+  echo "CIME consumer did not become ready before worker start." >&2
+  exit 1
+fi
+
 start_worker() {
   (
     cd "$API_DIR"
@@ -73,7 +92,7 @@ for attempt in $(seq 1 100); do
   kill -0 "$consumer_pid" 2>/dev/null || { cat /tmp/tsrfarm-cime-consumer-restart.log >&2; exit 1; }
   sleep 0.1
 done
-[[ "$status" == "leased:1:1" ]] || { echo "Worker A did not reach durable consumer receipt under lease 1." >&2; exit 1; }
+[[ "$status" == "leased:1:1" ]] || { cat /tmp/tsrfarm-cime-worker-restart.log >&2; cat /tmp/tsrfarm-cime-consumer-restart.log >&2; echo "Worker A did not reach durable consumer receipt under lease 1 (observed: $status)." >&2; exit 1; }
 
 # Simulate an abrupt process crash after the consumer commit and before ACK.
 kill -KILL "$worker_pid"
