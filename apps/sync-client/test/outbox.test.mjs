@@ -32,8 +32,8 @@ test("transport failure defers all pending operations for retry", async () => {
   const records = new Map([["a",{operationId:"a",status:"pending",attempts:0,nextAttemptAt:0,createdAt:1}]]);
   const outbox = {
     async pending(){ return [...records.values()]; },
-    async acknowledge(){},
-    async defer(id,nextAttemptAt,lastError){ records.set(id,{...records.get(id),attempts:1,nextAttemptAt,lastError}); },
+    async acknowledge(){ return true; },
+    async defer(id,nextAttemptAt,lastError){ records.set(id,{...records.get(id),attempts:1,nextAttemptAt,lastError}); return true; },
     async enqueue(item){ records.set(item.operationId,item); }
   };
   const result=await flushOutbox(outbox,async()=>{throw new Error("offline");},100,25);
@@ -72,8 +72,8 @@ test("unknown acknowledgement defers the whole batch without accepting known ope
   ]);
   const outbox = {
     async pending(){ return [...records.values()]; },
-    async acknowledge(id,ack){ records.set(id,{...records.get(id),status:ack.status}); },
-    async defer(id,nextAttemptAt,lastError){ records.set(id,{...records.get(id),status:"pending",attempts:records.get(id).attempts+1,nextAttemptAt,lastError}); },
+    async acknowledge(id,ack){ records.set(id,{...records.get(id),status:ack.status}); return true; },
+    async defer(id,nextAttemptAt,lastError){ records.set(id,{...records.get(id),status:"pending",attempts:records.get(id).attempts+1,nextAttemptAt,lastError}); return true; },
     async enqueue(item){ records.set(item.operationId,item); }
   };
   const result=await flushOutbox(outbox,async()=>[
