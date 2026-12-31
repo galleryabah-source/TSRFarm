@@ -247,3 +247,25 @@ The isolated branch now contains a worker process (apps/api/src/cime-worker.ts) 
 - The dispatcher database smoke test separately verifies stale-generation ACK rejection, current-generation ACK success, post-ACK failure rejection, bounded retry and dead-letter audit.
 
 CI evidence for commit 07451a797d94115725bd2d9ffb47b4b22e7f9a45: API checks, database checks and local disposable PostgreSQL staging rehearsal all completed successfully. This is not production deployment evidence and does not authorize enabling new event types or production secrets.
+
+## 14. CIME care-task event path acceptance reconciliation — 2026-12-31
+
+This section supersedes the end-to-end gap and acceptance-gate statements in section 13 for the single `care_task.completed` schema-version-1 path only. Historical sections remain as dated implementation history.
+
+### Verified on the isolated feature branch
+
+For commit `a0a54975c169e5cd5d273c5bd1ad3fc55b2c503f`, GitHub Actions completed successfully:
+
+- API checks: API build/test, PostgreSQL integration, container image build and browser sync E2E all succeeded.
+- Database checks: PostgreSQL migration/RLS and PostGIS capability smoke both succeeded.
+- Local staging rehearsal: disposable PostgreSQL rehearsal succeeded.
+
+The passing API PostgreSQL integration includes the producer collision probe. Its transaction sets the tenant RLS context, alters the existing event payload identity only inside a transaction, verifies the producer rejects the mismatched planting-cycle identity with SQLSTATE `23505`, then rolls back and confirms the canonical event remains intact.
+
+The care-task completion route locks the task row with `FOR UPDATE`, checks assignment and allowed source states, updates completion state, writes the care-task activity and audit record, then invokes the restricted producer within the same tenant transaction. A producer failure therefore rolls back the business transition and its accompanying records. Concurrent completion requests serialize on the task row; the second request observes a terminal state and is rejected rather than creating a second completion event.
+
+The worker/consumer crash-window rehearsal previously passed on commit `07451a797d94115725bd2d9ffb47b4b22e7f9a45`: the consumer committed inbox and receipt, deliberately dropped the first response, worker retried, consumer deduplicated, and worker ACKed using the reclaimed lease generation. The rehearsal asserted one inbox row, one receipt, attempt 2, generation 2 and delivered outbox status.
+
+### Scope and remaining limitations
+
+This evidence accepts one narrow CIME event path in disposable CI only. It does not establish production deployment readiness, production secret provisioning, operational alerting/monitoring, backup/restore certification, or correctness of additional event types. No production credentials or deployment are authorized. Keep the event allowlist restricted to `care_task.completed` schema version 1 until each additional producer/consumer contract receives its own authorization, migration, isolation tests and failure-window evidence.
