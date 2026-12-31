@@ -150,6 +150,15 @@ const server = createServer(async (request, response) => {
     send(response, 200, { status: "ok", service: "tsrfarm-cime-event-consumer" });
     return;
   }
+  if (request.method === "GET" && request.url === "/readyz") {
+    try {
+      await pool.query("SELECT 1");
+      send(response, 200, { status: "ready", service: "tsrfarm-cime-event-consumer" });
+    } catch {
+      send(response, 503, { status: "not_ready", service: "tsrfarm-cime-event-consumer" });
+    }
+    return;
+  }
   if (request.method !== "POST" || request.url !== "/events") {
     send(response, 404, { error: "NOT_FOUND" });
     return;
