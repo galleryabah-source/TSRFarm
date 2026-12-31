@@ -184,7 +184,15 @@ psql_file "database/tests/tenant_rls_catalog_smoke.sql"
 PGHOST=127.0.0.1 PGPORT="$HOST_PORT" PGUSER=postgres PGPASSWORD="$POSTGRES_PASSWORD" PGDATABASE="$DB_NAME" \
   bash "$ROOT_DIR/scripts/staging/test-cime-worker-login-concurrency.sh"
 PGHOST=127.0.0.1 PGPORT="$HOST_PORT" PGUSER=postgres PGPASSWORD="$POSTGRES_PASSWORD" PGDATABASE="$DB_NAME" \
+  bash "$ROOT_DIR/scripts/staging/test-cime-outbox-login-concurrency.sh"
+PGHOST=127.0.0.1 PGPORT="$HOST_PORT" PGUSER=postgres PGPASSWORD="$POSTGRES_PASSWORD" PGDATABASE="$DB_NAME" \
   bash "$ROOT_DIR/scripts/staging/test-cime-consumer-login-idempotency.sh"
+printf '\n[5b/8] Rehearsing isolated API, CIME worker and consumer containers\n'
+TSRFARM_API_DATABASE_URL="postgresql://app_runtime_ci:ci-only-not-for-production@host.docker.internal:$HOST_PORT/$DB_NAME" \
+TSRFARM_CIME_WORKER_DATABASE_URL="postgresql://cime_outbox_worker_ci:ci-only-not-for-production@host.docker.internal:$HOST_PORT/$DB_NAME" \
+TSRFARM_CIME_CONSUMER_DATABASE_URL="postgresql://cime_event_consumer_ci:ci-only-not-for-production@host.docker.internal:$HOST_PORT/$DB_NAME" \
+DATABASE_SSL=false \
+  bash "$ROOT_DIR/scripts/staging/rehearse-cime-compose-runtime.sh"
 (
   cd "$API_DIR"
   npm ci --ignore-scripts --no-audit --no-fund
