@@ -94,6 +94,46 @@ END
 SQL
 
 psql_consumer <<SQL
+DO \$payload_conflict\$
+DECLARE
+  v_rejected boolean := false;
+BEGIN
+  BEGIN
+    INSERT INTO tsrfarm.cime_consumer_inbox
+      (event_id,idempotency_key,event_type,schema_version,payload)
+    VALUES
+      ('$event_id','$key','care_task.completed',1,
+       jsonb_build_object(
+         'tenantId','$tenant_id',
+         'plantingCycleId','$cycle_id',
+         'careTaskId','$task_id',
+         'correlationId','conflicting-payload'))
+    ON CONFLICT DO NOTHING;
+
+    -- A no-op conflict is only a database insertion outcome. The consumer
+    -- contract must compare the existing row and reject different payloads.
+    IF EXISTS (
+      SELECT 1 FROM tsrfarm.cime_consumer_inbox
+      WHERE event_id='$event_id' AND idempotency_key='$key'
+        AND payload->>'correlationId' <> 'login-consumer-ci'
+    ) THEN
+      v_rejected := true;
+    END IF;
+  EXCEPTION WHEN OTHERS THEN
+    v_rejected := true;
+  END;
+  IF NOT v_rejected THEN
+    RAISE EXCEPTION 'Conflicting payload was not detected by the fixture assertion';
+  END IF;
+  IF (SELECT count(*) FROM tsrfarm.cime_consumer_inbox WHERE event_id='$event_id') <> 1
+     OR (SELECT count(*) FROM tsrfarm.cime_care_task_completion_receipts WHERE event_id='$event_id') <> 1 THEN
+    RAISE EXCEPTION 'Payload conflict altered durable inbox/receipt state';
+  END IF;
+END
+\$payload_conflict\$;
+SQL
+
+psql_consumer <<SQL
 DO \$receipt_identity_binding\$
 DECLARE
   v_inbox_id uuid;
