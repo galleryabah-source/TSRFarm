@@ -26,6 +26,32 @@ BEGIN
   ) THEN
     RAISE EXCEPTION 'CIME reconciliation found an inbox row without its matching outbox event';
   END IF;
+
+  IF EXISTS (
+    SELECT 1
+    FROM tsrfarm.cime_consumer_inbox inbox
+    JOIN tsrfarm.maintenance_outbox_events outbox ON outbox.id=inbox.event_id
+    WHERE inbox.event_type <> outbox.event_type
+       OR inbox.schema_version <> outbox.schema_version
+       OR inbox.payload IS DISTINCT FROM outbox.payload
+  ) THEN
+    RAISE EXCEPTION 'CIME reconciliation found an inbox/outbox event contract or payload mismatch';
+  END IF;
+
+  IF EXISTS (
+    SELECT 1
+    FROM tsrfarm.maintenance_outbox_events outbox
+    LEFT JOIN tsrfarm.cime_consumer_inbox inbox
+      ON inbox.event_id=outbox.id AND inbox.idempotency_key=outbox.idempotency_key
+    LEFT JOIN tsrfarm.cime_care_task_completion_receipts receipt
+      ON receipt.event_id=outbox.id AND receipt.inbox_id=inbox.id
+     AND receipt.idempotency_key=outbox.idempotency_key
+    WHERE outbox.event_type='care_task.completed'
+      AND outbox.status='delivered'
+      AND (inbox.id IS NULL OR receipt.id IS NULL)
+  ) THEN
+    RAISE EXCEPTION 'CIME reconciliation found a delivered care-task event without its durable inbox and receipt';
+  END IF;
 END;
 $baseline$;
 
