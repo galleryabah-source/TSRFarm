@@ -182,6 +182,9 @@ jobs:
           psql -v ON_ERROR_STOP=1 -f database/tests/cime_outbox_dispatcher_smoke.sql
           psql -v ON_ERROR_STOP=1 -f database/tests/cime_consumer_inbox_smoke.sql
           bash scripts/staging/test-cime-consumer-login-idempotency.sh
+
+      - name: Verify CIME consumer HTTP idempotency, conflict and persistence failure contract
+        run: bash scripts/staging/test-cime-consumer-http-contract.sh
           psql -v ON_ERROR_STOP=1 -f database/tests/observation_media_assets_smoke.sql
           psql -v ON_ERROR_STOP=1 -f database/tests/plant_health_cases_smoke.sql
           psql -v ON_ERROR_STOP=1 -f database/tests/plant_health_effectiveness_followups_smoke.sql
