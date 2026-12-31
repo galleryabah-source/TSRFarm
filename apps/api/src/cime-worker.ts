@@ -29,8 +29,13 @@ if (!connectionString) throw new Error("DATABASE_URL wajib diatur untuk CIME wor
 if (!deliveryUrl) throw new Error("CIME_OUTBOX_DELIVERY_URL wajib diatur.");
 if (!deliveryToken || deliveryToken.length < 32) throw new Error("CIME_OUTBOX_DELIVERY_TOKEN minimal 32 karakter wajib diatur.");
 const endpoint = new URL(deliveryUrl);
-if (endpoint.protocol !== "https:" && !(process.env.NODE_ENV !== "production" && endpoint.hostname === "127.0.0.1" && endpoint.protocol === "http:")) {
-  throw new Error("CIME delivery endpoint wajib menggunakan HTTPS (HTTP localhost hanya untuk development).");
+const allowPrivateHttpForDisposableStaging =
+  process.env.NODE_ENV !== "production" &&
+  process.env.CIME_ALLOW_PRIVATE_HTTP_FOR_STAGING === "true" &&
+  endpoint.protocol === "http:" &&
+  (endpoint.hostname === "cime-consumer" || endpoint.hostname === "127.0.0.1");
+if (endpoint.protocol !== "https:" && !allowPrivateHttpForDisposableStaging) {
+  throw new Error("CIME delivery endpoint wajib HTTPS; HTTP hanya boleh diaktifkan eksplisit untuk disposable staging.");
 }
 if (!Number.isInteger(pollMs) || pollMs < 250 || pollMs > 60_000) throw new Error("CIME_OUTBOX_POLL_MS tidak valid.");
 if (!Number.isInteger(batchSize) || batchSize < 1 || batchSize > 10) throw new Error("CIME_OUTBOX_BATCH_SIZE harus 1–10.");
