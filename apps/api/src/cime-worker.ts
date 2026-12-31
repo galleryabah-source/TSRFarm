@@ -146,13 +146,20 @@ async function pollOnce(): Promise<void> {
   active = true;
   try {
     if (Date.now() - lastMetricsLogAt >= 60_000) {
-      const metrics = await pool.query(
-        "SELECT * FROM tsrfarm.cime_get_outbox_operational_metrics()"
-      );
-      if (metrics.rows[0]) {
-        log("info", "Outbox operational metrics.", metrics.rows[0] as Record<string, unknown>);
-      }
       lastMetricsLogAt = Date.now();
+      try {
+        const metrics = await pool.query(
+          "SELECT * FROM tsrfarm.cime_get_outbox_operational_metrics()"
+        );
+        if (metrics.rows[0]) {
+          log("info", "Outbox operational metrics.", metrics.rows[0] as Record<string, unknown>);
+        }
+      } catch (error) {
+        // Observability must never prevent delivery or lease recovery.
+        log("warn", "Could not read outbox operational metrics.", {
+          error: error instanceof Error ? error.message : "Unknown metrics error."
+        });
+      }
     }
     const claimed = await pool.query<OutboxEvent>(
       "SELECT * FROM tsrfarm.cime_claim_outbox_events($1::integer, 600)",
