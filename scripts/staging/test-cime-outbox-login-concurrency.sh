@@ -108,4 +108,28 @@ BEGIN
 END
 \$assert_completion\$;"
 
-echo "CIME outbox LOGIN identity, concurrent claim and owner-fenced acknowledgement checks passed."
+
+# Reclaim one event with a second actual LOGIN after lease expiry. The first
+# worker's generation must be fenced even though it still has a live session.
+reclaim_key="ci-outbox-login-reclaim-$(cat /proc/sys/kernel/random/uuid)"
+reclaim_id="$(psql_admin -Atqc "INSERT INTO tsrfarm.maintenance_outbox_events(event_type,aggregate_type,aggregate_id,idempotency_key,payload,status,attempt,max_attempts,available_at) VALUES ('ci.outbox.login_reclaim','ci_test','login-reclaim','$reclaim_key',jsonb_build_object('correlationId','ci-outbox-login-reclaim'),'queued',0,3,clock_timestamp()) RETURNING id")"
+first_claim="$(psql_worker "$worker_one" -Atqc "SELECT event_id||'|'||lease_generation FROM tsrfarm.cime_claim_outbox_events(1,60) WHERE event_id='$reclaim_id'::uuid")"
+[[ -n "$first_claim" ]] || { echo "First LOGIN worker did not claim reclaim fixture" >&2; exit 1; }
+IFS='|' read -r reclaim_event first_generation <<< "$first_claim"
+psql_admin -q -c "UPDATE tsrfarm.maintenance_outbox_events SET lease_until=clock_timestamp()-interval '1 second' WHERE id='$reclaim_id'::uuid"
+second_claim="$(psql_worker "$worker_two" -Atqc "SELECT event_id||'|'||lease_generation FROM tsrfarm.cime_claim_outbox_events(1,60) WHERE event_id='$reclaim_id'::uuid")"
+[[ -n "$second_claim" ]] || { echo "Second LOGIN worker did not reclaim expired lease" >&2; exit 1; }
+IFS='|' read -r reclaimed_event second_generation <<< "$second_claim"
+[[ "$reclaimed_event" == "$reclaim_event" && "$second_generation" -gt "$first_generation" ]] || {
+  echo "Reclaimed lease did not advance fencing generation" >&2; exit 1;
+}
+stale_ack="$(psql_worker "$worker_one" -Atqc "SELECT tsrfarm.cime_ack_outbox_event('$reclaim_id'::uuid,$first_generation::bigint)")"
+[[ "$stale_ack" == "f" ]] || { echo "Stale LOGIN worker unexpectedly ACKed reclaimed lease" >&2; exit 1; }
+current_ack="$(psql_worker "$worker_two" -Atqc "SELECT tsrfarm.cime_ack_outbox_event('$reclaim_id'::uuid,$second_generation::bigint)")"
+[[ "$current_ack" == "t" ]] || { echo "Current LOGIN lease owner could not ACK reclaimed event" >&2; exit 1; }
+final_status="$(psql_admin -Atqc "SELECT status||':'||attempt::text||':'||lease_generation::text FROM tsrfarm.maintenance_outbox_events WHERE id='$reclaim_id'::uuid")"
+[[ "$final_status" == "delivered:2:$second_generation" ]] || {
+  echo "Unexpected reclaimed event terminal state: $final_status" >&2; exit 1;
+}
+
+echo "CIME outbox LOGIN identity, concurrent claim, lease reclaim, stale-generation rejection and current-owner ACK checks passed."
