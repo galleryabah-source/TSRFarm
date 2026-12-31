@@ -14,7 +14,9 @@ task_id="57000000-0000-4000-8000-000000000044"
 key="care_task.completed:$tenant_id:$task_id"
 consumer_pid=""
 worker_pid=""
-API_DIR="${API_DIR:-apps/api}"
+if [[ -z "${API_DIR:-}" ]]; then
+  if [[ -d apps/api ]]; then API_DIR="apps/api"; else API_DIR="."; fi
+fi
 
 psql_admin() { PGPASSWORD="$PGPASSWORD" psql -X -v ON_ERROR_STOP=1 -h "$PGHOST" -p "$PGPORT" -U "$PGUSER" -d "$PGDATABASE" "$@"; }
 cleanup() {
