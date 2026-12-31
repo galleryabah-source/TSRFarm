@@ -1401,8 +1401,8 @@ test("agricultural operations enforce role, assignment, cycle integrity and offl
     try{
       await producerCollisionClient.query("BEGIN");
       await producerCollisionClient.query(
-        "UPDATE tsrfarm.maintenance_outbox_events SET event_type='ci.conflicting.event' WHERE idempotency_key=$1",
-        [`care_task.completed:${tenantId}:${taskId}`]
+        "UPDATE tsrfarm.maintenance_outbox_events SET payload=jsonb_set(payload,'{plantingCycleId}',to_jsonb($2::text)) WHERE idempotency_key=$1",
+        [`care_task.completed:${tenantId}:${taskId}`,"57000000-0000-4000-8000-000000000099"]
       );
       await assert.rejects(
         producerCollisionClient.query(
