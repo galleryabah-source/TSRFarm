@@ -176,20 +176,21 @@ jobs:
           psql -v ON_ERROR_STOP=1 -f database/migrations/0058_cime_producer_idempotency_collision_guard.sql
           psql -v ON_ERROR_STOP=1 -f database/migrations/0059_cime_outbox_operational_metrics.sql
           psql -v ON_ERROR_STOP=1 -f database/migrations/0060_cime_receipt_inbox_identity_binding.sql
+        run: |
           psql -v ON_ERROR_STOP=1 -f database/tests/production_costing_policy_smoke.sql
           psql -v ON_ERROR_STOP=1 -f database/tests/costing_decision_evidence_smoke.sql
           psql -v ON_ERROR_STOP=1 -f database/tests/costing_run_snapshot_registry_smoke.sql
           psql -v ON_ERROR_STOP=1 -f database/tests/cime_outbox_dispatcher_smoke.sql
           psql -v ON_ERROR_STOP=1 -f database/tests/cime_consumer_inbox_smoke.sql
           bash scripts/staging/test-cime-consumer-login-idempotency.sh
-
-      - name: Install API dependencies for CIME HTTP contract
-        run: npm ci --prefix apps/api --ignore-scripts --no-audit --no-fund
-
-      - name: Verify CIME consumer HTTP idempotency, conflict and persistence failure contract
-        env:
+          
+                - name: Install API dependencies for CIME HTTP contract
+                  run: npm ci --prefix apps/api --ignore-scripts --no-audit --no-fund
+          
+                - name: Verify CIME consumer HTTP idempotency, conflict and persistence failure contract
+                  env:
           API_DIR: apps/api
-        run: bash scripts/staging/test-cime-consumer-http-contract.sh
+                  run: bash scripts/staging/test-cime-consumer-http-contract.sh
           psql -v ON_ERROR_STOP=1 -f database/tests/observation_media_assets_smoke.sql
           psql -v ON_ERROR_STOP=1 -f database/tests/plant_health_cases_smoke.sql
           psql -v ON_ERROR_STOP=1 -f database/tests/plant_health_effectiveness_followups_smoke.sql
@@ -208,6 +209,14 @@ jobs:
           psql -v ON_ERROR_STOP=1 -f database/tests/observation_historical_growth_stage_smoke.sql
           psql -v ON_ERROR_STOP=1 -f database/tests/versioned_care_templates_smoke.sql
           bash scripts/staging/test-cime-worker-login-concurrency.sh
+
+      - name: Install API dependencies for CIME HTTP contract
+        run: npm ci --prefix apps/api --ignore-scripts --no-audit --no-fund
+
+      - name: Verify CIME consumer HTTP idempotency, conflict and persistence failure contract
+        env:
+          API_DIR: apps/api
+        run: bash scripts/staging/test-cime-consumer-http-contract.sh
 
       - name: Load encyclopedia candidate data
         run: |
