@@ -163,6 +163,7 @@ for test_file in \
   cime_monitor_worker_smoke.sql \
   cime_outbox_dispatcher_smoke.sql \
   cime_consumer_inbox_smoke.sql \
+  cime_event_reconciliation_smoke.sql \
   production_costing_policy_smoke.sql \
   costing_decision_evidence_smoke.sql \
   costing_run_snapshot_registry_smoke.sql; do
