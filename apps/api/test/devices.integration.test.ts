@@ -819,7 +819,7 @@ test("shared sync device enrollment, assignment, credential rotation and revocat
       "SELECT count(*)::int AS count FROM audit_logs WHERE tenant_id=$1 AND resource_type='sync_bootstrap_session' AND resource_id=$2 AND action='sync_bootstrap.completed'",
       [tenantId, bootstrapSessionId]
     );
-    await tenantQuery(
+    await fixturePool.query(
       "UPDATE sync_bootstrap_sessions SET expires_at=now()-interval '1 second' WHERE tenant_id=$1 AND id=$2 AND completed_at IS NULL AND invalidated_at IS NULL",
       [tenantId, bootstrapSessionId]
     );
@@ -847,7 +847,7 @@ test("shared sync device enrollment, assignment, credential rotation and revocat
     );
     assert.equal(expiredBootstrapAuditAfter.rows[0]?.count, expiredBootstrapAuditBefore.rows[0]?.count,
       "expired bootstrap completion must not append a completion audit");
-    await tenantQuery(
+    await fixturePool.query(
       "UPDATE sync_bootstrap_sessions SET expires_at=now()+interval '24 hours' WHERE tenant_id=$1 AND id=$2 AND completed_at IS NULL AND invalidated_at IS NULL",
       [tenantId, bootstrapSessionId]
     );
