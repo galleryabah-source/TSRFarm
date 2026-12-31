@@ -1,6 +1,6 @@
 # CIME Durable Execution and Outbox Security Design
 
-**Status:** Database protocol implemented through migrations 0023–0025 and 0049; one transactional care-task completion producer is implemented in migration 0056 and integrated into the API. Worker application runtime and idempotent consumers remain unproven  
+**Status:** Database protocol implemented through migrations 0023–0025 and 0049; transactional care-task completion producer implemented in migration 0056; isolated worker and consumer runtimes implemented and validated by disposable PostgreSQL CI, including HTTP authentication, duplicate replay, response-loss crash window, lease reclaim and fenced ACK. Production rollout remains approval-gated  
 **Date:** 2026-12-19  
 **Scope:** Platform-level CIME job execution, worker isolation, event dispatch and auditability  
 **Related:** ADR 0002, `docs/CONTINUOUS_MAINTENANCE_STRATEGY.md`, migrations 0001–0023
@@ -159,7 +159,7 @@ Production deployment, migration, data repair/deletion, security changes, retent
 7. Start with monitor-only workers; add quarantined knowledge ingestion next.
 8. Enable branch/PR repair proposals only after review; keep production adapters approval-gated.
 
-**Current gate:** migration 0023 is schema groundwork only. No atomic claim/heartbeat/fencing functions, worker capability roles, worker service, production credential or deployment adapter has been introduced. The database CI and disposable rehearsal must pass before this schema stage is accepted.
+**Current gate (reconciled 2026-12-31):** schema groundwork has been extended by migrations 0024, 0025, 0049, 0056 and 0057. The outbox dispatcher protocol, capability roles, worker and consumer runtimes, and one care_task.completed event path are implemented. Disposable PostgreSQL CI validates worker/consumer LOGIN isolation, concurrent claim fencing, consumer authentication and idempotency, response loss after consumer commit, redelivery, and successful ACK using the reclaimed lease generation. This evidence applies only to the isolated feature branch and CI environment; production credentials, production deployment, additional event types and broader CIME job orchestration remain out of scope and approval-gated.
 
 
 ## 10. Implemented schema foundation — migration 0023
@@ -235,3 +235,15 @@ The offline sync route reviewed for the 2026-12-29 evidence snapshot persists ob
 CIME must remain classified as **database protocol implemented; end-to-end runtime incomplete** until the gaps above have implementation and automated evidence. Any producer contract must define event type, schema version, aggregate identity, idempotency key, payload minimization, consumer authorization and transaction boundary before code is added. Tenant identifiers and business payloads must not be exposed to a platform worker without a separately reviewed tenant-scoped capability.
 
 No production credentials, deployment adapter, production migration or deployment is authorized by this status reconciliation.
+
+## 12. Runtime implementation and disposable crash-window evidence — 2026-12-31
+
+The isolated branch now contains a worker process (apps/api/src/cime-worker.ts) and an HTTP consumer (apps/api/src/cime-consumer.ts) for the single approved event type, care_task.completed, schema version 1.
+
+- The worker uses a dedicated LOGIN inheriting only cime_monitor_worker; it has function-only outbox access, bounded polling/batch/timeouts, HTTPS delivery outside development localhost, bearer authentication, retry classification and generation-fenced ACK/failure calls.
+- The consumer uses a dedicated LOGIN inheriting only cime_event_consumer; it has INSERT/SELECT access to its durable inbox and receipt tables, with forced RLS on tenant-owned receipts and a narrowly scoped service policy.
+- Inbox and care-task completion receipt are committed in one PostgreSQL transaction. A replay with identical event identity and payload is acknowledged as duplicate; a conflicting payload under an existing event/idempotency key is rejected.
+- The disposable crash-window rehearsal deliberately drops the first HTTP response after the consumer commits. The worker retries delivery; the consumer records no second receipt; the worker ACKs using the reclaimed lease generation. The test asserts delivered state, attempt 2, lease generation 2, one inbox row and one receipt row.
+- The dispatcher database smoke test separately verifies stale-generation ACK rejection, current-generation ACK success, post-ACK failure rejection, bounded retry and dead-letter audit.
+
+CI evidence for commit 07451a797d94115725bd2d9ffb47b4b22e7f9a45: API checks, database checks and local disposable PostgreSQL staging rehearsal all completed successfully. This is not production deployment evidence and does not authorize enabling new event types or production secrets.
