@@ -106,4 +106,47 @@ BEGIN
 END;
 $idempotency$;
 
+DO $atomic_persistence$
+DECLARE
+  v_event uuid := '57000000-0000-4000-8000-000000000031';
+  v_inbox uuid;
+  v_failed boolean := false;
+BEGIN
+  BEGIN
+    INSERT INTO tsrfarm.cime_consumer_inbox
+      (event_id,idempotency_key,event_type,schema_version,payload)
+    VALUES
+      (v_event,
+       'care_task.completed:57000000-0000-4000-8000-000000000032:57000000-0000-4000-8000-000000000033',
+       'care_task.completed',1,
+       jsonb_build_object(
+         'tenantId','57000000-0000-4000-8000-000000000032',
+         'plantingCycleId','57000000-0000-4000-8000-000000000034',
+         'careTaskId','57000000-0000-4000-8000-000000000033',
+         'correlationId','atomic-persistence-negative-test'))
+    RETURNING id INTO v_inbox;
+
+    -- Deliberately reference a different event. The FK violation must roll
+    -- back the preceding inbox insert in the same consumer transaction.
+    INSERT INTO tsrfarm.cime_care_task_completion_receipts
+      (inbox_id,event_id,idempotency_key,tenant_id,planting_cycle_id,care_task_id)
+    VALUES
+      (v_inbox,'57000000-0000-4000-8000-000000000035',
+       'care_task.completed:57000000-0000-4000-8000-000000000032:57000000-0000-4000-8000-000000000033',
+       '57000000-0000-4000-8000-000000000032',
+       '57000000-0000-4000-8000-000000000034',
+       '57000000-0000-4000-8000-000000000033');
+  EXCEPTION WHEN foreign_key_violation THEN
+    v_failed := true;
+  END;
+
+  IF NOT v_failed THEN
+    RAISE EXCEPTION 'Invalid receipt identity unexpectedly committed';
+  END IF;
+  IF EXISTS (SELECT 1 FROM tsrfarm.cime_consumer_inbox WHERE event_id=v_event) THEN
+    RAISE EXCEPTION 'Inbox insert survived failed receipt persistence; consumer transaction is not atomic';
+  END IF;
+END;
+$atomic_persistence$;
+
 ROLLBACK;
