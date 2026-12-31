@@ -219,6 +219,9 @@ jobs:
       - name: Verify CIME worker crash-window replay and fenced ACK
         run: bash scripts/staging/test-cime-worker-crash-window-replay.sh
 
+      - name: Verify CIME worker restart recovery after lease expiry
+        run: bash scripts/staging/test-cime-worker-restart-recovery.sh
+
 
       - name: Run API against PostgreSQL with no AI provider configured
         run: npm --prefix apps/api test
