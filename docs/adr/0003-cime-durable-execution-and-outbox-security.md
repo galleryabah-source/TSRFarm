@@ -432,3 +432,18 @@ The first Compose/readiness branch CI run passed database checks, web checks, AP
 Both disposable worker failure-injection scripts now set this opt-in flag for their localhost endpoint. The production guard remains unchanged: when `NODE_ENV=production`, the flag cannot permit HTTP. The test scripts use disposable localhost transport only and do not alter production network policy.
 
 The failing exact-head run was `d659aa3ddd658611f2c0c461a2534d103365ffaa`; corrections are in commits `efffe26c1b29e80f37ab40ab74982dd493610801` and `a831f9e0ae29826e31bed2f9c9a2f78cdff5eb35`. Fresh exact-head CI is required before treating crash-window/restart tests as passing with the new transport guard.
+
+## 18. Transport-guard correction verified by exact-head CI — 2026-12-31
+
+The corrected commit `01f174205bb0cfaee04a3239359e17ba9cb7e54a` completed all pull_request workflows successfully:
+
+| Workflow | Run ID | Result |
+|---|---:|---|
+| API checks | 52904244347 | success |
+| Local staging rehearsal | 52904244453 | success |
+| Web Application Checks | 52904244419 | success |
+| Database checks | 52904244432 | success |
+
+The API jobs passed: API PostgreSQL integration (including CIME consumer HTTP contract, crash-window replay and worker restart recovery), API build/unit tests, container image build plus Compose static validation, and browser sync E2E. The disposable PostgreSQL rehearsal also passed.
+
+This verifies the explicit private-HTTP staging opt-in correction and the new readiness/Compose configuration validation at this exact branch head. It does not establish that the three services were started together through Compose: the workflow currently validates Compose configuration statically and separately executes the worker/consumer failure-injection scripts as local Node processes. A full Compose runtime rehearsal with distinct database logins and network isolation remains OPEN. Production deployment and production secret provisioning remain unapproved.
