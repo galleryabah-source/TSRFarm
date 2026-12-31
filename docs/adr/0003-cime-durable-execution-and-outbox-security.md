@@ -341,3 +341,12 @@ The test then requires the worker to drain and exit, and verifies the outbox is 
 This closes the in-flight HTTP shutdown acceptance case for the tested response-delay path. It does not prove all network partitions or PostgreSQL failover scenarios. In particular, database connection interruption during claim/ACK and recovery after server-side connection termination remain separate tests. The lease-reclaim test uses two actual LOGIN roles and validates generation advancement, stale ACK rejection and current-owner ACK; that test is included in the same disposable staging pipeline.
 
 No production rollout is implied by this evidence.
+
+
+## 19. PostgreSQL idle pooled-backend recovery — 2026-12-31
+
+Commit `bdcb663b502334c0fb094af90e9cec19e3fe0c7c` completed API checks, Database checks and local staging rehearsal successfully. The disposable staging crash-window test now selects exactly one idle backend belonging to the CIME worker (matching its application_name and LOGIN identity) and terminates that backend. It does not terminate every worker connection.
+
+The worker has a Pool-level idle-client error listener. After the targeted backend termination, the in-flight delivery response completes and the worker's ACK query obtains a replacement connection from node-postgres Pool. The test requires the event to reach `delivered`, attempt 2, lease generation 2, one consumer inbox row and one completion receipt, and then requires clean SIGTERM drain.
+
+This proves recovery from one terminated idle pooled backend in the tested disposable CI topology. It does not prove PostgreSQL server restart, primary failover, network partition during an active SQL statement, or process restart with an outstanding lease. Those remain outside this acceptance result.
