@@ -80,10 +80,18 @@ Start with read-only monitoring and audit reports. Add quarantine knowledge inge
 
 ## 11. Durable execution implementation gate
 
-The platform schema already contains `maintenance_jobs`, `maintenance_findings`, `maintenance_approvals` and `maintenance_audit_events` (migration 0002). Treat `maintenance_jobs` as the canonical CIME job registry; do not introduce a parallel generic queue and do not repurpose offline-sync receipts/change-feed tables.
+The platform schema contains `maintenance_jobs`, `maintenance_findings`, `maintenance_approvals` and `maintenance_audit_events` (migration 0002). Treat `maintenance_jobs` as the canonical CIME job registry; do not introduce a parallel generic maintenance-job queue and do not repurpose offline-sync receipts/change-feed tables.
 
-The current job record includes status, idempotency key, policy version, attempt/max_attempts, scheduled_at, lease_until, started_at, completed_at and result metadata. Before any worker is enabled, the execution protocol still needs explicit lease ownership and fencing, heartbeat, retry availability, structured failure state, cancellation semantics, claim authorization by job type, and concurrent stale-worker tests. A lease expiry by itself is not a stale-worker fence.
+The maintenance-job protocol and the transactional outbox are distinct. The former coordinates internal maintenance jobs; the latter durably delivers allowlisted external events. The outbox must commit atomically with the business transition that emits the event, and consumers must be idempotent.
 
-A separate transactional outbox is required only for durable external event delivery (notifications, PR requests, publication/deployment adapters). It must commit atomically with the state transition that emits the event, and consumers must be idempotent. The queue and outbox have distinct responsibilities.
+### 11.1 Implemented outbox delivery slice — branch evidence
 
-See `docs/adr/0003-cime-durable-execution-and-outbox-security.md` for the proposed state machine, worker identities, privilege boundaries, outbox contract and CI acceptance tests. This remains design-only; no new migration or worker is authorized.
+The following capabilities are now implemented on the isolated feature branch and covered by disposable PostgreSQL CI: fenced outbox claim/ACK/fail, bounded retry and dead-letter, one transactional `care_task.completed` producer, capability-separated worker and consumer runtimes, authenticated HTTP delivery, consumer inbox/receipt persistence, replay idempotency, response-loss recovery, restart recovery, reconciliation and read-only operational metrics.
+
+Evidence is recorded in `docs/adr/0003-cime-durable-execution-and-outbox-security.md` and `docs/CIME_IMPLEMENTATION_EVIDENCE_2026-12-29.md`. At commit `900e10dbc955ad0b45533efd3ce98da27e4c4185`, all registered database, API and local staging workflows passed. This is isolated branch/CI evidence, not production acceptance.
+
+### 11.2 Remaining maintenance-job and production gates
+
+Do not infer that the full CIME scheduler/orchestrator or every capability worker is complete from the outbox slice. Remaining work includes job-type routing and policy enforcement across the broader maintenance job registry, scheduler/missed-run recovery, operational dashboards and alert routing, production secret lifecycle and deployment topology, backup/restore evidence, service SLOs, runbooks and ownership. Additional event types require separate schema, permission, idempotency and rollback tests.
+
+Production deployment, production schema/data changes, secret changes and autonomous production mutation remain approval-gated.
