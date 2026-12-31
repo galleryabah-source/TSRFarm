@@ -14,6 +14,7 @@ task_id="57000000-0000-4000-8000-000000000044"
 key="care_task.completed:$tenant_id:$task_id"
 consumer_pid=""
 worker_pid=""
+API_DIR="${API_DIR:-apps/api}"
 
 psql_admin() { PGPASSWORD="$PGPASSWORD" psql -X -v ON_ERROR_STOP=1 -h "$PGHOST" -p "$PGPORT" -U "$PGUSER" -d "$PGDATABASE" "$@"; }
 cleanup() {
@@ -44,7 +45,7 @@ SQL
 
 export CIME_TEST_EVENT_ID="$event_id" CIME_TEST_TENANT_ID="$tenant_id" CIME_TEST_CYCLE_ID="$cycle_id" CIME_TEST_TASK_ID="$task_id" CIME_TEST_IDEMPOTENCY_KEY="$key"
 (
- cd apps/api
+ cd "$API_DIR"
  DATABASE_URL="postgresql://$consumer_login:$consumer_password@$PGHOST:$PGPORT/$PGDATABASE" \
  CIME_CONSUMER_BEARER_TOKEN="$token" CIME_CONSUMER_HOST=127.0.0.1 CIME_CONSUMER_PORT=18091 \
  CIME_TEST_DROP_RESPONSE_AFTER_COMMIT_ONCE=true NODE_ENV=test \
