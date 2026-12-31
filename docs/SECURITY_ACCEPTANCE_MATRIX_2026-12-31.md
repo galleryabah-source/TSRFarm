@@ -159,3 +159,18 @@ The fixture now performs only the deterministic timestamp setup/restore through 
 The failed run at commit `131437befc7d20cdd5727d5e9c9b84a2f907e0ac` is retained as a failed result. The corrected test at commit `f5233ab6477199afe5ecbf2ab380a2d0d2188cb3` requires fresh API integration and staging CI before acceptance.
 
 The next exact-head run exposed a second fixture issue: the schema enforces `expires_at > created_at`. Setting only `expires_at` in the past violates this invariant before the HTTP expiry assertions execute. The fixture now moves `created_at` back two days and `expires_at` back one second in the same privileged setup statement, then restores both timestamps after the probes. This preserves the schema constraint and isolates expiry behavior. The failing run at `8d336a5fa5fde7d410eee74f241fb3c454f7d023` remains recorded; the corrected source at `f0bfb6402778aa29e4f14bbacc34145169c0df78` awaits fresh CI.
+
+## 2F. Exact-head CI closure — bootstrap expiry candidate
+
+The PR #293 head `848c42ea6e9789ed489ec1e896e3f274b891fbe0` has a complete successful workflow set (GitHub Actions pull_request event):
+
+| Workflow | Run | Result |
+|---|---:|---|
+| Web Application Checks | 52902356741 | success |
+| API checks | 52902356751 | success |
+| Database checks | 52902356787 | success |
+| Local staging rehearsal | 52902356836 | success |
+
+API checks jobs all completed successfully: `api-build-and-test`, `api-postgres-integration`, `container-image-build`, and `browser-sync-e2e`. Database jobs `postgres-migration-and-rls` and `postgis-capability-smoke` passed. Disposable PostgreSQL staging rehearsal passed.
+
+This closes the previously pending CI verification for the bootstrap expiry integration probe at this exact head. It is evidence for the tested branch commit only; it does not approve merge, production rollout, provider-backed media security, or all route acceptance requirements.
