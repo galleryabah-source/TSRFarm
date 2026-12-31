@@ -330,3 +330,14 @@ After delivery, the test sends SIGTERM while the worker is in its polling lifecy
 **Not yet proven:** SIGTERM arriving while the HTTP request is actively in flight; forced lease expiry while the old worker is still delivering; a second worker reclaiming that lease and rejecting the old worker's ACK; and PostgreSQL disconnect/reconnect during claim or ACK. These remain separate acceptance cases. The existing test's shutdown signal is sent after the event reaches `delivered`, so it must not be described as an in-flight shutdown test.
 
 Evidence is limited to disposable CI. It does not authorize production deployment, production credentials, or enabling additional event types.
+
+
+## 18. In-flight delivery shutdown acceptance — 2026-12-31
+
+Commit `e91c9b31bfbf853853a56f401f44e3d006c8f6a1` completed Database checks, API checks and local staging rehearsal successfully. The crash-window rehearsal now configures a bounded test-only 2-second delay after the consumer commits its receipt, waits until the second delivery attempt has one durable receipt while the outbox remains leased, and sends SIGTERM while the worker is awaiting the HTTP response.
+
+The test then requires the worker to drain and exit, and verifies the outbox is delivered with attempt 2 and lease generation 2, exactly one inbox row, exactly one completion receipt, and the expected first-attempt network error classification. The response delay is disabled in production by the consumer's NODE_ENV guard.
+
+This closes the in-flight HTTP shutdown acceptance case for the tested response-delay path. It does not prove all network partitions or PostgreSQL failover scenarios. In particular, database connection interruption during claim/ACK and recovery after server-side connection termination remain separate tests. The lease-reclaim test uses two actual LOGIN roles and validates generation advancement, stale ACK rejection and current-owner ACK; that test is included in the same disposable staging pipeline.
+
+No production rollout is implied by this evidence.
