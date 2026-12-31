@@ -35,7 +35,7 @@ if (endpoint.protocol !== "https:" && !(process.env.NODE_ENV !== "production" &&
 if (!Number.isInteger(pollMs) || pollMs < 250 || pollMs > 60_000) throw new Error("CIME_OUTBOX_POLL_MS tidak valid.");
 if (!Number.isInteger(batchSize) || batchSize < 1 || batchSize > 10) throw new Error("CIME_OUTBOX_BATCH_SIZE harus 1–10.");
 if (!Number.isInteger(requestTimeoutMs) || requestTimeoutMs < 1000 || requestTimeoutMs > 60_000) throw new Error("CIME_OUTBOX_REQUEST_TIMEOUT_MS tidak valid.");
-if (!Number.isInteger(leaseSeconds) || leaseSeconds < 2 || leaseSeconds > 3600) throw new Error("CIME_OUTBOX_LEASE_SECONDS harus 2–3600.");
+if (!Number.isInteger(leaseSeconds) || leaseSeconds < 15 || leaseSeconds > 3600) throw new Error("CIME_OUTBOX_LEASE_SECONDS harus 15–3600.");
 if (!Number.isInteger(oldestQueuedWarnSeconds) || oldestQueuedWarnSeconds < 1 || oldestQueuedWarnSeconds > 86_400) throw new Error("CIME_OUTBOX_OLDEST_QUEUED_WARN_SECONDS harus 1–86400.");
 if (!Number.isInteger(deadLetterWarnCount) || deadLetterWarnCount < 1 || deadLetterWarnCount > 1_000_000) throw new Error("CIME_OUTBOX_DEAD_LETTER_WARN_COUNT tidak valid.");
 if (!Number.isInteger(expiredLeaseWarnCount) || expiredLeaseWarnCount < 1 || expiredLeaseWarnCount > 1_000_000) throw new Error("CIME_OUTBOX_EXPIRED_LEASE_WARN_COUNT tidak valid.");
