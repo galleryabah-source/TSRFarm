@@ -181,6 +181,7 @@ PGHOST=127.0.0.1 PGPORT="$HOST_PORT" PGUSER=postgres PGPASSWORD="$POSTGRES_PASSW
   bash "$ROOT_DIR/scripts/staging/test-cime-consumer-login-idempotency.sh"
 (
   cd "$API_DIR"
+  npm ci --ignore-scripts --no-audit --no-fund
   PGHOST=127.0.0.1 PGPORT="$HOST_PORT" PGUSER=postgres PGPASSWORD="$POSTGRES_PASSWORD" PGDATABASE="$DB_NAME" \
     bash "$ROOT_DIR/scripts/staging/test-cime-consumer-http-replay.sh"
 )
