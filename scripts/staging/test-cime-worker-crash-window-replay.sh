@@ -87,4 +87,19 @@ END
 \$assert\$;
 SQL
 
-echo "CIME worker crash-window replay passed: consumer committed then dropped first response; worker retried; receipt remained unique; current lease ACK delivered event."
+# Exercise graceful shutdown after durable delivery. The worker may be in its
+# polling sleep; SIGTERM must wake the loop, drain active work and close PG.
+kill -TERM "$worker_pid"
+if ! wait "$worker_pid"; then
+  cat /tmp/tsrfarm-cime-worker-crash-window.log >&2
+  echo "CIME worker did not exit cleanly after SIGTERM." >&2
+  exit 1
+fi
+worker_pid=""
+grep -q '"message":"Shutdown drain complete."' /tmp/tsrfarm-cime-worker-crash-window.log || {
+  cat /tmp/tsrfarm-cime-worker-crash-window.log >&2
+  echo "CIME worker shutdown drain completion was not observed." >&2
+  exit 1
+}
+
+echo "CIME worker crash-window replay and graceful SIGTERM shutdown passed: consumer committed then dropped first response; worker retried; receipt remained unique; current lease ACK delivered event; worker drained and exited."
