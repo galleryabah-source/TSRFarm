@@ -185,6 +185,8 @@ PGHOST=127.0.0.1 PGPORT="$HOST_PORT" PGUSER=postgres PGPASSWORD="$POSTGRES_PASSW
   bash "$ROOT_DIR/scripts/staging/test-cime-worker-login-concurrency.sh"
 PGHOST=127.0.0.1 PGPORT="$HOST_PORT" PGUSER=postgres PGPASSWORD="$POSTGRES_PASSWORD" PGDATABASE="$DB_NAME" \
   bash "$ROOT_DIR/scripts/staging/test-cime-consumer-login-idempotency.sh"
+  API_DIR="$API_DIR" PGHOST=127.0.0.1 PGPORT="$HOST_PORT" PGUSER=postgres PGPASSWORD="$POSTGRES_PASSWORD" PGDATABASE="$DB_NAME" \
+    bash "$ROOT_DIR/scripts/staging/test-cime-consumer-http-contract.sh"
 (
   cd "$API_DIR"
   npm ci --ignore-scripts --no-audit --no-fund
