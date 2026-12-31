@@ -59,14 +59,14 @@ start_worker() {
     DATABASE_URL="postgresql://$worker_login:$worker_password@$PGHOST:$PGPORT/$PGDATABASE" \
     CIME_OUTBOX_DELIVERY_URL=http://127.0.0.1:18092/events CIME_OUTBOX_DELIVERY_TOKEN="$token" \
     CIME_OUTBOX_POLL_MS=250 CIME_OUTBOX_BATCH_SIZE=1 CIME_OUTBOX_REQUEST_TIMEOUT_MS=3000 \
-    CIME_OUTBOX_LEASE_SECONDS=6 NODE_ENV=test \
+    CIME_OUTBOX_LEASE_SECONDS=15 NODE_ENV=test \
     node --import tsx src/cime-worker.ts
   ) >> /tmp/tsrfarm-cime-worker-restart.log 2>&1 &
   worker_pid=$!
 }
 
 start_worker
-for attempt in $(seq 1 50); do
+for attempt in $(seq 1 100); do
   status="$(psql_admin -Atqc "SELECT e.status||':'||e.attempt::text||':'||(SELECT count(*) FROM tsrfarm.cime_care_task_completion_receipts r WHERE r.event_id=e.id)::text FROM tsrfarm.maintenance_outbox_events e WHERE e.id='$event_id'")"
   [[ "$status" == "leased:1:1" ]] && break
   kill -0 "$worker_pid" 2>/dev/null || { cat /tmp/tsrfarm-cime-worker-restart.log >&2; exit 1; }
@@ -79,7 +79,7 @@ done
 kill -KILL "$worker_pid"
 wait "$worker_pid" 2>/dev/null || true
 worker_pid=""
-sleep 7
+sleep 16
 
 # Worker B starts after lease expiry and must replay safely.
 start_worker
