@@ -350,3 +350,12 @@ Commit `bdcb663b502334c0fb094af90e9cec19e3fe0c7c` completed API checks, Database
 The worker has a Pool-level idle-client error listener. After the targeted backend termination, the in-flight delivery response completes and the worker's ACK query obtains a replacement connection from node-postgres Pool. The test requires the event to reach `delivered`, attempt 2, lease generation 2, one consumer inbox row and one completion receipt, and then requires clean SIGTERM drain.
 
 This proves recovery from one terminated idle pooled backend in the tested disposable CI topology. It does not prove PostgreSQL server restart, primary failover, network partition during an active SQL statement, or process restart with an outstanding lease. Those remain outside this acceptance result.
+
+
+## 20. Worker process restart after durable consumer commit — 2026-12-31
+
+Commit `b1d859403e5bceb7db419a421be1fbbeefd9e5c3` completed all API checks, Database checks and local staging rehearsal successfully. The restart recovery rehearsal uses a 15-second lease, matching the lower bound enforced by `cime_claim_outbox_events(integer,integer)`.
+
+The test starts Worker A, waits for the consumer's durable inbox and completion receipt while the outbox remains leased, then sends SIGKILL to Worker A before its ACK. After lease expiry, Worker B starts and re-delivers the same event. The consumer deduplicates the replay. Assertions require outbox `delivered`, attempt 2, lease generation 2, exactly one inbox row and exactly one completion receipt, followed by a clean SIGTERM drain of Worker B.
+
+This is disposable PostgreSQL CI evidence for process-crash recovery after consumer commit and before outbox ACK. It does not establish host-level restart orchestration, PostgreSQL primary failover, or network partition recovery during an active SQL statement.
