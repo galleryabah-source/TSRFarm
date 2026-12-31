@@ -49,6 +49,7 @@ const pool = new Pool({
 let stopping = false;
 let active = false;
 let wakeTimer: NodeJS.Timeout | undefined;
+let lastMetricsLogAt = 0;
 
 function log(level: "info" | "warn" | "error", message: string, fields: Record<string, unknown> = {}) {
   process.stdout.write(JSON.stringify({ time: new Date().toISOString(), level, service: "tsrfarm-cime-outbox-worker", message, ...fields }) + "\n");
@@ -144,6 +145,15 @@ async function pollOnce(): Promise<void> {
   if (active || stopping) return;
   active = true;
   try {
+    if (Date.now() - lastMetricsLogAt >= 60_000) {
+      const metrics = await pool.query(
+        "SELECT * FROM tsrfarm.cime_get_outbox_operational_metrics()"
+      );
+      if (metrics.rows[0]) {
+        log("info", "Outbox operational metrics.", metrics.rows[0] as Record<string, unknown>);
+      }
+      lastMetricsLogAt = Date.now();
+    }
     const claimed = await pool.query<OutboxEvent>(
       "SELECT * FROM tsrfarm.cime_claim_outbox_events($1::integer, 600)",
       [batchSize]
