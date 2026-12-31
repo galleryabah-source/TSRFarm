@@ -29,6 +29,8 @@ if (process.env.NODE_ENV === "production" && host !== "0.0.0.0" && host !== "::"
   throw new Error("CIME_CONSUMER_HOST produksi harus ditentukan secara eksplisit sebagai interface container.");
 }
 
+let testDropResponseOnce = process.env.NODE_ENV !== "production" && process.env.CIME_TEST_DROP_RESPONSE_AFTER_COMMIT_ONCE === "true";
+
 const pool = new Pool({
   connectionString: databaseUrl,
   max: 4,
@@ -175,6 +177,11 @@ const server = createServer(async (request, response) => {
     await client.query("BEGIN");
     const result = await persistDelivery(client,event);
     await client.query("COMMIT");
+    if (testDropResponseOnce) {
+      testDropResponseOnce = false;
+      response.destroy();
+      return;
+    }
     send(response, 200, {
       accepted: true,
       duplicate: result.duplicate,
