@@ -1387,6 +1387,37 @@ test("agricultural operations enforce role, assignment, cycle integrity and offl
     assert.equal(successfulCompletionEvent.rows[0].aggregate_id,taskId);
     assert.equal(successfulCompletionEvent.rows[0].payload.tenantId,tenantId);
     assert.equal(successfulCompletionEvent.rows[0].payload.careTaskId,taskId);
+
+    // A pre-existing deterministic key with a different event identity must
+    // fail closed instead of being silently treated as a successful replay.
+    const producerCollisionClient=await completionRollbackAdminPool.connect();
+    try{
+      await producerCollisionClient.query("BEGIN");
+      await producerCollisionClient.query(
+        "UPDATE tsrfarm.maintenance_outbox_events SET event_type='ci.conflicting.event' WHERE idempotency_key=$1",
+        [`care_task.completed:${tenantId}:${taskId}`]
+      );
+      await assert.rejects(
+        producerCollisionClient.query(
+          "SELECT tsrfarm.cime_enqueue_care_task_completed($1,$2,$3,$4)",
+          [tenantId,cycleId,taskId,"producer-collision-ci"]
+        ),
+        (error:unknown)=>{
+          assert.equal((error as {code?:string}).code,"23505");
+          return true;
+        },
+        "producer must reject a deterministic key that already belongs to a different event"
+      );
+    }finally{
+      await producerCollisionClient.query("ROLLBACK").catch(()=>undefined);
+      producerCollisionClient.release();
+    }
+    const producerCollisionRestored=await completionRollbackAdminPool.query(
+      "SELECT event_type FROM tsrfarm.maintenance_outbox_events WHERE idempotency_key=$1",
+      [`care_task.completed:${tenantId}:${taskId}`]
+    );
+    assert.equal(producerCollisionRestored.rows[0]?.event_type,"care_task.completed",
+      "collision probe must not mutate the canonical event");
     const completionRollbackTrigger="ci_force_care_task_completion_audit_failure";
     const completionRollbackFunction="ci_force_care_task_completion_audit_failure_fn";
     const readCompletionRollbackEvidence=async()=>{
