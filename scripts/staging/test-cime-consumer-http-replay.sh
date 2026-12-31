@@ -29,6 +29,7 @@ export PGHOST PGPORT PGDATABASE
 export CIME_TEST_CONSUMER_LOGIN="$consumer_login"
 export CIME_TEST_CONSUMER_PASSWORD="$consumer_password"
 export CIME_TEST_CONSUMER_TOKEN="$consumer_token"
+export CIME_CONSUMER_BEARER_TOKEN="$consumer_token"
 export CIME_TEST_EVENT_ID="$event_id"
 export CIME_TEST_TENANT_ID="$tenant_id"
 export CIME_TEST_CYCLE_ID="$cycle_id"
