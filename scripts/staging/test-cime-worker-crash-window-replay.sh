@@ -83,8 +83,8 @@ done
 # Simulate PostgreSQL severing the worker's pooled connection while the
 # consumer has committed its receipt but the HTTP response is still delayed.
 # The subsequent ACK must recover through node-postgres Pool reconnection.
-terminated_connections="$(psql_admin -Atqc "SELECT count(*) FROM pg_stat_activity WHERE application_name='tsrfarm-cime-outbox-worker' AND usename='$worker_login' AND pid<>pg_backend_pid() AND pg_terminate_backend(pid)")"
-[[ "$terminated_connections" -ge 1 ]] || {
+terminated_connections="$(psql_admin -Atqc "WITH target AS (SELECT pid FROM pg_stat_activity WHERE application_name='tsrfarm-cime-outbox-worker' AND usename='$worker_login' AND state='idle' AND pid<>pg_backend_pid() ORDER BY backend_start LIMIT 1) SELECT count(*) FROM target WHERE pg_terminate_backend(pid)")"
+[[ "$terminated_connections" -eq 1 ]] || {
   cat /tmp/tsrfarm-cime-worker-crash-window.log >&2
   echo "Could not terminate an idle CIME worker PostgreSQL backend for recovery test." >&2
   exit 1
