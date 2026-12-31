@@ -112,4 +112,4 @@ The following source files were inspected on the current branch after the 91-row
 - Device/bootstrap denied requests leave sync operations, bootstrap sessions/items and audit counts unchanged in the relevant test setup.
 - Bootstrap completion/invalidation paths assert terminal state, idempotent behavior and one corresponding terminal audit event, including a completion-vs-invalidation race.
 
-These are source-level observations from executable tests, not newly executed CI results. The latest observed commit `4ae062e59958fc931473703d2f422d65ec9645c9` has a successful Database checks workflow only; API and local staging results for that exact SHA were not present in the observed run set.
+These are source-level observations from executable tests, not newly executed CI results. At commit `b14aa728fdb560c43fbf8c3bd7a988fc6780c674`, the Database checks workflow completed successfully, including `postgres-migration-and-rls` and `postgis-capability-smoke`. API checks and local staging rehearsal were not present in the observed workflow run set for this exact SHA. The earlier `4ae062e` database success is superseded by this exact-head database result.
