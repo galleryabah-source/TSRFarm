@@ -93,3 +93,23 @@ Security acceptance remains **OPEN** until:
 - exact-head CI is green for all required workflows.
 
 No production credentials, schema, data, object storage, or deployment are changed by this matrix.
+
+## 2A. High-risk route source review — existing evidence confirmed
+
+The following source files were inspected on the current branch after the 91-row matrix reconciliation. They already contain executable runtime integration assertions, so the next step is exact-head CI refresh and test-to-route traceability rather than duplicating the same test scenarios.
+
+| Route IDs | Area | Existing assertions found in source | Remaining qualification |
+|---|---|---|---|
+| 53–54 | Care-task media upload intent and confirm | `operations.integration.test.ts` exercises upload-intent creation, confirm, invalid/duplicate confirm, and cross-tenant confirm probes | Review exact object-store/provider boundary; mock or database tests do not prove external object storage authorization |
+| 70–71 | Plant Health assessment and case status | `plant-health-security.integration.test.ts` exercises role boundaries, cross-tenant nested IDs, status transitions, and denial evidence; `operations.integration.test.ts` also checks foreign case IDs and zero assessment/follow-up/audit side effects | Reconcile the named historical matrix test and current test file; verify CI against exact current head |
+| 86 | Sync batch | `devices.integration.test.ts` includes unauthenticated-device and denied-role probes and asserts unchanged sync/bootstrap/audit counts | Verify exact test-to-route assertions and CI head |
+| 88–91 | Bootstrap create, complete, invalidate and items | `devices.integration.test.ts` includes cross-tenant session probes, completion/invalidation state transitions, replay, terminal-state race and audit assertions | Distinguish each of the four routes in evidence; do not let a suite-level label imply identical coverage |
+| 80–85 | Device administration | `devices.integration.test.ts` checks denied mutation state invariance and cross-tenant device assignment/ownership | Refresh exact-head CI and preserve individual operation mapping |
+
+### Confirmed denial invariants
+
+- Plant Health foreign-tenant probes leave case status, assessment count, follow-up count and case audit counts unchanged.
+- Device/bootstrap denied requests leave sync operations, bootstrap sessions/items and audit counts unchanged in the relevant test setup.
+- Bootstrap completion/invalidation paths assert terminal state, idempotent behavior and one corresponding terminal audit event, including a completion-vs-invalidation race.
+
+These are source-level observations from executable tests, not newly executed CI results. The latest observed commit `4ae062e59958fc931473703d2f422d65ec9645c9` has a successful Database checks workflow only; API and local staging results for that exact SHA were not present in the observed run set.
