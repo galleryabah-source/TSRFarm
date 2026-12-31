@@ -30,6 +30,8 @@ if (process.env.NODE_ENV === "production" && host !== "0.0.0.0" && host !== "::"
 }
 
 let testDropResponseOnce = process.env.NODE_ENV !== "production" && process.env.CIME_TEST_DROP_RESPONSE_AFTER_COMMIT_ONCE === "true";
+const testResponseDelayMs = process.env.NODE_ENV !== "production" ? Number(process.env.CIME_TEST_RESPONSE_DELAY_AFTER_COMMIT_MS ?? "0") : 0;
+if (!Number.isInteger(testResponseDelayMs) || testResponseDelayMs < 0 || testResponseDelayMs > 10_000) throw new Error("CIME_TEST_RESPONSE_DELAY_AFTER_COMMIT_MS tidak valid.");
 
 const pool = new Pool({
   connectionString: databaseUrl,
@@ -181,6 +183,9 @@ const server = createServer(async (request, response) => {
       testDropResponseOnce = false;
       response.destroy();
       return;
+    }
+    if (testResponseDelayMs > 0) {
+      await new Promise(resolve => setTimeout(resolve, testResponseDelayMs));
     }
     send(response, 200, {
       accepted: true,
