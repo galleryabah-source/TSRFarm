@@ -23,7 +23,7 @@ psql_consumer() {
 }
 
 cleanup_fixture() {
-  psql_admin -q -c "DELETE FROM tsrfarm.cime_care_task_completion_receipts WHERE event_id='$event_id'; DELETE FROM tsrfarm.cime_consumer_inbox WHERE event_id='$event_id';" >/dev/null 2>&1 || true
+  psql_admin -q -c "DELETE FROM tsrfarm.cime_care_task_completion_receipts WHERE event_id='$event_id'; DELETE FROM tsrfarm.cime_consumer_inbox WHERE event_id IN ('$event_id','57000000-0000-4000-8000-000000000025');" >/dev/null 2>&1 || true
 }
 trap cleanup_fixture EXIT
 
