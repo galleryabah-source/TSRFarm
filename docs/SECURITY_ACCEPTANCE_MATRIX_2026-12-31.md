@@ -61,6 +61,13 @@ Despite the historical row-level runtime labels described above, the current evi
 8. Human product/security review must confirm the business appropriateness of each permission. Static source parity cannot make this decision.
 9. Production issuer/audience/JWKS, storage policy, secrets and deployment topology require separately approved staging evidence.
 
+
+### 2B. Media provider boundary — explicit residual risk
+
+The care-task media integration test temporarily sets a test-only storage URL and service-role secret, then replaces `globalThis.fetch` with deterministic responses. It asserts that the server secret is used only in the upload-sign request, returns a private-bucket upload intent, checks image metadata and signed read URL behavior, and verifies role/tenant authorization around intent and confirmation. The test restores the original environment and fetch implementation in a `finally` block.
+
+This is useful API contract and authorization evidence, but it does not exercise a real storage provider. It cannot prove provider enforcement of bucket privacy, object path restrictions, token expiry/single-use, MIME/size enforcement at object write time, or cross-tenant object retrieval denial. Production readiness must not be inferred from this mock-backed test. A separately approved disposable provider project is required for that boundary; do not use production storage credentials in CI.
+
 ## 3. Required per-route evidence contract
 
 For each manifest entry, the acceptance record should include:
@@ -100,7 +107,7 @@ The following source files were inspected on the current branch after the 91-row
 
 | Route IDs | Area | Existing assertions found in source | Remaining qualification |
 |---|---|---|---|
-| 53–54 | Care-task media upload intent and confirm | `operations.integration.test.ts` exercises upload-intent creation, confirm, invalid/duplicate confirm, and cross-tenant confirm probes | Review exact object-store/provider boundary; mock or database tests do not prove external object storage authorization |
+| 53–54 | Care-task media upload intent and confirm | `operations.integration.test.ts` stubs `globalThis.fetch` for the storage sign-upload, sign-read, object-info and object-read endpoints; verifies server-only bearer secret on upload signing, private bucket, single-use confirmation/replay, six-role gallery reads, viewer denial, and cross-tenant 404 | API behavior is covered against a deterministic mock only; provider-side bucket policy, signed-token scope/expiry, object key isolation, and real object-store denial remain unproven |
 | 70–71 | Plant Health assessment and case status | `plant-health-security.integration.test.ts` exercises role boundaries, cross-tenant nested IDs, status transitions, and denial evidence; `operations.integration.test.ts` also checks foreign case IDs and zero assessment/follow-up/audit side effects | Reconcile the named historical matrix test and current test file; verify CI against exact current head |
 | 86 | Sync batch | `devices.integration.test.ts` includes unauthenticated-device and denied-role probes and asserts unchanged sync/bootstrap/audit counts | Verify exact test-to-route assertions and CI head |
 | 88–91 | Bootstrap create, complete, invalidate and items | `devices.integration.test.ts` includes cross-tenant session probes, completion/invalidation state transitions, replay, terminal-state race and audit assertions | Distinguish each of the four routes in evidence; do not let a suite-level label imply identical coverage |
