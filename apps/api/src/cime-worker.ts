@@ -20,6 +20,9 @@ const deliveryToken = process.env.CIME_OUTBOX_DELIVERY_TOKEN;
 const pollMs = Number(process.env.CIME_OUTBOX_POLL_MS ?? "2000");
 const batchSize = Number(process.env.CIME_OUTBOX_BATCH_SIZE ?? "5");
 const requestTimeoutMs = Number(process.env.CIME_OUTBOX_REQUEST_TIMEOUT_MS ?? "15000");
+const oldestQueuedWarnSeconds = Number(process.env.CIME_OUTBOX_OLDEST_QUEUED_WARN_SECONDS ?? "300");
+const deadLetterWarnCount = Number(process.env.CIME_OUTBOX_DEAD_LETTER_WARN_COUNT ?? "1");
+const expiredLeaseWarnCount = Number(process.env.CIME_OUTBOX_EXPIRED_LEASE_WARN_COUNT ?? "1");
 
 if (!connectionString) throw new Error("DATABASE_URL wajib diatur untuk CIME worker.");
 if (!deliveryUrl) throw new Error("CIME_OUTBOX_DELIVERY_URL wajib diatur.");
@@ -31,6 +34,9 @@ if (endpoint.protocol !== "https:" && !(process.env.NODE_ENV !== "production" &&
 if (!Number.isInteger(pollMs) || pollMs < 250 || pollMs > 60_000) throw new Error("CIME_OUTBOX_POLL_MS tidak valid.");
 if (!Number.isInteger(batchSize) || batchSize < 1 || batchSize > 10) throw new Error("CIME_OUTBOX_BATCH_SIZE harus 1–10.");
 if (!Number.isInteger(requestTimeoutMs) || requestTimeoutMs < 1000 || requestTimeoutMs > 60_000) throw new Error("CIME_OUTBOX_REQUEST_TIMEOUT_MS tidak valid.");
+if (!Number.isInteger(oldestQueuedWarnSeconds) || oldestQueuedWarnSeconds < 1 || oldestQueuedWarnSeconds > 86_400) throw new Error("CIME_OUTBOX_OLDEST_QUEUED_WARN_SECONDS harus 1–86400.");
+if (!Number.isInteger(deadLetterWarnCount) || deadLetterWarnCount < 1 || deadLetterWarnCount > 1_000_000) throw new Error("CIME_OUTBOX_DEAD_LETTER_WARN_COUNT tidak valid.");
+if (!Number.isInteger(expiredLeaseWarnCount) || expiredLeaseWarnCount < 1 || expiredLeaseWarnCount > 1_000_000) throw new Error("CIME_OUTBOX_EXPIRED_LEASE_WARN_COUNT tidak valid.");
 // The dispatcher lease is 600 seconds. Keep the worst-case sequential batch
 // below half that window so ACKs do not routinely race lease expiry.
 if (batchSize * requestTimeoutMs > 300_000) throw new Error("CIME batch × request timeout harus maksimal 300000 ms agar lease 600 detik tetap aman.");
@@ -152,7 +158,33 @@ async function pollOnce(): Promise<void> {
           "SELECT * FROM tsrfarm.cime_get_outbox_operational_metrics()"
         );
         if (metrics.rows[0]) {
-          log("info", "Outbox operational metrics.", metrics.rows[0] as Record<string, unknown>);
+          const snapshot = metrics.rows[0] as {
+            queued_count: number | string;
+            dead_letter_count: number | string;
+            oldest_queued_age_seconds: number | string;
+            expired_lease_count: number | string;
+            [key: string]: unknown;
+          };
+          const queuedCount = Number(snapshot.queued_count);
+          const deadLetterCount = Number(snapshot.dead_letter_count);
+          const oldestQueuedAgeSeconds = Number(snapshot.oldest_queued_age_seconds);
+          const expiredLeaseCount = Number(snapshot.expired_lease_count);
+          log("info", "Outbox operational metrics.", snapshot);
+          if (queuedCount > 0 && oldestQueuedAgeSeconds >= oldestQueuedWarnSeconds) {
+            log("warn", "CIME queued event age exceeded the configured threshold.", {
+              queuedCount, oldestQueuedAgeSeconds, thresholdSeconds: oldestQueuedWarnSeconds
+            });
+          }
+          if (deadLetterCount >= deadLetterWarnCount) {
+            log("warn", "CIME dead-letter count reached the configured threshold.", {
+              deadLetterCount, thresholdCount: deadLetterWarnCount
+            });
+          }
+          if (expiredLeaseCount >= expiredLeaseWarnCount) {
+            log("warn", "CIME expired lease count reached the configured threshold.", {
+              expiredLeaseCount, thresholdCount: expiredLeaseWarnCount
+            });
+          }
         }
       } catch (error) {
         // Observability must never prevent delivery or lease recovery.
