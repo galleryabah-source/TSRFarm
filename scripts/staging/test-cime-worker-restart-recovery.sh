@@ -59,7 +59,7 @@ start_worker() {
     DATABASE_URL="postgresql://$worker_login:$worker_password@$PGHOST:$PGPORT/$PGDATABASE" \
     CIME_OUTBOX_DELIVERY_URL=http://127.0.0.1:18092/events CIME_OUTBOX_DELIVERY_TOKEN="$token" \
     CIME_OUTBOX_POLL_MS=250 CIME_OUTBOX_BATCH_SIZE=1 CIME_OUTBOX_REQUEST_TIMEOUT_MS=3000 \
-    CIME_OUTBOX_LEASE_SECONDS=3 NODE_ENV=test \
+    CIME_OUTBOX_LEASE_SECONDS=6 NODE_ENV=test \
     node --import tsx src/cime-worker.ts
   ) >> /tmp/tsrfarm-cime-worker-restart.log 2>&1 &
   worker_pid=$!
@@ -79,7 +79,7 @@ done
 kill -KILL "$worker_pid"
 wait "$worker_pid" 2>/dev/null || true
 worker_pid=""
-sleep 4
+sleep 7
 
 # Worker B starts after lease expiry and must replay safely.
 start_worker
