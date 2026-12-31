@@ -52,6 +52,15 @@ const pool = new Pool({
   ...(process.env.DATABASE_SSL === "true" ? { ssl: { rejectUnauthorized: true } } : {})
 });
 
+// A PostgreSQL backend can disappear while a pooled client is idle (server
+// restart, failover, administrator termination). node-postgres emits this on
+// the Pool; without a listener an idle-client error can become unhandled.
+pool.on("error", error => {
+  log("warn", "Idle PostgreSQL worker connection was lost; pool will replace it.", {
+    error: error instanceof Error ? error.message : "Unknown PostgreSQL pool error."
+  });
+});
+
 let stopping = false;
 let active = false;
 let wakeTimer: NodeJS.Timeout | undefined;
