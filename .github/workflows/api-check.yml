@@ -214,9 +214,8 @@ jobs:
           cd apps/api
           PGHOST="$PGHOST" PGPORT="$PGPORT" PGUSER="$PGUSER" PGPASSWORD="$PGPASSWORD" PGDATABASE="$PGDATABASE" \
             bash ../../scripts/staging/test-cime-consumer-http-replay.sh
-          - name: Verify CIME worker crash-window replay and fenced ACK
-            run: |
-              bash scripts/staging/test-cime-worker-crash-window-replay.sh
+      - name: Verify CIME worker crash-window replay and fenced ACK
+        run: bash scripts/staging/test-cime-worker-crash-window-replay.sh
 
 
       - name: Run API against PostgreSQL with no AI provider configured
