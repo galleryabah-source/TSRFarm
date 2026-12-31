@@ -8,6 +8,7 @@ on:
       - "apps/sync-client/**"
       - "Dockerfile"
       - ".dockerignore"
+      - "compose.cime.staging.yml"
       - "database/**"
       - "scripts/db/**"
       - "scripts/staging/**"
@@ -21,6 +22,7 @@ on:
       - "apps/sync-client/**"
       - "Dockerfile"
       - ".dockerignore"
+      - "compose.cime.staging.yml"
       - "database/**"
       - "scripts/db/**"
       - "scripts/staging/**"
@@ -246,6 +248,14 @@ jobs:
 
       - name: Build production API image
         run: docker build --pull --tag tsrfarm-api:ci -f Dockerfile .
+
+      - name: Validate isolated CIME staging Compose topology
+        env:
+          TSRFARM_API_DATABASE_URL: postgresql://api:placeholder@db.invalid:5432/tsrfarm
+          TSRFARM_CIME_WORKER_DATABASE_URL: postgresql://worker:placeholder@db.invalid:5432/tsrfarm
+          TSRFARM_CIME_CONSUMER_DATABASE_URL: postgresql://consumer:placeholder@db.invalid:5432/tsrfarm
+          CIME_CONSUMER_BEARER_TOKEN: ci-placeholder-token-with-at-least-32-characters
+        run: docker compose -f compose.cime.staging.yml --profile cime-staging config --quiet
 
       - name: Start API container without external credentials
         run: |
