@@ -134,7 +134,8 @@ for migration in \
   0054_plot_boundary_mutation_receipts.sql \
   0055_revoke_runtime_hard_delete.sql \
   0056_cime_care_task_completion_producer.sql \
-  0057_cime_consumer_inbox_and_care_completion_receipts.sql; do
+  0057_cime_consumer_inbox_and_care_completion_receipts.sql \
+  0058_cime_producer_idempotency_collision_guard.sql; do
   psql_file "database/migrations/$migration"
 done
 
