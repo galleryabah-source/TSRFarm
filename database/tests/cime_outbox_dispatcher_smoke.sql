@@ -48,11 +48,11 @@ DECLARE
   v_metrics record;
 BEGIN
   SELECT * INTO v_metrics FROM tsrfarm.cime_get_outbox_operational_metrics();
-  IF v_metrics.queued_count < 0 OR v_metrics.leased_count < 0
-     OR v_metrics.delivered_count < 0 OR v_metrics.dead_letter_count < 0
-     OR v_metrics.oldest_queued_age_seconds < 0 OR v_metrics.expired_lease_count < 0
-     OR v_metrics.retry_count < 0 THEN
-    RAISE EXCEPTION 'CIME operational metrics returned a negative value';
+  IF v_metrics.queued_count < 1
+     OR v_metrics.leased_count < 0 OR v_metrics.delivered_count < 0
+     OR v_metrics.dead_letter_count < 0 OR v_metrics.oldest_queued_age_seconds < 0
+     OR v_metrics.expired_lease_count < 0 OR v_metrics.retry_count < 0 THEN
+    RAISE EXCEPTION 'CIME operational metrics did not include the queued fixture or returned a negative value';
   END IF;
 END;
 $metrics_capability$;
@@ -189,6 +189,22 @@ BEGIN
   END IF;
 END;
 $outbox_retry_assertions$;
+
+SET ROLE cime_monitor_worker;
+DO $metrics_terminal_state$
+DECLARE
+  v_metrics record;
+BEGIN
+  SELECT * INTO v_metrics FROM tsrfarm.cime_get_outbox_operational_metrics();
+  IF v_metrics.delivered_count < 1
+     OR v_metrics.dead_letter_count < 1
+     OR v_metrics.retry_count < 1 THEN
+    RAISE EXCEPTION 'CIME metrics failed to reflect delivered, dead-letter or retry transitions: %, %, %',
+      v_metrics.delivered_count, v_metrics.dead_letter_count, v_metrics.retry_count;
+  END IF;
+END;
+$metrics_terminal_state$;
+RESET ROLE;
 
 SELECT 'cime_outbox_retry_and_dead_letter_checks_passed' AS result;
 
