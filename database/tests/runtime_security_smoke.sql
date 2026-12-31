@@ -793,6 +793,9 @@ BEGIN
         OR
         (p.proname = 'cime_enqueue_care_task_completed'
           AND p.oid = 'tsrfarm.cime_enqueue_care_task_completed(uuid,uuid,uuid,text)'::regprocedure)
+        OR
+        (p.proname = 'cime_get_outbox_operational_metrics'
+          AND p.oid = 'tsrfarm.cime_get_outbox_operational_metrics()'::regprocedure)
       )
   ) THEN
     RAISE EXCEPTION 'Unexpected SECURITY DEFINER function exists in tsrfarm';
