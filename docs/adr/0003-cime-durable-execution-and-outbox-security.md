@@ -359,3 +359,35 @@ Commit `b1d859403e5bceb7db419a421be1fbbeefd9e5c3` completed all API checks, Data
 The test starts Worker A, waits for the consumer's durable inbox and completion receipt while the outbox remains leased, then sends SIGKILL to Worker A before its ACK. After lease expiry, Worker B starts and re-delivers the same event. The consumer deduplicates the replay. Assertions require outbox `delivered`, attempt 2, lease generation 2, exactly one inbox row and exactly one completion receipt, followed by a clean SIGTERM drain of Worker B.
 
 This is disposable PostgreSQL CI evidence for process-crash recovery after consumer commit and before outbox ACK. It does not establish host-level restart orchestration, PostgreSQL primary failover, or network partition recovery during an active SQL statement.
+
+## 14. Runtime and consumer implementation evidence — 2026-12-31
+
+The isolated feature branch now contains executable outbox worker and HTTP consumer processes. This section reconciles the earlier remaining-gap list; it does not authorize production rollout.
+
+### Runtime entrypoints
+
+- `apps/api/src/cime-worker.ts` polls the fenced PostgreSQL outbox claim function, accepts only `care_task.completed` schema version 1, sends the event with the stable idempotency key, rejects redirects, applies a bounded request timeout, ACKs using the claimed lease generation, and records retryable/non-retryable failures through the fenced failure function.
+- The worker validates HTTPS for non-local delivery endpoints, requires a delivery token of at least 32 characters, bounds poll/batch/timeout/lease settings, emits bounded operational metrics, observes pool idle errors, and drains active delivery before shutdown.
+- `apps/api/src/cime-consumer.ts` exposes a bounded HTTP endpoint, uses constant-time bearer-token comparison, caps request body size, validates the event envelope and deterministic idempotency key, and persists inbox plus receipt atomically in one PostgreSQL transaction.
+- Duplicate delivery is accepted only when event ID, idempotency key, type, schema version and canonical payload match; mismatched reuse returns HTTP 409. Persistence failure returns HTTP 503 so the dispatcher can retry.
+- Package scripts expose `start:cime-worker` and `start:cime-consumer`.
+
+### Disposable runtime failure-injection evidence
+
+The staging suite includes:
+- `test-cime-consumer-http-replay.sh`: missing token rejection, first delivery, exact duplicate replay and payload conflict.
+- `test-cime-consumer-http-contract.sh`: duplicate 200, payload conflict 409 and forced persistence failure 503.
+- `test-cime-consumer-login-idempotency.sh`: separate LOGIN identity, least-privilege inbox/receipt access, concurrent insert dedupe and receipt/inbox identity binding.
+- `test-cime-worker-crash-window-replay.sh`: consumer commits receipt then drops/delays response; worker retries; exactly one inbox and receipt remain; current lease is ACKed and worker drains on SIGTERM.
+- `test-cime-worker-restart-recovery.sh`: worker A is killed after durable consumer commit and before ACK; lease expires; worker B reclaims with generation 2; replay leaves exactly one inbox and receipt and marks event delivered.
+- `test-cime-outbox-login-concurrency.sh`: actual LOGIN workers race claims, wrong owner ACK is rejected, lease reclaim increments generation, stale ACK is rejected and current owner ACK succeeds.
+
+### Scope qualification
+
+The current consumer's durable effect is the idempotent inbox plus `cime_care_task_completion_receipts` record. It does not yet perform an additional downstream business action such as notification, agronomy workflow mutation or external publication. Therefore the tests prove durable event acceptance and duplicate-safe receipt persistence across the outbox crash window, not exactly-once execution of arbitrary downstream business side effects.
+
+The worker/consumer protocol is implemented for one allowlisted event type only. Additional event types, production secret provisioning, production deployment, live provider certification, operational SLOs and broader maintenance-job orchestration remain separate approval-gated work.
+
+### Exact-head CI evidence
+
+At PR #293 head `848c42ea6e9789ed489ec1e896e3f274b891fbe0`, the pull_request workflows all completed successfully: Web Application Checks (52902356741), API checks (52902356751), Database checks (52902356787), and Local staging rehearsal (52902356836). API jobs included build/unit, PostgreSQL integration, browser sync E2E and container image build; all passed. This verifies the branch head only and is not production acceptance.
