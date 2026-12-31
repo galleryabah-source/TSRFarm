@@ -173,6 +173,7 @@ jobs:
           psql -v ON_ERROR_STOP=1 -f database/migrations/0055_revoke_runtime_hard_delete.sql
           psql -v ON_ERROR_STOP=1 -f database/migrations/0056_cime_care_task_completion_producer.sql
           psql -v ON_ERROR_STOP=1 -f database/migrations/0057_cime_consumer_inbox_and_care_completion_receipts.sql
+          psql -v ON_ERROR_STOP=1 -f database/migrations/0058_cime_receipt_inbox_identity_binding.sql
           psql -v ON_ERROR_STOP=1 -f database/migrations/0058_cime_producer_idempotency_collision_guard.sql
           psql -v ON_ERROR_STOP=1 -f database/migrations/0059_cime_outbox_operational_metrics.sql
           psql -v ON_ERROR_STOP=1 -f database/tests/production_costing_policy_smoke.sql
