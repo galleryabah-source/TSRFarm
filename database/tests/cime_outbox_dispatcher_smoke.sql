@@ -7,8 +7,12 @@ BEGIN
      OR NOT has_function_privilege('cime_monitor_worker',
       'tsrfarm.cime_ack_outbox_event(uuid,bigint)', 'EXECUTE')
      OR NOT has_function_privilege('cime_monitor_worker',
-      'tsrfarm.cime_fail_outbox_event(uuid,bigint,text,text,boolean)', 'EXECUTE') THEN
-    RAISE EXCEPTION 'CIME outbox dispatcher function grants are incomplete';
+      'tsrfarm.cime_fail_outbox_event(uuid,bigint,text,text,boolean)', 'EXECUTE')
+     OR NOT has_function_privilege('cime_monitor_worker',
+      'tsrfarm.cime_get_outbox_operational_metrics()', 'EXECUTE')
+     OR has_function_privilege('app_runtime',
+      'tsrfarm.cime_get_outbox_operational_metrics()', 'EXECUTE') THEN
+    RAISE EXCEPTION 'CIME outbox dispatcher or metrics function grants are incomplete or over-broad';
   END IF;
   IF has_table_privilege('cime_monitor_worker',
       'tsrfarm.maintenance_outbox_events', 'SELECT')
@@ -37,6 +41,22 @@ VALUES (
 )
 RETURNING id AS outbox_test_event_id \gset
 SELECT set_config('cime.outbox_test_id', :'outbox_test_event_id', false);
+
+SET ROLE cime_monitor_worker;
+DO $metrics_capability$
+DECLARE
+  v_metrics record;
+BEGIN
+  SELECT * INTO v_metrics FROM tsrfarm.cime_get_outbox_operational_metrics();
+  IF v_metrics.queued_count < 0 OR v_metrics.leased_count < 0
+     OR v_metrics.delivered_count < 0 OR v_metrics.dead_letter_count < 0
+     OR v_metrics.oldest_queued_age_seconds < 0 OR v_metrics.expired_lease_count < 0
+     OR v_metrics.retry_count < 0 THEN
+    RAISE EXCEPTION 'CIME operational metrics returned a negative value';
+  END IF;
+END;
+$metrics_capability$;
+RESET ROLE;
 
 SET ROLE cime_monitor_worker;
 SELECT event_id AS outbox_first_id, lease_generation AS outbox_first_generation
