@@ -391,3 +391,22 @@ The worker/consumer protocol is implemented for one allowlisted event type only.
 ### Exact-head CI evidence
 
 At PR #293 head `848c42ea6e9789ed489ec1e896e3f274b891fbe0`, the pull_request workflows all completed successfully: Web Application Checks (52902356741), API checks (52902356751), Database checks (52902356787), and Local staging rehearsal (52902356836). API jobs included build/unit, PostgreSQL integration, browser sync E2E and container image build; all passed. This verifies the branch head only and is not production acceptance.
+
+## 15. Container packaging and operational boundary — 2026-12-31
+
+The repository root `Dockerfile` builds the API TypeScript project into `/app/dist` and uses `node dist/server.js` as its default command. Because the TypeScript project emits `dist/cime-worker.js` and `dist/cime-consumer.js`, the same immutable image can technically run the two CIME processes by overriding the container command:
+
+- API: `node dist/server.js`
+- CIME worker: `node dist/cime-worker.js`
+- CIME consumer: `node dist/cime-consumer.js`
+
+This is an image capability, not proof of an operational deployment. The inspected repository tree did not contain a canonical Compose/orchestrator service definition for the three processes. Therefore the following remain OPEN before production readiness:
+
+1. Define three separate service instances from the same pinned image digest, each with its own command and least-privilege database login.
+2. Supply independent secrets: API runtime credentials, CIME worker delivery bearer token, and consumer database credentials/token. Never pass the worker DB password or consumer bearer token to the API container.
+3. Configure restart policy, resource limits, read-only root filesystem where compatible, dropped Linux capabilities, non-root UID, bounded logs, and private service networking.
+4. Add worker liveness/readiness semantics that distinguish process alive from DB claim capability; the consumer `/healthz` currently reports process liveness and does not prove DB readiness.
+5. Do not publish the consumer port to the public internet. Allow only the worker-to-consumer network path, with TLS or a trusted private transport and secret rotation.
+6. Document graceful shutdown and lease sizing as operational settings; preserve the worker's timeout/lease invariant.
+
+Do not mark CIME deployment readiness from Docker image build success alone. A disposable three-service container rehearsal and security inspection of the effective runtime environment are required before any production rollout.
