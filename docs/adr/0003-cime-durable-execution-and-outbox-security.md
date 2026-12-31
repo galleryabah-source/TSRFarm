@@ -1,6 +1,6 @@
 # CIME Durable Execution and Outbox Security Design
 
-**Status:** Database protocol implemented through migrations 0023–0025 and 0049; transactional care-task completion producer implemented in migration 0056; isolated worker and consumer runtimes implemented and validated by disposable PostgreSQL CI, including HTTP authentication, duplicate replay, response-loss crash window, lease reclaim and fenced ACK. Production rollout remains approval-gated  
+**Status:** Isolated CIME outbox dispatcher, care-task producer, consumer inbox/receipt persistence, and worker/consumer runtimes are implemented on the feature branch. Disposable PostgreSQL CI at commit `900e10dbc955ad0b45533efd3ce98da27e4c4185` passed database migration/RLS, PostGIS, API build/unit, API PostgreSQL integration, browser sync E2E, container image, and local staging rehearsal. The restart-recovery test validates receipt persistence before simulated worker crash, lease expiry/reclaim, idempotent replay, and fenced ACK. Evidence is branch/CI-only; production rollout remains approval-gated.  
 **Date:** 2026-12-19  
 **Scope:** Platform-level CIME job execution, worker isolation, event dispatch and auditability  
 **Related:** ADR 0002, `docs/CONTINUOUS_MAINTENANCE_STRATEGY.md`, migrations 0001–0023
@@ -159,7 +159,7 @@ Production deployment, migration, data repair/deletion, security changes, retent
 7. Start with monitor-only workers; add quarantined knowledge ingestion next.
 8. Enable branch/PR repair proposals only after review; keep production adapters approval-gated.
 
-**Current gate (reconciled 2026-12-31):** schema groundwork has been extended by migrations 0024, 0025, 0049, 0056 and 0057. The outbox dispatcher protocol, capability roles, worker and consumer runtimes, and one care_task.completed event path are implemented. Disposable PostgreSQL CI validates worker/consumer LOGIN isolation, concurrent claim fencing, consumer authentication and idempotency, response loss after consumer commit, redelivery, and successful ACK using the reclaimed lease generation. This evidence applies only to the isolated feature branch and CI environment; production credentials, production deployment, additional event types and broader CIME job orchestration remain out of scope and approval-gated.
+**Current gate (reconciled 2026-12-31):** migrations 0023–0060 establish the outbox/consumer protocol and one `care_task.completed` event path. Worker and consumer runtimes, capability-separated LOGIN roles, fenced claim/ACK/fail operations, consumer inbox/receipt persistence, replay handling, and restart recovery are implemented on the isolated feature branch. At commit `900e10dbc955ad0b45533efd3ce98da27e4c4185`, all registered CI workflows passed: database migration/RLS, PostGIS, API build/unit, API PostgreSQL integration, browser sync E2E, container image build, and disposable local staging rehearsal. The restart-recovery scenario asserts one inbox and one receipt after worker crash and lease reclaim, and delivery under generation 2. This does not certify production credentials, production deployment, additional event types, broader CIME job orchestration, or operational SLOs; those remain out of scope and approval-gated.
 
 
 ## 10. Implemented schema foundation — migration 0023
