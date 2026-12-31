@@ -60,13 +60,15 @@ SQL
  CIME_CONSUMER_BEARER_TOKEN="$token" CIME_CONSUMER_HOST=127.0.0.1 CIME_CONSUMER_PORT="$port" NODE_ENV=test \
  node --import tsx src/cime-consumer.ts
 ) >/tmp/tsrfarm-cime-consumer-http-contract.log 2>&1 &
-consumer_pid=""
+consumer_pid=$!
 
 for attempt in $(seq 1 50); do
  if node -e "fetch('$base/healthz').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"; then break; fi
  kill -0 "$!" 2>/dev/null || true
  sleep 0.1
 done
+
+export CIME_HTTP_TEST_BASE="$base" CIME_HTTP_TEST_TOKEN="$token" CIME_HTTP_TEST_EVENT_ID="$event_id" CIME_HTTP_TEST_TENANT_ID="$tenant_id" CIME_HTTP_TEST_CYCLE_ID="$cycle_id" CIME_HTTP_TEST_TASK_ID="$task_id"
 
 node --input-type=module <<'NODE'
 const base = process.env.CIME_HTTP_TEST_BASE;
@@ -79,7 +81,7 @@ const key = `care_task.completed:${tenantId}:${taskId}`;
 const payload = {tenantId, plantingCycleId:cycleId, careTaskId:taskId, correlationId:"http-contract-original"};
 const event = {eventId, eventType:"care_task.completed", schemaVersion:1, aggregateType:"care_task", aggregateId:taskId, idempotencyKey:key, payload};
 async function post(body) {
- const response = await fetch(`${base}/events`, {method:"POST",headers:{"authorization":`Bearer ${token}`,"content-type":"application/json","idempotency-key":key},body:JSON.stringify(body)});
+ const response = await fetch(`${base}/events`, {method:"POST",headers:{"authorization":`Bearer ${token}`,"content-type":"application/json","idempotency-key":body.idempotencyKey},body:JSON.stringify(body)});
  return {status:response.status,body:await response.json()};
 }
 const duplicate = await post(event);
