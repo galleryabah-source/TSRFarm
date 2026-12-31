@@ -50,7 +50,7 @@ export CIME_TEST_EVENT_ID="$event_id" CIME_TEST_TENANT_ID="$tenant_id" CIME_TEST
  cd "$API_DIR"
  DATABASE_URL="postgresql://$consumer_login:$consumer_password@$PGHOST:$PGPORT/$PGDATABASE" \
  CIME_CONSUMER_BEARER_TOKEN="$token" CIME_CONSUMER_HOST=127.0.0.1 CIME_CONSUMER_PORT=18091 \
- CIME_TEST_DROP_RESPONSE_AFTER_COMMIT_ONCE=true NODE_ENV=test \
+ CIME_TEST_DROP_RESPONSE_AFTER_COMMIT_ONCE=true CIME_TEST_RESPONSE_DELAY_AFTER_COMMIT_MS=2000 NODE_ENV=test \
  node --import tsx src/cime-consumer.ts
 ) > /tmp/tsrfarm-cime-consumer-crash-window.log 2>&1 &
 consumer_pid=$!
@@ -65,12 +65,29 @@ consumer_pid=$!
 worker_pid=$!
 
 for attempt in $(seq 1 70); do
-  status=$(psql_admin -Atqc "SELECT status || ':' || attempt::text FROM tsrfarm.maintenance_outbox_events WHERE id='$event_id'")
-  if [[ "$status" == delivered:* ]]; then break; fi
+  status=$(psql_admin -Atqc "SELECT e.status || ':' || e.attempt::text || ':' || (SELECT count(*) FROM tsrfarm.cime_care_task_completion_receipts r WHERE r.event_id=e.id)::text FROM tsrfarm.maintenance_outbox_events e WHERE e.id='$event_id'")
+  # Second attempt has committed its receipt, but the test consumer deliberately
+  # holds the HTTP response open. Signal the worker in this in-flight window.
+  if [[ "$status" == "leased:2:1" ]]; then break; fi
   if ! kill -0 "$consumer_pid" 2>/dev/null; then cat /tmp/tsrfarm-cime-consumer-crash-window.log; exit 1; fi
   if ! kill -0 "$worker_pid" 2>/dev/null; then cat /tmp/tsrfarm-cime-worker-crash-window.log; exit 1; fi
-  sleep 1
+  sleep 0.2
 done
+[[ "$status" == "leased:2:1" ]] || {
+  cat /tmp/tsrfarm-cime-worker-crash-window.log >&2
+  cat /tmp/tsrfarm-cime-consumer-crash-window.log >&2
+  echo "Did not reach committed receipt with HTTP response still in flight." >&2
+  exit 1
+}
+
+# SIGTERM now arrives while fetch() is awaiting the delayed consumer response.
+kill -TERM "$worker_pid"
+if ! wait "$worker_pid"; then
+  cat /tmp/tsrfarm-cime-worker-crash-window.log >&2
+  echo "CIME worker did not drain the in-flight delivery after SIGTERM." >&2
+  exit 1
+fi
+worker_pid=""
 
 psql_admin <<SQL
 DO \$assert\$
@@ -87,15 +104,7 @@ END
 \$assert\$;
 SQL
 
-# Exercise graceful shutdown after durable delivery. The worker may be in its
-# polling sleep; SIGTERM must wake the loop, drain active work and close PG.
-kill -TERM "$worker_pid"
-if ! wait "$worker_pid"; then
-  cat /tmp/tsrfarm-cime-worker-crash-window.log >&2
-  echo "CIME worker did not exit cleanly after SIGTERM." >&2
-  exit 1
-fi
-worker_pid=""
+# The worker was signalled during the in-flight HTTP request above.
 grep -q '"message":"Shutdown drain complete."' /tmp/tsrfarm-cime-worker-crash-window.log || {
   cat /tmp/tsrfarm-cime-worker-crash-window.log >&2
   echo "CIME worker shutdown drain completion was not observed." >&2
