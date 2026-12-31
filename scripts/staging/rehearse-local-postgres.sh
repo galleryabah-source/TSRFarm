@@ -164,6 +164,7 @@ for test_file in \
   cime_monitor_worker_smoke.sql \
   cime_outbox_dispatcher_smoke.sql \
   cime_outbox_metrics_explain_benchmark.sql \
+  cime_outbox_metrics_explain_benchmark_100k.sql \
   cime_consumer_inbox_smoke.sql \
   cime_event_reconciliation_smoke.sql \
   production_costing_policy_smoke.sql \
