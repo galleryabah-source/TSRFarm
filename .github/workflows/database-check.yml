@@ -206,8 +206,8 @@ jobs:
       - name: Verify CIME consumer inbox idempotency and privilege boundary
         run: psql -v ON_ERROR_STOP=1 -f database/tests/cime_consumer_inbox_smoke.sql
 
-      - name: Verify CIME consumer actual LOGIN, RLS and replay idempotency
-        run: bash scripts/staging/test-cime-consumer-login-idempotency.sh
+      - name: Verify CIME outbox inbox receipt reconciliation
+        run: psql -v ON_ERROR_STOP=1 -f database/tests/cime_event_reconciliation_smoke.sql
 
       - name: Verify CIME consumer actual LOGIN, RLS and replay idempotency
         run: bash scripts/staging/test-cime-consumer-login-idempotency.sh
