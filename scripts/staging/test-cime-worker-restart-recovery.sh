@@ -36,7 +36,13 @@ END
 \$roles\$;
 ALTER ROLE $worker_login LOGIN INHERIT NOSUPERUSER NOBYPASSRLS NOCREATEDB NOCREATEROLE NOREPLICATION PASSWORD '$worker_password';
 GRANT cime_monitor_worker TO $worker_login;
-DO \\$consumer_role\\$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname='$consumer_login') THEN CREATE ROLE $consumer_login LOGIN INHERIT NOSUPERUSER NOBYPASSRLS NOCREATEDB NOCREATEROLE PASSWORD '$consumer_password'; END IF; END \\$consumer_role\\$;
+DO \$consumer_role\$
+BEGIN
+ IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname='$consumer_login') THEN
+  CREATE ROLE $consumer_login LOGIN INHERIT NOSUPERUSER NOBYPASSRLS NOCREATEDB NOCREATEROLE NOREPLICATION PASSWORD '$consumer_password';
+ END IF;
+END
+\$consumer_role\$;
 ALTER ROLE $consumer_login LOGIN INHERIT NOSUPERUSER NOBYPASSRLS NOCREATEDB NOCREATEROLE NOREPLICATION PASSWORD '$consumer_password';
 GRANT cime_event_consumer TO $consumer_login;
 INSERT INTO tsrfarm.maintenance_outbox_events
