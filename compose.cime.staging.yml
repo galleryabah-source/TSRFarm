@@ -57,7 +57,7 @@ services:
     image: tsrfarm-api:cime-staging
     command: ["node", "dist/cime-worker.js"]
     environment:
-      NODE_ENV: development
+      NODE_ENV: staging
       DATABASE_URL: ${TSRFARM_CIME_WORKER_DATABASE_URL:?set a dedicated CIME worker DATABASE_URL}
       DATABASE_SSL: ${DATABASE_SSL:-true}
       CIME_OUTBOX_DELIVERY_URL: http://cime-consumer:8091/events
