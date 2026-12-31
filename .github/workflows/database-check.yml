@@ -207,6 +207,9 @@ jobs:
       - name: Benchmark CIME outbox metrics and dispatcher query plans (disposable 20k rows)
         run: psql -v ON_ERROR_STOP=1 -f database/tests/cime_outbox_metrics_explain_benchmark.sql
 
+      - name: Scale benchmark CIME outbox metrics and dispatcher query plans (disposable 100k rows)
+        run: psql -v ON_ERROR_STOP=1 -f database/tests/cime_outbox_metrics_explain_benchmark_100k.sql
+
       - name: Verify CIME consumer inbox idempotency and privilege boundary
         run: psql -v ON_ERROR_STOP=1 -f database/tests/cime_consumer_inbox_smoke.sql
 
