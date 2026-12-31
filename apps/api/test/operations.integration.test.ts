@@ -1390,6 +1390,13 @@ test("agricultural operations enforce role, assignment, cycle integrity and offl
 
     // A pre-existing deterministic key with a different event identity must
     // fail closed instead of being silently treated as a successful replay.
+    const producerCollisionTask=await completionRollbackAdminPool.query(
+      "SELECT planting_cycle_id FROM tsrfarm.care_tasks WHERE tenant_id=$1 AND id=$2 AND status='completed'",
+      [tenantId,taskId]
+    );
+    assert.equal(producerCollisionTask.rows.length,1,
+      "collision probe must target the already completed task that owns the canonical event");
+    const producerCollisionCycleId=producerCollisionTask.rows[0].planting_cycle_id as string;
     const producerCollisionClient=await completionRollbackAdminPool.connect();
     try{
       await producerCollisionClient.query("BEGIN");
@@ -1400,7 +1407,7 @@ test("agricultural operations enforce role, assignment, cycle integrity and offl
       await assert.rejects(
         producerCollisionClient.query(
           "SELECT tsrfarm.cime_enqueue_care_task_completed($1,$2,$3,$4)",
-          [tenantId,cycleId,taskId,"producer-collision-ci"]
+          [tenantId,producerCollisionCycleId,taskId,"producer-collision-ci"]
         ),
         (error:unknown)=>{
           assert.equal((error as {code?:string}).code,"23505");
