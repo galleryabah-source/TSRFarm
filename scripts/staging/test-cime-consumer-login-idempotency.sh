@@ -54,7 +54,8 @@ END
 \$least_privilege\$;
 SQL
 
-psql_consumer <<SQL
+consumer_insert_sql() {
+  cat <<SQL
 BEGIN;
 WITH inbox AS (
   INSERT INTO tsrfarm.cime_consumer_inbox(event_id,idempotency_key,event_type,schema_version,payload)
@@ -66,14 +67,17 @@ WITH inbox AS (
 INSERT INTO tsrfarm.cime_care_task_completion_receipts(inbox_id,event_id,idempotency_key,tenant_id,planting_cycle_id,care_task_id)
 SELECT id,'$event_id','$key','$tenant_id','$cycle_id','$task_id' FROM inbox;
 COMMIT;
+SQL
+}
 
-BEGIN;
-INSERT INTO tsrfarm.cime_consumer_inbox(event_id,idempotency_key,event_type,schema_version,payload)
-VALUES ('$event_id','$key','care_task.completed',1,
-  jsonb_build_object('tenantId','$tenant_id','plantingCycleId','$cycle_id','careTaskId','$task_id','correlationId','login-consumer-ci'))
-ON CONFLICT DO NOTHING;
-COMMIT;
+consumer_insert_sql | psql_consumer -X -v ON_ERROR_STOP=1 &
+consumer_one_pid=$!
+consumer_insert_sql | psql_consumer -X -v ON_ERROR_STOP=1 &
+consumer_two_pid=$!
+wait "$consumer_one_pid"
+wait "$consumer_two_pid"
 
+psql_consumer <<SQL
 DO \$assert_duplicate\$
 BEGIN
   IF (SELECT count(*) FROM tsrfarm.cime_consumer_inbox WHERE event_id='$event_id') <> 1
