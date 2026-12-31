@@ -15,7 +15,7 @@ services:
       DATABASE_URL: ${TSRFARM_API_DATABASE_URL:?set a dedicated API runtime DATABASE_URL}
       DATABASE_SSL: ${DATABASE_SSL:-true}
     ports:
-      - "127.0.0.1:8080:8080"
+      - "127.0.0.1:18080:8080"
     restart: unless-stopped
     read_only: true
     tmpfs:
@@ -23,6 +23,8 @@ services:
     security_opt:
       - no-new-privileges:true
     cap_drop: ["ALL"]
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
     networks: ["tsrfarm-private"]
 
   cime-consumer:
