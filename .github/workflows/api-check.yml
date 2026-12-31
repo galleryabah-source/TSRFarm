@@ -114,15 +114,15 @@ jobs:
       - name: Create isolated application schema
         run: psql -v ON_ERROR_STOP=1 -c 'CREATE ROLE anon NOLOGIN; CREATE ROLE authenticated NOLOGIN; CREATE ROLE service_role NOLOGIN; CREATE SCHEMA tsrfarm AUTHORIZATION postgres; REVOKE ALL ON SCHEMA tsrfarm FROM PUBLIC;'
 
-      - name: Apply database migrations
+      - name: Apply database migrations and SQL smoke tests
         run: |
+          psql -v ON_ERROR_STOP=1 -f database/tests/prepare_runtime_role.sql
           psql -v ON_ERROR_STOP=1 -f database/migrations/0001_core_foundation.sql
           psql -v ON_ERROR_STOP=1 -f database/migrations/0002_agricultural_knowledge_foundation.sql
           psql -v ON_ERROR_STOP=1 -f database/migrations/0003_knowledge_publication_guard.sql
           psql -v ON_ERROR_STOP=1 -f database/migrations/0004_close_knowledge_publication_insert_bypass.sql
           psql -v ON_ERROR_STOP=1 -f database/migrations/0005_offline_crop_encyclopedia.sql
           psql -v ON_ERROR_STOP=1 -f database/migrations/0006_published_encyclopedia_source_citations.sql
-          psql -v ON_ERROR_STOP=1 -f database/tests/prepare_runtime_role.sql
           psql -v ON_ERROR_STOP=1 -f database/migrations/0007_tenant_identity_bootstrap_and_audit_hardening.sql
           psql -v ON_ERROR_STOP=1 -f database/migrations/0008_cultivation_lifecycle_events_and_observation_idempotency.sql
           psql -v ON_ERROR_STOP=1 -f database/migrations/0009_offline_sync_receipts_and_change_feed.sql
@@ -176,21 +176,11 @@ jobs:
           psql -v ON_ERROR_STOP=1 -f database/migrations/0058_cime_producer_idempotency_collision_guard.sql
           psql -v ON_ERROR_STOP=1 -f database/migrations/0059_cime_outbox_operational_metrics.sql
           psql -v ON_ERROR_STOP=1 -f database/migrations/0060_cime_receipt_inbox_identity_binding.sql
-        run: |
           psql -v ON_ERROR_STOP=1 -f database/tests/production_costing_policy_smoke.sql
           psql -v ON_ERROR_STOP=1 -f database/tests/costing_decision_evidence_smoke.sql
           psql -v ON_ERROR_STOP=1 -f database/tests/costing_run_snapshot_registry_smoke.sql
           psql -v ON_ERROR_STOP=1 -f database/tests/cime_outbox_dispatcher_smoke.sql
           psql -v ON_ERROR_STOP=1 -f database/tests/cime_consumer_inbox_smoke.sql
-          bash scripts/staging/test-cime-consumer-login-idempotency.sh
-          
-                - name: Install API dependencies for CIME HTTP contract
-                  run: npm ci --prefix apps/api --ignore-scripts --no-audit --no-fund
-          
-                - name: Verify CIME consumer HTTP idempotency, conflict and persistence failure contract
-                  env:
-          API_DIR: apps/api
-                  run: bash scripts/staging/test-cime-consumer-http-contract.sh
           psql -v ON_ERROR_STOP=1 -f database/tests/observation_media_assets_smoke.sql
           psql -v ON_ERROR_STOP=1 -f database/tests/plant_health_cases_smoke.sql
           psql -v ON_ERROR_STOP=1 -f database/tests/plant_health_effectiveness_followups_smoke.sql
@@ -208,6 +198,7 @@ jobs:
           psql -v ON_ERROR_STOP=1 -f database/tests/crop_metric_interpretations_smoke.sql
           psql -v ON_ERROR_STOP=1 -f database/tests/observation_historical_growth_stage_smoke.sql
           psql -v ON_ERROR_STOP=1 -f database/tests/versioned_care_templates_smoke.sql
+          bash scripts/staging/test-cime-consumer-login-idempotency.sh
           bash scripts/staging/test-cime-worker-login-concurrency.sh
 
       - name: Install API dependencies for CIME HTTP contract
