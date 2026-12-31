@@ -47,9 +47,17 @@ done
 [[ "$consumer_ready" == "1" ]] || { docker compose -p "$PROJECT" -f "$COMPOSE_FILE" logs >&2; exit 1; }
 
 echo "[CIME Compose] Verify worker is alive and has connected to its database"
-worker_logs="$(docker compose -p "$PROJECT" -f "$COMPOSE_FILE" logs --no-color cime-worker)"
-grep -q '"message":"Worker starting."' <<<"$worker_logs" || { docker compose -p "$PROJECT" -f "$COMPOSE_FILE" logs >&2; exit 1; }
-grep -q '"message":"Outbox operational metrics."' <<<"$worker_logs" || { docker compose -p "$PROJECT" -f "$COMPOSE_FILE" logs >&2; exit 1; }
+worker_ready=0
+for attempt in $(seq 1 30); do
+  worker_logs="$(docker compose -p "$PROJECT" -f "$COMPOSE_FILE" logs --no-color cime-worker)"
+  if grep -q '"message":"Worker starting."' <<<"$worker_logs" &&
+     grep -q '"message":"Outbox operational metrics."' <<<"$worker_logs"; then
+    worker_ready=1
+    break
+  fi
+  sleep 1
+done
+[[ "$worker_ready" == "1" ]] || { docker compose -p "$PROJECT" -f "$COMPOSE_FILE" logs >&2; exit 1; }
 
 echo "[CIME Compose] Verify consumer has no published host port"
 consumer_ports="$(docker compose -p "$PROJECT" -f "$COMPOSE_FILE" port cime-consumer 8091 2>/dev/null || true)"
