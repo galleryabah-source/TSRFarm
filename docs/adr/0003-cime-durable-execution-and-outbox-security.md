@@ -269,3 +269,14 @@ The worker/consumer crash-window rehearsal previously passed on commit `07451a79
 ### Scope and remaining limitations
 
 This evidence accepts one narrow CIME event path in disposable CI only. It does not establish production deployment readiness, production secret provisioning, operational alerting/monitoring, backup/restore certification, or correctness of additional event types. No production credentials or deployment are authorized. Keep the event allowlist restricted to `care_task.completed` schema version 1 until each additional producer/consumer contract receives its own authorization, migration, isolation tests and failure-window evidence.
+
+
+## 15. CIME operational metrics acceptance — 2026-12-31
+
+Migration 0059 adds the read-only aggregate function `cime_get_outbox_operational_metrics()`. It returns queued, leased, delivered and dead-letter counts, oldest queued age in seconds, expired lease count and retry count. The function is owned by `cime_control_owner`; PUBLIC execution is revoked; only `cime_monitor_worker` receives EXECUTE. The worker and `app_runtime` receive no direct SELECT privilege on the platform outbox table.
+
+The worker samples the function at most once per minute and emits structured logs. Metrics-read errors are caught and logged without blocking event polling, delivery, ACK, retry or lease recovery. The database smoke test exercises the metrics capability as `cime_monitor_worker` and asserts that queued, delivered, dead-letter and retry metrics reflect fixture transitions.
+
+CI evidence for commit `0459b7f2ec5f3fa935e7aa51b661c7cbf9bceb89`: Database checks, API checks and disposable local PostgreSQL staging rehearsal completed successfully, including migration/RLS, PostGIS capability, API build/test, PostgreSQL integration, browser sync E2E, container image build and outbox metrics smoke assertions.
+
+This is a bounded operational baseline, not a complete alerting or SLO system. Thresholds, notification routing, retention policy, production dashboards and capacity/performance certification remain unimplemented and require separate review. The current aggregate query scans the outbox table; do not claim it is certified for high-volume production until representative-volume benchmarks and query-plan review are completed.
