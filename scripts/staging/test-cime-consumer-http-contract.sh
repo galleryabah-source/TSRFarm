@@ -92,6 +92,8 @@ async function post(body) {
 }
 try {
  await waitReady();
+ const first=await post(event);
+ if(first.status!==200||first.body.duplicate!==false)throw new Error(`first delivery expected 200 duplicate=false, got ${JSON.stringify(first)}`);
  const duplicate=await post(event);
  if(duplicate.status!==200||duplicate.body.duplicate!==true)throw new Error(`identical replay expected 200 duplicate=true, got ${JSON.stringify(duplicate)}`);
  const conflict=await post({...event,payload:{...payload,correlationId:"different-payload"}});
