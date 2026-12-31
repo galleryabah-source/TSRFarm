@@ -820,7 +820,7 @@ test("shared sync device enrollment, assignment, credential rotation and revocat
       [tenantId, bootstrapSessionId]
     );
     await fixturePool.query(
-      "UPDATE sync_bootstrap_sessions SET expires_at=now()-interval '1 second' WHERE tenant_id=$1 AND id=$2 AND completed_at IS NULL AND invalidated_at IS NULL",
+      "UPDATE sync_bootstrap_sessions SET created_at=now()-interval '2 days', expires_at=now()-interval '1 second' WHERE tenant_id=$1 AND id=$2 AND completed_at IS NULL AND invalidated_at IS NULL",
       [tenantId, bootstrapSessionId]
     );
     const expiredBootstrapPage = await app.inject({
@@ -848,7 +848,7 @@ test("shared sync device enrollment, assignment, credential rotation and revocat
     assert.equal(expiredBootstrapAuditAfter.rows[0]?.count, expiredBootstrapAuditBefore.rows[0]?.count,
       "expired bootstrap completion must not append a completion audit");
     await fixturePool.query(
-      "UPDATE sync_bootstrap_sessions SET expires_at=now()+interval '24 hours' WHERE tenant_id=$1 AND id=$2 AND completed_at IS NULL AND invalidated_at IS NULL",
+      "UPDATE sync_bootstrap_sessions SET created_at=now(), expires_at=now()+interval '24 hours' WHERE tenant_id=$1 AND id=$2 AND completed_at IS NULL AND invalidated_at IS NULL",
       [tenantId, bootstrapSessionId]
     );
 
