@@ -313,3 +313,20 @@ Observed results on the CI runner:
 The 100k aggregate switched to a parallel sequential scan with two workers. Dispatcher selection continued using the existing partial claimable and expired-lease indexes, then bitmap heap scan and top-N heapsort. No new index is introduced based on this evidence.
 
 The 100k dataset and all fixtures were created in a disposable transaction and rolled back. Results are specific to this CI runner and warm-cache synthetic distribution; they are not an SLO, production throughput claim, or a substitute for concurrency and cold-cache tests.
+
+
+## 17. Worker shutdown and replay rehearsal — 2026-12-31
+
+Commit `e26a5d03053baea99e5dee53eca2519b588f90fb` completed all three workflow groups successfully:
+
+- Database checks: PostgreSQL migration/RLS and PostGIS capability smoke.
+- API checks: API build/test, PostgreSQL integration, browser sync E2E and container image build.
+- Local staging rehearsal: disposable PostgreSQL rehearsal.
+
+The staging rehearsal runs `scripts/staging/test-cime-worker-crash-window-replay.sh`. It starts the worker and consumer using separate LOGIN identities, makes the consumer commit its inbox and completion receipt but drop the first HTTP response, then verifies the worker retries and the consumer deduplicates the replay. Assertions require one inbox row, one receipt, outbox status `delivered`, attempt 2, lease generation 2 and the expected first-attempt network error classification.
+
+After delivery, the test sends SIGTERM while the worker is in its polling lifecycle and asserts a clean process exit plus the structured `Shutdown drain complete.` log. This verifies shutdown wake-up/drain after delivery and the durable response-loss replay path.
+
+**Not yet proven:** SIGTERM arriving while the HTTP request is actively in flight; forced lease expiry while the old worker is still delivering; a second worker reclaiming that lease and rejecting the old worker's ACK; and PostgreSQL disconnect/reconnect during claim or ACK. These remain separate acceptance cases. The existing test's shutdown signal is sent after the event reaches `delivered`, so it must not be described as an in-flight shutdown test.
+
+Evidence is limited to disposable CI. It does not authorize production deployment, production credentials, or enabling additional event types.
