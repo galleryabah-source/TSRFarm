@@ -1400,6 +1400,7 @@ test("agricultural operations enforce role, assignment, cycle integrity and offl
     const producerCollisionClient=await completionRollbackAdminPool.connect();
     try{
       await producerCollisionClient.query("BEGIN");
+      await producerCollisionClient.query("SELECT set_config('app.tenant_id',$1,true)",[tenantId]);
       await producerCollisionClient.query(
         "UPDATE tsrfarm.maintenance_outbox_events SET payload=jsonb_set(payload,'{plantingCycleId}',to_jsonb($2::text)) WHERE idempotency_key=$1",
         [`care_task.completed:${tenantId}:${taskId}`,"57000000-0000-4000-8000-000000000099"]
