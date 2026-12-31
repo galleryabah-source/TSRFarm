@@ -163,6 +163,7 @@ for test_file in \
   knowledge_maintenance_schema_smoke.sql \
   cime_monitor_worker_smoke.sql \
   cime_outbox_dispatcher_smoke.sql \
+  cime_outbox_metrics_explain_benchmark.sql \
   cime_consumer_inbox_smoke.sql \
   cime_event_reconciliation_smoke.sql \
   production_costing_policy_smoke.sql \
