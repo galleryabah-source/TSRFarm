@@ -1391,7 +1391,7 @@ test("agricultural operations enforce role, assignment, cycle integrity and offl
     // A pre-existing deterministic key with a different event identity must
     // fail closed instead of being silently treated as a successful replay.
     const producerCollisionTask=await completionRollbackAdminPool.query(
-      "SELECT planting_cycle_id FROM tsrfarm.care_tasks WHERE tenant_id=$1 AND id=$2 AND status='completed'",
+      "SELECT task.planting_cycle_id FROM tsrfarm.care_tasks task JOIN tsrfarm.planting_cycles cycle ON cycle.id=task.planting_cycle_id AND cycle.tenant_id=task.tenant_id WHERE task.tenant_id=$1 AND task.id=$2 AND task.status='completed'",
       [tenantId,taskId]
     );
     assert.equal(producerCollisionTask.rows.length,1,
