@@ -136,8 +136,8 @@ for migration in \
   0056_cime_care_task_completion_producer.sql \
   0057_cime_consumer_inbox_and_care_completion_receipts.sql \
   0058_cime_producer_idempotency_collision_guard.sql \
-  0059_cime_outbox_operational_metrics.sql; do
-  0060_cime_receipt_inbox_identity_binding.sql \
+  0059_cime_outbox_operational_metrics.sql \
+  0060_cime_receipt_inbox_identity_binding.sql; do
   psql_file "database/migrations/$migration"
 done
 
