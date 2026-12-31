@@ -58,7 +58,7 @@ consumer_pid=$!
 (
  cd "$API_DIR"
  DATABASE_URL="postgresql://$worker_login:$worker_password@$PGHOST:$PGPORT/$PGDATABASE" \
- CIME_OUTBOX_DELIVERY_URL=http://127.0.0.1:18091/events CIME_OUTBOX_DELIVERY_TOKEN="$token" \
+ CIME_ALLOW_PRIVATE_HTTP_FOR_STAGING=true CIME_OUTBOX_DELIVERY_URL=http://127.0.0.1:18091/events CIME_OUTBOX_DELIVERY_TOKEN="$token" \
  CIME_OUTBOX_POLL_MS=500 CIME_OUTBOX_BATCH_SIZE=1 CIME_OUTBOX_REQUEST_TIMEOUT_MS=3000 NODE_ENV=test \
  node --import tsx src/cime-worker.ts
 ) > /tmp/tsrfarm-cime-worker-crash-window.log 2>&1 &
