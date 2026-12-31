@@ -679,7 +679,8 @@ BEGIN
         'prevent_approved_costing_policy_mutation',
         'prevent_approved_costing_rule_mutation',
         'guard_costing_run_snapshot_immutability',
-        'cime_enqueue_care_task_completed'
+        'cime_enqueue_care_task_completed',
+        'cime_get_outbox_operational_metrics'
       )
   LOOP
     audited_count := audited_count + 1;
@@ -717,7 +718,8 @@ BEGIN
          'cime_claim_outbox_events',
          'cime_ack_outbox_event',
          'cime_fail_outbox_event',
-         'cime_enqueue_care_task_completed'
+         'cime_enqueue_care_task_completed',
+         'cime_get_outbox_operational_metrics'
        )
        AND (NOT function_record.prosecdef
          OR function_record.owner_name <> 'cime_control_owner') THEN
@@ -736,7 +738,8 @@ BEGIN
          'cime_claim_outbox_events',
          'cime_ack_outbox_event',
          'cime_fail_outbox_event',
-         'cime_enqueue_care_task_completed'
+         'cime_enqueue_care_task_completed',
+         'cime_get_outbox_operational_metrics'
        )
        AND function_record.prosecdef THEN
       RAISE EXCEPTION 'Trigger helper must not be SECURITY DEFINER: %',
@@ -744,8 +747,8 @@ BEGIN
     END IF;
   END LOOP;
 
-  IF audited_count <> 18 THEN
-    RAISE EXCEPTION 'Expected eighteen audited trigger/identity/CIME/costing functions, found %', audited_count;
+  IF audited_count <> 19 THEN
+    RAISE EXCEPTION 'Expected nineteen audited trigger/identity/CIME/costing functions, found %', audited_count;
   END IF;
 
   -- Enumerate every SECURITY DEFINER function in the application schema, including the fenced cancellation acknowledgement.
@@ -799,8 +802,8 @@ BEGIN
     SELECT count(*) FROM pg_proc p
     JOIN pg_namespace n ON n.oid = p.pronamespace
     WHERE n.nspname = 'tsrfarm' AND p.prosecdef
-  ) <> 11 THEN
-    RAISE EXCEPTION 'Expected exactly eleven SECURITY DEFINER functions in tsrfarm';
+  ) <> 12 THEN
+    RAISE EXCEPTION 'Expected exactly twelve SECURITY DEFINER functions in tsrfarm';
   END IF;
 
   -- SECURITY DEFINER entry points must not be callable by PUBLIC. Only the
@@ -853,7 +856,8 @@ BEGIN
         'cime_monitor_acknowledge_cancel',
         'cime_claim_outbox_events',
         'cime_ack_outbox_event',
-        'cime_fail_outbox_event'
+        'cime_fail_outbox_event',
+        'cime_get_outbox_operational_metrics'
       )
       AND acl.grantee NOT IN (
         p.proowner,
@@ -915,7 +919,7 @@ BEGIN
     FROM pg_proc p
     JOIN pg_namespace n ON n.oid = p.pronamespace
     WHERE n.nspname = 'tsrfarm'
-  ) <> 19 THEN
+  ) <> 20 THEN
     RAISE EXCEPTION 'Unexpected application function inventory; review every new tsrfarm function';
   END IF;
 
