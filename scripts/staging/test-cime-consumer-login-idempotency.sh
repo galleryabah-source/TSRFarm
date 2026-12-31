@@ -115,7 +115,7 @@ BEGIN
     IF EXISTS (
       SELECT 1 FROM tsrfarm.cime_consumer_inbox
       WHERE event_id='$event_id' AND idempotency_key='$key'
-        AND payload->>'correlationId' <> 'login-consumer-ci'
+        AND payload->>'correlationId' = 'login-consumer-ci'
     ) THEN
       v_rejected := true;
     END IF;
