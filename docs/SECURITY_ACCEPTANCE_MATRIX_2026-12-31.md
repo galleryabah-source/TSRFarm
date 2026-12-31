@@ -23,9 +23,33 @@
 | Costing policy | `apps/api/test/production-costing-policies.integration.test.ts` | Tenant scope, owner/admin authority and immutable approval | Selected runtime paths covered |
 | API error/rate controls | `apps/api/test/security-controls.test.ts` | Request IDs, rate limiting, no-store and non-disclosure of internal error details | Unit/API-injection controls covered |
 
+
+## 1A. Reconciliation with the existing route runtime evidence matrix
+
+A subsequent inspection of `docs/ROUTE_RUNTIME_TEST_MATRIX_2026-12-26.json` found 91 entries, and all 91 currently carry the row-level label `route_runtime_accepted`. This is stronger evidence than a candidate-suite-only inventory and corrects the earlier blanket statement that the 91 routes have no route-level runtime evidence.
+
+However, the JSON matrix itself declares `status: OPEN_NOT_ACCEPTANCE`. Row-level evidence references multiple historical exact SHAs and CI run IDs (for example, route evidence from commits predating the current branch head). Therefore:
+- The 91 row labels are recorded historical route evidence, not proof that every test was rerun on the current head.
+- The aggregate security release gate remains OPEN by design.
+- Row-level assertions must be checked against the named test, exact source, and run record before being carried forward.
+- A passing database-only workflow on commit `c3ce9d38c0f0301b08a3429b0bcb480983b6f156` does not refresh API route evidence.
+
+The manifest source-parity test validates declared base permissions, conditional permission expressions, role guards and device guards at source level. The route-inventory test validates registration parity and the matrix's schema/lineage. Neither test alone proves the complete runtime side-effect and tenant-boundary contract for every route.
+
+## 1B. Corrected route evidence interpretation
+
+| Evidence layer | Current interpretation |
+|---|---|
+| 91 manifest rows | Complete inventory snapshot |
+| 91 matrix rows labelled `route_runtime_accepted` | Historical per-route evidence recorded; not automatically current-head CI |
+| Matrix aggregate status | `OPEN_NOT_ACCEPTANCE` |
+| Current-head database workflow at `c3ce9d3` | Passed |
+| Current-head API route runtime and local staging at `c3ce9d3` | Not present in the observed workflow set |
+| Overall route/security acceptance | OPEN pending exact-head refresh and review of uncovered side-effect dimensions |
+
 ## 2. Explicitly unproven areas
 
-The above suites are not a complete 91-route adversarial runtime matrix. The following remain open until test evidence is added:
+Despite the historical row-level runtime labels described above, the current evidence is not a complete, current-head adversarial acceptance matrix across all authorization branches and side-effect boundaries. The following remain open until evidence is refreshed or added:
 
 1. Every manifest route must be mapped to at least one runtime test with authenticated actor, expected status, and tenant boundary.
 2. Each permission-changing route must have positive and negative role cases, including all conditional permission branches.
