@@ -9,7 +9,7 @@ test("outbox checkpoints before request and before local acknowledgement", async
   const outbox = {
     pending: async () => { events.push("pending"); return [operation]; },
     acknowledge: async () => { events.push("acknowledge"); return true; },
-    defer: async () => { events.push("defer"); },
+    defer: async () => { events.push("defer"); return true; },
     enqueue: async () => {}
   };
   const result = await flushOutbox(outbox, async () => { events.push("send"); return [{ operationId: "op-1", status: "accepted" }]; }, 10, 25, async () => { events.push("checkpoint"); });
@@ -23,7 +23,7 @@ test("lease loss after server response prevents local acknowledgement", async ()
   const outbox = {
     pending: async () => [operation],
     acknowledge: async () => { acknowledged = true; return true; },
-    defer: async () => {},
+    defer: async () => true,
     enqueue: async () => {}
   };
   await assert.rejects(flushOutbox(outbox, async () => [{ operationId: "op-1", status: "accepted" }], 10, 25, async () => {
