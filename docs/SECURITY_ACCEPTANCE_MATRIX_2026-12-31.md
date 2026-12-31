@@ -149,3 +149,11 @@ The following source files were inspected on the current branch after the 91-row
 - Bootstrap completion/invalidation paths assert terminal state, idempotent behavior and one corresponding terminal audit event, including a completion-vs-invalidation race.
 
 These are source-level observations from executable tests, not newly executed CI results. At commit `acf818f1ab2c133d4095ed9b3a5396b99093f5a8`, the Database checks workflow completed successfully: `postgres-migration-and-rls` and `postgis-capability-smoke` both passed (workflow run `52900782394`). API checks and local staging rehearsal were not present in the observed workflow run set for this exact SHA. This is a documentation-only commit and does not refresh API route runtime evidence.
+
+### 2E. Expiry test CI failure and fixture privilege correction
+
+The first API/staging execution of the new expiry probe failed before reaching the expiry assertions. The test attempted to update `sync_bootstrap_sessions.expires_at` through the restricted application pool, which correctly has no direct UPDATE privilege on that table. This was a test-fixture privilege error, not evidence that the application expiry guard failed.
+
+The fixture now performs only the deterministic timestamp setup/restore through the dedicated disposable-database `fixturePool` (admin connection already used by this integration suite for fixture setup). All actual HTTP reads/completion still execute through the application runtime pool and normal authorization/RLS paths. Read-only cursor and audit assertions continue through the tenant-scoped runtime helper. No production credential or production database is involved.
+
+The failed run at commit `131437befc7d20cdd5727d5e9c9b84a2f907e0ac` is retained as a failed result. The corrected test at commit `f5233ab6477199afe5ecbf2ab380a2d0d2188cb3` requires fresh API integration and staging CI before acceptance.
