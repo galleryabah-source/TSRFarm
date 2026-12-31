@@ -82,6 +82,21 @@ Inspection of `apps/api/test/devices.integration.test.ts` confirms the following
 
 **Remaining source gap:** no explicit test was found for a distinct session creator identity that differs from the authorized tenant owner/device, nor for a bootstrap session that has expired by time. These must not be marked covered by the wrong-device or wrong-tenant tests. Add focused probes only after confirming the intended session ownership/expiry contract in the route implementation and schema.
 
+
+## 2D. Bootstrap ownership and expiry contract — schema review
+
+Schema inspection confirms:
+
+- Migration `0010_offline_bootstrap_snapshots.sql` defines `sync_bootstrap_sessions.created_by` as an optional reference to `app_users(id)` with `ON DELETE SET NULL`.
+- The same migration defines `expires_at` with a default of 24 hours after creation and requires it to be later than `created_at`.
+- Migration `0012_bootstrap_quota_lifecycle.sql` adds mutually exclusive `completed_at` and `invalidated_at` terminal timestamps and an active-session expiry index.
+- Migration `0016_bind_bootstrap_sessions_to_verified_device.sql` binds the session to `verified_device_id` with a tenant/device composite foreign key.
+- The existing runtime integration test verifies wrong-device, wrong-tenant, replay, terminal state and concurrency behavior. It does not explicitly manipulate a bootstrap session's `expires_at` into the past or assert an authorization decision based on `created_by`.
+
+**Important distinction:** `created_by` is nullable audit provenance, while `verified_device_id` is the explicit device binding. A creator-based authorization rule must not be invented from the existence of `created_by`. Before adding a wrong-creator test, the product contract must establish whether session access is bound to the verified device only, to the creator, or to both. Current evidence proves device binding, not creator authorization.
+
+**Expiry test design:** use a disposable integration fixture to set a newly created active session's `expires_at=now()-interval '1 second'`, then assert the intended API contract for item read and completion/invalidation, including no data exposure, no terminal mutation, and no extra audit event. Do not use a sleep-based 24-hour test. First verify the route SQL explicitly filters `expires_at > now()` for each operation; schema default alone does not prove enforcement.
+
 ## 3. Required per-route evidence contract
 
 For each manifest entry, the acceptance record should include:
@@ -133,4 +148,4 @@ The following source files were inspected on the current branch after the 91-row
 - Device/bootstrap denied requests leave sync operations, bootstrap sessions/items and audit counts unchanged in the relevant test setup.
 - Bootstrap completion/invalidation paths assert terminal state, idempotent behavior and one corresponding terminal audit event, including a completion-vs-invalidation race.
 
-These are source-level observations from executable tests, not newly executed CI results. At commit `b14aa728fdb560c43fbf8c3bd7a988fc6780c674`, the Database checks workflow completed successfully, including `postgres-migration-and-rls` and `postgis-capability-smoke`. API checks and local staging rehearsal were not present in the observed workflow run set for this exact SHA. The earlier `4ae062e` database success is superseded by this exact-head database result.
+These are source-level observations from executable tests, not newly executed CI results. At commit `acf818f1ab2c133d4095ed9b3a5396b99093f5a8`, the Database checks workflow completed successfully: `postgres-migration-and-rls` and `postgis-capability-smoke` both passed (workflow run `52900782394`). API checks and local staging rehearsal were not present in the observed workflow run set for this exact SHA. This is a documentation-only commit and does not refresh API route runtime evidence.
