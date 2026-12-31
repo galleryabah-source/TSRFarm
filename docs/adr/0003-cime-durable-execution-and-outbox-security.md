@@ -410,3 +410,17 @@ This is an image capability, not proof of an operational deployment. The inspect
 6. Document graceful shutdown and lease sizing as operational settings; preserve the worker's timeout/lease invariant.
 
 Do not mark CIME deployment readiness from Docker image build success alone. A disposable three-service container rehearsal and security inspection of the effective runtime environment are required before any production rollout.
+
+## 16. Disposable three-service staging topology — 2026-12-31
+
+Added `compose.cime.staging.yml` with three distinct processes built from the same API image:
+
+- API service runs `dist/server.js`, publishes only to host loopback `127.0.0.1:8080`, and receives only its dedicated API database URL.
+- Consumer runs `dist/cime-consumer.js`, has no published host port, receives a separate consumer database URL and bearer token, and exposes `/readyz` only on the private container network.
+- Worker runs `dist/cime-worker.js`, receives a separate worker database URL and the delivery token, depends on consumer readiness, and uses an explicit non-production staging flag for HTTP on the isolated internal network. The worker rejects this HTTP exception when `NODE_ENV=production`; production delivery remains HTTPS-only.
+
+All three services use a read-only root filesystem, non-root image user, dropped Linux capabilities, `no-new-privileges`, bounded tmpfs, and restart policy. The network is marked internal; only API is bound to host loopback. Secrets are injected through required environment variables and no secret values are committed.
+
+The consumer now exposes `/readyz`, which checks a real PostgreSQL query and returns 503 when the database is unavailable. `/healthz` remains process liveness only.
+
+The API workflow now validates Compose interpolation and topology using placeholder credentials. This is static configuration validation only. It does not yet prove that the three containers start together, that the supplied database logins have the intended grants, or that private HTTP transport is suitable for any environment beyond disposable local staging. Do not use this staging Compose file as a production manifest.
