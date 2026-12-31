@@ -55,6 +55,7 @@ const pool = new Pool({
 let stopping = false;
 let active = false;
 let wakeTimer: NodeJS.Timeout | undefined;
+let wakeResolve: (() => void) | undefined;
 let lastMetricsLogAt = 0;
 
 function log(level: "info" | "warn" | "error", message: string, fields: Record<string, unknown> = {}) {
@@ -212,7 +213,12 @@ async function loop(): Promise<void> {
   while (!stopping) {
     await pollOnce();
     if (!stopping) await new Promise<void>(resolve => {
-      wakeTimer = setTimeout(resolve, pollMs);
+      wakeResolve = resolve;
+      wakeTimer = setTimeout(() => {
+        wakeTimer = undefined;
+        wakeResolve = undefined;
+        resolve();
+      }, pollMs);
     });
   }
 }
@@ -221,6 +227,10 @@ async function shutdown(signal: string): Promise<void> {
   if (stopping) return;
   stopping = true;
   if (wakeTimer) clearTimeout(wakeTimer);
+  wakeTimer = undefined;
+  const resolveWake = wakeResolve;
+  wakeResolve = undefined;
+  resolveWake?.();
   log("info", "Shutdown requested.", { signal });
   // A running request has a strict timeout; wait for it to settle before closing PG.
   while (active) await new Promise(resolve => setTimeout(resolve, 50));
