@@ -295,3 +295,21 @@ Observed PostgreSQL CI results on the test runner:
 These numbers are disposable CI observations, not production SLOs or a capacity certification. The test dataset is small, cache-resident and synthetic; it does not represent long-lived event retention, skewed status distributions, concurrent writers, storage latency, or production hardware. Before production capacity acceptance, repeat at larger scales (including 100k and 1M rows), with cold/warm cache distinctions, concurrent claimers and realistic status/age distributions. Review write amplification and vacuum behavior before adding indexes.
 
 For commit `4adbef009e2e11c46692f2b0204953d919166855`, Database checks completed successfully, including the benchmark. API PostgreSQL integration and disposable staging were still running at the time of this evidence update; their results must be checked separately.
+
+
+### 100k-row scale run — disposable CI
+
+Commit `f7044f9c14f71837c7369385b44b8c49c05c4754` completed Database checks, API checks and disposable local staging successfully. The 100k benchmark ran in Database checks and staging.
+
+Observed results on the CI runner:
+
+| Query | 20k rows | 100k rows |
+|---|---:|---:|
+| Metrics aggregate | 7.66 ms | 23.34 ms |
+| Aggregate shared buffer hits | 636 | 3,852 |
+| Dispatcher candidate selection | 2.38 ms | 13.70 ms |
+| Dispatcher shared buffer hits | 666 | 3,982 |
+
+The 100k aggregate switched to a parallel sequential scan with two workers. Dispatcher selection continued using the existing partial claimable and expired-lease indexes, then bitmap heap scan and top-N heapsort. No new index is introduced based on this evidence.
+
+The 100k dataset and all fixtures were created in a disposable transaction and rolled back. Results are specific to this CI runner and warm-cache synthetic distribution; they are not an SLO, production throughput claim, or a substitute for concurrency and cold-cache tests.
