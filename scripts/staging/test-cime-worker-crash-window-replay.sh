@@ -56,7 +56,7 @@ export CIME_TEST_EVENT_ID="$event_id" CIME_TEST_TENANT_ID="$tenant_id" CIME_TEST
 consumer_pid=$!
 
 (
- cd apps/api
+ cd "$API_DIR"
  DATABASE_URL="postgresql://$worker_login:$worker_password@$PGHOST:$PGPORT/$PGDATABASE" \
  CIME_OUTBOX_DELIVERY_URL=http://127.0.0.1:18091/events CIME_OUTBOX_DELIVERY_TOKEN="$token" \
  CIME_OUTBOX_POLL_MS=500 CIME_OUTBOX_BATCH_SIZE=1 CIME_OUTBOX_REQUEST_TIMEOUT_MS=3000 NODE_ENV=test \
