@@ -447,3 +447,20 @@ The corrected commit `01f174205bb0cfaee04a3239359e17ba9cb7e54a` completed all pu
 The API jobs passed: API PostgreSQL integration (including CIME consumer HTTP contract, crash-window replay and worker restart recovery), API build/unit tests, container image build plus Compose static validation, and browser sync E2E. The disposable PostgreSQL rehearsal also passed.
 
 This verifies the explicit private-HTTP staging opt-in correction and the new readiness/Compose configuration validation at this exact branch head. It does not establish that the three services were started together through Compose: the workflow currently validates Compose configuration statically and separately executes the worker/consumer failure-injection scripts as local Node processes. A full Compose runtime rehearsal with distinct database logins and network isolation remains OPEN. Production deployment and production secret provisioning remain unapproved.
+
+## 19. Disposable three-container runtime rehearsal added — 2026-12-31
+
+Added `scripts/staging/rehearse-cime-compose-runtime.sh` and wired it into `scripts/staging/rehearse-local-postgres.sh` after the dedicated LOGIN identities are provisioned by the existing CIME worker/consumer tests.
+
+The rehearsal:
+- Builds the API image once and starts API, worker and consumer as three separate containers from that same image.
+- Uses separate disposable database LOGIN URLs: `app_runtime_ci`, `cime_outbox_worker_ci`, and `cime_event_consumer_ci`.
+- Uses an ephemeral random consumer bearer token generated at runtime; no token is stored in Git.
+- Waits for API process health and consumer PostgreSQL-backed readiness.
+- Waits for worker startup and a successful outbox operational metrics query, proving the worker's database capability is usable.
+- Verifies consumer has no published host port and all three service containers are running.
+- Uses an internal Compose network, loopback-only API host binding, read-only filesystems, dropped capabilities and automatic cleanup of the isolated project.
+
+The Compose file maps `host.docker.internal` to the Docker host gateway for the disposable local PostgreSQL instance. This is strictly a staging bridge to the loopback-bound disposable database, not a production topology. The API process health probe is liveness only; consumer readiness and worker metrics provide database-backed checks for their respective processes.
+
+This is now an executable runtime rehearsal in the local staging pipeline, not merely static Compose config validation. It has not yet passed on CI: the latest change requires fresh local staging rehearsal and API workflow results. The rehearsal verifies startup/connectivity/isolation basics, not end-to-end event delivery inside Compose; crash-window and restart-recovery remain covered by the existing separate HTTP/worker failure-injection scripts.
