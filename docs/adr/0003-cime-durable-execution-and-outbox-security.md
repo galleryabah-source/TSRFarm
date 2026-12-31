@@ -280,3 +280,18 @@ The worker samples the function at most once per minute and emits structured log
 CI evidence for commit `0459b7f2ec5f3fa935e7aa51b661c7cbf9bceb89`: Database checks, API checks and disposable local PostgreSQL staging rehearsal completed successfully, including migration/RLS, PostGIS capability, API build/test, PostgreSQL integration, browser sync E2E, container image build and outbox metrics smoke assertions.
 
 This is a bounded operational baseline, not a complete alerting or SLO system. Thresholds, notification routing, retention policy, production dashboards and capacity/performance certification remain unimplemented and require separate review. The current aggregate query scans the outbox table; do not claim it is certified for high-volume production until representative-volume benchmarks and query-plan review are completed.
+
+
+## 16. Disposable outbox query-plan benchmark — 2026-12-31
+
+The new disposable benchmark inserts 20,000 synthetic outbox rows in a transaction, runs ANALYZE, captures `EXPLAIN (ANALYZE, BUFFERS, VERBOSE, SETTINGS)` for the metrics aggregate and dispatcher candidate selection, and rolls back all fixtures.
+
+Observed PostgreSQL CI results on the test runner:
+
+- Metrics aggregate: sequential scan of 20,002 rows, 636 shared buffer hits, approximately 6.5–8.3 ms execution time across two workflow executions.
+- Dispatcher candidate selection: bitmap heap scan using both `idx_maintenance_outbox_claimable` and `idx_maintenance_outbox_expired_lease`, top-N heapsort, approximately 2.0–2.7 ms execution time, with 666 shared buffer hits.
+- The plan used the existing partial indexes for claimable queued rows and expired leases. No additional index is justified by this limited synthetic run alone.
+
+These numbers are disposable CI observations, not production SLOs or a capacity certification. The test dataset is small, cache-resident and synthetic; it does not represent long-lived event retention, skewed status distributions, concurrent writers, storage latency, or production hardware. Before production capacity acceptance, repeat at larger scales (including 100k and 1M rows), with cold/warm cache distinctions, concurrent claimers and realistic status/age distributions. Review write amplification and vacuum behavior before adding indexes.
+
+For commit `4adbef009e2e11c46692f2b0204953d919166855`, Database checks completed successfully, including the benchmark. API PostgreSQL integration and disposable staging were still running at the time of this evidence update; their results must be checked separately.
