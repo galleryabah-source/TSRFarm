@@ -379,3 +379,105 @@ BEGIN
   END IF;
 END;
 $view_inventory$;
+
+-- Command-aware policy contract: a tenant predicate must appear in the
+-- clause PostgreSQL actually applies for each policy command. The earlier
+-- inventory check remains useful as a broad guard; this closes the gap where
+-- a predicate in an irrelevant clause could satisfy that broad check.
+DO $tenant_rls_command_contract$
+DECLARE
+  policy_record record;
+  using_has_tenant boolean;
+  check_has_tenant boolean;
+  is_identity_lock boolean;
+BEGIN
+  FOR policy_record IN
+    SELECT p.schemaname, p.tablename, p.policyname, p.cmd,
+           p.roles, p.qual, p.with_check
+    FROM pg_policies p
+    WHERE p.schemaname = 'tsrfarm'
+      AND p.permissive = 'PERMISSIVE'
+      AND (
+        EXISTS (
+          SELECT 1
+          FROM pg_attribute a
+          JOIN pg_class c ON c.oid = a.attrelid
+          JOIN pg_namespace n ON n.oid = c.relnamespace
+          WHERE n.nspname = p.schemaname
+            AND c.relname = p.tablename
+            AND a.attname = 'tenant_id'
+            AND a.attnum > 0
+            AND NOT a.attisdropped
+        )
+        OR p.tablename = 'app_users'
+      )
+  LOOP
+    -- app_users has no tenant_id column: it is scoped by the verified
+    -- OIDC issuer/subject pair, so do not apply tenant_id policy clauses.
+    IF policy_record.tablename = 'app_users' THEN
+      IF position('app.auth_issuer' IN coalesce(policy_record.qual, '')) = 0
+         OR position('app.auth_subject' IN coalesce(policy_record.qual, '')) = 0 THEN
+        RAISE EXCEPTION
+          'app_users policy must bind verified issuer and subject in USING: %',
+          policy_record.policyname;
+      END IF;
+      CONTINUE;
+    END IF;
+
+    is_identity_lock :=
+      policy_record.tablename IN ('tenants', 'tenant_memberships')
+      AND policy_record.policyname IN ('tenants_identity_lock', 'memberships_identity_lock')
+      AND policy_record.roles = ARRAY['app_identity_lock']::name[]
+      AND position('app.auth_issuer' IN concat_ws(' ', policy_record.qual, policy_record.with_check)) > 0
+      AND position('app.auth_subject' IN concat_ws(' ', policy_record.qual, policy_record.with_check)) > 0;
+
+    IF is_identity_lock THEN
+      CONTINUE;
+    END IF;
+
+    using_has_tenant :=
+      position('app.tenant_id' IN coalesce(policy_record.qual, '')) > 0;
+    check_has_tenant :=
+      position('app.tenant_id' IN coalesce(policy_record.with_check, '')) > 0;
+
+    CASE policy_record.cmd
+      WHEN 'SELECT' THEN
+        IF NOT using_has_tenant THEN
+          RAISE EXCEPTION
+            'SELECT policy must scope USING by app.tenant_id: %.%',
+            policy_record.tablename, policy_record.policyname;
+        END IF;
+      WHEN 'INSERT' THEN
+        IF NOT check_has_tenant THEN
+          RAISE EXCEPTION
+            'INSERT policy must scope WITH CHECK by app.tenant_id: %.%',
+            policy_record.tablename, policy_record.policyname;
+        END IF;
+      WHEN 'UPDATE' THEN
+        IF NOT using_has_tenant OR NOT check_has_tenant THEN
+          RAISE EXCEPTION
+            'UPDATE policy must scope both USING and WITH CHECK by app.tenant_id: %.%',
+            policy_record.tablename, policy_record.policyname;
+        END IF;
+      WHEN 'DELETE' THEN
+        IF NOT using_has_tenant THEN
+          RAISE EXCEPTION
+            'DELETE policy must scope USING by app.tenant_id: %.%',
+            policy_record.tablename, policy_record.policyname;
+        END IF;
+      WHEN 'ALL' THEN
+        IF NOT using_has_tenant
+           OR (policy_record.with_check IS NOT NULL AND NOT check_has_tenant) THEN
+          RAISE EXCEPTION
+            'ALL policy must scope USING and any explicit WITH CHECK by app.tenant_id: %.%',
+            policy_record.tablename, policy_record.policyname;
+        END IF;
+      ELSE
+        RAISE EXCEPTION
+          'Unrecognized PostgreSQL RLS policy command % on %.%',
+          policy_record.cmd, policy_record.tablename, policy_record.policyname;
+    END CASE;
+
+  END LOOP;
+END;
+$tenant_rls_command_contract$;

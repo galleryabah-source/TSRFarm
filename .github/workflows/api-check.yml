@@ -8,6 +8,7 @@ on:
       - "apps/sync-client/**"
       - "Dockerfile"
       - ".dockerignore"
+      - "compose.cime.staging.yml"
       - "database/**"
       - "scripts/db/**"
       - "scripts/staging/**"
@@ -21,6 +22,7 @@ on:
       - "apps/sync-client/**"
       - "Dockerfile"
       - ".dockerignore"
+      - "compose.cime.staging.yml"
       - "database/**"
       - "scripts/db/**"
       - "scripts/staging/**"
@@ -114,7 +116,7 @@ jobs:
       - name: Create isolated application schema
         run: psql -v ON_ERROR_STOP=1 -c 'CREATE ROLE anon NOLOGIN; CREATE ROLE authenticated NOLOGIN; CREATE ROLE service_role NOLOGIN; CREATE SCHEMA tsrfarm AUTHORIZATION postgres; REVOKE ALL ON SCHEMA tsrfarm FROM PUBLIC;'
 
-      - name: Apply database migrations
+      - name: Apply database migrations and SQL smoke tests
         run: |
           psql -v ON_ERROR_STOP=1 -f database/migrations/0001_core_foundation.sql
           psql -v ON_ERROR_STOP=1 -f database/migrations/0002_agricultural_knowledge_foundation.sql
@@ -171,10 +173,16 @@ jobs:
           psql -v ON_ERROR_STOP=1 -f database/migrations/0053_plot_boundary_revision.sql
           psql -v ON_ERROR_STOP=1 -f database/migrations/0054_plot_boundary_mutation_receipts.sql
           psql -v ON_ERROR_STOP=1 -f database/migrations/0055_revoke_runtime_hard_delete.sql
+          psql -v ON_ERROR_STOP=1 -f database/migrations/0056_cime_care_task_completion_producer.sql
+          psql -v ON_ERROR_STOP=1 -f database/migrations/0057_cime_consumer_inbox_and_care_completion_receipts.sql
+          psql -v ON_ERROR_STOP=1 -f database/migrations/0058_cime_producer_idempotency_collision_guard.sql
+          psql -v ON_ERROR_STOP=1 -f database/migrations/0059_cime_outbox_operational_metrics.sql
+          psql -v ON_ERROR_STOP=1 -f database/migrations/0060_cime_receipt_inbox_identity_binding.sql
           psql -v ON_ERROR_STOP=1 -f database/tests/production_costing_policy_smoke.sql
           psql -v ON_ERROR_STOP=1 -f database/tests/costing_decision_evidence_smoke.sql
           psql -v ON_ERROR_STOP=1 -f database/tests/costing_run_snapshot_registry_smoke.sql
           psql -v ON_ERROR_STOP=1 -f database/tests/cime_outbox_dispatcher_smoke.sql
+          psql -v ON_ERROR_STOP=1 -f database/tests/cime_consumer_inbox_smoke.sql
           psql -v ON_ERROR_STOP=1 -f database/tests/observation_media_assets_smoke.sql
           psql -v ON_ERROR_STOP=1 -f database/tests/plant_health_cases_smoke.sql
           psql -v ON_ERROR_STOP=1 -f database/tests/plant_health_effectiveness_followups_smoke.sql
@@ -192,6 +200,7 @@ jobs:
           psql -v ON_ERROR_STOP=1 -f database/tests/crop_metric_interpretations_smoke.sql
           psql -v ON_ERROR_STOP=1 -f database/tests/observation_historical_growth_stage_smoke.sql
           psql -v ON_ERROR_STOP=1 -f database/tests/versioned_care_templates_smoke.sql
+          bash scripts/staging/test-cime-consumer-login-idempotency.sh
           bash scripts/staging/test-cime-worker-login-concurrency.sh
 
       - name: Load encyclopedia candidate data
@@ -204,6 +213,23 @@ jobs:
 
       - name: Install API dependencies
         run: npm ci --prefix apps/api --ignore-scripts --no-audit --no-fund
+
+      - name: Verify CIME consumer HTTP idempotency, conflict and persistence failure contract
+        env:
+          API_DIR: apps/api
+        run: bash scripts/staging/test-cime-consumer-http-contract.sh
+
+      - name: Verify CIME consumer HTTP authentication and duplicate replay
+        run: |
+          cd apps/api
+          PGHOST="$PGHOST" PGPORT="$PGPORT" PGUSER="$PGUSER" PGPASSWORD="$PGPASSWORD" PGDATABASE="$PGDATABASE" \
+            bash ../../scripts/staging/test-cime-consumer-http-replay.sh
+      - name: Verify CIME worker crash-window replay and fenced ACK
+        run: bash scripts/staging/test-cime-worker-crash-window-replay.sh
+
+      - name: Verify CIME worker restart recovery after lease expiry
+        run: bash scripts/staging/test-cime-worker-restart-recovery.sh
+
 
       - name: Run API against PostgreSQL with no AI provider configured
         run: npm --prefix apps/api test
@@ -222,6 +248,14 @@ jobs:
 
       - name: Build production API image
         run: docker build --pull --tag tsrfarm-api:ci -f Dockerfile .
+
+      - name: Validate isolated CIME staging Compose topology
+        env:
+          TSRFARM_API_DATABASE_URL: postgresql://api:placeholder@db.invalid:5432/tsrfarm
+          TSRFARM_CIME_WORKER_DATABASE_URL: postgresql://worker:placeholder@db.invalid:5432/tsrfarm
+          TSRFARM_CIME_CONSUMER_DATABASE_URL: postgresql://consumer:placeholder@db.invalid:5432/tsrfarm
+          CIME_CONSUMER_BEARER_TOKEN: ci-placeholder-token-with-at-least-32-characters
+        run: docker compose -f compose.cime.staging.yml --profile cime-staging config --quiet
 
       - name: Start API container without external credentials
         run: |

@@ -114,6 +114,11 @@ jobs:
           psql -v ON_ERROR_STOP=1 -f database/migrations/0053_plot_boundary_revision.sql
           psql -v ON_ERROR_STOP=1 -f database/migrations/0054_plot_boundary_mutation_receipts.sql
           psql -v ON_ERROR_STOP=1 -f database/migrations/0055_revoke_runtime_hard_delete.sql
+          psql -v ON_ERROR_STOP=1 -f database/migrations/0056_cime_care_task_completion_producer.sql
+          psql -v ON_ERROR_STOP=1 -f database/migrations/0057_cime_consumer_inbox_and_care_completion_receipts.sql
+          psql -v ON_ERROR_STOP=1 -f database/migrations/0058_cime_producer_idempotency_collision_guard.sql
+          psql -v ON_ERROR_STOP=1 -f database/migrations/0059_cime_outbox_operational_metrics.sql
+          psql -v ON_ERROR_STOP=1 -f database/migrations/0060_cime_receipt_inbox_identity_binding.sql
 
       - name: Run PostGIS plot boundary schema checks
         run: |
@@ -168,14 +173,20 @@ jobs:
       - name: Run tenant RLS smoke tests
         run: psql -v ON_ERROR_STOP=1 -f database/tests/tenant_rls_smoke.sql
 
+      - name: Run shared sync device identity checks
+        run: psql -v ON_ERROR_STOP=1 -f database/tests/sync_device_identity_smoke.sql
+
+      - name: Verify tenant isolation using the actual runtime login and pooled session reuse
+        env:
+          PGPASSWORD: ci-only-not-for-production
+        run: |
+          PGOPTIONS="-c search_path=tsrfarm" psql -h "$PGHOST" -p "$PGPORT" -U app_runtime_ci -d "$PGDATABASE" -v ON_ERROR_STOP=1 -f database/tests/tenant_rls_runtime_login_smoke.sql
+
       - name: Run issuer-aware identity schema checks
         run: psql -v ON_ERROR_STOP=1 -f database/tests/issuer_aware_identity_smoke.sql
 
       - name: Verify forced RLS coverage for tenant-owned tables
         run: psql -v ON_ERROR_STOP=1 -f database/tests/tenant_rls_catalog_smoke.sql
-
-      - name: Run shared sync device identity checks
-        run: psql -v ON_ERROR_STOP=1 -f database/tests/sync_device_identity_smoke.sql
 
       - name: Verify actual restricted runtime login
         env:
@@ -194,8 +205,26 @@ jobs:
       - name: Verify CIME outbox dispatcher lease fencing
         run: psql -v ON_ERROR_STOP=1 -f database/tests/cime_outbox_dispatcher_smoke.sql
 
+      - name: Benchmark CIME outbox metrics and dispatcher query plans (disposable 20k rows)
+        run: psql -v ON_ERROR_STOP=1 -f database/tests/cime_outbox_metrics_explain_benchmark.sql
+
+      - name: Scale benchmark CIME outbox metrics and dispatcher query plans (disposable 100k rows)
+        run: psql -v ON_ERROR_STOP=1 -f database/tests/cime_outbox_metrics_explain_benchmark_100k.sql
+
+      - name: Verify CIME consumer inbox idempotency and privilege boundary
+        run: psql -v ON_ERROR_STOP=1 -f database/tests/cime_consumer_inbox_smoke.sql
+
+      - name: Verify CIME outbox inbox receipt reconciliation
+        run: psql -v ON_ERROR_STOP=1 -f database/tests/cime_event_reconciliation_smoke.sql
+
+      - name: Verify CIME consumer actual LOGIN, RLS and replay idempotency
+        run: bash scripts/staging/test-cime-consumer-login-idempotency.sh
+
       - name: Verify actual LOGIN worker identity and concurrent claim fencing
         run: bash scripts/staging/test-cime-worker-login-concurrency.sh
+
+      - name: Verify actual LOGIN outbox dispatcher concurrency and owner fencing
+        run: bash scripts/staging/test-cime-outbox-login-concurrency.sh
 
       - name: Load offline crop encyclopedia starter data
         run: psql -v ON_ERROR_STOP=1 -f database/seeds/0001_indonesia_horticulture_starter.sql

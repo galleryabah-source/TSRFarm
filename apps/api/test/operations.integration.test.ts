@@ -1377,6 +1377,55 @@ test("agricultural operations enforce role, assignment, cycle integrity and offl
     assert.match(completionRollbackDatabaseName,/(?:^|_)(?:test|rehearsal)(?:_|$)/i,
       "completion rollback injection is restricted to a disposable test or rehearsal database");
     const completionRollbackAdminPool=new Pool({connectionString:completionRollbackAdminUrl,max:1});
+    const successfulCompletionEvent=await completionRollbackAdminPool.query(
+      "SELECT event_type,aggregate_type,aggregate_id,payload FROM tsrfarm.maintenance_outbox_events WHERE idempotency_key=$1",
+      [`care_task.completed:${tenantId}:${taskId}`]
+    );
+    assert.equal(successfulCompletionEvent.rows.length,1,"successful care completion must atomically create one outbox event");
+    assert.equal(successfulCompletionEvent.rows[0].event_type,"care_task.completed");
+    assert.equal(successfulCompletionEvent.rows[0].aggregate_type,"care_task");
+    assert.equal(successfulCompletionEvent.rows[0].aggregate_id,taskId);
+    assert.equal(successfulCompletionEvent.rows[0].payload.tenantId,tenantId);
+    assert.equal(successfulCompletionEvent.rows[0].payload.careTaskId,taskId);
+
+    // A pre-existing deterministic key with a different event identity must
+    // fail closed instead of being silently treated as a successful replay.
+    const producerCollisionTask=await completionRollbackAdminPool.query(
+      "SELECT task.planting_cycle_id FROM tsrfarm.care_tasks task JOIN tsrfarm.planting_cycles cycle ON cycle.id=task.planting_cycle_id AND cycle.tenant_id=task.tenant_id WHERE task.tenant_id=$1 AND task.id=$2 AND task.status='completed'",
+      [tenantId,taskId]
+    );
+    assert.equal(producerCollisionTask.rows.length,1,
+      "collision probe must target the already completed task that owns the canonical event");
+    const producerCollisionCycleId=producerCollisionTask.rows[0].planting_cycle_id as string;
+    const producerCollisionClient=await completionRollbackAdminPool.connect();
+    try{
+      await producerCollisionClient.query("BEGIN");
+      await producerCollisionClient.query("SELECT set_config('app.tenant_id',$1,true)",[tenantId]);
+      await producerCollisionClient.query(
+        "UPDATE tsrfarm.maintenance_outbox_events SET payload=jsonb_set(payload,'{plantingCycleId}',to_jsonb($2::text)) WHERE idempotency_key=$1",
+        [`care_task.completed:${tenantId}:${taskId}`,"57000000-0000-4000-8000-000000000099"]
+      );
+      await assert.rejects(
+        producerCollisionClient.query(
+          "SELECT tsrfarm.cime_enqueue_care_task_completed($1,$2,$3,$4)",
+          [tenantId,producerCollisionCycleId,taskId,"producer-collision-ci"]
+        ),
+        (error:unknown)=>{
+          assert.equal((error as {code?:string}).code,"23505");
+          return true;
+        },
+        "producer must reject a deterministic key that already belongs to a different event"
+      );
+    }finally{
+      await producerCollisionClient.query("ROLLBACK").catch(()=>undefined);
+      producerCollisionClient.release();
+    }
+    const producerCollisionRestored=await completionRollbackAdminPool.query(
+      "SELECT event_type FROM tsrfarm.maintenance_outbox_events WHERE idempotency_key=$1",
+      [`care_task.completed:${tenantId}:${taskId}`]
+    );
+    assert.equal(producerCollisionRestored.rows[0]?.event_type,"care_task.completed",
+      "collision probe must not mutate the canonical event");
     const completionRollbackTrigger="ci_force_care_task_completion_audit_failure";
     const completionRollbackFunction="ci_force_care_task_completion_audit_failure_fn";
     const readCompletionRollbackEvidence=async()=>{
@@ -1428,9 +1477,53 @@ test("agricultural operations enforce role, assignment, cycle integrity and offl
         `audit failure must abort care task completion; response=${failedCompletion.body}`);
       assert.deepEqual(await readCompletionRollbackEvidence(),before,
         "failed completion must leave task status, completion evidence, activity and audit unchanged");
+
+      // Fail the outbox insert after the business state, activity and audit
+      // statements have executed. The outer tenant transaction must roll all
+      // of them back, proving the producer is atomic with the business write.
+      await completionRollbackAdminPool.query(`DROP TRIGGER IF EXISTS ${completionRollbackTrigger} ON tsrfarm.audit_logs`);
+      await completionRollbackAdminPool.query(`DROP FUNCTION IF EXISTS tsrfarm.${completionRollbackFunction}()`);
+      const outboxRollbackTrigger="ci_force_care_task_outbox_failure";
+      const outboxRollbackFunction="ci_force_care_task_outbox_failure_fn";
+      await completionRollbackAdminPool.query(`
+        CREATE OR REPLACE FUNCTION tsrfarm.${outboxRollbackFunction}()
+        RETURNS trigger LANGUAGE plpgsql AS $ci$
+        BEGIN
+          IF NEW.event_type='care_task.completed' THEN
+            RAISE EXCEPTION 'CI forced failure during transactional outbox insert';
+          END IF;
+          RETURN NEW;
+        END;
+        $ci$;
+      `);
+      await completionRollbackAdminPool.query(`
+        CREATE TRIGGER ${outboxRollbackTrigger}
+        BEFORE INSERT ON tsrfarm.maintenance_outbox_events
+        FOR EACH ROW EXECUTE FUNCTION tsrfarm.${outboxRollbackFunction}()
+      `);
+      const failedOutboxCompletion=await completionRollbackApp.inject({
+        method:"POST",
+        url:`/api/v1/tenants/${tenantId}/care-tasks/${completionRollbackTaskId}/complete`,
+        headers:headers(fieldWorkerToken),
+        payload:{completionSummary:"Uji kegagalan outbox harus membatalkan transaksi",
+          completionChecklist:["instruction_followed","result_verified"]}
+      });
+      assert.equal(failedOutboxCompletion.statusCode,500,
+        `outbox insert failure must abort care task completion; response=${failedOutboxCompletion.body}`);
+      assert.deepEqual(await readCompletionRollbackEvidence(),before,
+        "outbox insert failure must roll back task status, completion evidence, activity and audit");
+      const outboxEventCount=await completionRollbackAdminPool.query(
+        "SELECT count(*)::integer AS count FROM tsrfarm.maintenance_outbox_events WHERE idempotency_key=$1",
+        [`care_task.completed:${tenantId}:${completionRollbackTaskId}`]
+      );
+      assert.equal(outboxEventCount.rows[0].count,0,"failed care task transaction must not leave an outbox event");
+      await completionRollbackAdminPool.query(`DROP TRIGGER IF EXISTS ${outboxRollbackTrigger} ON tsrfarm.maintenance_outbox_events`);
+      await completionRollbackAdminPool.query(`DROP FUNCTION IF EXISTS tsrfarm.${outboxRollbackFunction}()`);
     }finally{
       await completionRollbackAdminPool.query(`DROP TRIGGER IF EXISTS ${completionRollbackTrigger} ON tsrfarm.audit_logs`).catch(()=>undefined);
       await completionRollbackAdminPool.query(`DROP FUNCTION IF EXISTS tsrfarm.${completionRollbackFunction}()`).catch(()=>undefined);
+      await completionRollbackAdminPool.query("DROP TRIGGER IF EXISTS ci_force_care_task_outbox_failure ON tsrfarm.maintenance_outbox_events").catch(()=>undefined);
+      await completionRollbackAdminPool.query("DROP FUNCTION IF EXISTS tsrfarm.ci_force_care_task_outbox_failure_fn()").catch(()=>undefined);
       await completionRollbackAdminPool.end();
       await completionRollbackApp.close();
     }
@@ -3492,7 +3585,8 @@ test("agricultural operations enforce role, assignment, cycle integrity and offl
     assert.deepEqual(performance.json().data.harvestReconciliation,[{
       harvestRecordId:harvestId,grade:"A",unit:"kg",expectedStockQuantity:10,receivedQuantity:10,
       soldQuantity:4,availableQuantity:6,movementNetQuantity:6,movementSoldQuantity:4,
-      receiptVariance:0,movementBalanceVariance:0,salesVariance:0,movementSalesVariance:0,status:"balanced"
+      receiptVariance:0,movementBalanceVariance:0,salesVariance:0,movementSalesVariance:0,
+      saleCount:2,salesLedgerEntryCount:2,salesLedgerMismatchCount:0,salesMovementMismatchCount:0,orphanSalesLedgerEntryCount:0,orphanSalesMovementCount:0,receiptMovementCount:1,receiptMovementVariance:0,orphanReceiptMovementCount:0,status:"balanced"
     }]);
     assert.ok(Array.isArray(performance.json().data.economics));
     const profitability=performance.json().data.profitabilityByCurrency.find((row:{currency:string})=>row.currency==="IDR");
@@ -3531,6 +3625,7 @@ test("agricultural operations enforce role, assignment, cycle integrity and offl
       ["linked","unlinked"].includes(row.traceability)));
     assert.ok(Array.isArray(performance.json().data.stockByUnit));
     assert.equal(performance.json().data.stockByUnit[0].unit,"kg");
+    assert.equal(performance.json().data.stockByUnit[0].orphanLots,0);
     assert.equal(Number(performance.json().data.stockByUnit[0].available),6);
     assert.equal(Number(performance.json().data.stockByUnit[0].sold),4);
     assert.equal(performance.json().data.access.finance,true);
@@ -4254,15 +4349,17 @@ test("agricultural operations enforce role, assignment, cycle integrity and offl
     assert.equal(cancelledCycle.statusCode,200);
     // Isolate each route probe so the integration test exercises lifecycle
     // semantics rather than exhausting the in-memory write rate-limit bucket.
-    const closedCycleProbeApps=[buildApp(pool),buildApp(pool),buildApp(pool),buildApp(pool)];
+    const closedCycleProbeApps=[buildApp(pool),buildApp(pool),buildApp(pool),buildApp(pool),buildApp(pool),buildApp(pool)];
     try{
       const closedCycleReplays=await Promise.all([
         closedCycleProbeApps[0].inject({method:"POST",url:taskUrl,headers:headers(ownerToken),payload:taskPayload}),
         closedCycleProbeApps[1].inject({method:"POST",url:treatmentUrl,headers:headers(agronomistToken),payload:treatmentPayload}),
         closedCycleProbeApps[2].inject({method:"POST",url:harvestUrl,headers:headers(fieldWorkerToken),payload:harvestPayload}),
-        closedCycleProbeApps[3].inject({method:"POST",url:ledgerUrl,headers:headers(ownerToken),payload:ledgerPayload})
+        closedCycleProbeApps[3].inject({method:"POST",url:ledgerUrl,headers:headers(ownerToken),payload:ledgerPayload}),
+        closedCycleProbeApps[4].inject({method:"POST",url:salesUrl,headers:headers(ownerToken),payload:salePayload}),
+        closedCycleProbeApps[5].inject({method:"POST",url:stockLotUrl,headers:headers(fieldWorkerToken),payload:stockLotPayload})
       ]);
-      assert.deepEqual(closedCycleReplays.map(response=>response.statusCode),[200,200,200,200],
+      assert.deepEqual(closedCycleReplays.map(response=>response.statusCode),[200,200,200,200,200,200],
         "exact retries of committed operations must replay after the planting cycle is closed");
       assert.ok(closedCycleReplays.every(response=>response.json().replayed===true),
         "closed-cycle retries must be marked as replays");
@@ -4274,12 +4371,16 @@ test("agricultural operations enforce role, assignment, cycle integrity and offl
         closedCycleProbeApps[2].inject({method:"POST",url:harvestUrl,headers:headers(fieldWorkerToken),
           payload:{...harvestPayload,clientMutationId:"40000000-0000-4000-8000-000000000033",quantityGross:13}}),
         closedCycleProbeApps[3].inject({method:"POST",url:ledgerUrl,headers:headers(ownerToken),
-          payload:{...ledgerPayload,clientMutationId:"40000000-0000-4000-8000-000000000034",amount:260000}})
+          payload:{...ledgerPayload,clientMutationId:"40000000-0000-4000-8000-000000000034",amount:260000}}),
+        closedCycleProbeApps[4].inject({method:"POST",url:salesUrl,headers:headers(ownerToken),
+          payload:{...salePayload,clientMutationId:"50000000-0000-4000-8000-000000000014",quantity:0.25}}),
+        closedCycleProbeApps[5].inject({method:"POST",url:stockLotUrl,headers:headers(fieldWorkerToken),
+          payload:{...stockLotPayload,clientMutationId:"50000000-0000-4000-8000-000000000015"}})
       ]);
-      assert.deepEqual(closedCycleNewWrites.map(response=>response.statusCode),[409,409,409,409],
+      assert.deepEqual(closedCycleNewWrites.map(response=>response.statusCode),[409,409,409,409,409,409],
         "new writes must remain blocked after the cycle is cancelled");
       assert.deepEqual(closedCycleNewWrites.map(response=>response.json().error.code),
-        ["CYCLE_CLOSED","CYCLE_NOT_ACTIVE","CYCLE_NOT_HARVESTABLE","CYCLE_NOT_ACCOUNTABLE"]);
+        ["CYCLE_CLOSED","CYCLE_NOT_ACTIVE","CYCLE_NOT_HARVESTABLE","CYCLE_NOT_ACCOUNTABLE","CYCLE_NOT_SELLABLE","CYCLE_NOT_STOCKABLE"]);
       const closedCycleCaseReplayApp=buildApp(pool);
       try{
         const closedCycleCaseReplay=await closedCycleCaseReplayApp.inject({

@@ -37,6 +37,30 @@ INSERT INTO sync_devices (
   '20000000-0000-0000-0000-000000000222'
 );
 
+-- Beta credential plus tenant-scoped enrollment and sync receipt fixtures.
+INSERT INTO sync_device_credentials (
+  id, tenant_id, device_id, secret_hash, created_by_membership_id
+) VALUES (
+  '20000000-0000-0000-0000-000000000094',
+  '20000000-0000-0000-0000-000000000002',
+  '20000000-0000-0000-0000-000000000302',
+  decode(repeat('bb', 32), 'hex'),
+  '20000000-0000-0000-0000-000000000222'
+);
+
+INSERT INTO sync_device_enrollment_challenges (
+  id, tenant_id, device_id, code_hash, created_by_membership_id, expires_at
+) VALUES
+ ('10000000-0000-0000-0000-000000000095','10000000-0000-0000-0000-000000000001','10000000-0000-0000-0000-000000000301',decode(repeat('cc',32),'hex'),'10000000-0000-0000-0000-000000000111',now()+interval '10 minutes'),
+ ('20000000-0000-0000-0000-000000000096','20000000-0000-0000-0000-000000000002','20000000-0000-0000-0000-000000000302',decode(repeat('dd',32),'hex'),'20000000-0000-0000-0000-000000000222',now()+interval '10 minutes');
+
+INSERT INTO sync_operations (
+ id, tenant_id, device_id, operation_id, operation_type, payload_hash, status, result
+) VALUES
+ ('10000000-0000-0000-0000-000000000097','10000000-0000-0000-0000-000000000001','10000000-0000-0000-0000-000000000301','10000000-0000-0000-0000-000000000098','observation.create',repeat('a',64),'accepted','{}'::jsonb),
+ ('20000000-0000-0000-0000-000000000099','20000000-0000-0000-0000-000000000002','20000000-0000-0000-0000-000000000302','20000000-0000-0000-0000-000000000100','observation.create',repeat('b',64),'accepted','{}'::jsonb);
+
+
 INSERT INTO sync_bootstrap_sessions (tenant_id,created_by,cursor_watermark,verified_device_id)
 VALUES (
   '10000000-0000-0000-0000-000000000001',

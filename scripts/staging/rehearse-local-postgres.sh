@@ -132,7 +132,12 @@ for migration in \
   0052_plot_boundary_postgis.sql \
   0053_plot_boundary_revision.sql \
   0054_plot_boundary_mutation_receipts.sql \
-  0055_revoke_runtime_hard_delete.sql; do
+  0055_revoke_runtime_hard_delete.sql \
+  0056_cime_care_task_completion_producer.sql \
+  0057_cime_consumer_inbox_and_care_completion_receipts.sql \
+  0058_cime_producer_idempotency_collision_guard.sql \
+  0059_cime_outbox_operational_metrics.sql \
+  0060_cime_receipt_inbox_identity_binding.sql; do
   psql_file "database/migrations/$migration"
 done
 
@@ -155,19 +160,51 @@ for test_file in \
   offline_sync_schema_smoke.sql \
   bootstrap_quota_lifecycle_smoke.sql \
   tenant_rls_smoke.sql \
+  sync_device_identity_smoke.sql \
   knowledge_maintenance_schema_smoke.sql \
   cime_monitor_worker_smoke.sql \
   cime_outbox_dispatcher_smoke.sql \
-  sync_device_identity_smoke.sql \
+  cime_outbox_metrics_explain_benchmark.sql \
+  cime_outbox_metrics_explain_benchmark_100k.sql \
+  cime_consumer_inbox_smoke.sql \
+  cime_event_reconciliation_smoke.sql \
   production_costing_policy_smoke.sql \
   costing_decision_evidence_smoke.sql \
   costing_run_snapshot_registry_smoke.sql; do
   psql_file "database/tests/$test_file"
 done
+PGPASSWORD=ci-only-not-for-production PGOPTIONS="-c search_path=tsrfarm" \
+  docker exec -i \
+    -e PGPASSWORD=ci-only-not-for-production \
+    -e PGOPTIONS="-c search_path=tsrfarm" \
+    "$CONTAINER_NAME" psql -X -v ON_ERROR_STOP=1 -h 127.0.0.1 -U app_runtime_ci -d "$DB_NAME" \
+    < "$ROOT_DIR/database/tests/tenant_rls_runtime_login_smoke.sql"
 psql_file "database/tests/issuer_aware_identity_smoke.sql"
 psql_file "database/tests/tenant_rls_catalog_smoke.sql"
 PGHOST=127.0.0.1 PGPORT="$HOST_PORT" PGUSER=postgres PGPASSWORD="$POSTGRES_PASSWORD" PGDATABASE="$DB_NAME" \
   bash "$ROOT_DIR/scripts/staging/test-cime-worker-login-concurrency.sh"
+PGHOST=127.0.0.1 PGPORT="$HOST_PORT" PGUSER=postgres PGPASSWORD="$POSTGRES_PASSWORD" PGDATABASE="$DB_NAME" \
+  bash "$ROOT_DIR/scripts/staging/test-cime-outbox-login-concurrency.sh"
+PGHOST=127.0.0.1 PGPORT="$HOST_PORT" PGUSER=postgres PGPASSWORD="$POSTGRES_PASSWORD" PGDATABASE="$DB_NAME" \
+  bash "$ROOT_DIR/scripts/staging/test-cime-consumer-login-idempotency.sh"
+printf '\n[5b/8] Rehearsing isolated API, CIME worker and consumer containers\n'
+TSRFARM_API_DATABASE_URL="postgresql://app_runtime_ci:ci-only-not-for-production@host.docker.internal:$HOST_PORT/$DB_NAME" \
+TSRFARM_CIME_WORKER_DATABASE_URL="postgresql://cime_outbox_worker_ci:ci-only-not-for-production@host.docker.internal:$HOST_PORT/$DB_NAME" \
+TSRFARM_CIME_CONSUMER_DATABASE_URL="postgresql://cime_event_consumer_ci:ci-only-not-for-production@host.docker.internal:$HOST_PORT/$DB_NAME" \
+DATABASE_SSL=false \
+  bash "$ROOT_DIR/scripts/staging/rehearse-cime-compose-runtime.sh"
+(
+  cd "$API_DIR"
+  npm ci --ignore-scripts --no-audit --no-fund
+  API_DIR="$API_DIR" PGHOST=127.0.0.1 PGPORT="$HOST_PORT" PGUSER=postgres PGPASSWORD="$POSTGRES_PASSWORD" PGDATABASE="$DB_NAME" \
+    bash "$ROOT_DIR/scripts/staging/test-cime-consumer-http-contract.sh"
+  PGHOST=127.0.0.1 PGPORT="$HOST_PORT" PGUSER=postgres PGPASSWORD="$POSTGRES_PASSWORD" PGDATABASE="$DB_NAME" \
+    bash "$ROOT_DIR/scripts/staging/test-cime-consumer-http-replay.sh"
+  API_DIR="$API_DIR" PGHOST=127.0.0.1 PGPORT="$HOST_PORT" PGUSER=postgres PGPASSWORD="$POSTGRES_PASSWORD" PGDATABASE="$DB_NAME" \
+    bash "$ROOT_DIR/scripts/staging/test-cime-worker-crash-window-replay.sh"
+  API_DIR="$API_DIR" PGHOST=127.0.0.1 PGPORT="$HOST_PORT" PGUSER=postgres PGPASSWORD="$POSTGRES_PASSWORD" PGDATABASE="$DB_NAME" \
+    bash "$ROOT_DIR/scripts/staging/test-cime-worker-restart-recovery.sh"
+)
 psql_admin "CREATE TABLE public.runtime_security_probe (id integer); REVOKE ALL ON public.runtime_security_probe FROM PUBLIC, app_runtime, app_runtime_ci;"
 docker exec -i \
   -e PGPASSWORD=ci-only-not-for-production \

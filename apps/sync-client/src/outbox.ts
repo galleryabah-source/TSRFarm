@@ -15,6 +15,7 @@ export type OfflineSyncOperation = {
   nextAttemptAt: number;
   lastError?: string;
   createdAt: number;
+  claimToken?: string;
 };
 export type SyncAcknowledgement = {
   operationId: string;
@@ -27,8 +28,9 @@ export type SyncAcknowledgement = {
 export interface OfflineOutbox {
   enqueue(operation: OfflineSyncOperation): Promise<void>;
   pending(now: number, limit: number): Promise<OfflineSyncOperation[]>;
-  acknowledge(operationId: string, acknowledgement: SyncAcknowledgement): Promise<void>;
-  defer(operationId: string, nextAttemptAt: number, error: string): Promise<void>;
+  claimPending?(now: number, limit: number, leaseMs: number, claimOwner: string): Promise<OfflineSyncOperation[]>;
+  acknowledge(operationId: string, acknowledgement: SyncAcknowledgement, claimToken?: string): Promise<boolean>;
+  defer(operationId: string, nextAttemptAt: number, error: string, claimToken?: string): Promise<boolean>;
 }
 export type SyncTransport = (operations: OfflineSyncOperation[]) => Promise<SyncAcknowledgement[]>;
 export type SyncCheckpoint = () => Promise<void>;
@@ -109,29 +111,66 @@ export class IndexedDbOutbox implements OfflineOutbox {
       .map(({tenantId: _tenantId, deviceId: _deviceId, ...operation}) => operation as OfflineSyncOperation)
       .sort((a,b)=>a.createdAt-b.createdAt).slice(0,Math.min(Math.max(limit,1),50));
   }
-  async acknowledge(operationId: string, acknowledgement: SyncAcknowledgement): Promise<void> {
+  async claimPending(now: number, limit: number, leaseMs: number, claimOwner: string): Promise<OfflineSyncOperation[]> {
+    if(!Number.isFinite(now)||!Number.isFinite(leaseMs)||leaseMs<=0||!claimOwner.trim()) {
+      throw new Error("A valid claim time, lease duration and owner are required");
+    }
     const db=await this.openDatabase();
-    await this.update(db,operationId,item=>{
+    return new Promise((resolve,reject)=>{
+      const tx=db.transaction(STORE,"readwrite");
+      const store=tx.objectStore(STORE);
+      const request=store.getAll();
+      const claimed:OfflineSyncOperation[]=[];
+      request.onsuccess=()=>{
+        const records=request.result as Array<OfflineSyncOperation & {
+          tenantId?:string;deviceId?:string;claimOwner?:string;claimExpiresAt?:number
+        }>;
+        const eligible=records.filter(item=>item.tenantId===this.tenantId
+          && item.deviceId===this.deviceId
+          && (item.status==="pending" || item.status==="inflight")
+          && item.nextAttemptAt<=now
+          && (item.status!=="inflight" || (item.claimExpiresAt??0)<=now))
+          .sort((a,b)=>a.createdAt-b.createdAt)
+          .slice(0,Math.min(Math.max(limit,1),50));
+        for(const item of eligible) {
+          const updated={...item,status:"inflight" as const,claimOwner,claimExpiresAt:now+leaseMs,claimToken:claimOwner};
+          store.put(updated);
+          const {tenantId:_tenantId,deviceId:_deviceId,claimOwner:_owner,claimExpiresAt:_expiry,...operation}=updated;
+          claimed.push(operation as OfflineSyncOperation);
+        }
+      };
+      tx.oncomplete=()=>resolve(claimed);
+      tx.onerror=()=>reject(tx.error??new Error("Outbox claim failed"));
+      tx.onabort=()=>reject(tx.error??new Error("Outbox claim aborted"));
+    });
+  }
+  async acknowledge(operationId: string, acknowledgement: SyncAcknowledgement, claimToken?: string): Promise<boolean> {
+    const db=await this.openDatabase();
+    return this.update(db,operationId,item=>{
+      if(claimToken && item.claimToken!==claimToken) return item;
       const updated={...item,status:acknowledgement.status==="accepted"?"accepted" as const:"rejected" as const};
       if(acknowledgement.message!==undefined) updated.lastError=acknowledgement.message;
       else delete updated.lastError;
       return updated;
     });
   }
-  async defer(operationId: string, nextAttemptAt: number, error: string): Promise<void> {
+  async defer(operationId: string, nextAttemptAt: number, error: string, claimToken?: string): Promise<boolean> {
     const db=await this.openDatabase();
-    await this.update(db,operationId,item=>({...item,status:"pending",attempts:item.attempts+1,nextAttemptAt,lastError:error}));
+    return this.update(db,operationId,item=>claimToken && item.claimToken!==claimToken ? item : (()=>{const {claimToken:_claimToken,...unclaimed}=item;return {...unclaimed,status:"pending" as const,attempts:item.attempts+1,nextAttemptAt,lastError:error};})());
   }
-  private async update(db: IDBDatabase,id:string,change:(item:OfflineSyncOperation)=>OfflineSyncOperation):Promise<void>{
-    await new Promise<void>((resolve,reject)=>{
+  private async update(db: IDBDatabase,id:string,change:(item:OfflineSyncOperation)=>OfflineSyncOperation):Promise<boolean>{
+    return new Promise<boolean>((resolve,reject)=>{
       const tx=db.transaction(STORE,"readwrite"); const store=tx.objectStore(STORE); const get=store.get([this.tenantId,this.deviceId,id]);
+      let applied=false;
       get.onsuccess=()=>{
         const stored=get.result as (OfflineSyncOperation & {tenantId?:string;deviceId?:string})|undefined;
         if(stored?.tenantId===this.tenantId && stored.deviceId===this.deviceId) {
-          store.put({...change(stored),tenantId:this.tenantId,deviceId:this.deviceId});
+          const updated=change(stored);
+          applied=updated!==stored;
+          if(applied) store.put({...updated,tenantId:this.tenantId,deviceId:this.deviceId});
         }
       };
-      tx.oncomplete=()=>resolve(); tx.onerror=()=>reject(tx.error); tx.onabort=()=>reject(tx.error);
+      tx.oncomplete=()=>resolve(applied); tx.onerror=()=>reject(tx.error); tx.onabort=()=>reject(tx.error);
     });
   }
   private async transaction<T=void>(db:IDBDatabase,mode:IDBTransactionMode,action:(store:IDBObjectStore)=>IDBRequest):Promise<T>{
@@ -151,7 +190,8 @@ export async function flushOutbox(
   checkpoint?: SyncCheckpoint
 ): Promise<{sent:number;deferred:number;rejected:number}> {
   await checkpoint?.();
-  const batch=await outbox.pending(now,batchSize);
+  const claimToken=globalThis.crypto?.randomUUID?.() ?? `claim-${now}-${Math.random().toString(36).slice(2)}`;
+  const batch=outbox.claimPending ? await outbox.claimPending(now,batchSize,30_000,claimToken) : await outbox.pending(now,batchSize);
   if(!batch.length) return {sent:0,deferred:0,rejected:0};
 
   await checkpoint?.();
@@ -161,22 +201,44 @@ export async function flushOutbox(
   } catch(error) {
     for(const operation of batch) {
       await checkpoint?.();
-      await outbox.defer(operation.operationId,now+retryDelay(operation.attempts),error instanceof Error?error.message:"Network unavailable");
+      await outbox.defer(operation.operationId,now+retryDelay(operation.attempts),error instanceof Error?error.message:"Network unavailable",outbox.claimPending?claimToken:undefined);
     }
     return {sent:0,deferred:batch.length,rejected:0};
   }
 
+  // Treat malformed acknowledgements as a batch-level transient failure. The server
+  // may already have committed operations, so defer locally and rely on operationId
+  // idempotency when the batch is retried; never apply an ambiguous partial receipt.
+  const expectedIds=new Set(batch.map(operation=>operation.operationId));
+  const receivedIds=new Set<string>();
+  const malformedAcknowledgements=!Array.isArray(acknowledgements)
+    || acknowledgements.length!==batch.length
+    || acknowledgements.some(item=>{
+      if(!item || typeof item!=="object" || typeof item.operationId!=="string"
+        || !expectedIds.has(item.operationId) || receivedIds.has(item.operationId)) return true;
+      receivedIds.add(item.operationId);
+      return !["accepted","rejected","conflict"].includes(item.status);
+    })
+    || receivedIds.size!==expectedIds.size;
+  if(malformedAcknowledgements){
+    for(const operation of batch){
+      await checkpoint?.();
+      await outbox.defer(operation.operationId,now+retryDelay(operation.attempts),"Invalid or incomplete server acknowledgement",outbox.claimPending?claimToken:undefined);
+    }
+    return {sent:0,deferred:batch.length,rejected:0};
+  }
   const byId=new Map(acknowledgements.map(item=>[item.operationId,item]));
   let sent=0,rejected=0,deferred=0;
   for(const operation of batch){
     await checkpoint?.();
     const ack=byId.get(operation.operationId);
     if(!ack){
-      await outbox.defer(operation.operationId,now+retryDelay(operation.attempts),"Missing server acknowledgement");
+      await outbox.defer(operation.operationId,now+retryDelay(operation.attempts),"Missing server acknowledgement",outbox.claimPending?claimToken:undefined);
       deferred++;
       continue;
     }
-    await outbox.acknowledge(operation.operationId,ack);
+    const applied=await outbox.acknowledge(operation.operationId,ack,outbox.claimPending?claimToken:undefined);
+    if(!applied){ deferred++; continue; }
     if(ack.status==="accepted") sent++; else rejected++;
   }
   return {sent,deferred,rejected};

@@ -808,6 +808,50 @@ test("shared sync device enrollment, assignment, credential rotation and revocat
       headers: { authorization: `Bearer ${assignedOwner}`, "x-device-credential": credential }
     });
     assert.equal(bootstrapPage.statusCode, 200);
+
+    // Expiry is enforced independently by item paging and completion. Use a
+    // deterministic database timestamp rather than waiting for the 24-hour TTL.
+    const expiredBootstrapCursor = await tenantQuery(
+      "SELECT COALESCE(max(item_cursor),0)::text AS cursor FROM sync_bootstrap_items WHERE tenant_id=$1 AND session_id=$2",
+      [tenantId, bootstrapSessionId]
+    );
+    const expiredBootstrapAuditBefore = await tenantQuery(
+      "SELECT count(*)::int AS count FROM audit_logs WHERE tenant_id=$1 AND resource_type='sync_bootstrap_session' AND resource_id=$2 AND action='sync_bootstrap.completed'",
+      [tenantId, bootstrapSessionId]
+    );
+    await fixturePool.query(
+      "UPDATE sync_bootstrap_sessions SET created_at=now()-interval '2 days', expires_at=now()-interval '1 second' WHERE tenant_id=$1 AND id=$2 AND completed_at IS NULL AND invalidated_at IS NULL",
+      [tenantId, bootstrapSessionId]
+    );
+    const expiredBootstrapPage = await app.inject({
+      method: "GET",
+      url: `/api/v1/tenants/${tenantId}/sync/bootstrap/${bootstrapSessionId}/items?after=0&limit=50`,
+      headers: { authorization: `Bearer ${assignedOwner}`, "x-device-credential": credential }
+    });
+    assert.equal(expiredBootstrapPage.statusCode, 404);
+    assert.equal(expiredBootstrapPage.json().error.code, "BOOTSTRAP_SESSION_NOT_FOUND");
+    const expiredBootstrapCompletion = await app.inject({
+      method: "POST",
+      url: `/api/v1/tenants/${tenantId}/sync/bootstrap/${bootstrapSessionId}/complete`,
+      headers: { authorization: `Bearer ${assignedOwner}`, "x-device-credential": credential },
+      payload: {
+        appliedItemCount: bootstrapWithDevice.json().data.itemCount,
+        lastItemCursor: expiredBootstrapCursor.rows[0]?.cursor ?? "0"
+      }
+    });
+    assert.equal(expiredBootstrapCompletion.statusCode, 409);
+    assert.equal(expiredBootstrapCompletion.json().error.code, "BOOTSTRAP_SESSION_NOT_AVAILABLE");
+    const expiredBootstrapAuditAfter = await tenantQuery(
+      "SELECT count(*)::int AS count FROM audit_logs WHERE tenant_id=$1 AND resource_type='sync_bootstrap_session' AND resource_id=$2 AND action='sync_bootstrap.completed'",
+      [tenantId, bootstrapSessionId]
+    );
+    assert.equal(expiredBootstrapAuditAfter.rows[0]?.count, expiredBootstrapAuditBefore.rows[0]?.count,
+      "expired bootstrap completion must not append a completion audit");
+    await fixturePool.query(
+      "UPDATE sync_bootstrap_sessions SET created_at=now(), expires_at=now()+interval '24 hours' WHERE tenant_id=$1 AND id=$2 AND completed_at IS NULL AND invalidated_at IS NULL",
+      [tenantId, bootstrapSessionId]
+    );
+
     const secondDevice = await app.inject({
       method: "POST", url: `/api/v1/tenants/${tenantId}/sync/devices`,
       headers: { authorization: `Bearer ${assignedOwner}` },

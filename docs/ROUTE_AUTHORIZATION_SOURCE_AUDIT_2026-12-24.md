@@ -1,7 +1,7 @@
 # TSRFARM — Route Authorization Source Audit
 
-**Branch:** `security/runtime-delete-privilege-hardening`  
-**Snapshot:** 2026-12-26 (updated after Plant Health probes and portable API image gate)  
+**Branch:** `security/tenant-rls-runtime-login-probes`  
+**Snapshot:** 2026-12-31 (reconciled against current isolated feature branch)  
 **Manifest:** `docs/ROUTE_AUTHORIZATION_MANIFEST_2026-12-24.md`  
 **Status:** Static source-parity controls and selected PostgreSQL-backed runtime probes are implemented. Full 91-route runtime acceptance remains OPEN.
 
@@ -77,3 +77,13 @@ On that exact code SHA, API, Database and disposable staging workflows completed
 The API integration workflow includes the soil-health and Plant Health security runtime tests and completed successfully on this SHA. The new container-image job verifies image construction and process startup only; it does not prove live Supabase connectivity, real-provider authentication, Storage access or production deployment. This evidence is not a substitute for full route-by-route security sign-off. Recheck the exact head after any subsequent code commit.
 
 **Decision:** route authorization source parity and selected runtime controls have materially improved, but authorization acceptance remains OPEN. PR #197 remains Draft. No merge to `main`, production migration, or production deployment is authorized by this report.
+
+## 2026-12-31 branch reconciliation
+
+The current isolated feature branch retains the 91-row authorization manifest and the TypeScript AST source-parity test. The database security suite includes both catalog-level forced-RLS inventory and an actual `app_runtime_ci` LOGIN test; the latter checks tenant Alpha/Beta/no-context reuse on one authenticated PostgreSQL session, cross-tenant INSERT rejection, cross-tenant UPDATE isolation, and scoped runtime mutations. The broader runtime security smoke additionally checks effective ACLs, schema/object ownership, restricted identity-lock functions, and platform-table separation.
+
+The catalog test is deliberately stronger than a static table list: it also discovers every `tsrfarm` table with a `tenant_id` column and requires ENABLE/FORCE RLS plus tenant-scoped permissive policies. Identity discovery exceptions are narrowly limited to the dedicated non-login `app_identity_lock` role and verified issuer/subject claims.
+
+These controls provide catalog-wide coverage and selected actual-login runtime evidence; they do **not** establish a complete per-table, per-operation adversarial runtime matrix. In particular, do not infer that all 91 routes have six-role runtime probes or that every media/bootstrap/ledger/outbox side effect has a zero-side-effect denial test. The existing remaining acceptance gaps below remain OPEN.
+
+The CIME branch commits do not close route-authorization acceptance by themselves. Recheck API, database and staging workflows against the exact current PR head before treating this reconciliation as CI-verified. No production identity issuer, JWKS, storage provider, credentials or production deployment is covered by disposable CI.

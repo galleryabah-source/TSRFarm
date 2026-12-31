@@ -178,7 +178,7 @@ export async function registerOperationsRoutes(app: FastifyInstance, pool: Pool)
 
   app.post<{Params:TenantTaskParams}>("/api/v1/tenants/:tenantId/care-tasks/:taskId/start",
     {schema:{params:tenantTaskParams}},(req,reply)=>withTenantContext(req,reply,pool,req.params.tenantId,"care_task:complete",async(client,actor)=>{
-      const result=await client.query("SELECT id,status,assigned_membership_id AS assignee FROM care_tasks WHERE tenant_id=$1 AND id=$2 FOR UPDATE",[actor.tenantId,req.params.taskId]);
+      const result=await client.query("SELECT id,status,planting_cycle_id AS cycle_id,assigned_membership_id AS assignee FROM care_tasks WHERE tenant_id=$1 AND id=$2 FOR UPDATE",[actor.tenantId,req.params.taskId]);
       const task=result.rows[0]; if(!task) return missing("Tugas perawatan");
       if(actor.role==="field_worker"&&task.assignee!==actor.membershipId) return invalid("TASK_NOT_ASSIGNED_TO_ACTOR","Petugas hanya dapat memulai tugas yang ditugaskan kepadanya.",403);
       if(task.status!=="assigned") return invalid("INVALID_TASK_TRANSITION","Hanya tugas yang sudah ditugaskan yang dapat dimulai.",409);
@@ -197,7 +197,7 @@ export async function registerOperationsRoutes(app: FastifyInstance, pool: Pool)
       const submittedChecklist: string[] = req.body.completionChecklist??[];
       if(submittedChecklist.some((code: string)=>!COMPLETION_CHECKLIST_CODES.has(code)))
         return invalid("INVALID_COMPLETION_CHECKLIST","Bukti penyelesaian harus menggunakan kode checklist yang diizinkan.");
-      const result=await client.query("SELECT id,status,assigned_membership_id AS assignee FROM care_tasks WHERE tenant_id=$1 AND id=$2 FOR UPDATE",[actor.tenantId,req.params.taskId]);
+      const result=await client.query("SELECT id,status,planting_cycle_id AS cycle_id,assigned_membership_id AS assignee FROM care_tasks WHERE tenant_id=$1 AND id=$2 FOR UPDATE",[actor.tenantId,req.params.taskId]);
       const task=result.rows[0]; if(!task) return missing("Tugas perawatan");
       if(actor.role==="field_worker"&&task.assignee!==actor.membershipId) return invalid("TASK_NOT_ASSIGNED_TO_ACTOR","Petugas hanya dapat menyelesaikan tugas yang ditugaskan kepadanya.",403);
       if(!["assigned","in_progress"].includes(task.status)) return invalid("INVALID_TASK_TRANSITION","Hanya tugas yang ditugaskan atau sedang dikerjakan yang dapat diselesaikan.",409);
@@ -213,6 +213,13 @@ export async function registerOperationsRoutes(app: FastifyInstance, pool: Pool)
         SELECT $1,planting_cycle_id,id,'completed',$2,'completed',$3 FROM care_tasks WHERE tenant_id=$1 AND id=$4`,
         [actor.tenantId,task.status,actor.membershipId,task.id]);
       await audit(client,actor,"care_task.completed","care_task",task.id,req.id);
+      // The restricted SECURITY DEFINER producer writes to the platform outbox
+      // without granting the tenant API role direct table access. It remains in
+      // this transaction with the task transition, activity and audit writes.
+      await client.query(
+        "SELECT tsrfarm.cime_enqueue_care_task_completed($1,$2,$3,$4)",
+        [actor.tenantId,task.cycle_id,task.id,req.id]
+      );
       return {body:{data:updated.rows[0]}};
     }));
 
@@ -570,13 +577,17 @@ export async function registerOperationsRoutes(app: FastifyInstance, pool: Pool)
              count(*)::integer AS entry_count
              FROM farm_ledger_entries WHERE tenant_id=$1 AND planting_cycle_id=$2 GROUP BY currency) l) AS economics,
           (SELECT COALESCE(jsonb_agg(jsonb_build_object(
-            'unit',s.quantity_unit,'lots',s.lot_count,'received',s.received,'available',s.available,'sold',s.sold
+            'unit',s.quantity_unit,'lots',s.lot_count,'orphanLots',s.orphan_lot_count,'received',s.received,'available',s.available,'sold',s.sold
            ) ORDER BY s.quantity_unit),'[]'::jsonb)
-           FROM (SELECT quantity_unit,count(*)::integer AS lot_count,
-             sum(quantity_received)::numeric(18,6) AS received,
-             sum(quantity_available)::numeric(18,6) AS available,
-             sum(quantity_received-quantity_available)::numeric(18,6) AS sold
-             FROM harvest_stock_lots WHERE tenant_id=$1 AND planting_cycle_id=$2 GROUP BY quantity_unit) s) AS stock_by_unit,
+           FROM (SELECT l.quantity_unit,count(*)::integer AS lot_count,
+             count(*) FILTER (WHERE h.id IS NULL)::integer AS orphan_lot_count,
+             sum(l.quantity_received)::numeric(18,6) AS received,
+             sum(l.quantity_available)::numeric(18,6) AS available,
+             sum(l.quantity_received-l.quantity_available)::numeric(18,6) AS sold
+             FROM harvest_stock_lots l
+             LEFT JOIN harvest_records h ON h.tenant_id=l.tenant_id
+               AND h.planting_cycle_id=l.planting_cycle_id AND h.id=l.harvest_record_id
+             WHERE l.tenant_id=$1 AND l.planting_cycle_id=$2 GROUP BY l.quantity_unit) s) AS stock_by_unit,
           (SELECT COALESCE(jsonb_agg(jsonb_build_object(
             'harvestRecordId',r.id,'grade',r.grade,'unit',r.quantity_unit,
             'expectedStockQuantity',r.expected_stock_quantity,'receivedQuantity',r.received_quantity,
@@ -584,6 +595,14 @@ export async function registerOperationsRoutes(app: FastifyInstance, pool: Pool)
             'movementNetQuantity',r.movement_net_quantity,'movementSoldQuantity',r.movement_sold_quantity,
             'receiptVariance',r.receipt_variance,'movementBalanceVariance',r.movement_balance_variance,
             'salesVariance',r.sales_variance,'movementSalesVariance',r.movement_sales_variance,
+            'saleCount',r.sale_count,'salesLedgerEntryCount',r.sales_ledger_entry_count,
+            'salesLedgerMismatchCount',r.sales_ledger_mismatch_count,
+            'salesMovementMismatchCount',r.sales_movement_mismatch_count,
+            'orphanSalesLedgerEntryCount',r.orphan_sales_ledger_entry_count,
+            'orphanSalesMovementCount',r.orphan_sales_movement_count,
+            'receiptMovementCount',r.receipt_movement_count,
+            'receiptMovementVariance',r.receipt_movement_variance,
+            'orphanReceiptMovementCount',r.orphan_receipt_movement_count,
             'status',r.reconciliation_status
            ) ORDER BY r.harvested_at DESC,r.id),'[]'::jsonb)
            FROM (
@@ -594,26 +613,110 @@ export async function registerOperationsRoutes(app: FastifyInstance, pool: Pool)
                COALESCE(sl.quantity_available,0)::numeric(18,6) AS available_quantity,
                COALESCE(movements.movement_net_quantity,0)::numeric(18,6) AS movement_net_quantity,
                COALESCE(movements.movement_sold_quantity,0)::numeric(18,6) AS movement_sold_quantity,
+               COALESCE(sales.sale_count,0)::integer AS sale_count,
+               COALESCE(sales.ledger_entry_count,0)::integer AS sales_ledger_entry_count,
+               COALESCE(sales.ledger_mismatch_count,0)::integer AS sales_ledger_mismatch_count,
+               COALESCE(sales.movement_mismatch_count,0)::integer AS sales_movement_mismatch_count,
+               COALESCE(orphan_sales_ledger.entry_count,0)::integer AS orphan_sales_ledger_entry_count,
+               COALESCE(orphan_sales_movement.entry_count,0)::integer AS orphan_sales_movement_count,
+               COALESCE(receipt_movement.movement_count,0)::integer AS receipt_movement_count,
+               (COALESCE(receipt_movement.quantity_delta,0)-COALESCE(sl.quantity_received,0))::numeric(18,6) AS receipt_movement_variance,
+               COALESCE(orphan_receipt_movement.entry_count,0)::integer AS orphan_receipt_movement_count,
                (COALESCE(sl.quantity_received,0)-COALESCE(h.quantity_net,h.quantity_gross-COALESCE(h.rejected_quantity,0)))::numeric(18,6) AS receipt_variance,
                (COALESCE(movements.movement_net_quantity,0)-COALESCE(sl.quantity_available,0))::numeric(18,6) AS movement_balance_variance,
                (COALESCE(sales.sold_quantity,0)-(COALESCE(sl.quantity_received,0)-COALESCE(sl.quantity_available,0)))::numeric(18,6) AS sales_variance,
                (COALESCE(movements.movement_sold_quantity,0)-COALESCE(sales.sold_quantity,0))::numeric(18,6) AS movement_sales_variance,
                CASE
+                 WHEN sl.id IS NULL AND COALESCE(orphan_receipt_movement.entry_count,0)>0 THEN 'mismatch'
                  WHEN sl.id IS NULL THEN 'not_received'
                  WHEN abs(COALESCE(sl.quantity_received,0)-COALESCE(h.quantity_net,h.quantity_gross-COALESCE(h.rejected_quantity,0)))>0.000001
                    OR abs(COALESCE(movements.movement_net_quantity,0)-COALESCE(sl.quantity_available,0))>0.000001
                    OR abs(COALESCE(sales.sold_quantity,0)-(COALESCE(sl.quantity_received,0)-COALESCE(sl.quantity_available,0)))>0.000001
                    OR abs(COALESCE(movements.movement_sold_quantity,0)-COALESCE(sales.sold_quantity,0))>0.000001
+                   OR COALESCE(sales.ledger_mismatch_count,0)>0
+                   OR COALESCE(sales.movement_mismatch_count,0)>0
+                   OR COALESCE(orphan_sales_ledger.entry_count,0)>0
+                   OR COALESCE(orphan_sales_movement.entry_count,0)>0
+                   OR COALESCE(receipt_movement.movement_count,0)<>CASE WHEN sl.id IS NULL THEN 0 ELSE 1 END
+                   OR abs(COALESCE(receipt_movement.quantity_delta,0)-COALESCE(sl.quantity_received,0))>0.000001
+                   OR COALESCE(orphan_receipt_movement.entry_count,0)>0
                  THEN 'mismatch' ELSE 'balanced'
                END AS reconciliation_status
              FROM harvest_records h
              LEFT JOIN harvest_stock_lots sl ON sl.tenant_id=h.tenant_id
                AND sl.planting_cycle_id=h.planting_cycle_id AND sl.harvest_record_id=h.id
              LEFT JOIN LATERAL (
-               SELECT COALESCE(sum(quantity),0)::numeric(18,6) AS sold_quantity
-               FROM harvest_stock_sales s WHERE s.tenant_id=h.tenant_id
+               SELECT COALESCE(sum(s.quantity),0)::numeric(18,6) AS sold_quantity,
+                 count(*)::integer AS sale_count,
+                 COALESCE(sum(ledger.ledger_count),0)::integer AS ledger_entry_count,
+                 count(*) FILTER (WHERE ledger.ledger_count<>1
+                   OR abs(COALESCE(ledger.ledger_amount,0)-s.total_amount)>0.01
+                   OR ledger.ledger_currency_count<>1
+                   OR ledger.ledger_currency IS DISTINCT FROM s.currency
+                   OR ledger.harvest_sale_category_count<>1)::integer AS ledger_mismatch_count,
+                 count(*) FILTER (WHERE movement.movement_count<>1
+                   OR movement.movement_lot_count<>1
+                   OR abs(COALESCE(movement.movement_delta,0)+s.quantity)>0.000001)::integer AS movement_mismatch_count
+               FROM harvest_stock_sales s
+               LEFT JOIN LATERAL (
+                 SELECT count(*)::integer AS ledger_count,
+                   COALESCE(sum(e.amount),0)::numeric(18,2) AS ledger_amount,
+                   count(DISTINCT e.currency)::integer AS ledger_currency_count,
+                   min(e.currency) AS ledger_currency,
+                   count(*) FILTER (WHERE e.category='harvest-sale')::integer AS harvest_sale_category_count
+                 FROM farm_ledger_entries e
+                 WHERE e.tenant_id=s.tenant_id AND e.planting_cycle_id=s.planting_cycle_id
+                   AND e.entry_type='revenue' AND e.evidence->>'sourceSaleId'=s.id::text
+               ) ledger ON true
+               LEFT JOIN LATERAL (
+                 SELECT count(*)::integer AS movement_count,
+                   count(*) FILTER (WHERE m.stock_lot_id=s.stock_lot_id
+                     AND m.planting_cycle_id=s.planting_cycle_id)::integer AS movement_lot_count,
+                   COALESCE(sum(m.quantity_delta),0)::numeric(18,6) AS movement_delta
+                 FROM harvest_stock_movements m
+                 WHERE m.tenant_id=s.tenant_id AND m.source_sale_id=s.id AND m.movement_type='sale'
+               ) movement ON true
+               WHERE s.tenant_id=h.tenant_id
                  AND s.planting_cycle_id=h.planting_cycle_id AND s.stock_lot_id=sl.id
              ) sales ON true
+             LEFT JOIN LATERAL (
+               SELECT count(*)::integer AS movement_count,
+                 COALESCE(sum(m.quantity_delta),0)::numeric(18,6) AS quantity_delta
+               FROM harvest_stock_movements m
+               WHERE m.tenant_id=h.tenant_id AND m.planting_cycle_id=h.planting_cycle_id
+                 AND m.stock_lot_id=sl.id AND m.movement_type='receipt'
+                 AND m.source_harvest_record_id=h.id
+             ) receipt_movement ON true
+             LEFT JOIN LATERAL (
+               SELECT count(*)::integer AS entry_count
+               FROM harvest_stock_movements m
+               WHERE m.tenant_id=h.tenant_id AND m.planting_cycle_id=h.planting_cycle_id
+                 AND m.movement_type='receipt' AND m.source_harvest_record_id=h.id
+                 AND (sl.id IS NULL OR m.stock_lot_id<>sl.id)
+             ) orphan_receipt_movement ON true
+             LEFT JOIN LATERAL (
+               SELECT count(*)::integer AS entry_count
+               FROM harvest_stock_movements m
+               WHERE m.tenant_id=h.tenant_id AND m.planting_cycle_id=h.planting_cycle_id
+                 AND m.stock_lot_id=sl.id AND m.movement_type='sale'
+                 AND NOT EXISTS (
+                   SELECT 1 FROM harvest_stock_sales s
+                   WHERE s.tenant_id=m.tenant_id AND s.id=m.source_sale_id
+                     AND s.planting_cycle_id=m.planting_cycle_id AND s.stock_lot_id=m.stock_lot_id
+                 )
+             ) orphan_sales_movement ON true
+             LEFT JOIN LATERAL (
+               SELECT count(*)::integer AS entry_count
+               FROM farm_ledger_entries e
+               WHERE e.tenant_id=h.tenant_id AND e.planting_cycle_id=h.planting_cycle_id
+                 AND e.harvest_record_id=h.id AND e.entry_type='revenue' AND e.category='harvest-sale'
+                 AND e.evidence->>'sourceType'='harvest_stock_sale'
+                 AND NOT EXISTS (
+                   SELECT 1 FROM harvest_stock_sales s
+                   WHERE s.tenant_id=e.tenant_id AND s.planting_cycle_id=e.planting_cycle_id
+                     AND s.id::text=e.evidence->>'sourceSaleId'
+                 )
+             ) orphan_sales_ledger ON true
              LEFT JOIN LATERAL (
                SELECT COALESCE(sum(quantity_delta),0)::numeric(18,6) AS movement_net_quantity,
                  COALESCE(-sum(quantity_delta) FILTER (WHERE movement_type='sale'),0)::numeric(18,6) AS movement_sold_quantity
@@ -649,8 +752,6 @@ export async function registerOperationsRoutes(app: FastifyInstance, pool: Pool)
     (req,reply)=>withTenantContext(req,reply,pool,req.params.tenantId,"harvest:write",async(client,actor)=>{
       const cycle=await cycleState(client,actor.tenantId,req.params.cycleId);
       if(!cycle.rows[0]) return missing("Siklus tanam");
-      if(!["active","harvested"].includes(cycle.rows[0].status))
-        return invalid("CYCLE_NOT_STOCKABLE","Penerimaan stok hanya dapat dilakukan pada siklus aktif atau fase panen.",409);
       const b=req.body, requestHash=digest({cycleId:req.params.cycleId,harvestId:req.params.harvestId,...b});
       const replay=await client.query(
         "SELECT id,quantity_received AS \"quantityReceived\",quantity_available AS \"quantityAvailable\",quantity_unit AS \"quantityUnit\",status FROM harvest_stock_lots WHERE tenant_id=$1 AND client_mutation_id=$2",
@@ -661,6 +762,8 @@ export async function registerOperationsRoutes(app: FastifyInstance, pool: Pool)
           return invalid("IDEMPOTENCY_KEY_REUSED","clientMutationId telah digunakan untuk penerimaan stok berbeda.",409);
         return {body:{data:replay.rows[0],replayed:true}};
       }
+      if(!["active","harvested"].includes(cycle.rows[0].status))
+        return invalid("CYCLE_NOT_STOCKABLE","Penerimaan stok hanya dapat dilakukan pada siklus aktif atau fase panen.",409);
       const harvest=await client.query(
         `SELECT id,quantity_gross,quantity_net,rejected_quantity,quantity_unit,harvested_at
          FROM harvest_records WHERE tenant_id=$1 AND planting_cycle_id=$2 AND id=$3`,
@@ -756,8 +859,6 @@ export async function registerOperationsRoutes(app: FastifyInstance, pool: Pool)
     (req,reply)=>withTenantContext(req,reply,pool,req.params.tenantId,"ledger:write",async(client,actor)=>{
       const cycle=await cycleState(client,actor.tenantId,req.params.cycleId);
       if(!cycle.rows[0]) return missing("Siklus tanam");
-      if(!["active","harvested"].includes(cycle.rows[0].status))
-        return invalid("CYCLE_NOT_SELLABLE","Penjualan stok hanya dapat dilakukan pada siklus aktif atau fase panen.",409);
       const b=req.body, requestHash=digest({cycleId:req.params.cycleId,stockLotId:req.params.lotId,...b});
       if(Number((b.quantity*b.unitPrice).toFixed(2))<=0)
         return invalid("SALE_AMOUNT_TOO_SMALL","Nilai penjualan setelah pembulatan harus lebih besar dari nol.");
@@ -770,6 +871,8 @@ export async function registerOperationsRoutes(app: FastifyInstance, pool: Pool)
           return invalid("IDEMPOTENCY_KEY_REUSED","clientMutationId telah digunakan untuk penjualan berbeda.",409);
         return {body:{data:replay.rows[0],replayed:true}};
       }
+      if(!["active","harvested"].includes(cycle.rows[0].status))
+        return invalid("CYCLE_NOT_SELLABLE","Penjualan stok hanya dapat dilakukan pada siklus aktif atau fase panen.",409);
       const lotResult=await client.query(
         `SELECT id,harvest_record_id,quantity_unit,quantity_available,status
          FROM harvest_stock_lots

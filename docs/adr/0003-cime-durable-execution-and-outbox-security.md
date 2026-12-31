@@ -1,6 +1,6 @@
 # CIME Durable Execution and Outbox Security Design
 
-**Status:** Schema foundation implemented in migration 0023; worker runtime and capability grants remain proposed  
+**Status:** Isolated CIME outbox dispatcher, care-task producer, consumer inbox/receipt persistence, and worker/consumer runtimes are implemented on the feature branch. Disposable PostgreSQL CI at commit `900e10dbc955ad0b45533efd3ce98da27e4c4185` passed database migration/RLS, PostGIS, API build/unit, API PostgreSQL integration, browser sync E2E, container image, and local staging rehearsal. The restart-recovery test validates receipt persistence before simulated worker crash, lease expiry/reclaim, idempotent replay, and fenced ACK. Evidence is branch/CI-only; production rollout remains approval-gated.  
 **Date:** 2026-12-19  
 **Scope:** Platform-level CIME job execution, worker isolation, event dispatch and auditability  
 **Related:** ADR 0002, `docs/CONTINUOUS_MAINTENANCE_STRATEGY.md`, migrations 0001–0023
@@ -86,6 +86,12 @@ Minimum fields: event UUID, event type, aggregate type/ID, schema version, idemp
 - Poison events move to a dead-letter state with operator replay; never silently delete them.
 - Do not publish external notifications or invoke deployment adapters inside the transaction that mutates a job row.
 
+### Transactional business producer (migration 0056)
+
+The care-task completion route invokes `tsrfarm.cime_enqueue_care_task_completed(tenant_id, planting_cycle_id, care_task_id, correlation_id)` inside the same PostgreSQL transaction as the care-task state change, activity and audit writes. The SECURITY DEFINER function is owned by `cime_control_owner`, validates the completed task against its tenant and planting cycle, and inserts a schema-versioned `care_task.completed` outbox event using a deterministic tenant/task idempotency key. PUBLIC EXECUTE is revoked; EXECUTE is granted to `app_runtime`. The API runtime receives no direct outbox table privilege. The producer is a business API capability, not a monitor-worker capability.
+
+This establishes the producer boundary for this event only. It does not establish a worker process, delivery adapter, consumer idempotency, or end-to-end completion.
+
 ## 5. Worker identity and privilege model
 
 Create separate capability identities; never share a superuser, migration-owner or API runtime credential.
@@ -153,7 +159,7 @@ Production deployment, migration, data repair/deletion, security changes, retent
 7. Start with monitor-only workers; add quarantined knowledge ingestion next.
 8. Enable branch/PR repair proposals only after review; keep production adapters approval-gated.
 
-**Current gate:** migration 0023 is schema groundwork only. No atomic claim/heartbeat/fencing functions, worker capability roles, worker service, production credential or deployment adapter has been introduced. The database CI and disposable rehearsal must pass before this schema stage is accepted.
+**Current gate (reconciled 2026-12-31):** migrations 0023–0060 establish the outbox/consumer protocol and one `care_task.completed` event path. Worker and consumer runtimes, capability-separated LOGIN roles, fenced claim/ACK/fail operations, consumer inbox/receipt persistence, replay handling, and restart recovery are implemented on the isolated feature branch. At commit `900e10dbc955ad0b45533efd3ce98da27e4c4185`, all registered CI workflows passed: database migration/RLS, PostGIS, API build/unit, API PostgreSQL integration, browser sync E2E, container image build, and disposable local staging rehearsal. The restart-recovery scenario asserts one inbox and one receipt after worker crash and lease reclaim, and delivery under generation 2. This does not certify production credentials, production deployment, additional event types, broader CIME job orchestration, or operational SLOs; those remain out of scope and approval-gated.
 
 
 ## 10. Implemented schema foundation — migration 0023
@@ -198,3 +204,263 @@ Migration `0025_cime_cancellation_recovery.sql` closes the cancellation gap in t
 The disposable smoke suite covers queued cancellation without attempt consumption, audit evidence, active-worker acknowledgement, heartbeat rejection and lease clearing. Runtime security smoke explicitly inventories the new privileged function and its grants.
 
 This migration does not create a public cancellation-request API or grant tenant runtime access to CIME control-plane tables. A separately authenticated administrative cancellation workflow remains a distinct authorization decision. LOGIN worker identity and true concurrent multi-session claim race remain open.
+
+
+## 13. Status reconciliation — 2026-12-29
+
+This section supersedes earlier status statements in this ADR where they describe the state before migrations 0024, 0025 and 0049. Sections 10–12 remain historical implementation notes and should be read with this reconciliation.
+
+### Verified database capabilities
+
+- Migration 0023 creates the platform outbox table and durable lease metadata.
+- Migration 0024 implements monitor-job claim, heartbeat, completion and failure functions with lease-generation fencing and a NOLOGIN capability role.
+- Migration 0025 implements cancellation recovery and worker cancellation acknowledgement.
+- Migration 0049 implements outbox claim, acknowledgement, retry and dead-letter functions, with a NOLOGIN capability role and function-only grants.
+- Staging scripts exercise actual LOGIN identities and concurrent multi-session claim behavior for monitor jobs and outbox events.
+- Disposable PostgreSQL CI validates migration/RLS, PostGIS capability, API integration and staging rehearsal.
+
+### Remaining end-to-end gaps
+
+The database protocol is not equivalent to a running CIME service. The following are not yet evidenced as implemented:
+
+1. A production-shaped worker process that polls the outbox, dispatches only allowlisted event types, heartbeats/handles lease loss, shuts down gracefully and reports bounded operational metrics.
+2. Business producers that insert outbox events in the same transaction as the business state transition they represent.
+3. Consumer-side deduplication and side-effect idempotency across redelivery and crash-after-side-effect/before-ack windows.
+4. End-to-end tests proving the producer → outbox → worker → consumer path and transaction rollback invariants.
+
+The offline sync route reviewed for the 2026-12-29 evidence snapshot persists observations, observation metrics, audit rows and sync operation receipts, but does not currently insert an outbox event. Do not infer an atomic producer from the presence of the outbox table or dispatcher functions.
+
+### Acceptance gate
+
+CIME must remain classified as **database protocol implemented; end-to-end runtime incomplete** until the gaps above have implementation and automated evidence. Any producer contract must define event type, schema version, aggregate identity, idempotency key, payload minimization, consumer authorization and transaction boundary before code is added. Tenant identifiers and business payloads must not be exposed to a platform worker without a separately reviewed tenant-scoped capability.
+
+No production credentials, deployment adapter, production migration or deployment is authorized by this status reconciliation.
+
+## 12. Runtime implementation and disposable crash-window evidence — 2026-12-31
+
+The isolated branch now contains a worker process (apps/api/src/cime-worker.ts) and an HTTP consumer (apps/api/src/cime-consumer.ts) for the single approved event type, care_task.completed, schema version 1.
+
+- The worker uses a dedicated LOGIN inheriting only cime_monitor_worker; it has function-only outbox access, bounded polling/batch/timeouts, HTTPS delivery outside development localhost, bearer authentication, retry classification and generation-fenced ACK/failure calls.
+- The consumer uses a dedicated LOGIN inheriting only cime_event_consumer; it has INSERT/SELECT access to its durable inbox and receipt tables, with forced RLS on tenant-owned receipts and a narrowly scoped service policy.
+- Inbox and care-task completion receipt are committed in one PostgreSQL transaction. A replay with identical event identity and payload is acknowledged as duplicate; a conflicting payload under an existing event/idempotency key is rejected.
+- The disposable crash-window rehearsal deliberately drops the first HTTP response after the consumer commits. The worker retries delivery; the consumer records no second receipt; the worker ACKs using the reclaimed lease generation. The test asserts delivered state, attempt 2, lease generation 2, one inbox row and one receipt row.
+- The dispatcher database smoke test separately verifies stale-generation ACK rejection, current-generation ACK success, post-ACK failure rejection, bounded retry and dead-letter audit.
+
+CI evidence for commit 07451a797d94115725bd2d9ffb47b4b22e7f9a45: API checks, database checks and local disposable PostgreSQL staging rehearsal all completed successfully. This is not production deployment evidence and does not authorize enabling new event types or production secrets.
+
+## 14. CIME care-task event path acceptance reconciliation — 2026-12-31
+
+This section supersedes the end-to-end gap and acceptance-gate statements in section 13 for the single `care_task.completed` schema-version-1 path only. Historical sections remain as dated implementation history.
+
+### Verified on the isolated feature branch
+
+For commit `a0a54975c169e5cd5d273c5bd1ad3fc55b2c503f`, GitHub Actions completed successfully:
+
+- API checks: API build/test, PostgreSQL integration, container image build and browser sync E2E all succeeded.
+- Database checks: PostgreSQL migration/RLS and PostGIS capability smoke both succeeded.
+- Local staging rehearsal: disposable PostgreSQL rehearsal succeeded.
+
+The passing API PostgreSQL integration includes the producer collision probe. Its transaction sets the tenant RLS context, alters the existing event payload identity only inside a transaction, verifies the producer rejects the mismatched planting-cycle identity with SQLSTATE `23505`, then rolls back and confirms the canonical event remains intact.
+
+The care-task completion route locks the task row with `FOR UPDATE`, checks assignment and allowed source states, updates completion state, writes the care-task activity and audit record, then invokes the restricted producer within the same tenant transaction. A producer failure therefore rolls back the business transition and its accompanying records. Concurrent completion requests serialize on the task row; the second request observes a terminal state and is rejected rather than creating a second completion event.
+
+The worker/consumer crash-window rehearsal previously passed on commit `07451a797d94115725bd2d9ffb47b4b22e7f9a45`: the consumer committed inbox and receipt, deliberately dropped the first response, worker retried, consumer deduplicated, and worker ACKed using the reclaimed lease generation. The rehearsal asserted one inbox row, one receipt, attempt 2, generation 2 and delivered outbox status.
+
+### Scope and remaining limitations
+
+This evidence accepts one narrow CIME event path in disposable CI only. It does not establish production deployment readiness, production secret provisioning, operational alerting/monitoring, backup/restore certification, or correctness of additional event types. No production credentials or deployment are authorized. Keep the event allowlist restricted to `care_task.completed` schema version 1 until each additional producer/consumer contract receives its own authorization, migration, isolation tests and failure-window evidence.
+
+
+## 15. CIME operational metrics acceptance — 2026-12-31
+
+Migration 0059 adds the read-only aggregate function `cime_get_outbox_operational_metrics()`. It returns queued, leased, delivered and dead-letter counts, oldest queued age in seconds, expired lease count and retry count. The function is owned by `cime_control_owner`; PUBLIC execution is revoked; only `cime_monitor_worker` receives EXECUTE. The worker and `app_runtime` receive no direct SELECT privilege on the platform outbox table.
+
+The worker samples the function at most once per minute and emits structured logs. Metrics-read errors are caught and logged without blocking event polling, delivery, ACK, retry or lease recovery. The database smoke test exercises the metrics capability as `cime_monitor_worker` and asserts that queued, delivered, dead-letter and retry metrics reflect fixture transitions.
+
+CI evidence for commit `0459b7f2ec5f3fa935e7aa51b661c7cbf9bceb89`: Database checks, API checks and disposable local PostgreSQL staging rehearsal completed successfully, including migration/RLS, PostGIS capability, API build/test, PostgreSQL integration, browser sync E2E, container image build and outbox metrics smoke assertions.
+
+This is a bounded operational baseline, not a complete alerting or SLO system. Thresholds, notification routing, retention policy, production dashboards and capacity/performance certification remain unimplemented and require separate review. The current aggregate query scans the outbox table; do not claim it is certified for high-volume production until representative-volume benchmarks and query-plan review are completed.
+
+
+## 16. Disposable outbox query-plan benchmark — 2026-12-31
+
+The new disposable benchmark inserts 20,000 synthetic outbox rows in a transaction, runs ANALYZE, captures `EXPLAIN (ANALYZE, BUFFERS, VERBOSE, SETTINGS)` for the metrics aggregate and dispatcher candidate selection, and rolls back all fixtures.
+
+Observed PostgreSQL CI results on the test runner:
+
+- Metrics aggregate: sequential scan of 20,002 rows, 636 shared buffer hits, approximately 6.5–8.3 ms execution time across two workflow executions.
+- Dispatcher candidate selection: bitmap heap scan using both `idx_maintenance_outbox_claimable` and `idx_maintenance_outbox_expired_lease`, top-N heapsort, approximately 2.0–2.7 ms execution time, with 666 shared buffer hits.
+- The plan used the existing partial indexes for claimable queued rows and expired leases. No additional index is justified by this limited synthetic run alone.
+
+These numbers are disposable CI observations, not production SLOs or a capacity certification. The test dataset is small, cache-resident and synthetic; it does not represent long-lived event retention, skewed status distributions, concurrent writers, storage latency, or production hardware. Before production capacity acceptance, repeat at larger scales (including 100k and 1M rows), with cold/warm cache distinctions, concurrent claimers and realistic status/age distributions. Review write amplification and vacuum behavior before adding indexes.
+
+For commit `4adbef009e2e11c46692f2b0204953d919166855`, Database checks completed successfully, including the benchmark. API PostgreSQL integration and disposable staging were still running at the time of this evidence update; their results must be checked separately.
+
+
+### 100k-row scale run — disposable CI
+
+Commit `f7044f9c14f71837c7369385b44b8c49c05c4754` completed Database checks, API checks and disposable local staging successfully. The 100k benchmark ran in Database checks and staging.
+
+Observed results on the CI runner:
+
+| Query | 20k rows | 100k rows |
+|---|---:|---:|
+| Metrics aggregate | 7.66 ms | 23.34 ms |
+| Aggregate shared buffer hits | 636 | 3,852 |
+| Dispatcher candidate selection | 2.38 ms | 13.70 ms |
+| Dispatcher shared buffer hits | 666 | 3,982 |
+
+The 100k aggregate switched to a parallel sequential scan with two workers. Dispatcher selection continued using the existing partial claimable and expired-lease indexes, then bitmap heap scan and top-N heapsort. No new index is introduced based on this evidence.
+
+The 100k dataset and all fixtures were created in a disposable transaction and rolled back. Results are specific to this CI runner and warm-cache synthetic distribution; they are not an SLO, production throughput claim, or a substitute for concurrency and cold-cache tests.
+
+
+## 17. Worker shutdown and replay rehearsal — 2026-12-31
+
+Commit `e26a5d03053baea99e5dee53eca2519b588f90fb` completed all three workflow groups successfully:
+
+- Database checks: PostgreSQL migration/RLS and PostGIS capability smoke.
+- API checks: API build/test, PostgreSQL integration, browser sync E2E and container image build.
+- Local staging rehearsal: disposable PostgreSQL rehearsal.
+
+The staging rehearsal runs `scripts/staging/test-cime-worker-crash-window-replay.sh`. It starts the worker and consumer using separate LOGIN identities, makes the consumer commit its inbox and completion receipt but drop the first HTTP response, then verifies the worker retries and the consumer deduplicates the replay. Assertions require one inbox row, one receipt, outbox status `delivered`, attempt 2, lease generation 2 and the expected first-attempt network error classification.
+
+After delivery, the test sends SIGTERM while the worker is in its polling lifecycle and asserts a clean process exit plus the structured `Shutdown drain complete.` log. This verifies shutdown wake-up/drain after delivery and the durable response-loss replay path.
+
+**Not yet proven:** SIGTERM arriving while the HTTP request is actively in flight; forced lease expiry while the old worker is still delivering; a second worker reclaiming that lease and rejecting the old worker's ACK; and PostgreSQL disconnect/reconnect during claim or ACK. These remain separate acceptance cases. The existing test's shutdown signal is sent after the event reaches `delivered`, so it must not be described as an in-flight shutdown test.
+
+Evidence is limited to disposable CI. It does not authorize production deployment, production credentials, or enabling additional event types.
+
+
+## 18. In-flight delivery shutdown acceptance — 2026-12-31
+
+Commit `e91c9b31bfbf853853a56f401f44e3d006c8f6a1` completed Database checks, API checks and local staging rehearsal successfully. The crash-window rehearsal now configures a bounded test-only 2-second delay after the consumer commits its receipt, waits until the second delivery attempt has one durable receipt while the outbox remains leased, and sends SIGTERM while the worker is awaiting the HTTP response.
+
+The test then requires the worker to drain and exit, and verifies the outbox is delivered with attempt 2 and lease generation 2, exactly one inbox row, exactly one completion receipt, and the expected first-attempt network error classification. The response delay is disabled in production by the consumer's NODE_ENV guard.
+
+This closes the in-flight HTTP shutdown acceptance case for the tested response-delay path. It does not prove all network partitions or PostgreSQL failover scenarios. In particular, database connection interruption during claim/ACK and recovery after server-side connection termination remain separate tests. The lease-reclaim test uses two actual LOGIN roles and validates generation advancement, stale ACK rejection and current-owner ACK; that test is included in the same disposable staging pipeline.
+
+No production rollout is implied by this evidence.
+
+
+## 19. PostgreSQL idle pooled-backend recovery — 2026-12-31
+
+Commit `bdcb663b502334c0fb094af90e9cec19e3fe0c7c` completed API checks, Database checks and local staging rehearsal successfully. The disposable staging crash-window test now selects exactly one idle backend belonging to the CIME worker (matching its application_name and LOGIN identity) and terminates that backend. It does not terminate every worker connection.
+
+The worker has a Pool-level idle-client error listener. After the targeted backend termination, the in-flight delivery response completes and the worker's ACK query obtains a replacement connection from node-postgres Pool. The test requires the event to reach `delivered`, attempt 2, lease generation 2, one consumer inbox row and one completion receipt, and then requires clean SIGTERM drain.
+
+This proves recovery from one terminated idle pooled backend in the tested disposable CI topology. It does not prove PostgreSQL server restart, primary failover, network partition during an active SQL statement, or process restart with an outstanding lease. Those remain outside this acceptance result.
+
+
+## 20. Worker process restart after durable consumer commit — 2026-12-31
+
+Commit `b1d859403e5bceb7db419a421be1fbbeefd9e5c3` completed all API checks, Database checks and local staging rehearsal successfully. The restart recovery rehearsal uses a 15-second lease, matching the lower bound enforced by `cime_claim_outbox_events(integer,integer)`.
+
+The test starts Worker A, waits for the consumer's durable inbox and completion receipt while the outbox remains leased, then sends SIGKILL to Worker A before its ACK. After lease expiry, Worker B starts and re-delivers the same event. The consumer deduplicates the replay. Assertions require outbox `delivered`, attempt 2, lease generation 2, exactly one inbox row and exactly one completion receipt, followed by a clean SIGTERM drain of Worker B.
+
+This is disposable PostgreSQL CI evidence for process-crash recovery after consumer commit and before outbox ACK. It does not establish host-level restart orchestration, PostgreSQL primary failover, or network partition recovery during an active SQL statement.
+
+## 14. Runtime and consumer implementation evidence — 2026-12-31
+
+The isolated feature branch now contains executable outbox worker and HTTP consumer processes. This section reconciles the earlier remaining-gap list; it does not authorize production rollout.
+
+### Runtime entrypoints
+
+- `apps/api/src/cime-worker.ts` polls the fenced PostgreSQL outbox claim function, accepts only `care_task.completed` schema version 1, sends the event with the stable idempotency key, rejects redirects, applies a bounded request timeout, ACKs using the claimed lease generation, and records retryable/non-retryable failures through the fenced failure function.
+- The worker validates HTTPS for non-local delivery endpoints, requires a delivery token of at least 32 characters, bounds poll/batch/timeout/lease settings, emits bounded operational metrics, observes pool idle errors, and drains active delivery before shutdown.
+- `apps/api/src/cime-consumer.ts` exposes a bounded HTTP endpoint, uses constant-time bearer-token comparison, caps request body size, validates the event envelope and deterministic idempotency key, and persists inbox plus receipt atomically in one PostgreSQL transaction.
+- Duplicate delivery is accepted only when event ID, idempotency key, type, schema version and canonical payload match; mismatched reuse returns HTTP 409. Persistence failure returns HTTP 503 so the dispatcher can retry.
+- Package scripts expose `start:cime-worker` and `start:cime-consumer`.
+
+### Disposable runtime failure-injection evidence
+
+The staging suite includes:
+- `test-cime-consumer-http-replay.sh`: missing token rejection, first delivery, exact duplicate replay and payload conflict.
+- `test-cime-consumer-http-contract.sh`: duplicate 200, payload conflict 409 and forced persistence failure 503.
+- `test-cime-consumer-login-idempotency.sh`: separate LOGIN identity, least-privilege inbox/receipt access, concurrent insert dedupe and receipt/inbox identity binding.
+- `test-cime-worker-crash-window-replay.sh`: consumer commits receipt then drops/delays response; worker retries; exactly one inbox and receipt remain; current lease is ACKed and worker drains on SIGTERM.
+- `test-cime-worker-restart-recovery.sh`: worker A is killed after durable consumer commit and before ACK; lease expires; worker B reclaims with generation 2; replay leaves exactly one inbox and receipt and marks event delivered.
+- `test-cime-outbox-login-concurrency.sh`: actual LOGIN workers race claims, wrong owner ACK is rejected, lease reclaim increments generation, stale ACK is rejected and current owner ACK succeeds.
+
+### Scope qualification
+
+The current consumer's durable effect is the idempotent inbox plus `cime_care_task_completion_receipts` record. It does not yet perform an additional downstream business action such as notification, agronomy workflow mutation or external publication. Therefore the tests prove durable event acceptance and duplicate-safe receipt persistence across the outbox crash window, not exactly-once execution of arbitrary downstream business side effects.
+
+The worker/consumer protocol is implemented for one allowlisted event type only. Additional event types, production secret provisioning, production deployment, live provider certification, operational SLOs and broader maintenance-job orchestration remain separate approval-gated work.
+
+### Exact-head CI evidence
+
+At PR #293 head `848c42ea6e9789ed489ec1e896e3f274b891fbe0`, the pull_request workflows all completed successfully: Web Application Checks (52902356741), API checks (52902356751), Database checks (52902356787), and Local staging rehearsal (52902356836). API jobs included build/unit, PostgreSQL integration, browser sync E2E and container image build; all passed. This verifies the branch head only and is not production acceptance.
+
+## 15. Container packaging and operational boundary — 2026-12-31
+
+The repository root `Dockerfile` builds the API TypeScript project into `/app/dist` and uses `node dist/server.js` as its default command. Because the TypeScript project emits `dist/cime-worker.js` and `dist/cime-consumer.js`, the same immutable image can technically run the two CIME processes by overriding the container command:
+
+- API: `node dist/server.js`
+- CIME worker: `node dist/cime-worker.js`
+- CIME consumer: `node dist/cime-consumer.js`
+
+This is an image capability, not proof of an operational deployment. The inspected repository tree did not contain a canonical Compose/orchestrator service definition for the three processes. Therefore the following remain OPEN before production readiness:
+
+1. Define three separate service instances from the same pinned image digest, each with its own command and least-privilege database login.
+2. Supply independent secrets: API runtime credentials, CIME worker delivery bearer token, and consumer database credentials/token. Never pass the worker DB password or consumer bearer token to the API container.
+3. Configure restart policy, resource limits, read-only root filesystem where compatible, dropped Linux capabilities, non-root UID, bounded logs, and private service networking.
+4. Add worker liveness/readiness semantics that distinguish process alive from DB claim capability; the consumer `/healthz` currently reports process liveness and does not prove DB readiness.
+5. Do not publish the consumer port to the public internet. Allow only the worker-to-consumer network path, with TLS or a trusted private transport and secret rotation.
+6. Document graceful shutdown and lease sizing as operational settings; preserve the worker's timeout/lease invariant.
+
+Do not mark CIME deployment readiness from Docker image build success alone. A disposable three-service container rehearsal and security inspection of the effective runtime environment are required before any production rollout.
+
+## 16. Disposable three-service staging topology — 2026-12-31
+
+Added `compose.cime.staging.yml` with three distinct processes built from the same API image:
+
+- API service runs `dist/server.js`, publishes only to host loopback `127.0.0.1:8080`, and receives only its dedicated API database URL.
+- Consumer runs `dist/cime-consumer.js`, has no published host port, receives a separate consumer database URL and bearer token, and exposes `/readyz` only on the private container network.
+- Worker runs `dist/cime-worker.js`, receives a separate worker database URL and the delivery token, depends on consumer readiness, and uses an explicit non-production staging flag for HTTP on the isolated internal network. The worker rejects this HTTP exception when `NODE_ENV=production`; production delivery remains HTTPS-only.
+
+All three services use a read-only root filesystem, non-root image user, dropped Linux capabilities, `no-new-privileges`, bounded tmpfs, and restart policy. The network is marked internal; only API is bound to host loopback. Secrets are injected through required environment variables and no secret values are committed.
+
+The consumer now exposes `/readyz`, which checks a real PostgreSQL query and returns 503 when the database is unavailable. `/healthz` remains process liveness only.
+
+The API workflow now validates Compose interpolation and topology using placeholder credentials. This is static configuration validation only. It does not yet prove that the three containers start together, that the supplied database logins have the intended grants, or that private HTTP transport is suitable for any environment beyond disposable local staging. Do not use this staging Compose file as a production manifest.
+
+## 17. CI finding — explicit staging transport opt-in in worker failure-injection tests
+
+The first Compose/readiness branch CI run passed database checks, web checks, API build/unit tests, browser sync E2E and container image build, but failed both API PostgreSQL integration and local staging rehearsal at the worker crash-window tests. The worker correctly rejected the test's loopback HTTP endpoint because the new guard requires `CIME_ALLOW_PRIVATE_HTTP_FOR_STAGING=true` in every non-production process that uses the explicit staging exception.
+
+Both disposable worker failure-injection scripts now set this opt-in flag for their localhost endpoint. The production guard remains unchanged: when `NODE_ENV=production`, the flag cannot permit HTTP. The test scripts use disposable localhost transport only and do not alter production network policy.
+
+The failing exact-head run was `d659aa3ddd658611f2c0c461a2534d103365ffaa`; corrections are in commits `efffe26c1b29e80f37ab40ab74982dd493610801` and `a831f9e0ae29826e31bed2f9c9a2f78cdff5eb35`. Fresh exact-head CI is required before treating crash-window/restart tests as passing with the new transport guard.
+
+## 18. Transport-guard correction verified by exact-head CI — 2026-12-31
+
+The corrected commit `01f174205bb0cfaee04a3239359e17ba9cb7e54a` completed all pull_request workflows successfully:
+
+| Workflow | Run ID | Result |
+|---|---:|---|
+| API checks | 52904244347 | success |
+| Local staging rehearsal | 52904244453 | success |
+| Web Application Checks | 52904244419 | success |
+| Database checks | 52904244432 | success |
+
+The API jobs passed: API PostgreSQL integration (including CIME consumer HTTP contract, crash-window replay and worker restart recovery), API build/unit tests, container image build plus Compose static validation, and browser sync E2E. The disposable PostgreSQL rehearsal also passed.
+
+This verifies the explicit private-HTTP staging opt-in correction and the new readiness/Compose configuration validation at this exact branch head. It does not establish that the three services were started together through Compose: the workflow currently validates Compose configuration statically and separately executes the worker/consumer failure-injection scripts as local Node processes. A full Compose runtime rehearsal with distinct database logins and network isolation remains OPEN. Production deployment and production secret provisioning remain unapproved.
+
+## 19. Disposable three-container runtime rehearsal added — 2026-12-31
+
+Added `scripts/staging/rehearse-cime-compose-runtime.sh` and wired it into `scripts/staging/rehearse-local-postgres.sh` after the dedicated LOGIN identities are provisioned by the existing CIME worker/consumer tests.
+
+The rehearsal:
+- Builds the API image once and starts API, worker and consumer as three separate containers from that same image.
+- Uses separate disposable database LOGIN URLs: `app_runtime_ci`, `cime_outbox_worker_ci`, and `cime_event_consumer_ci`.
+- Uses an ephemeral random consumer bearer token generated at runtime; no token is stored in Git.
+- Waits for API process health and consumer PostgreSQL-backed readiness.
+- Waits for worker startup and a successful outbox operational metrics query, proving the worker's database capability is usable.
+- Verifies consumer has no published host port and all three service containers are running.
+- Uses an internal Compose network, loopback-only API host binding, read-only filesystems, dropped capabilities and automatic cleanup of the isolated project.
+
+The Compose file maps `host.docker.internal` to the Docker host gateway for the disposable local PostgreSQL instance. This is strictly a staging bridge to the loopback-bound disposable database, not a production topology. The API process health probe is liveness only; consumer readiness and worker metrics provide database-backed checks for their respective processes.
+
+This is now an executable runtime rehearsal in the local staging pipeline, not merely static Compose config validation. It has not yet passed on CI: the latest change requires fresh local staging rehearsal and API workflow results. The rehearsal verifies startup/connectivity/isolation basics, not end-to-end event delivery inside Compose; crash-window and restart-recovery remain covered by the existing separate HTTP/worker failure-injection scripts.
